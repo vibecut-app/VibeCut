@@ -45,7 +45,7 @@ OPS = LLM_OPS + ("split", "trim", "drop_range", "overlay_style", "apply_style", 
 # How the sound crosses a cut (audiomix.py): hard, carried out (L), carried in (J).
 JOIN_SOUNDS = ("cut", "carry_out", "carry_in", "default")
 # What set_music may record about the bed under the edit (export and preview mix it the same).
-MUSIC_KEYS = ("track", "in", "gain", "original", "level", "fade_out", "duck", "sfx", "volume")
+MUSIC_KEYS = ("track", "in", "gain", "original", "level", "fade_out", "duck", "sfx", "guide", "volume")
 # volume: the music's own Volume slider, on top of the level it was placed at (1 = as placed, up to 2)
 MUSIC_VOLUME_MAX = 2.0
 # Words on screen (overlays.py): same log, same undo, but they never touch a shot.

@@ -31,7 +31,7 @@ import time
 from .indexer import CACHE
 
 SETTINGS = CACHE / "settings.json"
-KEYS = ("format", "look", "music", "caption_template", "caption_enter", "vibe",
+KEYS = ("format", "look", "music", "caption_template", "caption_enter", "vibe", "sfx",
         "makes", "pace", "transition", "captions")
 ASKED = ("made", "skipped")
 _lock = threading.Lock()
