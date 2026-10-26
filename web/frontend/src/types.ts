@@ -281,7 +281,9 @@ export type Session = {
   // lines nothing filmed shows (gaps), its sound strip and how many empty spaces are left now.
   voiceover: { source: string; timing: 'measured' | 'estimated' | 'text_only'; lines: number; total: number
     name: string | null; following: boolean; gaps: { line: number; text: string; at: number; dur: number; reason: string }[]
-    strip: string | null; empty_now: number } | null
+    strip: string | null; empty_now: number
+    // recorded in the app, hold by hold: how many takes, and how many nothing could be heard in
+    takes: number; recorded: boolean; unheard: number } | null
   overlays: Overlays
   graphics?: Graphics
   project: ProjectMeta | null

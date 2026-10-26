@@ -1198,6 +1198,14 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
   }
   const openTalk = () => { transport.stop(); stopQueue(); setMenu(null); setLevel('story'); setTalkOpen(true) }
   const openVoiceover = () => { transport.stop(); setMenu(null); setMore(false); setVoOpen(true) }
+  const voLocale = /[\u3040-\u30ff\u3400-\u9fff]/.test(session?.project?.name ?? '') ? 'zh-CN' : 'en-US'
+  // Hold to record: the picture plays from the playhead with its own sound low while the button is held
+  const recording = {
+    locale: voLocale,
+    onStart: () => { timelineOwns(); snapStore.set(null); const at = phStore.get(); transport.setQuiet(true); transport.play(1); return at },
+    onStop: () => { transport.stop(); transport.setQuiet(false) },
+    onDone: (s: Session) => { setSession(s); offerUndo(s); note(s.turns.at(-1)?.reply ?? '') },
+  }
   // a shot from Media dropped on an empty space takes its seconds (board.fill_gap), so the voice's timing holds
   const fillGap = (shotId: string, gapKey: string) => run([{ op: 'fill_gap', gap: gapKey, shot: shotId }], 'You filled an empty space from Media')
   const openExport = () => { transport.stop(); videoRef.current?.pause(); stopQueue(); setMenu(null); setExporting(true) }
@@ -1420,7 +1428,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                onLineLook={(role, look, label) => ovSel && run([{ op: 'edit_overlay', overlay: ovSel.id, lines: { [role]: look } }], label)}
                looks={ovData.look ? { id: ovData.look.id, all: ovData.look.all } : null}
                music={musicNode}
-               voiceover={session?.board ? <VoiceoverRow current={session.voiceover ?? null} onOpen={openVoiceover} /> : null}
+               voiceover={session?.board ? <VoiceoverRow current={session.voiceover ?? null} canHear={caps.speech} record={recording} onOpen={openVoiceover} /> : null}
                video={session?.board ? (
                  <div className="space-y-2">
                    <LengthButton wide total={tl.total} onDone={(r) => { setSession(r); offerUndo(r); note(r.length_note) }} />
@@ -1814,9 +1822,8 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                             onClose={() => { setExporting(false); api.session().then(setSession).catch(() => {}); afterExport() }} />}
       {askProfile && <ProfileAsk start={askProfile} current={profileNow} style={ovData.style} from={shotThumb(shotItems[0])} to={shotThumb(shotItems[1])}
                                  folder={folder} keepWhy={saveWhy} onKeep={keepResource} onDone={() => setAskProfile(null)} />}
-      {voOpen && <VoiceoverDialog canHear={caps.speech} current={session?.voiceover ?? null}
-                                  locale={/[\u3040-\u30ff\u3400-\u9fff]/.test(session?.project?.name ?? '') ? 'zh-CN' : 'en-US'}
-                                  onDone={(s) => { setSession(s); offerUndo(s); note(s.turns.at(-1)?.reply ?? '') }} onClose={() => setVoOpen(false)} />}
+      {voOpen && <VoiceoverDialog canHear={caps.speech} current={session?.voiceover ?? null} locale={voLocale} record={recording}
+                                  onDone={recording.onDone} onClose={() => setVoOpen(false)} />}
       {remixing && <Remix onClose={() => { setRemixing(false); setFrontLinks(null) }} onDone={remixDone} canLinks={caps.links}
                           initialLinks={frontLinks ?? ''} autoStart={!!frontLinks} />}
       {referencing && <BorrowStyle onClose={() => setReferencing(false)} onRemix={openRemix}

@@ -380,8 +380,13 @@ def _sound_op(b: dict, op: dict, kind: str, new_id) -> None:
             raise OpError("that recording has no sound in it")
         sid = op.get("id") or new_id()
         op["id"] = sid
+        # the file from its start, or the window of it a take still owns
+        a = round(max(0.0, float(op.get("start") or 0.0)), 3)
+        z = round(float(op["end"]), 3) if op.get("end") is not None else round(a + dur, 3)
+        if z - a <= 0:
+            raise OpError("that recording has no sound in it")
         strip = {"id": sid, "path": path, "name": str(op.get("name") or os.path.basename(path))[:80],
-                 "start": 0.0, "end": round(dur, 3), "at": round(max(0.0, float(op.get("at") or 0.0)), 3),
+                 "start": a, "end": z, "at": round(max(0.0, float(op.get("at") or 0.0)), 3),
                  "gain": round(max(0.0, min(AUDIO_GAIN_MAX, float(op.get("gain", 1.0)))), 3), "mute": False}
         if op.get("role"):
             strip["role"] = str(op["role"])

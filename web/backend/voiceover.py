@@ -37,6 +37,10 @@ nothing clicked, and the name menu): a recording is transcribed here
 subtitles of it as heard captions, `caption_ops`), music ducks under the
 strip (audiomix, bed.TALK_DUCK), and a gap is filled from Media with
 board.fill_gap. No model writes or picks anything; no speech leaves the Mac.
+**Hold to record** (the user, 2026-10-26: "press hold and do a voice over"):
+each hold is a take recorded over the picture from the playhead
+(`take`, `merge_takes`, `script_of_takes`); a take over an earlier one
+replaces that stretch, and the takes together are the script.
 """
 
 from __future__ import annotations
@@ -69,6 +73,7 @@ ZH = {
 # the speaker stops for this long -- a new thought wants a new picture. [prior]
 LINE_PAUSE_S = 0.8
 CAPTION_TAIL_S = 0.15   # a subtitle stays this much past its last word
+MIN_PIECE_S = 0.3       # what's left of a take after a newer one over it, if it's worth keeping
 # What a recording may be: anything ffmpeg reads sound from.
 AUDIO_EXT = {".m4a", ".mp3", ".wav", ".aiff", ".aif", ".caf", ".aac", ".ogg", ".flac", ".opus", ".webm",
              ".mp4", ".mov"}
@@ -127,12 +132,10 @@ def _finish(lines: list[dict]) -> None:
         ln["to"] = lines[i + 1]["start"] if i + 1 < len(lines) else ln["end"]
 
 
-def from_transcript(rows: list[dict], duration: float, path: str, name: str) -> dict:
-    """What the Mac heard in a recording (speech.transcribe's rows, with a
-    confidence per word) -> timed lines, `measured`: the picture changes
-    where the voice does, not where a file or a word count guessed. A
-    sentence is split again at a pause of LINE_PAUSE_S or more. Each line
-    keeps its words, so subtitles of it can mark what was doubted."""
+def _lines_of(rows: list[dict], offset: float = 0.0) -> list[dict]:
+    """speech.transcribe's rows -> lines with their words, `offset` seconds
+    later in the edit than in the file (a take recorded from the playhead).
+    A sentence is split again at a pause of LINE_PAUSE_S or more."""
     cjk = any(re.search(r"[㐀-鿿]", r.get("text", "")) for r in rows)
     lines: list[dict] = []
     for r in rows:
@@ -148,24 +151,100 @@ def from_transcript(rows: list[dict], duration: float, path: str, name: str) -> 
         for g in groups:
             text = ("".join(w["t"].strip() for w in g) if cjk else " ".join(w["t"].strip() for w in g)).strip()
             if text:
-                lines.append({"text": text, "start": round(float(g[0]["s"]), 3), "end": round(float(g[-1]["e"]), 3),
-                              "words": [{"t": w["t"], "s": w["s"], "e": w["e"], "c": w.get("c")} for w in g]})
+                lines.append({"text": text, "start": round(float(g[0]["s"]) + offset, 3),
+                              "end": round(float(g[-1]["e"]) + offset, 3),
+                              "words": [{"t": w["t"], "s": round(w["s"] + offset, 3), "e": round(w["e"] + offset, 3),
+                                         "c": w.get("c")} for w in g]})
     lines.sort(key=lambda x: x["start"])
+    return lines
+
+
+def from_transcript(rows: list[dict], duration: float, path: str, name: str) -> dict:
+    """What the Mac heard in a recording (speech.transcribe's rows, with a
+    confidence per word) -> timed lines, `measured`: the picture changes
+    where the voice does, not where a file or a word count guessed. Each
+    line keeps its words, so subtitles of it can mark what was doubted."""
+    lines = _lines_of(rows)
     _finish(lines)
     return {"source": "recording", "timing": "measured", "lines": lines,
             "total": round(lines[-1]["to"], 3) if lines else 0.0,
             "file": path, "name": name, "duration": round(float(duration), 3)}
 
 
+# ---- takes: held down and spoken over the picture ------------------------
+
+def take(n: int, rows: list[dict], at: float, dur: float, path: str, raw: str | None = None) -> dict:
+    """One hold of the record button: `path` (the file the strip plays),
+    recorded from edit second `at` for `dur` seconds, with what was heard
+    in it (empty rows: nothing heard, or no recogniser here). `src` is the
+    window of the file still in use: a later take over this one trims it."""
+    return {"id": f"t{n}", "n": n, "at": round(float(at), 3), "src": [0.0, round(float(dur), 3)],
+            "path": path, "raw": raw, "lines": _lines_of(rows, float(at)), "heard": bool(rows)}
+
+
+def merge_takes(takes: list[dict], new: dict) -> list[dict]:
+    """A new take replaces the stretch it covers: an earlier take under it
+    loses that part (its strip trimmed to the piece before and the piece
+    after, as its own entries; its lines inside the stretch dropped). Takes
+    come back in edit order."""
+    a, b = new["at"], new["at"] + (new["src"][1] - new["src"][0])
+    out: list[dict] = []
+    for t in takes:
+        p, q = t["at"], t["at"] + (t["src"][1] - t["src"][0])
+        if q <= a + 1e-6 or p >= b - 1e-6:
+            out.append(t)
+            continue
+        keep = [ln for ln in t["lines"] if ln["end"] <= a + 1e-6 or ln["start"] >= b - 1e-6]
+        if a - p >= MIN_PIECE_S:
+            out.append({**t, "id": f"{t['id']}a", "src": [t["src"][0], round(t["src"][0] + (a - p), 3)],
+                        "lines": [ln for ln in keep if ln["end"] <= a + 1e-6]})
+        if q - b >= MIN_PIECE_S:
+            out.append({**t, "id": f"{t['id']}b", "at": round(b, 3), "src": [round(t["src"][0] + (b - p), 3), t["src"][1]],
+                        "lines": [ln for ln in keep if ln["start"] >= b - 1e-6]})
+    out.append(new)
+    out.sort(key=lambda t: t["at"])
+    return out
+
+
+def script_of_takes(takes: list[dict]) -> dict:
+    """The takes together, as the script the proposal and the captions read:
+    their lines in edit order. `recorded`: timed against the picture while it
+    played, so this is the one case the picture really is locked to the voice."""
+    lines = sorted((dict(ln) for t in takes for ln in t["lines"]), key=lambda x: x["start"])
+    _finish(lines)
+    return {"source": "recorded", "timing": "measured", "recorded": True, "takes": takes, "lines": lines,
+            "total": round(lines[-1]["to"], 3) if lines else 0.0, "name": "Your voice",
+            "heard": all(t["heard"] for t in takes)}
+
+
+def strip_ops(script: dict) -> list[dict]:
+    """The narration under the picture: one sound strip per take (its window
+    of its file, at its place), or the one dropped file from 0."""
+    if script.get("takes"):
+        return [{"op": "add_audio", "path": t["path"], "start": t["src"][0], "end": t["src"][1],
+                 "dur": round(t["src"][1] - t["src"][0], 3), "at": t["at"], "role": "voice",
+                 "name": f"Your voice · take {t['n']}" if len(script["takes"]) > 1 else "Your voice"}
+                for t in script["takes"]]
+    if script.get("file"):
+        return [{"op": "add_audio", "path": script["file"], "dur": script["duration"], "at": 0.0,
+                 "name": "Your voiceover", "role": "voice"}]
+    return []
+
+
 def duration_of(path: str) -> float:
     """Seconds of sound in a file, by ffprobe; 0 when it has none."""
     import subprocess
-    p = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=duration",
-                        "-of", "csv=p=0", path], capture_output=True, text=True)
-    try:
-        return float(p.stdout.strip().splitlines()[0])
-    except (ValueError, IndexError):
-        return 0.0
+    # the stream's own duration first; a webm (a take from the browser) only
+    # knows it at the container level
+    for args in (["-select_streams", "a:0", "-show_entries", "stream=duration"], ["-show_entries", "format=duration"]):
+        p = subprocess.run(["ffprobe", "-v", "error", *args, "-of", "csv=p=0", path], capture_output=True, text=True)
+        try:
+            d = float(p.stdout.strip().splitlines()[0])
+        except (ValueError, IndexError):
+            continue
+        if d > 0:
+            return d
+    return 0.0
 
 
 def caption_ops(script: dict) -> tuple[list[dict], int]:
@@ -278,8 +357,10 @@ def propose(script: dict, shots: list[sb.Shot], best_t: dict[str, float]) -> dic
 
     n, short = len(script["lines"]), len({g["line"] for g in gaps})
     notes = [{
-        "measured": "Timed from your recording: each line starts where your voice does (heard on "
-                    "this Mac, nothing sent anywhere).",
+        "measured": ("Recorded over the picture as it played, so this is the one case the picture is "
+                     "locked to your voice (heard on this Mac, nothing sent anywhere)." if script.get("recorded")
+                     else "Timed from your recording: each line starts where your voice does (heard on "
+                          "this Mac, nothing sent anywhere)."),
         "estimated": "Timed from your subtitle file, not from the recording itself — play it "
                      "against the voice before trusting a cut.",
         "text_only": "No recording yet, so each line's length is guessed from its words "

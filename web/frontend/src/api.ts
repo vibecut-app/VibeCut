@@ -185,6 +185,12 @@ export const api = {
   toggle: (turn: number) => j<Session>(post(`/api/turns/${turn}/toggle`, {})),
   // a recording on this Mac (path, from voiceoverUpload), or the subtitles / script (text)
   voiceover: (req: { text?: string; path?: string; locale?: string }) => j<Session>(post('/api/voiceover', req)),
+  // one hold of the record button: the take, from the playhead second it started at
+  voiceoverRecord: (take: Blob, at: number, locale: string) =>
+    j<Session>(fetch('/api/voiceover/record', {
+      method: 'POST', body: take,
+      headers: { 'x-at': String(at), 'x-type': take.type || 'audio/webm', 'x-locale': locale },
+    })),
   voiceoverUpload: (file: File) =>
     j<{ path: string; duration: number; name: string }>(fetch('/api/voiceover/upload', {
       method: 'POST', body: file, headers: { 'x-relpath': encodeURIComponent(file.name) },

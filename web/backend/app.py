@@ -6,6 +6,7 @@ the storyboard *text* goes to the chat model (see llm.py).
 
 from __future__ import annotations
 
+import asyncio
 import copy
 import hashlib
 import json
@@ -840,6 +841,8 @@ def _voiceover_public() -> dict | None:
     strip = next((x["id"] for x in (b.get("sound") or {}).get("strips") or [] if x.get("role") == "voice"), None)
     return {"source": v["source"], "timing": v["timing"], "lines": len(v["lines"]), "total": v["total"],
             "name": v.get("name"), "following": b.get("option") == "voice", "gaps": gaps, "strip": strip,
+            "takes": len(v.get("takes") or []), "recorded": bool(v.get("recorded")),
+            "unheard": sum(1 for t in v.get("takes") or [] if not t.get("heard")),
             "empty_now": sum(1 for bt in b.get("beats", []) for e in bt["shots"] if bd.is_gap(e)) if b else 0}
 
 
@@ -2461,17 +2464,105 @@ def _hear_voiceover(path: str, locale: str) -> dict:
     return script
 
 
+def _voiceover_snapshot(opt: dict, cur: dict | None, span: tuple[float, float] | None) -> dict:
+    """The board the voice proposal gives, keeping the creator's own work on
+    the lines a new take didn't touch: a part that already followed the same
+    line (an empty space filled from Media, a trim) keeps its shots."""
+    snap = bd.board_from_option(opt)
+    if not cur or cur.get("option") != "voice":
+        return snap
+    mine = {bt.get("line"): bt for bt in cur.get("beats", []) if bt.get("line")}
+    t = 0.0
+    for bt in snap["beats"]:
+        d = sum(bd.seq_dur(e) for e in bt["shots"])
+        a, z = t, t + d
+        t = z
+        old = mine.get(bt.get("line"))
+        if old is None:
+            continue
+        if span is not None and not (z <= span[0] + 1e-6 or a >= span[1] - 1e-6):
+            continue   # the new take re-cuts this stretch
+        if all(bd.is_gap(e) for e in old["shots"]):
+            continue   # nothing of theirs to keep
+        bt["shots"] = copy.deepcopy(old["shots"])
+        bt["id"] = old["id"]
+    return snap
+
+
+def _voiceover_turn(script: dict, how: str, span: tuple[float, float] | None = None,
+                    new_strip_only: list[dict] | None = None) -> tuple[bd.Turn, dict]:
+    """The voiceover lands as one undoable turn of ops on the working board,
+    never a regenerated one (under LOCK). With lines: the voice proposal is
+    chosen (each line holds the screen for as long as it's said; a line
+    nothing filmed shows stays an empty space), the look, caption style and
+    music the edit had stay, the narration goes on its own sound strip(s)
+    under the picture (music ducks under them), and the words go on as
+    subtitles, the doubted ones marked. Without lines (a take nothing could
+    be heard in): only the strip, on the board as it is. -> (turn, what
+    the reply can say)."""
+    before = SESSION.board or {}
+    cur = {k: v for k, v in (_direction() or {"text": ""}).items() if k != "voiceover"}
+    direction = {**cur, "voiceover": script}
+    ops: list[dict] = []
+    opt = None
+    if script.get("lines"):
+        opt = next((o for o in _make_proposals(direction)["options"] if o["key"] == "voice"), None)
+        if opt is None:
+            raise HTTPException(409, "Nothing usable was cut yet, so there's nothing to follow the voice with.")
+        ops.append({"op": "choose_option", "option": "voice", "snapshot": _voiceover_snapshot(opt, before, span)})
+        if before.get("look"):
+            ops.append({"op": "set_look", "look": before["look"]})   # the look stays
+        if before.get("overlay_style"):
+            ops.append({"op": "overlay_style", **before["overlay_style"], "source": "voiceover"})
+        if (before.get("music") or {}).get("track"):
+            m = {k: v for k, v in before["music"].items() if k != "duck"}   # the old ducks were the old cut's
+            ops.append({"op": "set_music", **m})
+        ops += voiceover.strip_ops(script)
+        caps, doubted = voiceover.caption_ops(script)
+        ops += caps
+    else:
+        if not before:
+            raise HTTPException(409, "Choose a story first.")
+        ops += new_strip_only or voiceover.strip_ops(script)
+        doubted = 0
+    n, gaps = len(script.get("lines") or []), (opt or {}).get("gaps") or []
+    empty = len({g["line"] for g in gaps})
+    info = {"lines": n, "empty": empty, "doubted": doubted, "matched": n - empty}
+    t = SESSION.add({"kind": "direct", "text": how, "ops": ops, "direction": direction}, CATALOG["cat"], _make_proposals)
+    return t, info
+
+
+def _voiceover_reply(script: dict, info: dict) -> str:
+    n, empty, doubted = info["lines"], info["empty"], info["doubted"]
+    how = {"measured": "timed from your recording", "estimated": "timed from your subtitles",
+           "text_only": "timed from the words"}[script["timing"]]
+    if script.get("recorded"):
+        how = "recorded over the picture"
+    reply = f"Your voiceover sets the time: {n} line{'s' * (n != 1)}, {how}. "
+    reply += (f"{n - empty} matched to footage; {empty} left as empty space{'s' * (empty != 1)} on the timeline — "
+              "drag a clip from Media onto each." if empty else "Every line found footage.")
+    if script.get("takes") or script["source"] == "recording":
+        reply += " Your voice plays on its own strip under the picture; music sits under it."
+    if doubted:
+        reply += f" {doubted} word{'s' * (doubted != 1)} weren't heard clearly — check them under Captions."
+    return reply
+
+
+def _voiceover_event(t: bd.Turn, script: dict, info: dict, **more) -> None:
+    pr = PROJECT["p"]
+    if pr is not None:
+        pr.events.append({"kind": "voiceover", "at": time.time(), "turn": t.id, "source": script["source"],
+                          "timing": script["timing"], "lines": info["lines"], "gaps": info["empty"],
+                          "doubted": info["doubted"], "skipped": list(t.skipped), **more})
+
+
 @app.post("/api/voiceover")
 def api_voiceover(req: VoiceoverReq) -> dict:
-    """The creator's own narration becomes the spine of the edit, as one
-    undoable turn on the working board (ops, never a regenerated board):
-    the voice proposal is chosen (each line holds the screen for as long as
-    it's said; lines nothing filmed shows stay empty spaces), a recording
-    goes on its own sound strip under the picture (music ducks under it),
-    and the narration's words go on as subtitles -- heard ones marked where
-    the recogniser doubted a word. The look and the music the edit had stay.
-    A recording is transcribed on this Mac; elsewhere it says so and a
-    subtitle file or the script still works. No model writes or picks."""
+    """The creator's own narration becomes the spine of the edit: a recording
+    (heard on this Mac; elsewhere it says so and a subtitle file or the
+    script still works) or the words, as one undoable turn (_voiceover_turn).
+    No model writes or picks. A new one replaces the takes recorded in the
+    app, as it replaces any voiceover before it."""
     if not CLIPS:
         raise HTTPException(400, "drop some clips in first")
     if WORKFLOW.state not in ("story", "styling"):
@@ -2488,43 +2579,85 @@ def api_voiceover(req: VoiceoverReq) -> dict:
     else:
         raise HTTPException(400, "bring a recording, the subtitles or the script")
     with LOCK:
-        before = SESSION.board or {}
-        cur = {k: v for k, v in (_direction() or {"text": ""}).items() if k != "voiceover"}
-        direction = {**cur, "voiceover": script}
-        opt = next((o for o in _make_proposals(direction)["options"] if o["key"] == "voice"), None)
-        if opt is None:
-            raise HTTPException(409, "Nothing usable was cut yet, so there's nothing to follow the voice with.")
-        ops: list[dict] = [{"op": "choose_option", "option": "voice"}]
-        if before.get("look"):
-            ops.append({"op": "set_look", "look": before["look"]})   # the look stays
-        if before.get("overlay_style"):
-            ops.append({"op": "overlay_style", **before["overlay_style"], "source": "voiceover"})
-        if (before.get("music") or {}).get("track"):
-            m = {k: v for k, v in before["music"].items() if k != "duck"}   # the old ducks were the old cut's
-            ops.append({"op": "set_music", **m})
-        if script["source"] == "recording":
-            ops.append({"op": "add_audio", "path": script["file"], "dur": script["duration"], "at": 0.0,
-                        "name": VOICE_NAME, "role": "voice"})
-        caps, doubted = voiceover.caption_ops(script)
-        ops += caps
-        n, gaps = len(script["lines"]), opt.get("gaps") or []
-        empty = len({g["line"] for g in gaps})
-        how = {"measured": "timed from your recording", "estimated": "timed from your subtitles",
+        how = {"measured": "timed from your recording", "estimated": "from your subtitles",
                "text_only": "timed from the words"}[script["timing"]]
-        reply = f"Your voiceover sets the time: {n} line{'s' * (n != 1)}, {how}. "
-        reply += (f"{n - empty} matched to footage; {empty} left as empty space{'s' * (empty != 1)} on the timeline — "
-                  "drag a clip from Media onto each." if empty else "Every line found footage.")
-        if script["source"] == "recording":
-            reply += " The recording plays on its own strip under the picture; music sits under it."
-        if doubted:
-            reply += f" {doubted} word{'s' * (doubted != 1)} weren't heard clearly — check them under Captions."
-        t = SESSION.add({"kind": "direct", "text": f"Voiceover: {n} lines, {how}", "ops": ops,
-                         "direction": direction, "reply": reply}, CATALOG["cat"], _make_proposals)
-        pr = PROJECT["p"]
-        if pr is not None:
-            pr.events.append({"kind": "voiceover", "at": time.time(), "turn": t.id, "source": script["source"],
-                              "timing": script["timing"], "lines": n, "gaps": empty, "doubted": doubted,
-                              "skipped": list(t.skipped)})
+        t, info = _voiceover_turn(script, f"Voiceover: {len(script['lines'])} lines, {how}")
+        t.reply = _voiceover_reply(script, info)
+        _voiceover_event(t, script, info)
+        return _session()
+
+
+TAKE_EXT = {"audio/webm": ".webm", "video/webm": ".webm", "audio/ogg": ".ogg", "audio/mp4": ".m4a",
+            "audio/aac": ".aac", "audio/wav": ".wav", "audio/x-wav": ".wav", "audio/mpeg": ".mp3"}
+MIN_TAKE_S = 0.4
+
+
+@app.post("/api/voiceover/record")
+async def api_voiceover_record(request: Request) -> dict:
+    """One hold of the record button (Voiceover.tsx): the take the browser
+    recorded, spoken over the picture from edit second `x-at`. The original
+    is kept in the project's own folder and converted to the 16 kHz wav the
+    recogniser reads; then the same path as a dropped recording: heard on
+    this Mac, the lines through voiceover.py, the take on a sound strip at
+    the second it was recorded from, subtitles as heard captions, one
+    undoable turn. A take over an earlier one replaces that stretch. Where
+    there's no recogniser the take is still placed and the reply says so."""
+    if PROJECT["p"] is None:
+        raise HTTPException(409, "open a video first")
+    if WORKFLOW.state not in ("story", "styling"):
+        raise HTTPException(409, "Look over what was cut first — approve it, then we’ll build the story.")
+    try:
+        at = max(0.0, float(request.headers.get("x-at") or 0.0))
+    except ValueError as e:
+        raise HTTPException(400, "x-at is the second the take started at") from e
+    mime = (request.headers.get("x-type") or request.headers.get("content-type") or "").split(";")[0].strip().lower()
+    ext = TAKE_EXT.get(mime) or (Path(unquote(request.headers.get("x-relpath", ""))).suffix.lower() or ".webm")
+    loc = request.headers.get("x-locale") or subtitles.locale_for((_direction() or {}).get("text", ""))
+    if loc not in speech.LOCALES:
+        raise HTTPException(422, "the language is en-US or zh-CN")
+    pr = PROJECT["p"]
+    folder = pj.folder(pr.id) / "voiceover"
+    folder.mkdir(parents=True, exist_ok=True)
+    n = sum(1 for e in pr.events if e.get("kind") == "voiceover" and e.get("how") == "recorded") + 1
+    raw = folder / f"take-{n:03d}-{uuid.uuid4().hex[:6]}{ext}"
+    with open(raw, "wb") as fh:
+        async for chunk in request.stream():
+            fh.write(chunk)
+    wav = raw.with_suffix(".wav")
+    p = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(raw), "-vn", "-ac", "1", "-ar", str(speech.SR),
+                        "-c:a", "pcm_s16le", str(wav)], capture_output=True, text=True)
+    dur = voiceover.duration_of(str(wav)) if p.returncode == 0 else 0.0
+    if dur < MIN_TAKE_S:
+        raw.unlink(missing_ok=True)
+        wav.unlink(missing_ok=True)
+        raise HTTPException(400, "That take was too short to use — hold the button while you talk.")
+    rec = {"id": "vo" + hashlib.sha1(str(wav).encode()).hexdigest()[:10], "name": raw.name, "path": str(wav), "duration": dur}
+    rows, why = [], None
+    try:
+        rows = await asyncio.get_running_loop().run_in_executor(None, speech.transcribe, rec, loc)
+    except speech.SpeechError as e:
+        why = str(e)
+    with LOCK:
+        cur = (_direction() or {}).get("voiceover") or {}
+        takes = list(cur.get("takes") or []) if cur.get("recorded") else []
+        new = voiceover.take(n, rows, at, dur, str(wav), str(raw))
+        takes = voiceover.merge_takes(takes, new)
+        script = voiceover.script_of_takes(takes)
+        text = f"Take {n}: {voiceover._mmss(at)}, {dur:.1f}s" + ("" if rows else " (not heard)")
+        strip_only = voiceover.strip_ops(script) if not takes[:-1] else [
+            o for o in voiceover.strip_ops(script) if o["at"] == new["at"] and o["path"] == new["path"]]
+        t, info = _voiceover_turn(script, text, span=(at, at + dur), new_strip_only=strip_only)
+        where = f"at {voiceover._mmss(at)}"
+        if rows:
+            heard = len(new["lines"])
+            t.reply = (f"Take {n} recorded {where}, {dur:.1f} s: {heard} line{'s' * (heard != 1)} heard. "
+                       + _voiceover_reply(script, info))
+        else:
+            t.reply = (f"Take {n} is under the picture {where}, {dur:.1f} s. "
+                       + (why if why and "macOS" in why else "Nothing was heard in it.")
+                       + " Type its lines under Add a voiceover… and the picture will follow them.")
+        _voiceover_event(t, script, info, how="recorded", take=n, at_s=round(at, 3), seconds=round(dur, 3),
+                         heard=bool(rows), why=why)
         return _session()
 
 

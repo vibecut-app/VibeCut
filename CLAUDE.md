@@ -966,6 +966,41 @@ The promise to a user is therefore *not* "this will be beautiful." It is
     `tests/test_voiceover_app.py` (a `say`-made narration through the API,
     export audio checked against it; needs macOS for the hearing part),
     `design/eval/2026-10-26-voiceover.png`.
+    **Hold to record** (the user, 2026-10-26: "press hold and do a voice
+    over"; `HoldToRecord` in `Voiceover.tsx`, in the Audio tab with nothing
+    clicked and at the top of the dialog): press and hold (or hold R, taken
+    in the capture phase so the timeline's keys never see it) = the picture
+    plays from the playhead with its own sound at `transport.QUIET` 0.2
+    (`setQuiet`), the mic is live with a level meter, `MediaRecorder`
+    records; release = both stop and the take goes as one file to
+    `POST /api/voiceover/record` (headers `x-at` = the playhead second,
+    `x-type`, `x-locale`). The original is kept in the project's own folder
+    (`projects.folder(pid)/voiceover/take-NNN.*`), converted with ffmpeg to
+    the 16 kHz wav the recogniser reads, heard on this Mac, and lands by the
+    same path as a dropped recording: `voiceover.take` (lines in edit time),
+    `merge_takes` (a take over an earlier one replaces that stretch: the
+    older strip is trimmed to the pieces before and after, ≥ `MIN_PIECE_S`
+    0.3 s, its lines under the new take dropped), `script_of_takes` (the
+    takes together are the script, `recorded`, timing `measured`: the one
+    case the picture is locked to the voice, and the proposal's note says
+    so; SRT stays `estimated`, a script `text_only`), one strip per take
+    piece at its second (`strip_ops`, `add_audio` with a `start` / `end`
+    window), subtitles as heard captions, one undoable turn
+    (`app._voiceover_turn`; `_voiceover_snapshot` keeps the creator's own
+    shots on the lines the new take didn't cover). Each take is a
+    `voiceover` event (`how: recorded`, `at_s`, `seconds`, `heard`). The
+    mic refused: said under the button, the drop / script way stays. No
+    recogniser: the take still goes under the picture, the reply says
+    macOS and offers typing the lines; a take under `MIN_TAKE_S` 0.4 s is
+    refused. `tests/test_voiceover_record.py` (a `say`-made take posted as
+    held from 3.0 s: strip at 3.0, lines heard, export audio carries it
+    from 3.0 and not from 0, a second take trims the first, Undo, no
+    recogniser). `MediaRecorder` can't be driven headless and the Browser
+    pane blocks the mic, so the walk-through posted the take to the
+    endpoint and shows the refusal line under the button
+    (`design/eval/2026-10-26-voiceover-record.jpg`, `…-take.png`); the
+    recording itself is not yet tried by hand. Priors: QUIET, MIN_PIECE_S,
+    MIN_TAKE_S.
 
 - **Launch log** (`web/backend/launchlog.py`, `/api/exports/{n}/verdict`,
   the question in `Export.tsx`; launch checklist, 2026-10-11): the one

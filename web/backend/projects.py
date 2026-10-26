@@ -144,6 +144,14 @@ def set_open(pid: str | None) -> None:
         _write_settings(s)
 
 
+def folder(pid: str) -> Path:
+    """The project's own files (a recorded voiceover's takes), beside its record."""
+    _path(pid)   # validates the id
+    d = DIR / pid
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
 def load(pid: str) -> Project:
     p = _path(pid)
     try:
