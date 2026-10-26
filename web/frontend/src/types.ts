@@ -72,7 +72,7 @@ export type Option = {
   same_order_as_time: number | null
   beats: Beat[]
   // the voiceover proposal only
-  timing?: 'estimated' | 'text_only'
+  timing?: 'measured' | 'estimated' | 'text_only'
   gaps?: { line: number; text: string; at: number; dur: number; reason: string }[]
 }
 export type Proposals = {
@@ -138,7 +138,9 @@ export type TimelineData = { fps: number; total: number; items: SeqItem[]; targe
   // sits in the edit, its level, and which shots now play silent.
   audio?: { strips: SoundStrip[]; off: string[] } }
 export type SoundStrip = { id: string; at: number; dur: number; gain: number; mute: boolean
-  clip_id: string; shot: string; src_start: number; n: number | null; fade_in: number; fade_out: number }
+  // taken off a shot (clip_id, shot, n), or the creator's own file (name; role 'voice' = the music ducks under it)
+  clip_id: string | null; shot: string | null; src_start: number; n: number | null; fade_in: number; fade_out: number
+  name?: string | null; role?: string | null }
 
 // Words on screen. Anchored to the edit, its end, a part or a shot; the
 // server resolves each to sequence time (start/end) for drawing.
@@ -275,7 +277,11 @@ export type Session = {
   llm: boolean
   ai_spent?: number       // dollars AI has cost on this video (chat answers + AI-planned Makes)
   preferences: Preferences
-  voiceover: { source: string; timing: 'estimated' | 'text_only'; lines: number; total: number } | null
+  // The voiceover the edit follows (backend voiceover.py): where its timing came from, the
+  // lines nothing filmed shows (gaps), its sound strip and how many empty spaces are left now.
+  voiceover: { source: string; timing: 'measured' | 'estimated' | 'text_only'; lines: number; total: number
+    name: string | null; following: boolean; gaps: { line: number; text: string; at: number; dur: number; reason: string }[]
+    strip: string | null; empty_now: number } | null
   overlays: Overlays
   graphics?: Graphics
   project: ProjectMeta | null

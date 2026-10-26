@@ -11,6 +11,7 @@ import { Remix } from './components/Remix'
 import { BorrowStyle } from './components/BorrowStyle'
 import { Overlays } from './components/Overlays'
 import { TalkCut } from './components/TalkCut'
+import { VoiceoverDialog, VoiceoverRow } from './components/Voiceover'
 import { Keys } from './components/Keys'
 import { Player } from './components/Player'
 import { PauseChat } from './components/PauseChat'
@@ -142,6 +143,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
   const [remixing, setRemixing] = useState(false)
   const [referencing, setReferencing] = useState(false)
   const [talkOpen, setTalkOpen] = useState(false)
+  const [voOpen, setVoOpen] = useState(false)   // Add a voiceover… (Voiceover.tsx)
   const [more, setMore] = useState(false)
   const [chatOpen, setChatOpen] = useState(false)     // narrow screens: the chat as a drawer
   const [restart, setRestart] = useState(false)
@@ -1010,6 +1012,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
     const it = tl.items.find((x) => x.key === menu.key)
     if (menu.kind === 'gap') {
       return { title: `Empty space · ${it ? (it.seq_end - it.seq_start).toFixed(1) : '?'}s`, items: [
+        { label: 'To fill it, drag a clip from Media onto it', disabled: true, onClick: () => {} },
         { label: 'Close up this empty space', onClick: () => run([{ op: 'drop_shot', shot: menu.key }], 'You closed up an empty space') },
         { label: 'Keep it', onClick: () => {} },
       ] }
@@ -1194,6 +1197,9 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
     setPeek(null)
   }
   const openTalk = () => { transport.stop(); stopQueue(); setMenu(null); setLevel('story'); setTalkOpen(true) }
+  const openVoiceover = () => { transport.stop(); setMenu(null); setMore(false); setVoOpen(true) }
+  // a shot from Media dropped on an empty space takes its seconds (board.fill_gap), so the voice's timing holds
+  const fillGap = (shotId: string, gapKey: string) => run([{ op: 'fill_gap', gap: gapKey, shot: shotId }], 'You filled an empty space from Media')
   const openExport = () => { transport.stop(); videoRef.current?.pause(); stopQueue(); setMenu(null); setExporting(true) }
   const openRemix = () => { transport.stop(); videoRef.current?.pause(); stopQueue(); setMenu(null); setReferencing(false); setRemixing(true) }
   const remixDone = async () => { await refresh(); setPeek(null); setWatching(true); setLevel('frames') }
@@ -1414,6 +1420,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                onLineLook={(role, look, label) => ovSel && run([{ op: 'edit_overlay', overlay: ovSel.id, lines: { [role]: look } }], label)}
                looks={ovData.look ? { id: ovData.look.id, all: ovData.look.all } : null}
                music={musicNode}
+               voiceover={session?.board ? <VoiceoverRow current={session.voiceover ?? null} onOpen={openVoiceover} /> : null}
                video={session?.board ? (
                  <div className="space-y-2">
                    <LengthButton wide total={tl.total} onDone={(r) => { setSession(r); offerUndo(r); note(r.length_note) }} />
@@ -1453,7 +1460,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                onCloseGap={() => { if (!selItem) return; run([{ op: 'drop_shot', shot: selItem.key }], 'You closed up an empty space'); setSelected(null) }}
                onExtract={() => selItem && run([{ op: 'extract_audio', shot: selItem.key }], `You took the sound off shot ${selItem.n}`)}
                onStrip={(patch, label) => selStrip && run([{ op: 'edit_audio', audio: selStrip.id, ...patch }], label)}
-               onStripDelete={() => { if (!selStrip) return; run([{ op: 'drop_audio', audio: selStrip.id }], `You deleted the sound of shot ${selStrip.n ?? ''}`); setSelAudio(null) }}
+               onStripDelete={() => { if (!selStrip) return; run([{ op: 'drop_audio', audio: selStrip.id }], selStrip.role === 'voice' ? 'You took the voiceover off' : `You deleted the sound of shot ${selStrip.n ?? ''}`); setSelAudio(null) }}
                onCaptions={setCaptions} onCaptionPick={(id) => setSelOverlay(id)}
                onCaptionStyle={(patch, label) => run([{ op: 'overlay_style', ...patch }], label)}
                onJoin={(op, label) => run([{ op: 'set_transition', ...(op.all || !pickedJoin ? {} : { shot: pickedJoin.after }), ...op }], label)}
@@ -1499,7 +1506,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
              } catch (e) { note((e as Error).message) }
            }} />
   ) : side === 'text' ? <>
-    {panelHead('Text', <Button size="sm" aria-pressed={!!ovData.items.length} onClick={toggleCaptions}>{ovData.items.length ? 'Turn captions off' : 'Turn captions on'}</Button>)}
+    {panelHead('Text', <Button size="sm" aria-pressed={!!ovData.items.length} onClick={() => setCaptions(ovData.items.length ? 'off' : 'describe')}>{ovData.items.length ? 'Turn captions off' : 'Turn captions on'}</Button>)}
     <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">{overlaysPanel}</div>
   </> : side === 'music' ? <>
     {panelHead('Music')}
@@ -1599,6 +1606,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                 { label: 'Other stories…', hint: 'The same clips told another way', disabled: !session?.proposals || !session?.board || shown !== 'story', onClick: () => { transport.stop(); setOthersOpen(true); setLevel('story') } },
                 { label: 'Feel like a video you love…', hint: 'Its pace, cuts and colour, never its frames', disabled: !clips.length || shown !== 'story', onClick: () => { transport.stop(); setMenu(null); setReferencing(true) } },
                 { label: 'Talking to camera…', hint: caps.speech ? 'Transcribe on this Mac, cut pauses and retakes' : 'Needs macOS 26 with the Xcode command-line tools', disabled: !caps.speech || !clips.length, onClick: openTalk },
+                { label: 'Add a voiceover…', hint: caps.speech ? 'Your narration sets the time, heard on this Mac' : 'Subtitles or a script; hearing a recording needs macOS 26', disabled: !session?.board, onClick: openVoiceover },
                 { label: 'Build a short from reference reels…', hint: caps.links ? 'Their pace and length, your clips, free music' : 'Links need yt-dlp; files work', disabled: !clips.length, onClick: openRemix },
                 { label: 'All your videos', onClick: () => go({ kind: 'projects' }) },
                 { label: 'Start this video over…', hint: 'Clears the footage list and the story; files stay', danger: true, disabled: !clips.length, onClick: () => setRestart(true) },
@@ -1744,7 +1752,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                           // a shot's tools are the inspector; only an empty space gets a menu too
                           if (key && anchor && it?.kind === 'gap') setMenu({ kind: 'gap', key, anchor })
                         }}
-                        onReorder={reorder} onInsertShot={insertShot} onClear={clear} onHelp={() => setHelp(true)}
+                        onReorder={reorder} onInsertShot={insertShot} onFillGap={fillGap} onClear={clear} onHelp={() => setHelp(true)}
                         onSplit={cut} onDelete={() => deleteSelection(false)} onTap={backToVideo}
                         overlays={ovData.items} graphics={art} selectedOverlay={selOverlay}
                         onSelectOverlay={(id) => (isArt(id) ? selectArt(id) : selectOverlay(id))}
@@ -1761,7 +1769,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                         onSelectMusic={() => { setSelected(null); setSelAudio(null); setSelJoin(null); setInsTab('audio') }}
                         onAudioMove={(id, at) => {
                           const a = tl.audio?.strips.find((x) => x.id === id)
-                          run([{ op: 'edit_audio', audio: id, at }], `You moved the sound of shot ${a?.n ?? ''} to ${clock(at)}`)
+                          run([{ op: 'edit_audio', audio: id, at }], `You moved ${a?.name ? a.name.toLowerCase() : `the sound of shot ${a?.n ?? ''}`} to ${clock(at)}`)
                         }} />
             </div>
             {undoable && <UndoToast text={undoable.text} lift={layout.timeline + 28} onUndo={() => { toggle(undoable.turn); setUndoable(null) }} />}
@@ -1806,6 +1814,9 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                             onClose={() => { setExporting(false); api.session().then(setSession).catch(() => {}); afterExport() }} />}
       {askProfile && <ProfileAsk start={askProfile} current={profileNow} style={ovData.style} from={shotThumb(shotItems[0])} to={shotThumb(shotItems[1])}
                                  folder={folder} keepWhy={saveWhy} onKeep={keepResource} onDone={() => setAskProfile(null)} />}
+      {voOpen && <VoiceoverDialog canHear={caps.speech} current={session?.voiceover ?? null}
+                                  locale={/[\u3040-\u30ff\u3400-\u9fff]/.test(session?.project?.name ?? '') ? 'zh-CN' : 'en-US'}
+                                  onDone={(s) => { setSession(s); offerUndo(s); note(s.turns.at(-1)?.reply ?? '') }} onClose={() => setVoOpen(false)} />}
       {remixing && <Remix onClose={() => { setRemixing(false); setFrontLinks(null) }} onDone={remixDone} canLinks={caps.links}
                           initialLinks={frontLinks ?? ''} autoStart={!!frontLinks} />}
       {referencing && <BorrowStyle onClose={() => setReferencing(false)} onRemix={openRemix}

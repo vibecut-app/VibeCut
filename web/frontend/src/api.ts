@@ -183,7 +183,12 @@ export const api = {
   momentChat: (t: number, message: string, history: { who: 'you' | 'ai'; text: string }[], ai_ok?: number | null) =>
     j<MomentAnswer>(post('/api/moment/chat', { t, message, history, ai_ok: ai_ok ?? null })),
   toggle: (turn: number) => j<Session>(post(`/api/turns/${turn}/toggle`, {})),
-  voiceover: (text: string) => j<Session>(post('/api/voiceover', { text })),
+  // a recording on this Mac (path, from voiceoverUpload), or the subtitles / script (text)
+  voiceover: (req: { text?: string; path?: string; locale?: string }) => j<Session>(post('/api/voiceover', req)),
+  voiceoverUpload: (file: File) =>
+    j<{ path: string; duration: number; name: string }>(fetch('/api/voiceover/upload', {
+      method: 'POST', body: file, headers: { 'x-relpath': encodeURIComponent(file.name) },
+    })),
   suggest: (req: { id: string; klass: PrefClass | 'rejected'; rule?: string; scope?: string; counter?: string }) => j<Session>(post('/api/preferences/suggest', req)),
   classify: (req: { turn: number; klass: PrefClass; rule?: string; scope?: string; counter?: string; reason?: string }) =>
     j<Session>(post('/api/preferences/classify', req)),

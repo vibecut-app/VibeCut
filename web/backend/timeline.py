@@ -146,13 +146,16 @@ def build(board: dict | None, clips: dict[str, dict], track: music.Track | None)
 
 
 def audio_lane(board: dict | None, items: list[dict]) -> dict:
-    """Sound taken off shots (board.extract_audio), as the timeline draws it:
-    a strip under the picture at its place, and which shots now play silent."""
+    """Sound taken off shots (board.extract_audio) and the creator's own
+    files (board.add_audio: a voiceover), as the timeline draws them: a strip
+    under the picture at its place, and which shots now play silent."""
     snd = (board or {}).get("sound") or {}
     num = {it["key"]: it["n"] for it in items}
     strips = [{"id": x["id"], "at": x["at"], "dur": round((x["end"] - x["start"]) / (x.get("speed") or 1.0), 4), "gain": x["gain"],
-               "mute": x["mute"], "clip_id": x["shot"].split(":")[0], "shot": x["shot"],
-               "src_start": x["start"], "n": num.get(x["from"]),
+               "mute": x["mute"], "clip_id": x["shot"].split(":")[0] if x.get("shot") else None, "shot": x.get("shot"),
+               "src_start": x["start"], "n": num.get(x.get("from")),
+               # the creator's own file (a voiceover): its name, and that the music ducks under it
+               "name": x.get("name"), "role": x.get("role"),
                "fade_in": x.get("fade_in", 0.0), "fade_out": x.get("fade_out", 0.0)}
               for x in snd.get("strips") or []]
     return {"strips": strips, "off": [k for k in snd.get("off") or [] if k in num]}

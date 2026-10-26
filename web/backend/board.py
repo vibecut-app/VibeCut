@@ -20,6 +20,7 @@ exact even after the proposals or the shelf change.
 from __future__ import annotations
 
 import copy
+import os
 import time
 from dataclasses import dataclass, field
 
@@ -53,8 +54,13 @@ OVERLAY_OPS = ("add_overlay", "edit_overlay", "drop_overlay", "overlay_style")
 # A shot's own sound taken off onto its own strip under the picture (the
 # "extract audio" every editor has): then it can be moved, made louder or
 # quieter, muted or deleted on its own. From the timeline, never chat.
-SOUND_OPS = ("extract_audio", "edit_audio", "drop_audio")
+# add_audio: a sound file of the creator's own (their voiceover) on a strip of
+# its own; `role: "voice"` makes the music duck under it (audiomix).
+SOUND_OPS = ("extract_audio", "edit_audio", "drop_audio", "add_audio")
 OPS = OPS + SOUND_OPS
+# An empty space (a voiceover line nothing matched) filled by hand from
+# Media: the shot takes the gap's seconds, so the voice's timing holds.
+OPS = OPS + ("fill_gap",)
 # Graphic animations drawn over the footage (graphics.py): same log, same
 # undo, anchored like captions. From the Graphic animations tab, never chat.
 GRAPHIC_OPS = ("add_graphic", "edit_graphic", "drop_graphic")
@@ -363,6 +369,24 @@ def _sound_op(b: dict, op: dict, kind: str, new_id) -> None:
     place in the edit (sequence seconds), like an unlinked audio clip: it
     stays where it was put when shots before it change."""
     snd = b.setdefault("sound", {"off": [], "strips": []})
+    if kind == "add_audio":
+        # The creator's own recording (a voiceover) on its own strip, from
+        # the file: not cut out of any shot, so nothing goes silent.
+        path = str(op.get("path") or "")
+        if not path or not os.path.isfile(path):
+            raise OpError("the recording isn't on this Mac any more")
+        dur = float(op.get("dur") or 0.0)
+        if dur <= 0:
+            raise OpError("that recording has no sound in it")
+        sid = op.get("id") or new_id()
+        op["id"] = sid
+        strip = {"id": sid, "path": path, "name": str(op.get("name") or os.path.basename(path))[:80],
+                 "start": 0.0, "end": round(dur, 3), "at": round(max(0.0, float(op.get("at") or 0.0)), 3),
+                 "gain": round(max(0.0, min(AUDIO_GAIN_MAX, float(op.get("gain", 1.0)))), 3), "mute": False}
+        if op.get("role"):
+            strip["role"] = str(op["role"])
+        snd["strips"].append(strip)
+        return
     if kind == "extract_audio":
         k = op.get("shot")
         beat, i = _where(b, k)
@@ -404,6 +428,34 @@ def _sound_op(b: dict, op: dict, kind: str, new_id) -> None:
                 strip[f] = v
             else:
                 strip.pop(f, None)
+
+
+def _fill_gap(b: dict, op: dict, cat: Catalog) -> None:
+    """An empty space takes a shot from Media: the shot's window of the gap's
+    length (around its best moment) replaces the gap, so the part -- and the
+    voiceover line it follows -- stays exactly as long. A shot shorter than
+    the gap fills what it can and the rest stays empty, honestly."""
+    beat, i = _where(b, op.get("gap"))
+    g = beat["shots"][i]
+    if not is_gap(g):
+        raise OpError("only an empty space can be filled")
+    sid = op.get("shot")
+    if sid not in cat.shots:
+        raise OpError(f"no shot {sid!r} on the shelf")
+    s = cat.shots[sid]
+    want = seq_dur(g)
+    dur = min(want, s.end - s.start)
+    best = cat.best_t.get(sid, (s.start + s.end) / 2)
+    c = min(max(best, s.start), s.end)
+    a = min(max(s.start, c - dur / 2), s.end - dur)
+    entry = {"id": sid, "start": round(a, 3), "end": round(a + dur, 3)}
+    if sid in _on_board(b):
+        entry["key"] = _fresh_key(b, sid)
+    op["key"] = key(entry)
+    beat["shots"][i] = entry
+    left = want - dur
+    if left >= FRAME:
+        beat["shots"].insert(i + 1, _gap(_fresh_key(b, g["key"]), left))
 
 
 def _prune(board: dict) -> None:
@@ -525,6 +577,10 @@ def apply(board: dict | None, op: dict, cat: Catalog, proposals: dict | None,
 
     if kind in SOUND_OPS:
         _sound_op(b, op, kind, new_id)
+        return b, op
+
+    if kind == "fill_gap":
+        _fill_gap(b, op, cat)
         return b, op
 
     if kind == "set_look":
@@ -1009,9 +1065,14 @@ def _describe_sound(a: dict | None, b: dict | None) -> list[dict]:
     sa = {x["id"]: x for x in (a.get("sound") or {}).get("strips", [])}
     sb_ = {x["id"]: x for x in (b.get("sound") or {}).get("strips", [])}
     for i in sb_.keys() - sa.keys():
-        lines.append({"kind": "sound", "shot": sb_[i]["from"], "text": "Took a shot's sound off onto its own strip"})
+        if sb_[i].get("path"):
+            lines.append({"kind": "sound", "text": f"Your voiceover is on its own strip under the picture ({sb_[i].get('name', '')})"
+                          if sb_[i].get("role") == "voice" else f"Added a sound ({sb_[i].get('name', '')}) on its own strip"})
+        else:
+            lines.append({"kind": "sound", "shot": sb_[i]["from"], "text": "Took a shot's sound off onto its own strip"})
     for i in sa.keys() - sb_.keys():
-        lines.append({"kind": "sound", "text": "Deleted a sound strip (its shot stays silent)"})
+        lines.append({"kind": "sound", "text": "Deleted your voiceover's strip" if sa[i].get("role") == "voice"
+                      else "Deleted a sound strip" + ("" if sa[i].get("path") else " (its shot stays silent)")})
     for i in sa.keys() & sb_.keys():
         x, y = sa[i], sb_[i]
         if x["mute"] != y["mute"]:

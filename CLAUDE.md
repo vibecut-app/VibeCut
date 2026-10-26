@@ -937,6 +937,35 @@ The promise to a user is therefore *not* "this will be beautiful." It is
     live in `$VIBECUT_CACHE/preferences.json`.
   - **Voiceover mode** (`web/backend/voiceover.py`): opt-in fourth proposal
     from the creator's SRT or script. See the amended non-goal below.
+    **Reachable and complete since 2026-10-26** (the Audio tab with nothing
+    clicked, "Add a voiceover…", also under the name menu; `Voiceover.tsx`):
+    a recording (any sound or video file) is uploaded to the cache
+    (`/api/voiceover/upload`) and heard on this Mac (`speech.transcribe`,
+    nothing leaves it; `voiceover.from_transcript`: one line per sentence,
+    split again at a pause ≥ `LINE_PAUSE_S` 0.8 s, timing `measured`), or
+    the subtitles / script are pasted as before. `POST /api/voiceover {path |
+    text, locale}` lands one undoable turn of ops on the working board, never
+    a regenerated one: `choose_option voice` (each part exactly as long as
+    its line), the look, caption style and music the edit had, the recording
+    on its own sound strip (`board.add_audio`, `role: voice`, name "Your
+    voiceover"; `audiomix._place` reads the file, `strips_of` carries it)
+    with the music ducked under it wherever it plays (`audiomix.render`
+    adds `[at, end, bed.TALK_DUCK]` to the bed's ducks; preview and export
+    alike), and the narration's words as captions anchored to the edit at
+    the voice's seconds (`voiceover.caption_ops`: heard lines broken by
+    `subtitles.lines`, marked `heard` with the `unsure` words; a file's or
+    script's lines shown as written). A line nothing filmed shows stays an
+    **empty space** on the timeline carrying the line's words, listed under
+    Audio › Voiceover; a clip dragged from Media onto it is `board.fill_gap`
+    (the shot's window of the gap's length around its best moment, so the
+    line stays as long; a shorter shot leaves the rest empty). Not a Mac:
+    the dialog says hearing needs macOS 26 and still takes subtitles or a
+    script. No model writes or picks anything. Every number (the pause, the
+    caption tail, the duck) is a prior; the recogniser's line breaks are
+    not yet judged against a creator's real narration.
+    `tests/test_voiceover_app.py` (a `say`-made narration through the API,
+    export audio checked against it; needs macOS for the hearing part),
+    `design/eval/2026-10-26-voiceover.png`.
 
 - **Launch log** (`web/backend/launchlog.py`, `/api/exports/{n}/verdict`,
   the question in `Export.tsx`; launch checklist, 2026-10-11): the one

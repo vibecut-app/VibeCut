@@ -345,9 +345,17 @@ def render(items: list[dict], clips: dict, *, joins: list[dict] | None = None,
             out[a:z] += seg[a - q0:z - q0]
 
     for st in (sound or {}).get("strips") or []:
-        _place(out, st, clips, original)
+        if not _place(out, st, clips, original) and st.get("path"):
+            notes.append(f"Couldn't read the sound file {os.path.basename(st['path'])}, so it isn't in the mix.")
 
-    m = music or {}
+    m = dict(music or {})
+    # The creator's own voice (a voiceover strip) is talking the music must
+    # sit under, the way the bed ducks under talking in a shot: wherever the
+    # strip plays, the music drops to its `duck` share (bed.TALK_DUCK).
+    under = [[float(st["at"]), float(st["at"]) + (float(st["src"][1]) - float(st["src"][0])) / float(st.get("speed") or 1.0),
+              float(st["duck"])] for st in (sound or {}).get("strips") or [] if st.get("duck")]
+    if under:
+        m["duck"] = list(m.get("duck") or []) + under
     if m.get("path"):
         track = decode(m["path"])
         if track is not None:
@@ -372,25 +380,29 @@ def render(items: list[dict], clips: dict, *, joins: list[dict] | None = None,
     return out, notes
 
 
-def _place(out: np.ndarray, st: dict, clips: dict, original: float) -> None:
-    """One extracted strip into the mix: its own source seconds at its own
-    place, micro-faded at both ends (it was cut out of a longer sound)."""
-    c = clips.get(st["clip_id"])
-    snd = decode(c["path"]) if c else None
-    if snd is None or st["gain"] <= 0:
-        return
+def _place(out: np.ndarray, st: dict, clips: dict, original: float) -> bool:
+    """One strip into the mix: its own source seconds at its own place,
+    micro-faded at both ends (it was cut out of a longer sound). A strip
+    taken off a shot reads the clip; one of the creator's own files (a
+    voiceover, `path`) reads that file. -> whether the file could be read."""
+    path = st.get("path") or ((clips.get(st.get("clip_id")) or {}).get("path"))
+    snd = decode(path) if path else None
+    if snd is None:
+        return False
+    if st["gain"] <= 0:
+        return True
     q0 = int(round(st["at"] * SR))
     speed = float(st.get("speed") or 1.0)
     if abs(speed - 1.0) > 1e-6:
-        got = stretched(c["path"], st["src"][0], st["src"][1], speed)
+        got = stretched(path, st["src"][0], st["src"][1], speed)
         if got is None or not len(got) or q0 >= len(out):
-            return
+            return True
         seg = np.array(got, np.float32)
     else:
         s0, s1 = int(round(st["src"][0] * SR)), int(round(st["src"][1] * SR))
         s0, s1 = max(0, s0), min(len(snd), s1)
         if s1 <= s0 or q0 >= len(out):
-            return
+            return True
         seg = np.array(snd[s0:s1], np.float32)
     f = min(len(seg) // 2, int(round(MICRO_S * SR)))
     if f:
@@ -406,7 +418,9 @@ def _place(out: np.ndarray, st: dict, clips: dict, original: float) -> None:
             env *= np.clip((len(seg) / SR - q) / fz, 0, 1)
         seg *= env[:, None]
     z = min(len(out), q0 + len(seg))
-    out[q0:z] += seg[:z - q0] * float(st["gain"]) * original
+    # the creator's own voice is placed as recorded, not at the shots' level
+    out[q0:z] += seg[:z - q0] * float(st["gain"]) * (1.0 if st.get("path") else original)
+    return True
 
 
 def strips_of(board: dict | None) -> dict | None:
@@ -416,12 +430,19 @@ def strips_of(board: dict | None) -> dict | None:
     snd = (board or {}).get("sound")
     if not snd or not (snd.get("off") or snd.get("strips")):
         return None
+    def one(x: dict) -> dict:
+        st = {"clip_id": x["shot"].split(":")[0] if x.get("shot") else None, "src": [x["start"], x["end"]], "at": x["at"],
+              "speed": float(x.get("speed") or 1.0),
+              "gain": 0.0 if x.get("mute") else float(x.get("gain", 1.0)),
+              "fades": (float(x.get("fade_in") or 0.0), float(x.get("fade_out") or 0.0))}
+        if x.get("path"):
+            st["path"] = x["path"]
+        if x.get("role") == "voice":
+            from .bed import TALK_DUCK
+            st["duck"] = TALK_DUCK   # music under the creator's voice, as under talking in a shot
+        return st
     return {"off": list(snd.get("off") or []),
-            "strips": [{"clip_id": x["shot"].split(":")[0], "src": [x["start"], x["end"]], "at": x["at"],
-                        "speed": float(x.get("speed") or 1.0),
-                        "gain": 0.0 if x.get("mute") else float(x.get("gain", 1.0)),
-                        "fades": (float(x.get("fade_in") or 0.0), float(x.get("fade_out") or 0.0))}
-                       for x in snd.get("strips") or [] if not x.get("mute")]}
+            "strips": [one(x) for x in snd.get("strips") or [] if not x.get("mute")]}
 
 
 def write_wav(buf: np.ndarray, path: Path, level: bool = False) -> None:
@@ -456,7 +477,7 @@ def spec(items: list[dict], clips: dict, board_joins: dict | None, transitions: 
                   for it in items],
         "files": {cid: [c.get("path"), c.get("duration")] for cid, c in clips.items()
                   if any(it.get("clip_id") == cid for it in items)
-                  or any(x["clip_id"] == cid for x in (sound or {}).get("strips") or [])},
+                  or any(x.get("clip_id") == cid for x in (sound or {}).get("strips") or [])},
         "joins": board_joins or {},
         "transitions": transitions,
         "music": music,
