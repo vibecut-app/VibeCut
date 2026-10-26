@@ -8,7 +8,10 @@ export type TrendJob = { id: string; stage: 'fetching' | 'reading' | 'done' | 'e
 export type SongOptions = {
   status: 'none' | 'looking' | 'ready'; songs: Song[]; why: string | null; rebuilds: boolean; sfx: number
   sounds: { id: string; title: string; dur: number }[]; trend: TrendJob | null; can_link: boolean
+  // a song dropped in from YouTube's Audio Library (ytlib.py): where it is, how many so far
+  library?: { url: string; tracks: number }
 }
+export type LibraryLicence = 'standard' | 'cc-by'
 
 export type MomentInfo = { header: string; key: string; llm: boolean; provider: ChatProvider
   estimate: { tokens_in: number; usd: [number, number] } }
@@ -169,6 +172,13 @@ export const api = {
   trend: (source: string) => j<TrendJob>(post('/api/music/trend', { source })),
   trendStatus: (id: string) => j<TrendJob & { session: Session | null }>(fetch(`/api/music/trend/${id}`)),
   musicVolume: (volume: number) => j<Session>(post('/api/music/volume', { volume })),   // 1 = as placed
+  // a song the creator downloaded from YouTube's Audio Library, with the licence the library showed
+  musicLibrary: (file: File, title: string, creator: string, licence: LibraryLicence) =>
+    j<Session>(fetch('/api/music/library', {
+      method: 'POST', body: file,
+      headers: { 'x-relpath': encodeURIComponent(file.name), 'x-title': encodeURIComponent(title),
+                 'x-creator': encodeURIComponent(creator), 'x-licence': licence },
+    })),
   pace: (pace: string) => j<Session>(post('/api/pace', { pace })),
   guess: () => j<{ about: string }>(fetch('/api/brief/guess')),
   suggestions: () => j<{ suggestions: string[]; source: string }>(fetch('/api/brief/suggestions')),

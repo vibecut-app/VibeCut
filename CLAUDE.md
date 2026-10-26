@@ -1038,6 +1038,46 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   soon as the pace is read and the chip shows done/total. Openverse's
   commercial slice is thin: one-word moods only (phrases return 0).
   Not yet judged on real footage.
+  **The free pipe delivers** (2026-10-26, the user: "right now there is no
+  music … how can we fetch those from tiktok and youtube capcut"; the
+  platforms' libraries can't be fetched, research/01 §5, so the free pipe
+  was made to deliver instead). Four pieces, `tests/test_music_pipe.py`:
+  (1) **ccMixter** (`cutgrammar/ccmixter.py`) is a second catalogue beside
+  Openverse: its free query API (`/api/query?f=json&tags=…&lic=open`, no
+  key), only CC BY / BY-SA finished tracks (`ccud` "media", not samples)
+  40–420 s, instrumentals first, occasion songs and nsfw out, the licence
+  record in Openverse's shape so `ov.credit` / `songs.tags_of` read it;
+  search cached a week, a failed search never cached as empty; downloads
+  under `music/ccmixter/`. `bed.online(pace)` pools both catalogues (a
+  failing one contributes nothing), `bed.candidates` reads it, `ONLINE`
+  reads "the free catalogues". (2) `bed.prefetch(pace)` now warms the
+  shoot's pace first and then the other two in the same thread
+  (`others=True`), so a Tempo change or a Make at another pace finds its
+  tracks waiting; `bed.warming()`. (3) **The song pack renders on first
+  run**: `songpack.warm()` from `lifespan` (gated on `VIBECUT_BED`) renders
+  and measures all 24 in a background thread (~3 s a song here), one run
+  at a time; `songpack.ready()` counts them. Before, the pack was rendered
+  the first time the catalogues failed, inside the bed's job. (4) **A song
+  from YouTube's Audio Library** (`web/backend/ytlib.py`, `POST
+  /api/music/library`, `LibraryDrop` in `SongPicker.tsx`): the Music panel
+  has "Open the library ↗" (youtube.com/audiolibrary, a new tab) and a
+  drop target; the file's name is read as "Title - Artist" (editable), the
+  creator says which licence the library's Licence column showed —
+  **Free to use** = YouTube's standard licence, which covers YouTube only:
+  the song goes under the video, `session.music.yt_only`, the Music panel
+  says so in amber and the Share box's TikTok / Instagram buttons say it
+  (`share.youtube_only`); **Creative Commons** = CC BY 4.0, usable
+  anywhere, the credit line YouTube asks for written (`ytlib.credit`,
+  through `app._credit_line`, which now picks the catalogue's own form).
+  Kept under `music/ytlib/` with a licence sidecar (`musiclib._cached`
+  finds it after a restart); put under the video as one undoable "Song:"
+  turn by `_swap_ops` when it has a beat and is long enough, else from
+  its start with the cuts left alone, and the reply says which; a
+  `song_swap` event with `how: library` and the licence. Nothing is
+  fetched from YouTube by VibeCut. Walked through on the scratch cache
+  (`design/eval/2026-10-26-music-library.png`). On this Mac the Openverse
+  cache already held ~60 tracks, so a silent Make there is not an empty
+  cache; check the bed's `why` on the session before blaming the sources.
   **Songs to swap, transition sounds, a trending sound** (2026-10-24, the
   user: trending vlog audio and transition sounds, a song that fits their
   style, a few suggestions to switch between). `remix.rank_from` keeps the

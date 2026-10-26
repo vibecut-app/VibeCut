@@ -32,10 +32,11 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from cutgrammar import grade
+from cutgrammar import music as mu
 
 from . import board as bd
 from . import projects as pj
-from . import audiomix, bed, brief, captionmem, cloud, cutnotes, defaults, habits, make, recipes, sfx, songs, trend, vibes, vlog, tempo, ink, moment, cut, export, looks, pitch, seams, selfcheck, smooth, sound, subtitles, places, indexer, llm, locate, musiclib, oai, overlays, reference, remix, share, covers, postcopy, speech, story, storyboard, talk, timeline, vision, voiceover, youtube
+from . import audiomix, bed, brief, captionmem, cloud, cutnotes, defaults, habits, make, recipes, sfx, songs, trend, vibes, vlog, ytlib, tempo, ink, moment, cut, export, looks, pitch, seams, selfcheck, smooth, sound, subtitles, places, indexer, llm, locate, musiclib, oai, overlays, reference, remix, share, covers, postcopy, speech, story, storyboard, talk, timeline, vision, voiceover, youtube
 from .preferences import PreferenceError, Preferences
 from .workflow import GATE, Workflow, WorkflowError
 from . import graphics, resources, reverse, transitions
@@ -48,6 +49,12 @@ async def lifespan(_: FastAPI):
     indexer.pool()
     if musiclib.load_setting() and os.path.isdir(musiclib.load_setting()):
         musiclib.set_folder(musiclib.load_setting())
+    # VibeCut's own songs, rendered once on the first run (songpack.warm):
+    # before, the first time the free catalogues failed the creator waited
+    # a minute while the bed rendered them inside its job.
+    if os.environ.get("VIBECUT_BED", "1") != "0":
+        from cutgrammar import songpack
+        songpack.warm()
     # What the mirror knows that this Mac doesn't yet (cloud.py): defaults and
     # rules newer than the local copies. In a thread: start must not wait on the net.
     threading.Thread(target=_cloud_pull, daemon=True).start()
@@ -723,9 +730,21 @@ def _music_public() -> dict | None:
             "volume": float(((SESSION.board or {}).get("music") or {}).get("volume", 1.0)),
             # the licence's credit line, for the caption (pasted with it on Save);
             # a trending sound (trend.py) has none: it isn't in the file
-            "credit": None if guide else (ov.credit(lic) if lic else None),
+            "credit": None if guide else _credit_line(lic),
+            # a song from YouTube's Audio Library on its standard licence: YouTube only (ytlib.py)
+            "yt_only": ytlib.yt_only(lic),
             "guide": guide, "start_at": round(float(m.get("in") or 0.0), 2) if guide else None,
             "sfx": len(m.get("sfx") or [])}
+
+
+def _credit_line(lic: dict | None) -> str | None:
+    """The credit a track's licence asks for, whichever catalogue it came from."""
+    if not lic:
+        return None
+    if ytlib.is_library(lic):
+        return ytlib.credit(lic)
+    from cutgrammar import openverse as ov
+    return ov.credit(lic)
 
 
 # Specs of mixes the UI has been told about, by key; the file is rendered
@@ -3349,7 +3368,10 @@ def api_export_share(jid: str) -> dict:
         raise HTTPException(404, "not finished")
     w, h = (job.size or {}).get("w", 0), (job.size or {}).get("h", 0)
     rec = _export_rec(jid)
-    return {"shape": share.shape(w, h), "seconds": round(job.total, 2), "platforms": share.targets(w, h, job.total),
+    platforms = share.targets(w, h, job.total)
+    if job.music and (_music_public() or {}).get("yt_only"):
+        platforms = share.youtube_only(platforms)
+    return {"shape": share.shape(w, h), "seconds": round(job.total, 2), "platforms": platforms,
             "mac": sys.platform == "darwin",
             # words to post with it (postcopy.py) and the licence's credit, kept apart
             "post": _post_words(job), "credit": _credit(job),
@@ -3731,7 +3753,9 @@ def api_music_options() -> dict:
                 "why": SONGS.get("why"), "rebuilds": _made_untouched() and not _vlog_board(),
                 "sfx": len((SESSION.board.get("music") or {}).get("sfx") or []),
                 "sounds": sfxpack_public(), "trend": SONGS.get("trend"),
-                "can_link": bool(trend.ytdlp())}
+                "can_link": bool(trend.ytdlp()),
+                # a song dropped in from YouTube's Audio Library (ytlib.py)
+                "library": ytlib.public()}
 
 
 def sfxpack_public() -> list[dict]:
@@ -3817,6 +3841,78 @@ def api_music_swap(req: SwapReq) -> dict:
             PROJECT["p"].events.append({"kind": "song_swap", "at": time.time(), "to": t.id,
                                         "from": before.id if before else None, "rank": SONGS["list"].index(mx),
                                         "of": len(SONGS["list"]), "remade": how.startswith("made")})
+        return _session()
+
+
+@app.post("/api/music/library")
+async def api_music_library(request: Request) -> dict:
+    """A song the creator downloaded from YouTube's Audio Library, dropped
+    in (ytlib.py): kept under the cache with the licence they named, read
+    like any track, and put under the video as one undoable turn -- the
+    cuts onto its beat when it has one and is long enough, else as it is.
+    Headers: x-relpath (the file's name), x-title, x-creator, x-licence
+    (standard | cc-by). Nothing is fetched from YouTube."""
+    name = Path(unquote(request.headers.get("x-relpath", ""))).name or "song.mp3"
+    title = unquote(request.headers.get("x-title", "")).strip()
+    creator = unquote(request.headers.get("x-creator", "")).strip()
+    licence = request.headers.get("x-licence", "standard").strip().lower()
+    if not title:
+        title, guess = ytlib.parse_name(name)
+        creator = creator or guess
+    data = await request.body()
+    try:
+        path, rec = ytlib.save(data, name, title, creator, licence)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    loop = asyncio.get_running_loop()
+    try:
+        t = await loop.run_in_executor(None, mu.analyse, str(path))
+    except Exception as e:  # noqa: BLE001 -- not a sound file ffmpeg can read
+        raise HTTPException(400, f"Couldn't read that file as a song: {str(e)[:120]}") from e
+    ytlib.dress(t, rec)
+    with LOCK:
+        b = SESSION.board
+        if not b:
+            raise HTTPException(409, "Choose a story first.")
+        if not any(x.id == t.id for x in musiclib.STATE["tracks"]):
+            musiclib.STATE["tracks"].append(t)
+        pr = PROJECT["p"]
+        pace = ((pr.brief or {}).get("style") or {}).get("pace") if pr else None
+        need_s = timeline.build(b, CLIPS, None)["total"]
+        fp = bed.fingerprint(copy.deepcopy(b), CATALOG["cat"], pace)
+        ranked = remix.rank_from([t], fp, need_s + 4.0, fp["hook_s"], 1)
+        before = _track()
+        cur = dict(b.get("music") or {})
+        if ranked:
+            mx = ranked[0]
+            ops, how = _swap_ops(mx)
+        else:
+            # too short for the edit, or no steady beat: under the video as it is, from its start
+            mx = {"track": t, "in": 0.0, "drop": None, "bpm": float(t.bpm or 0), "period": 60.0 / float(t.bpm) if t.bpm else 0.0,
+                  "score": 0.0, "credit": _credit_line(rec)}
+            op = {"op": "set_music", **{k: v for k, v in cur.items() if k in bd.MUSIC_KEYS and k != "guide"},
+                  "track": t.id, "in": 0.0}
+            if "gain" not in op:
+                op.update(gain=bed.MUSIC_GAIN, original=1.0, fade_out=bed.FADE_OUT_S, level=True, sfx=[])
+            ops, how = [op], ("it's shorter than the video, so it plays from its start and ends before the video does"
+                              if t.duration < need_s + 8 else "no steady beat was found, so the cuts stay where they are")
+        mx["credit"] = _credit_line(rec)
+        musiclib.use(t.id)
+        SONGS["list"] = [mx] + [x for x in SONGS["list"] if x["track"].id != t.id]
+        SONGS["project"] = getattr(pr, "id", None)
+        where = "YouTube's Audio Library"
+        reply = f"Now playing {t.title}, from {where}: {how}."
+        reply += (" Its licence covers YouTube only; the Share box says so for TikTok and Instagram."
+                  if rec.get("yt_only") else " A Creative Commons song: its credit line is added to the words you post with.")
+        if before:
+            reply += f" Undo brings back {before.title}."
+        SESSION.add({"kind": "direct", "text": SONG_TEXT + t.title, "ops": ops, "reply": reply}, CATALOG["cat"], _make_proposals)
+        if ops and ops[0].get("op") == "choose_option":
+            PREFER["deck"] = None
+        if pr is not None:
+            pr.events.append({"kind": "song_swap", "at": time.time(), "to": t.id, "from": before.id if before else None,
+                              "rank": 0, "of": 1, "remade": how.startswith("made"), "how": "library",
+                              "licence": licence})
         return _session()
 
 

@@ -13,9 +13,10 @@ What happens, once a story is chosen (one undoable turn, like any edit):
    (how much each part moves and how fast it cuts), the first shot as the
    hook.
 2. **A track**: the creator's own folder when one is set and read; else
-   Openverse (Jamendo / Freesound, commercial licences only -- see
-   cutgrammar/openverse.py), by moods the pace suggests. Only when that
-   search hands back nothing that fits (offline, blocked, no certificates)
+   the free catalogues -- Openverse (Jamendo / Freesound) and, since
+   2026-10-26, ccMixter; commercial licences only, see cutgrammar/
+   openverse.py and ccmixter.py -- by moods the pace suggests. Only when
+   that search hands back nothing that fits (offline, blocked, no certificates)
    does VibeCut's own pack step in (cutgrammar/songpack.py): never
    preferred, only so the edit is never left silent. Scored like a
    Remix (tempo, energy shape, the catalogue's own words, continuity); the
@@ -40,6 +41,7 @@ import time
 
 import numpy as np
 
+from cutgrammar import ccmixter as ccm
 from cutgrammar import music as mu
 from cutgrammar import openverse as ov
 from cutgrammar import songpack
@@ -93,20 +95,31 @@ def fingerprint(board: dict, cat, pace: str | None) -> dict:
     }
 
 
-ONLINE = "Openverse (free, credited)"
+ONLINE = "the free catalogues (Openverse and ccMixter, credited)"
 PACK = "VibeCut's own songs"
 
 
+def online(pace: str, progress=None) -> list[mu.Track]:
+    """Every free track fetched for this pace's moods, both catalogues; a
+    catalogue that fails (offline, blocked) just contributes nothing."""
+    moods = MOODS.get(pace if pace in MOODS else "balanced")
+    pool: list[mu.Track] = []
+    for src in (ov.OpenverseSource(moods, per_query=PER_MOOD, progress=progress),
+                ccm.CcmixterSource(moods, per_query=PER_MOOD, progress=progress)):
+        try:
+            pool += src.list()
+        except Exception:  # noqa: BLE001 -- a failed search is what the pack is for
+            pass
+    seen: set[str] = set()
+    return [t for t in pool if not (t.id in seen or seen.add(t.id))]
+
+
 def candidates(pace: str, own: list[mu.Track] | None, progress=None) -> tuple[list[mu.Track], str]:
-    """Where the track comes from: the creator's folder first, else Openverse.
-    An empty Openverse answer (offline, blocked) hands over the pack instead."""
+    """Where the track comes from: the creator's folder first, else the free
+    catalogues. Nothing from them (offline, blocked) hands over the pack."""
     if own:
         return list(own), "your music folder"
-    moods = MOODS.get(pace if pace in MOODS else "balanced")
-    try:
-        pool = ov.OpenverseSource(moods, per_query=PER_MOOD, progress=progress).list()
-    except Exception:  # noqa: BLE001 -- a failed search is what the pack is for
-        pool = []
+    pool = online(pace, progress)
     if pool:
         return pool, ONLINE
     return fallback(pace, progress), PACK
@@ -121,27 +134,38 @@ _warming: set[str] = set()
 _warm_lock = threading.Lock()
 
 
-def prefetch(pace: str | None) -> None:
-    """Warm the online catalogue for this pace while the creator is still
+def prefetch(pace: str | None, others: bool = True) -> None:
+    """Warm the online catalogues for this pace while the creator is still
     looking at their footage: a cold fetch of ~36 tracks took 195 s on
-    2026-10-10, a warm one is seconds. Fire and forget; one at a time per
-    pace; nothing is chosen here."""
+    2026-10-10, a warm one is seconds. Then (since 2026-10-26) the other two
+    paces in the same thread, so a Tempo change or a Make at another pace
+    finds its tracks waiting too, and the catalogues see one slow stream of
+    requests, not three at once. Fire and forget; one at a time per pace;
+    nothing is chosen here."""
     pace = pace if pace in MOODS else "balanced"
+    order = [pace] + [p for p in MOODS if p != pace] if others else [pace]
     with _warm_lock:
-        if pace in _warming:
+        todo = [p for p in order if p not in _warming]
+        if not todo:
             return
-        _warming.add(pace)
+        _warming.update(todo)
 
     def run() -> None:
-        try:
-            candidates(pace, None)
-        except Exception:  # noqa: BLE001 -- offline is fine; the pick will say so
-            pass
-        finally:
-            with _warm_lock:
-                _warming.discard(pace)
+        for p in todo:
+            try:
+                online(p)
+            except Exception:  # noqa: BLE001 -- offline is fine; the pick will say so
+                pass
+            finally:
+                with _warm_lock:
+                    _warming.discard(p)
 
-    threading.Thread(target=run, daemon=True).start()
+    threading.Thread(target=run, daemon=True, name=f"bed-prefetch-{pace}").start()
+
+
+def warming() -> bool:
+    with _warm_lock:
+        return bool(_warming)
 
 
 def pick(fp: dict, pool: list[mu.Track], need_s: float, look: str | None = None) -> dict | None:
@@ -206,7 +230,7 @@ def say(mx: dict, report: dict, source: str, talking: int) -> str:
     t: mu.Track = mx["track"]
     parts = [f"Music: {t.title} ({mx['bpm']:.0f} BPM, from {source}), starting so its drop lands at the end of the first shot."]
     if source == PACK:
-        parts.append("The free music library couldn't be reached, so this is one of VibeCut's own songs.")
+        parts.append("The free catalogues couldn't be reached, so this is one of VibeCut's own songs.")
     if report.get("shots"):
         parts.append(f"{report['on_beat']} of {report['shots']} cuts moved onto the beat.")
     if talking:
