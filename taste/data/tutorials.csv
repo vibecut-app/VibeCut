@@ -1,8 +1,7 @@
 id,creator,platform,lang,app,device,url,final_url,whole,note
 T001,Miles Mochizuki,youtube,en,DaVinci,desktop,https://www.youtube.com/watch?v=aWLyQLOIWXo,,full,
 T002,Kritika Goel,youtube,en,Final Cut,desktop,https://www.youtube.com/watch?v=V4ZaGyXC6KA,,part,
-T003,Neil Mossey,youtube,en,Final Cut,desktop,https://www.youtube.com/watch?v=77hSyhE2vUI,,full,real time; finished vlog named in the description
-T004,Edit Video Faster,youtube,en,Premiere,desktop,https://www.youtube.com/watch?v=pzj0Ijk_nTk,,full?,finished vlog named in the description
+T004,Edit Video Faster,youtube,en,Premiere,desktop,https://www.youtube.com/watch?v=pzj0Ijk_nTk,https://www.youtube.com/watch?v=1zbjKdgYW4c,full?,finished vlog named in the description
 T005,Ghost Town Vlogs,youtube,en,,,https://www.youtube.com/watch?v=AjFh5gcDWqE,,full,
 T006,Jessica Neistadt,youtube,en,DaVinci,desktop,https://www.youtube.com/watch?v=dNY13lxbJhM,,part,
 T007,Darren Keenan,youtube,en,CapCut,desktop,https://www.youtube.com/watch?v=HvUKTVu94k0,,part,
@@ -34,7 +33,7 @@ T032,Drikin,youtube,ja,DaVinci,desktop,https://www.youtube.com/watch?v=rSHQXU8s4
 T033,ぽろちょこDays,youtube,ja,,,https://www.youtube.com/watch?v=ABZn307l1JY,,part,
 T034,ami-moment,bilibili,zh,,,https://www.bilibili.com/video/BV1Yz421B7nV/,,part,also on YouTube (VyLX5HkHEls): read once
 T035,一贤SamChan,bilibili,zh,,,https://www.bilibili.com/video/BV1s3mMYsE45/,,part,
-T036,王松傲寒,bilibili,zh,Final Cut,desktop,https://www.bilibili.com/video/BV14KoYB2EYe/,,full,how their Dali episode was made
+T036,王松傲寒,bilibili,zh,Final Cut,desktop,https://www.bilibili.com/video/BV14KoYB2EYe/,https://www.bilibili.com/video/BV1nNNgztEnV/,full,how their Dali episode was made
 T037,小墨与阿猴,bilibili,zh,Final Cut,desktop,https://www.bilibili.com/video/BV1Np411f7aq/,,full?,
 T038,摄影师陈芳ChenFang,bilibili,zh,DaVinci,desktop,https://www.bilibili.com/video/BV1y44y1e7LY/,,part,timeline walk-through of a recent vlog
 T039,黄杨ME,bilibili,zh,LumaFusion,tablet,https://www.bilibili.com/video/BV1Uf4y127pt/,,part,

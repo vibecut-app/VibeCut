@@ -74,7 +74,7 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   `VIBECUT_CUTS=0` = the rule). `tests/test_cuts.py`.
   **What editors keep of a clip** (`taste/tutorial.py`, sarah 2026-11-24
   "build 1": "learn and imitate how humans edit"): screen recordings of
-  editors at work (`data/tutorials.csv`, 44 on YouTube / Bilibili). The
+  editors at work (`data/tutorials.csv`, 43 on YouTube / Bilibili). The
   preview window is found, its playbacks are read, and the finished vlog is
   matched back to them (`pairs.align`), giving each clip's kept and
   left-out seconds and the clips dropped. A scorer of which window to keep
@@ -87,7 +87,12 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   against the order clips were first played, how far Make's rule cuts in
   from them), and `python -m taste.tutorial show` draws a session as a
   replay (`taste/replay.py`, numbers only, the rule's window dashed beside
-  the editor's). Not yet run: `taste.collect --only tutorials` on her Mac.
+  the editor's). Her first run (2026-11-29) found the host on camera as the
+  preview; since then (record version 3) a viewer is a rectangle whose
+  picture changes all at once inside a still frame, up to three viewers
+  (source + program), "away" per viewer, the host's talk trimmed off a
+  shown vlog, and a description's "final vlog" link tried as the posted
+  vlog (`collect.final_link`).
   `tests/test_tutorial.py`.
 - `web/` — the app (FastAPI + Vite/React). Built at the user's explicit
   request despite the "no web UI" non-goal below; scope is deliberately one

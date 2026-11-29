@@ -374,19 +374,32 @@ choice for every phone clip.
 
 Reading a recording (`read_video`, free, picture only):
 
-- **The preview window.** The screen at 2 fps, grey, 192 px wide. The
-  editor's screen is what stays put. The host talking, the finished vlog
-  full screen and a zoom-in are "away". The preview window is the rectangle
-  that keeps changing while the rest stays put. A timeline strip scrolling
-  sideways under a fixed playhead (CapCut / 剪映 on a phone) is told apart
-  because a sideways shift explains its change. A face cam changes too
-  little.
-- **Playbacks.** The preview at 10 fps, 48 x 27, cut into runs of one clip
-  playing: no cut, no pause, no time away.
-- **The finished vlog.** It is the posted vlog when the list links it.
+- **The viewers** (record version 3, 2026-11-29). The screen at 2 fps,
+  grey, 192 px wide. A viewer is where a picture changes all at once (a
+  cut, a moving camera) inside a frame that stays put: a rectangle of
+  changed blocks, a quiet ring around it. A host talking changes their
+  outline, a cut to another scene the whole screen, a timeline strip a
+  band too wide, a mouse or face cam a scatter. A shot with a still sky
+  changes only part of its viewer, so a viewer is the rectangle the most
+  change fits inside; its edges come from how often each row and column
+  changes. Up to three: a source and a program viewer side by side are
+  read separately, in one decode. Each viewer's screen is the editor's
+  screen as it looks while that viewer plays, so "away" (the host, the
+  vlog full screen, another app) is measured per viewer. Before this, the
+  screen was "whatever the recording shows most", and on sarah's first
+  run (T001, T002) that was the host on camera.
+- **Playbacks.** Each viewer at 10 fps, 48 x 27, cut into runs of one clip
+  playing: no cut, no pause (a mouse over a paused clip doesn't count as
+  play), no time away. The timeline playing through is back-to-back
+  playbacks in one viewer.
+- **The finished vlog.** It is the posted vlog when the list links it, or
+  when the tutorial's description does ("watch the final vlog here", 成片,
+  上期; `collect.final_link`, read with yt-dlp without the video).
   Otherwise it is whichever stretch away from the editor the playbacks
-  explain best, or the last 20 s+ run of the timeline playing through. It
-  must explain 30% of its seconds.
+  explain best, or one of the two longest 20 s+ runs of the timeline
+  playing through. The host talking before or after it is trimmed off: it
+  counts from the first shot found to the last, which must explain 30% of
+  its seconds. A wrong link only competes with the recording's stretches.
 - **The match.** Each shot is placed in the playback that showed the most
   of its clip. The recording's own speed-up comes from what most shots
   agree on. A shot the editor sped up or slowed is marked, as is a shot
@@ -452,7 +465,9 @@ scorer nudges the end. `VIBECUT_CUTS=0` gives both back to the rule.
 **The list** (`data/tutorials.csv`, 2026-11-24): 44 recordings by 43
 creators: 32 on YouTube (English, Korean, Japanese) and 12 on Bilibili;
 Final Cut, Premiere, DaVinci, CapCut / 剪映, LumaFusion, iMovie, VLLO,
-Vegas, Filmora. None links its finished vlog. Xiaohongshu is missing: its
+Vegas, Filmora. 2026-11-29: two link their finished vlog (T004, T036,
+found on the creator's site or by the description), and T003 is gone (the
+video it edits is a how-to, not a vlog); 43 left. Xiaohongshu is missing: its
 pages refuse readers and yt-dlp needs a signed-in cookie there. Not
 listed: a talking-head edit (not a vlog), the 剪映 app's own account, and
 a YouTube copy of a Bilibili recording.

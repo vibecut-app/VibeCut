@@ -792,6 +792,36 @@ def _fetch_video(url: str, tmp: Path, name: str, limit_s: float) -> str:
     return str(next(p for p in tmp.iterdir() if p.name.startswith(f"{name}.")))
 
 
+# a line of a tutorial's description that links the vlog it edits
+FINAL_WORDS = re.compile(r"final|finished|full (?:vlog|video)|the vlog|this vlog|last vlog|watch (?:it|the video) here|"
+                         r"成片|完整|正片|上期|这期|本編|完成|前回", re.I)
+VIDEO_LINK = re.compile(r"https?://(?:www\.|m\.)?(?:youtube\.com/(?:watch\?v=|shorts/)[\w-]{11}|youtu\.be/[\w-]{11}|"
+                        r"bilibili\.com/video/BV\w{10}|b23\.tv/\w+)")
+
+
+def final_link(description: str, url: str) -> str | None:
+    """The finished vlog a tutorial's description links ("watch the final
+    vlog here: ..."), else None. Only a guess: the posted vlog then competes
+    with the stretches of the recording on how much of it the playbacks
+    explain, so a wrong link costs a download, not a wrong record."""
+    own = re.search(r"(?:v=|youtu\.be/|shorts/|video/)([\w-]+)", url or "")
+    for line in (description or "").splitlines():
+        if not FINAL_WORDS.search(line):
+            continue
+        for m in VIDEO_LINK.finditer(line):
+            if own and own.group(1) in m.group(0):
+                continue
+            return m.group(0)
+    return None
+
+
+def _description(url: str) -> str:
+    """A video's description, the video itself not fetched."""
+    r = _run([ytdlp(), "--skip-download", "--no-warnings", "--no-playlist", "--print", "description", url], 120,
+             capture=True)
+    return r.stdout if r.returncode == 0 else ""
+
+
 def _fetch_and_read_tutorial(row: dict, log) -> bool:
     """One recording (and its posted vlog) fetched, read into numbers
     (taste.tutorial), deleted. -> False when a fetch failed, worth another
@@ -805,6 +835,14 @@ def _fetch_and_read_tutorial(row: dict, log) -> bool:
         except Exception as e:   # a link gone, a site refusing, a dropped connection: tried again
             log(f"{row['id']}: not fetched ({_why(e)})")
             return False
+        guess = None
+        if not final:            # the vlog it edits, when the description links it
+            try:
+                guess = final_link(_description(row["url"]), row["url"])
+                final = _fetch_video(guess, tmp, "final", TUTORIAL_S) if guess else None
+            except Exception as e:   # the recording alone is still read
+                log(f"{row['id']}: the vlog its description links wasn't fetched ({_why(e)})")
+                final = None
         log(f"{row['id']} ({row.get('creator')}, {row.get('app') or 'app not named'}):")
         try:
             rec = tutorial.read_video(path, id=row["id"], creator=row.get("creator") or row["id"], final_path=final,
@@ -814,6 +852,8 @@ def _fetch_and_read_tutorial(row: dict, log) -> bool:
             rec = {"v": tutorial.VERSION, "id": row["id"], "creator": row.get("creator") or row["id"],
                    "error": f"{type(e).__name__}: {str(e)[:160]}"}
             log(f"  not read ({rec['error']})")
+        if guess and final:
+            rec["final_url"] = guess
         tutorial.save(rec, tutorial.OUT / f"{row['id']}.json")
         return True
     finally:

@@ -16,20 +16,22 @@ can't show it.
 
 Reading one recording (`read_video`):
 
-1. Study: the recording at 2 fps, grey, 192 px wide. The editor's screen
-   is what stays put. Frames where it doesn't (the host talking to camera,
-   the finished vlog shown full screen, a zoom into the timeline) are
-   "away". The preview window is the rectangle that keeps changing while
-   the screen around it stays put. A timeline strip that scrolls sideways
-   under a fixed playhead (CapCut, 剪映 on a phone) changes too; a sideways
-   shift explains its change, which tells it apart.
-2. Read: the preview window at 10 fps, 48 x 27, cut into playbacks. A
-   playback is a run of steady change with no cut, no pause and no time
-   away from the editor.
-3. Final: the finished vlog. That is the posted vlog when the list links
-   one (`final_url`). Otherwise it is whichever stretch away from the
-   editor the playbacks explain best: the "here's the finished video" at
-   the end or the start. Failing that, it is the last long run of the
+1. Study: the recording at 2 fps, grey, 192 px wide. A viewer is where a
+   picture changes all at once inside a frame that stays put (`playing`,
+   `windows`, `refine`): a host talking changes their outline, a cut to
+   another scene the whole screen, a scrolling timeline strip a band too
+   wide, a mouse a speck. A source and a program viewer side by side are
+   two. Each viewer's screen is the editor's screen as it looks while it
+   plays; frames where that has changed (the host on camera, the finished
+   vlog full screen, another app) are "away" from it (`layout`).
+2. Read: every viewer at 10 fps, 48 x 27, in one decode, cut into
+   playbacks. A playback is a run of steady change with no cut, no pause
+   and no time away from the editor.
+3. Final: the finished vlog. That is the posted vlog when the list or the
+   tutorial's description links one. Otherwise it is whichever stretch
+   away from the editor the playbacks explain best: the "here's the
+   finished video" at the end or the start, with the host's talk around it
+   trimmed off. Failing that, it is one of the longest runs of the
    timeline playing through. It must explain MIN_COVER of its seconds.
 4. Match: each shot of the finished vlog is found in the playback that
    showed the most of its clip around it, so the clip's left-out seconds
@@ -90,31 +92,38 @@ OUT = HERE / "tutorials"
 LIST = HERE / "data" / "tutorials.csv"
 MODEL = HERE / "model" / "tutorials.json"
 REPORT = HERE / "model" / "tutorials-report.md"
-VERSION = 2            # 2: every look at a clip (2026-11-29)
+VERSION = 3            # 2: every look at a clip; 3: viewers found by what plays in them (2026-11-29)
 
 # --- reading a recording ----------------------------------------------------
 STUDY_FPS = 2.0
 STUDY_W = 192
 READ_FPS = 10.0
 CHANGE = 16           # grey levels: a pixel that moved this much changed
-NEAR = 0.5            # a frame where more of the screen than this differs from the usual one is away
-STATIC = 0.15         # a pixel differing from the usual screen in under this share of the editor's frames stays put
-MIN_STILL = 0.2       # a recording where less than this of the screen stays put isn't an editor's screen
-AWAY = 0.25           # a frame where this share of what stays put has changed is away from the editor
-BAND = 6              # rows looked at together for a scrolling strip
-SCROLL = 0.25         # a sideways shift explaining a strip's change down to this ratio...
-SCROLL_SHARE = 0.6    # ...in this share of its changes: a timeline scrolling under a fixed playhead
-TAU = 0.4             # the preview: where change is at least this share of the screen's busiest
-MIN_ACT = 0.05        # the busiest pixels changing less often than this: nothing ever played
+BLOCK = 4             # study pixels per side of a block, when looking for a picture changing all at once
+DENSE = 0.3           # a block changed when this share of its pixels did
+FILL = 0.85           # changed blocks filling this much of their rectangle: a picture changing there
+WHOLE = 0.6           # ...unless they're this much of the screen: a cut to another scene
+RING = 2              # blocks around the rectangle that must stay put: the viewer's frame
+QUIET = 0.2           # ...all but this share of them
+INSIDE = 0.8          # a rectangle this much inside another is a part of it
+MIN_VOTES = 8         # a window where a picture played in fewer frame pairs than this (4 s) isn't one
+SECOND = 0.05         # another window counts with this share of the first's frames (a vlog shown with bars around it is busy)
+MAX_WINDOWS = 3       # a source viewer, a program viewer, and one more
+EDGE_FREQ = 0.35      # the picture's edge: rows and columns changing this share as often as its middle
+STATIC = 0.15         # a pixel differing from the editor's usual screen in under this share of its frames stays put
+MIN_STILL = 0.1       # a layout where less than this of the screen around the window stays put: no layout
+AWAY = 0.25           # a frame where this share of what stays put has changed is away from that layout
 MIN_AREA = 0.03       # a preview smaller than this share of the screen isn't one
 ASPECT = (0.3, 3.5)
 HOLD_D = 1.0          # grey levels between frames: below this the preview isn't moving
 HOLD_S = 0.5          # ...for this long: paused
+CURSOR = 0.01         # ...not counting the most-changed share of the preview: a mouse moving over it
 CUT_SIM = 0.45        # two frames less alike than this: a cut
 PLAY_MIN_S = 1.0      # a playback shorter than this is a click, not a look
 FINAL_MIN_S = 20.0    # a finished vlog shown in the recording lasts at least this
 CHAIN_MIN = 3         # ...and the timeline playing it through crosses at least this many cuts
 MIN_COVER = 0.3       # share of the finished vlog's seconds the playbacks must explain
+SPAN_MIN_S = 10.0     # ...counted from its first shot found to its last, at least this long
 EDGE_TRIM_S = 0.25    # the first and last moments of a stretch away may be a transition
 SPEED_OFF = 0.25      # a shot whose speed is this far off the recording's own was sped up / slowed in the edit
 DROP_MIN_S = 2.0      # a playback shorter than this (clip time) says little about a dropped clip
@@ -215,6 +224,19 @@ def read_region(path: str, box: tuple[int, int, int, int] | None, t0: float = 0.
     return _decode(path, f"fps={READ_FPS},{crop}scale=48:27:flags=area", 48, 27, rgb=True, t0=t0, dur=dur)
 
 
+def read_regions(path: str, boxes: list[tuple[int, int, int, int]], dur: float | None = None) -> list[np.ndarray]:
+    """Several rectangles of the screen at once, one decode of the recording
+    (an hour of 4K is slow to decode, and a recording may have two viewers)."""
+    if len(boxes) == 1:
+        return [read_region(path, boxes[0], 0.0, dur)]
+    n = len(boxes)
+    vf = f"fps={READ_FPS},split={n}" + "".join(f"[s{i}]" for i in range(n)) + ";"
+    vf += ";".join(f"[s{i}]crop={b[2]}:{b[3]}:{b[0]}:{b[1]},scale=48:27:flags=area[o{i}]" for i, b in enumerate(boxes))
+    vf += ";" + "".join(f"[o{i}]" for i in range(n)) + f"hstack=inputs={n}"
+    a = _decode(path, vf, 48 * n, 27, rgb=True, dur=dur)
+    return [np.ascontiguousarray(a[:, :, 48 * i:48 * (i + 1)]) for i in range(n)]
+
+
 # --------------------------------------------------------------------------
 # the editor's screen and its preview window
 # --------------------------------------------------------------------------
@@ -224,109 +246,163 @@ def _chunks(n: int, size: int = 256):
         yield slice(i, min(n, i + size))
 
 
-def screen(g: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """(away: per study frame, still: the pixels of the editor's screen that
-    stay put). Every frame is away when nothing stays put."""
-    n = len(g)
-    usual = np.median(g[:: max(1, n // 400)], axis=0).astype(np.int16)
-    frac = np.zeros(n)
-    for c in _chunks(n):
-        frac[c] = (np.abs(g[c].astype(np.int16) - usual) > CHANGE).mean(axis=(1, 2))
-    near = frac < NEAR
-    if near.sum() < 10:
-        return np.ones(n, bool), np.zeros(g.shape[1:], bool)
-    changed = np.zeros(g.shape[1:], np.float64)
-    idx = np.flatnonzero(near)
-    for c in _chunks(len(idx)):
-        changed += (np.abs(g[idx[c]].astype(np.int16) - usual) > CHANGE).sum(axis=0)
-    still = changed / len(idx) < STATIC
-    if still.mean() < MIN_STILL:
-        return np.ones(n, bool), still
+def _longest(mask: np.ndarray) -> tuple[int, int] | None:
+    """The longest run of True as (start, end exclusive)."""
+    runs = _runs(mask)
+    return max(runs, key=lambda r: r[1] - r[0]) if runs else None
+
+
+def _dense_rect(B: np.ndarray, min_blocks: int) -> tuple[int, int, int, int] | None:
+    """The rectangle (x0, y0, x1, y1 exclusive, in blocks) that one frame
+    pair's changed blocks fill: a picture playing there. A cursor, a
+    playhead line or a person moving against a still room changes a
+    scatter or an outline, which fills no rectangle; a cut to another
+    scene changes the whole screen."""
+    tot = int(B.sum())
+    if tot < min_blocks or tot > WHOLE * B.size:
+        return None
+    r = B.sum(axis=1)
+    rows = _longest(r >= 0.5 * r.max())
+    if rows is None:
+        return None
+    c = B[rows[0]:rows[1]].sum(axis=0)
+    cols = _longest(c >= 0.5 * (rows[1] - rows[0]))
+    if cols is None:
+        return None
+    r = B[:, cols[0]:cols[1]].sum(axis=1)
+    rows = _longest(r >= 0.5 * (cols[1] - cols[0]))
+    if rows is None:
+        return None
+    (y0, y1), (x0, x1) = rows, cols
+    sub = B[y0:y1, x0:x1]
+    if sub.size < min_blocks or sub.mean() < FILL or not ASPECT[0] <= (x1 - x0) / (y1 - y0) <= ASPECT[1]:
+        return None
+    return x0, y0, x1, y1
+
+
+def playing(g: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Every frame pair where a picture changed inside a still frame: a
+    rectangle of the screen changed all at once (a cut, a moving camera)
+    while a ring around it stayed put. A person talking to the camera
+    changes their outline, not a rectangle; a cut to another scene changes
+    the whole screen. -> (boxes (m, 4) as x0, y0, x1, y1 in study pixels,
+    exclusive; the first frame of each pair)."""
+    n, h, w = g.shape
+    hb, wb = h // BLOCK, w // BLOCK
+    need = max(4, int(math.ceil(MIN_AREA * hb * wb)))
+    boxes, at = [], []
+    for c in _chunks(max(0, n - 1)):
+        i = np.arange(c.start, c.stop)
+        a = g[i, :hb * BLOCK, :wb * BLOCK].astype(np.int16)
+        b = g[i + 1, :hb * BLOCK, :wb * BLOCK].astype(np.int16)
+        B = (np.abs(b - a) > CHANGE).reshape(len(i), hb, BLOCK, wb, BLOCK).mean(axis=(2, 4)) >= DENSE
+        for k in range(len(i)):
+            box = _dense_rect(B[k], need)
+            if box is None:
+                continue
+            x0, y0, x1, y1 = box
+            ring = np.zeros((hb, wb), bool)
+            ring[max(0, y0 - RING):y1 + RING, max(0, x0 - RING):x1 + RING] = True
+            ring[y0:y1, x0:x1] = False
+            if ring.any() and B[k][ring].mean() < QUIET:
+                boxes.append([v * BLOCK for v in box])
+                at.append(int(i[k]))
+    return np.array(boxes, np.float64).reshape(-1, 4), np.array(at, int)
+
+
+def _inter(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    ix = np.clip(np.minimum(a[..., 2], b[..., 2]) - np.maximum(a[..., 0], b[..., 0]), 0, None)
+    iy = np.clip(np.minimum(a[..., 3], b[..., 3]) - np.maximum(a[..., 1], b[..., 1]), 0, None)
+    return ix * iy
+
+
+def _area(x: np.ndarray) -> np.ndarray:
+    return (x[..., 2] - x[..., 0]) * (x[..., 3] - x[..., 1])
+
+
+def _iou(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """Intersection over union of boxes a (..., 4) and b (..., 4)."""
+    i = _inter(a, b)
+    return i / np.maximum(_area(a) + _area(b) - i, 1e-9)
+
+
+def windows(boxes: np.ndarray, at: np.ndarray) -> list[tuple[np.ndarray, np.ndarray]]:
+    """Where pictures keep changing inside the same frame: the preview
+    window, and a second viewer if there is one (a source and a program
+    monitor). -> [(box, the frames a picture changed in it)], busiest
+    first. A shot with a still sky changes only part of its viewer, so
+    a window is the rectangle that the most change fits inside: the
+    area of every change within it, over its own area (two viewers side
+    by side never score as one rectangle around both)."""
+    out: list[tuple[np.ndarray, np.ndarray]] = []
+    left = np.ones(len(boxes), bool)
+    area = np.maximum(_area(boxes), 1e-9)
+    while len(out) < MAX_WINDOWS:
+        cand = np.flatnonzero(left)
+        if len(cand) < MIN_VOTES:
+            break
+        sample = cand[:: max(1, len(cand) // 600)]
+        inside = _inter(boxes[sample][:, None], boxes[cand][None]) / area[cand][None] >= INSIDE
+        score = (inside * (area[cand][None] / area[sample][:, None])).sum(axis=1)
+        k = int(np.argmax(score))
+        rep, grp = boxes[sample[k]], cand[inside[k]]
+        if len(grp) < MIN_VOTES or (out and len(grp) < SECOND * len(out[0][1])):
+            break
+        left[cand[_inter(rep[None], boxes[cand]) / area[cand] >= 0.5]] = False
+        if any(_iou(rep, o[0]) > 0.1 for o in out):
+            continue                                       # a part of a window already found
+        out.append((rep, np.sort(at[grp])))
+    return out
+
+
+def refine(g: np.ndarray, box: np.ndarray, frames: np.ndarray) -> tuple[int, int, int, int]:
+    """The window's edges to the pixel (x, y, w, h): the rows and columns
+    around its blocks that change about as often as its middle while it
+    plays. The picture inside a viewer stops where the viewer's grey begins."""
+    n, h, w = g.shape
+    x0, y0, x1, y1 = (int(v) for v in box)
+    mx, my = max(2 * BLOCK, (x1 - x0) // 4), max(2 * BLOCK, (y1 - y0) // 4)
+    gx0, gy0, gx1, gy1 = max(0, x0 - mx), max(0, y0 - my), min(w, x1 + mx), min(h, y1 + my)
+    use = frames[:: max(1, len(frames) // 300)]
+    use = use[use + 1 < n]
+    freq = np.zeros((gy1 - gy0, gx1 - gx0))
+    for c in _chunks(len(use)):
+        i = use[c]
+        freq += (np.abs(g[i + 1, gy0:gy1, gx0:gx1].astype(np.int16)
+                        - g[i, gy0:gy1, gx0:gx1].astype(np.int16)) > CHANGE).sum(axis=0)
+    freq /= max(1, len(use))
+    ix0, iy0, ix1, iy1 = x0 - gx0, y0 - gy0, x1 - gx0, y1 - gy0
+    rm = freq[:, ix0:ix1].mean(axis=1)
+    cm = freq[iy0:iy1].mean(axis=0)
+    mid_r, mid_c = np.median(rm[iy0:iy1]), np.median(cm[ix0:ix1])
+    ry = _longest(rm >= EDGE_FREQ * mid_r)
+    cx = _longest(cm >= EDGE_FREQ * mid_c)
+    if ry is None or cx is None or (ry[1] - ry[0]) < 0.7 * (y1 - y0) or (cx[1] - cx[0]) < 0.7 * (x1 - x0):
+        return x0, y0, x1 - x0, y1 - y0
+    return gx0 + cx[0], gy0 + ry[0], cx[1] - cx[0], ry[1] - ry[0]
+
+
+def layout(g: np.ndarray, box: tuple[int, int, int, int], frames: np.ndarray) -> np.ndarray:
+    """Per study frame, away from the screen this window sits in: the
+    editor's screen around it, as it looks while the window plays, has
+    changed (the host on camera, the finished vlog, a zoom, another app)."""
+    n, h, w = g.shape
+    x, y, bw, bh = box
+    use = frames[:: max(1, len(frames) // 400)]
+    usual = np.median(g[use], axis=0).astype(np.int16)
+    outside = np.ones((h, w), bool)
+    outside[y:y + bh, x:x + bw] = False
+    changed = np.zeros((h, w))
+    for c in _chunks(len(use)):
+        changed += (np.abs(g[use[c]].astype(np.int16) - usual) > CHANGE).sum(axis=0)
+    still = outside & (changed / max(1, len(use)) < STATIC)
     away = np.zeros(n, bool)
+    if still.sum() < MIN_STILL * outside.sum():
+        return away                                       # nothing around it to tell the editor by
     for c in _chunks(n):
         d = np.abs(g[c].astype(np.int16) - usual)[:, still] > CHANGE
         away[c] = d.mean(axis=1) > AWAY
-    return away, still
-
-
-def activity(g: np.ndarray, away: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """(how often each pixel changes between two frames of the editor,
-    the frame pairs looked at)."""
-    idx = np.flatnonzero(~away[:-1] & ~away[1:])
-    act = np.zeros(g.shape[1:], np.float64)
-    for c in _chunks(len(idx)):
-        i = idx[c]
-        act += (np.abs(g[i + 1].astype(np.int16) - g[i].astype(np.int16)) > CHANGE).sum(axis=0)
-    return act / max(1, len(idx)), idx
-
-
-def scrolling(g: np.ndarray, pairs_idx: np.ndarray) -> np.ndarray:
-    """Rows of a strip whose change is mostly the same picture moved
-    sideways: a timeline running under a fixed playhead, not a preview."""
-    h, w = g.shape[1:]
-    rows = np.zeros(h, bool)
-    if len(pairs_idx) < 5:
-        return rows
-    reach = max(2, w // 6)
-    for r0 in range(0, h, BAND):
-        band = slice(r0, min(h, r0 + BAND))
-        a = g[pairs_idx, band].astype(np.int16)
-        b = g[pairs_idx + 1, band].astype(np.int16)
-        res0 = np.abs(b - a).mean(axis=(1, 2))
-        moving = res0 > 2.0
-        if moving.sum() < 5 or moving.mean() < 0.02:
-            continue
-        a, b, res0 = a[moving][:200], b[moving][:200], res0[moving][:200]
-        best = np.full(len(a), np.inf)
-        for dx in range(1, reach + 1):
-            best = np.minimum(best, np.abs(b[:, :, dx:] - a[:, :, :-dx]).mean(axis=(1, 2)))
-            best = np.minimum(best, np.abs(b[:, :, :-dx] - a[:, :, dx:]).mean(axis=(1, 2)))
-        if (best < SCROLL * res0).mean() >= SCROLL_SHARE:
-            rows[band] = True
-    return rows
-
-
-def _best_rect(s: np.ndarray) -> tuple[float, int, int, int, int]:
-    """The rectangle with the largest sum of `s`: (sum, x0, x1, y0, y1), inclusive."""
-    h, w = s.shape
-    cs = np.zeros((h, w + 1))
-    cs[:, 1:] = np.cumsum(s, axis=1)
-    best = (-np.inf, 0, 0, 0, 0)
-    for left in range(w):
-        col = cs[:, left + 1:] - cs[:, [left]]          # (h, right): each row's sum over left..right
-        m = col.shape[1]
-        cur = np.zeros(m)
-        start = np.zeros(m, int)
-        top = np.full(m, -np.inf)
-        y0 = np.zeros(m, int)
-        y1 = np.zeros(m, int)
-        for r in range(h):
-            fresh = cur <= 0
-            cur = np.where(fresh, col[r], cur + col[r])
-            start = np.where(fresh, r, start)
-            better = cur > top
-            top = np.where(better, cur, top)
-            y0 = np.where(better, start, y0)
-            y1 = np.where(better, r, y1)
-        j = int(np.argmax(top))
-        if top[j] > best[0]:
-            best = (float(top[j]), left, left + j, int(y0[j]), int(y1[j]))
-    return best
-
-
-def monitor(act: np.ndarray, scroll_rows: np.ndarray) -> tuple[int, int, int, int] | None:
-    """The preview window (x, y, w, h in study pixels), or None."""
-    h, w = act.shape
-    a = act.copy()
-    a[scroll_rows] = 0.0
-    top = float(np.percentile(a, 99.5))
-    if top < MIN_ACT:
-        return None
-    _, x0, x1, y0, y1 = _best_rect(a - TAU * top)
-    rw, rh = x1 - x0 + 1, y1 - y0 + 1
-    if rw * rh < MIN_AREA * w * h or not ASPECT[0] <= rw / rh <= ASPECT[1]:
-        return None
-    return x0, y0, rw, rh
+    return away
 
 
 def _to_source(box, size, study_shape, inset: float = 0.02) -> tuple[int, int, int, int]:
@@ -382,7 +458,9 @@ def playbacks(frames: np.ndarray, away: np.ndarray, fps: float = READ_FPS) -> li
     if n < 2:
         return []
     g = P._grey(frames)
-    d = np.r_[np.inf, np.abs(np.diff(g, axis=0)).mean(axis=(1, 2))]
+    d = np.abs(np.diff(g, axis=0)).reshape(n - 1, -1)
+    k = d.shape[1] - int(math.ceil(CURSOR * d.shape[1]))
+    d = np.r_[np.inf, np.partition(d, k - 1, axis=1)[:, :k].mean(axis=1)]   # a cursor over a paused clip isn't play
     pic = P.pictures(frames)[:, 0]
     sim = np.r_[-1.0, (pic[1:] * pic[:-1]).sum(axis=1)]
     paused = np.zeros(n, bool)
@@ -450,15 +528,31 @@ def _grid(frames: np.ndarray, rate: float, length: float) -> dict:
     return {"motion": mot, "subject": sub, "edge": edg}
 
 
-def _back_to_back(pbs: list[tuple[int, int]]) -> set[int]:
+def _back_to_back(pbs: list[tuple[int, int]], view: list[int] | None = None) -> set[int]:
     """Playbacks that run straight on from the one before or into the one
-    after, split only by a cut: the timeline playing through an edit, not
-    a clip played on its own (a clip played alone ends in a pause or a
-    click away)."""
+    after in the same viewer, split only by a cut: the timeline playing
+    through an edit, not a clip played on its own (a clip played alone
+    ends in a pause or a click away)."""
+    view = view or [0] * len(pbs)
     out = set()
     for i in range(1, len(pbs)):
-        if pbs[i][0] == pbs[i - 1][1]:
+        if pbs[i][0] == pbs[i - 1][1] and view[i] == view[i - 1]:
             out |= {i - 1, i}
+    return out
+
+
+def _chains(pbs: list[tuple[int, int]], view: list[int]) -> list[list[int]]:
+    """Runs of playbacks back to back in one viewer."""
+    out, cur = [], []
+    for i, (a, b) in enumerate(pbs):
+        if cur and a == pbs[cur[-1]][1] and view[i] == view[cur[-1]]:
+            cur.append(i)
+        else:
+            if cur:
+                out.append(cur)
+            cur = [i]
+    if cur:
+        out.append(cur)
     return out
 
 
@@ -476,7 +570,7 @@ def _same_as(a: np.ndarray, b: np.ndarray) -> bool:
     return float(((a @ b.T).max(axis=1) >= SAME).mean()) >= 0.5
 
 
-def _candidates(path, size, g, away, mon_frames, pbs, final_path, log) -> list[dict]:
+def _candidates(path, size, g, away, frames_of, pbs, view, final_path, log) -> list[dict]:
     """Every stretch that could be the finished vlog: frames, cuts, and the
     playbacks it may not be matched against (its own)."""
     out = []
@@ -495,22 +589,12 @@ def _candidates(path, size, g, away, mon_frames, pbs, final_path, log) -> list[d
         src = _to_source(box, size, g.shape[1:], inset=0.0)
         out.append({"source": "shown", "t0": t0, "t1": t1, "frames": read_region(path, src, t0, t1 - t0),
                     "fps": READ_FPS, "own": set()})
-    # the timeline playing through: playbacks one after another, split only by cuts
-    chains, cur = [], []
-    for i, (a, b) in enumerate(pbs):
-        if cur and a == pbs[cur[-1]][1]:
-            cur.append(i)
-        else:
-            if cur:
-                chains.append(cur)
-            cur = [i]
-    if cur:
-        chains.append(cur)
-    long = [c for c in chains if len(c) >= CHAIN_MIN and (pbs[c[-1]][1] - pbs[c[0]][0]) / READ_FPS >= FINAL_MIN_S]
-    if long:
-        c = long[-1]
-        a, b = pbs[c[0]][0], pbs[c[-1]][1]
-        out.append({"source": "timeline", "t0": a / READ_FPS, "t1": b / READ_FPS, "frames": mon_frames[a:b],
+    # the timeline playing through: playbacks one after another in one viewer, split only by cuts
+    long = [c for c in _chains(pbs, view)
+            if len(c) >= CHAIN_MIN and (pbs[c[-1]][1] - pbs[c[0]][0]) / READ_FPS >= FINAL_MIN_S]
+    for c in sorted(long, key=lambda c: pbs[c[-1]][1] - pbs[c[0]][0])[-2:]:
+        k, a, b = view[c[0]], pbs[c[0]][0], pbs[c[-1]][1]
+        out.append({"source": "timeline", "t0": a / READ_FPS, "t1": b / READ_FPS, "frames": frames_of(k)[a:b],
                     "fps": READ_FPS, "own": set(c)})
     log(f"  {len(out)} stretch{'es' * (len(out) != 1)} that could be the finished vlog")
     return out
@@ -523,47 +607,63 @@ def read_video(path: str, *, id: str, creator: str, final_path: str | None = Non
     rec = {"v": VERSION, "id": id, "creator": creator, "app": app, "duration": _r(dur),
            "read_s": _r(min(dur, limit_s) if limit_s else dur), **({"url": url} if url else {})}
     g = study(path, (w0, h0), limit_s)
-    away, still = screen(g)
-    rec["away"] = _r(away.mean())
-    act, idx = activity(g, away)
-    rows = scrolling(g, idx)
-    box = monitor(act, rows)
-    if box is None:
+    hs, ws = g.shape[1:]
+    found = windows(*playing(g))
+    if not found:
         rec["error"] = "no preview window found"
         log(f"  {rec['error']}")
         return rec
-    hs, ws = g.shape[1:]
-    rec["preview"] = [_r(box[0] / ws), _r(box[1] / hs), _r(box[2] / ws), _r(box[3] / hs)]
-    rec["scrolling"] = bool(rows.any())
-    src_box = _to_source(box, (w0, h0), (hs, ws))
-    mon = read_region(path, src_box, 0.0, limit_s)
-    aw = away_at(away, len(mon))
-    pbs = playbacks(mon, aw)
-    rec["playbacks"] = [[_r(a / READ_FPS), _r(b / READ_FPS)] for a, b in pbs]
-    log(f"  preview at {rec['preview']}, {len(pbs)} playbacks, {100 * rec['away']:.0f}% of the time away")
+    boxes = [refine(g, box, frames) for box, frames in found]
+    aways = [layout(g, b, frames) for b, (_, frames) in zip(boxes, found)]
+    away = np.logical_and.reduce(aways)                     # away from every viewer's screen
+    rec["away"] = _r(away.mean())
+    rec["previews"] = [[_r(b[0] / ws), _r(b[1] / hs), _r(b[2] / ws), _r(b[3] / hs)] for b in boxes]
+    rec["preview"] = rec["previews"][0]
+    mons = read_regions(path, [_to_source(b, (w0, h0), (hs, ws)) for b in boxes], limit_s)
+    pbs, view = [], []
+    for k, (mon, aw) in enumerate(zip(mons, aways)):
+        for a, b in playbacks(mon, away_at(aw, len(mon))):
+            pbs.append((a, b))
+            view.append(k)
+    order = sorted(range(len(pbs)), key=lambda i: (pbs[i][0], view[i]))
+    pbs, view = [pbs[i] for i in order], [view[i] for i in order]
+    fr = lambda i: mons[view[i]][pbs[i][0]:pbs[i][1]]
+    rec["playbacks"] = [[_r(a / READ_FPS), _r(b / READ_FPS), *([k] if len(mons) > 1 else [])]
+                        for (a, b), k in zip(pbs, view)]
+    log(f"  {len(boxes)} viewer{'s' * (len(boxes) != 1)} at {rec['previews']}, {len(pbs)} playbacks, "
+        f"{100 * rec['away']:.0f}% of the time away")
     if not pbs:
         rec["error"] = "nothing played in the preview"
         return rec
-    srcs = [P.source(Clip(mon[a:b], READ_FPS), str(i)) for i, (a, b) in enumerate(pbs)]
+    srcs = [P.source(Clip(fr(i), READ_FPS), str(i)) for i in range(len(pbs))]
 
     best = None
-    for c in _candidates(path, (w0, h0), g, away, mon, pbs, final_path, log):
+    for c in _candidates(path, (w0, h0), g, away, lambda k: mons[k], pbs, view, final_path, log):
         fin = Clip(c["frames"], c["fps"])
         use = [s if int(s.id) not in c["own"] else P.Source(s.id, s.duration, s.times[:0], s.desc[:0])
                for s in srcs]
         shots = _match(fin, _shots_cuts(c["frames"], c["fps"]), use)
-        cov = P.coverage(shots)
-        log(f"  {c['source']} {c['t0']:.0f}-{c['t1']:.0f} s: {len(shots)} shots, {100 * cov:.0f}% found in the playbacks")
+        # the host talking before or after the vlog is shown runs on from it, away from the editor
+        hit = [k for k, x in enumerate(shots) if x.get("clip") is not None]
+        lo, hi = (hit[0], hit[-1]) if hit else (0, len(shots) - 1)
+        part = shots[lo:hi + 1]
+        span = part[-1]["b"] - part[0]["a"] if part else 0.0
+        cov = P.coverage(part) if span >= SPAN_MIN_S else 0.0
+        log(f"  {c['source']} {c['t0']:.0f}-{c['t1']:.0f} s: {len(shots)} shots, "
+            f"{100 * P.coverage(shots):.0f}% found in the playbacks"
+            + (f", {100 * cov:.0f}% of the {span:.0f} s from the first found to the last" if hit else ""))
         if best is None or cov > best[1]:
-            best = (c, cov, shots)
+            best = (c, cov, shots, lo, hi)
     if best is None or best[1] < MIN_COVER:
         rec["error"] = "the finished vlog wasn't found in the playbacks"
         rec["cover"] = _r(best[1]) if best else 0.0
         log(f"  {rec['error']}")
         return rec
-    c, cov, shots = best
-    rec["final"] = {"source": c["source"], "t0": _r(c["t0"]), "t1": _r(c["t1"]), "cover": _r(cov),
-                    "shots": len(shots)}
+    c, cov, every, lo, hi = best
+    off = every[lo]["a"]
+    shots = [dict(x, a=_r(x["a"] - off), b=_r(x["b"] - off)) for x in every[lo:hi + 1]]
+    rec["final"] = {"source": c["source"], "t0": _r(c["t0"] + off), "t1": _r(c["t0"] + every[hi]["b"]),
+                    "cover": _r(cov), "shots": len(shots)}
 
     # the recording's own speed: playback seconds per clip second, from what most shots agree on
     sp = [s["speed"] for s in shots if s.get("clip") is not None]
@@ -577,21 +677,20 @@ def read_video(path: str, *, id: str, creator: str, final_path: str | None = Non
         a, b = pbs[pi]
         length = (b - a) / READ_FPS / rate
         cl = clips.setdefault(pi, {"playback": pi, "t0": _r(a / READ_FPS), "t1": _r(b / READ_FPS),
-                                   "length": _r(length), "kept": []})
+                                   "length": _r(length), "kept": [], **({"view": view[pi]} if len(mons) > 1 else {})})
         e = s["speed"] / rate                              # clip seconds per finished-vlog second
         # a finished vlog read off the recording starts and ends where the study's half-second
         # frames say: its first shot's cut in and its last shot's cut out may be lost
-        cut = c["source"] == "shown" and (k == 0 or k == len(shots) - 1)
+        cut = c["source"] == "shown" and (k + lo == 0 or k + lo == len(every) - 1)
         cl["kept"].append({"in": _r(s["src_in"] / rate), "out": _r(s["src_out"] / rate), "shot": k,
                            "at": s["a"], "speed": _r(e, 2), "steady": abs(math.log(e)) <= math.log(1 + SPEED_OFF),
                            "share": s["share"], "sim": s["sim"], **({"cut_off": True} if cut else {})})
     for pi, cl in clips.items():
-        a, b = pbs[pi]
         cl["kept"].sort(key=lambda x: x["in"])
-        cl["grid"] = _grid(mon[a:b], rate, cl["length"])
+        cl["grid"] = _grid(fr(pi), rate, cl["length"])
 
     # every time a clip played, on its own clock: a kept clip's clock is its widest playback
-    tl = _back_to_back(pbs)
+    tl = _back_to_back(pbs, view)
     order = sorted(clips)
     ksrc = [srcs[pi] for pi in order]
 
@@ -609,36 +708,41 @@ def read_video(path: str, *, id: str, creator: str, final_path: str | None = Non
         if i in clips:
             clips[i]["looks"].append(dict(look(i), **{"in": 0.0, "out": clips[i]["length"]}))
             continue
-        at = _place(mon[a:b], ksrc) if ksrc else None
+        at = _place(fr(i), ksrc) if ksrc else None
         if at is None:
             loose.append(i)
         else:
             clips[int(at["clip"])]["looks"].append(look(i, at))
 
     kept_pics = [srcs[pi].desc[:, 0] for pi in clips]
+    sources = {view[pi] for pi in clips}                 # the viewers the kept clips played in
     dropped, seen = [], []
     for i in loose:
         a, b = pbs[i]
         length = (b - a) / READ_FPS / rate
         if i in c["own"]:
             continue                                     # the finished vlog itself
+        if view[i] not in sources:
+            continue                                     # the edit played back in the other viewer
         pic = srcs[i].desc[:, 0]
         if any(_same_as(pic, k) for k in kept_pics):
             continue                                     # part of a kept clip it couldn't be placed in
         j = next((j for j, s in enumerate(seen) if _same_as(pic, s)), None)
         if j is not None:                                # a clip left out, looked at again
-            dropped[j]["looks"].append(look(i, _place(mon[a:b], [srcs[dropped[j]["playback"]]])))
+            dropped[j]["looks"].append(look(i, _place(fr(i), [srcs[dropped[j]["playback"]]])))
             continue
         if length < DROP_MIN_S:
             continue
         seen.append(pic)
         dropped.append({"playback": i, "t0": _r(a / READ_FPS), "t1": _r(b / READ_FPS), "length": _r(length),
                         "looks": [dict(look(i), **{"in": 0.0, "out": _r(length)})],
-                        "grid": _grid(mon[a:b], rate, length)})
+                        "grid": _grid(fr(i), rate, length), **({"view": view[i]} if len(mons) > 1 else {})})
     for x in [*clips.values(), *dropped]:
         x["looks"].sort(key=lambda l: l["t0"])
     rec["clips"] = sorted(clips.values(), key=lambda x: x["t0"])
     rec["dropped"] = dropped
+    if len(mons) > 1:                                    # the preview is the viewer the clips played in
+        rec["preview"] = rec["previews"][max(sources, key=lambda k: sum(view[pi] == k for pi in clips))]
     rec["shots"] = [{"a": s["a"], "b": s["b"], "playback": None if s.get("clip") is None else int(s["clip"])}
                     for s in shots]
     n_k = sum(len(x["kept"]) for x in rec["clips"])

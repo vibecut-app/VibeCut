@@ -17,7 +17,13 @@ Every look at a clip must land on its own clock: A once whole on its own,
 then twice in the timeline playing through, at the parts kept. The
 vlog's order against the order the clips were first played: three cuts
 in that order, the last one back to A, and A coming back. With the
-finished vlog posted separately it must find the same. The replay page
+finished vlog posted separately it must find the same. Then a recording
+like the real ones (sarah's first run, 2026-11-29: the host on camera was
+taken for the preview): the host talking most of the time, a source
+viewer and a program viewer side by side, a mouse wandering over them,
+the clips filmed flat and the vlog graded, the host's outro running
+straight into the finished vlog. The reader must find the source viewer,
+leave the host out of the finished vlog, and read the same cuts. The replay page
 must draw each clip in the order it was played and each shot from its
 clip. Then the learner: on made-up records where editors cut in as the
 camera settles, it must beat Make's rule on creators it never saw, and
@@ -259,6 +265,140 @@ def replay_page(rec: dict, label: str) -> None:
 
 
 # --------------------------------------------------------------------------
+# a recording like the real ones: a host on camera most of the time, two viewers
+# --------------------------------------------------------------------------
+
+DW, DH = 854, 480
+SV, PV = (200, 30, 288, 162), (510, 30, 288, 162)     # source viewer (the raw clips), program viewer (the edit)
+LOG = "eq=contrast=0.62:saturation=0.45:brightness=0.06"   # raw clips filmed flat...
+GRADE = "eq=contrast=1.12:saturation=1.25"                  # ...graded in the edit
+
+
+def viewers(d: Path, files: dict[str, str]) -> tuple[str, str, float, float]:
+    """The source viewer playing each raw clip whole with a pause after it
+    (flat, as filmed), the program viewer holding the edit's first frame,
+    then playing the edit through (graded), both sped up REC_SPEED."""
+    ins, parts = [], []
+    raw_s = 2.0
+    order = ["A", "B", "C", "D", "E"]
+    for i, c in enumerate(order):
+        ins += ["-i", files[c]]
+        lead = ":start_mode=clone:start_duration=2" if i == 0 else ""
+        parts.append(f"[{i}:v]setpts=PTS/{REC_SPEED},fps={FPS},{LOG},tpad=stop_mode=clone:stop_duration=1.5{lead},"
+                     f"scale={SV[2]}:{SV[3]},setsar=1,format=yuv420p[s{i}]")
+        raw_s += LENGTH[c] / REC_SPEED + 1.5
+    tl_s = sum((b - a) / (sp * REC_SPEED) for _, a, b, sp in EDIT) + 2.0
+    parts[-1] = parts[-1].replace("stop_duration=1.5", f"stop_duration={1.5 + tl_s:.3f}")
+    fc = ";".join(parts) + ";" + "".join(f"[s{i}]" for i in range(len(order))) + f"concat=n={len(order)}:v=1:a=0[v]"
+    src = str(d / "srcview.mp4")
+    _ff([*ins, "-filter_complex", fc, "-map", "[v]", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "16", src])
+    prog = str(d / "progview.mp4")
+    _ff(["-i", str(d / "final.mp4"), "-vf", f"setpts=PTS/{REC_SPEED},fps={FPS},{GRADE},tpad=start_mode=clone:"
+         f"start_duration={raw_s:.3f}:stop_mode=clone:stop_duration=2,scale={PV[2]}:{PV[3]},setsar=1,format=yuv420p",
+         "-c:v", "libx264", "-preset", "ultrafast", "-crf", "16", prog])
+    return src, prog, raw_s, raw_s + tl_s
+
+
+def host(d: Path, dur: float, name: str) -> str:
+    """Someone talking to the camera in a room: their outline moves, the room doesn't."""
+    out = str(d / name)
+    fc = (f"color=c=0x5d4c3e:s={DW}x{DH}:r={FPS}:d={dur},drawbox=x=40:y=60:w=200:h=300:color=0x3b2f26:t=fill,"
+          f"drawbox=x=600:y=80:w=180:h=40:color=0x8a7a5a:t=fill,drawbox=x=600:y=160:w=180:h=40:color=0x7a6a4a:t=fill[bg];"
+          f"color=c=0x2a3550:s=190x170:r={FPS}:d={dur}[torso];color=c=0xd9a98a:s=80x100:r={FPS}:d={dur}[head];"
+          f"color=c=0x6a3030:s=26x8:r={FPS}:d={dur}[mouth];"
+          f"[bg][torso]overlay=x='332+14*sin(t*1.7)':y='310+5*sin(t*2.3)'[b1];"
+          f"[b1][head]overlay=x='387+16*sin(t*1.7)+6*sin(t*5)':y='205+6*sin(t*2.3)+3*sin(t*7)'[b2];"
+          f"[b2][mouth]overlay=x='414+16*sin(t*1.7)':y='275+4*abs(sin(t*9))',format=yuv420p")
+    _ff(["-filter_complex", fc, "-c:v", "libx264", "-preset", "ultrafast", "-crf", "20", out])
+    return out
+
+
+def editor(d: Path, src: str, prog: str, dur: float, t_tl: float) -> str:
+    """An editor's screen around the two viewers: media pool, inspector that
+    flickers, a timeline whose playhead moves once the edit plays, a mouse
+    wandering over everything (the viewers too)."""
+    out = str(d / "editing.mp4")
+    ui = (f"color=c=0x1c1c1f:s={DW}x{DH}:r={FPS}:d={dur},"
+          "drawbox=x=0:y=0:w=854:h=22:color=0x2b2b30:t=fill,"
+          "drawbox=x=8:y=30:w=182:h=200:color=0x26262a:t=fill,"
+          "drawbox=x=16:y=40:w=78:h=44:color=0x5a5048:t=fill,drawbox=x=102:y=40:w=78:h=44:color=0x48505a:t=fill,"
+          "drawbox=x=16:y=92:w=78:h=44:color=0x505a48:t=fill,drawbox=x=102:y=92:w=78:h=44:color=0x605858:t=fill,"
+          "drawbox=x=16:y=144:w=78:h=44:color=0x584860:t=fill,"
+          "drawbox=x=196:y=26:w=296:h=200:color=0x141416:t=fill,drawbox=x=506:y=26:w=296:h=200:color=0x141416:t=fill,"
+          "drawbox=x=808:y=30:w=42:h=200:color=0x26262a:t=fill,"
+          "drawbox=x=0:y=236:w=854:h=24:color=0x2b2b30:t=fill,"
+          "drawbox=x=0:y=262:w=854:h=218:color=0x202024:t=fill,"
+          "drawbox=x=100:y=300:w=120:h=34:color=0x3a5a7a:t=fill,drawbox=x=220:y=300:w=150:h=34:color=0x3a6a5a:t=fill,"
+          "drawbox=x=370:y=300:w=90:h=34:color=0x6a5a3a:t=fill,drawbox=x=460:y=300:w=175:h=34:color=0x5a3a6a:t=fill,"
+          "drawbox=x=635:y=300:w=100:h=34:color=0x3a5a7a:t=fill,drawbox=x=100:y=345:w=635:h=22:color=0x2f4a3a:t=fill")
+    fc = (f"{ui}[ui];[0:v]setsar=1[sv];[1:v]setsar=1[pv];[ui][sv]overlay=x={SV[0]}:y={SV[1]}:shortest=1[u1];"
+          f"[u1][pv]overlay=x={PV[0]}:y={PV[1]}[u2];"
+          f"color=c=white:s=2x210:r={FPS}:d={dur}[ph];"
+          f"[u2][ph]overlay=x='if(gte(t,{t_tl:.3f}),min(735,100+(t-{t_tl:.3f})*55),100)':y=264[u3];"
+          f"color=c=0xe8e8e8:s=10x14:r={FPS}:d={dur}[cur];"
+          f"[u3][cur]overlay=x='420+380*sin(t*0.9)':y='240+200*sin(t*1.3)'[u4];"
+          f"color=c=0x9ab0d0:s=36x8:r={FPS}:d={dur}[ins];"
+          f"[u4][ins]overlay=x=812:y='60+40*mod(floor(t/3),3)',format=yuv420p")
+    _ff(["-i", src, "-i", prog, "-filter_complex", fc, "-c:v", "libx264", "-preset", "ultrafast", "-crf", "16", out])
+    return out
+
+
+def davinci(d: Path, files: dict[str, str]) -> tuple[str, float, float]:
+    """The host for 30 s, the editor's screen up to clip D, the host again
+    for 20 s, the rest of the editing, the host for 15 s, then the graded
+    vlog full screen. -> (path, when the finished vlog starts, when D played)."""
+    src, prog, raw_s, end_s = viewers(d, files)
+    ed = editor(d, src, prog, end_s + 2.0, raw_s)
+    split = 2.0 + sum(LENGTH[c] / REC_SPEED + 1.5 for c in ("A", "B", "C"))
+    h1, h2, h3 = host(d, 30, "h1.mp4"), host(d, 20, "h2.mp4"), host(d, 15, "h3.mp4")
+    fc = (f"[0:v]setsar=1[a];[1:v]trim=0:{split:.3f},setpts=PTS-STARTPTS,setsar=1[b];[2:v]setsar=1[c];"
+          f"[3:v]trim={split:.3f},setpts=PTS-STARTPTS,setsar=1[e];[4:v]setsar=1[f];"
+          f"[5:v]{GRADE},scale={DW}:{DH},setsar=1,fps={FPS},format=yuv420p[g];"
+          f"[a][b][c][e][f][g]concat=n=6:v=1:a=0,format=yuv420p[v]")
+    out = str(d / "davinci.mp4")
+    _ff(["-i", h1, "-i", ed, "-i", h2, "-i", ed, "-i", h3, "-i", str(d / "final.mp4"), "-filter_complex", fc,
+         "-map", "[v]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "28", out])
+    return out, 30 + 20 + 15 + end_s + 2.0, 30 + 20 + split
+
+
+def two_viewers(rec: dict, final_at: float, d_at: float) -> None:
+    label = "two viewers"
+    want = [SV[0] / DW, SV[1] / DH, SV[2] / DW, SV[3] / DH]
+    pv = rec.get("preview") or [0, 0, 0, 0]
+    check(f"{label}: both viewers, not the host on camera", len(rec.get("previews") or []) == 2,
+          str(rec.get("previews") or rec.get("error")))
+    check(f"{label}: the preview is the source viewer the raw clips played in",
+          all(abs(a - b) <= 0.03 for a, b in zip(pv, want)), f"{pv} vs {[round(x, 3) for x in want]}")
+    fin = rec.get("final") or {}
+    check(f"{label}: the finished vlog shown at the end, the host before it left out",
+          fin.get("source") == "shown" and abs(fin.get("t0", 0) - final_at) <= 1.0 and fin.get("cover", 0) >= 0.9,
+          str(fin or rec.get("error")))
+    check(f"{label}: the recording's speed", abs(rec.get("rate", 0) - 1 / REC_SPEED) <= 0.03, str(rec.get("rate")))
+    clips = rec.get("clips") or []
+    names = dict(zip("ABCE", clips))
+    for c, a, b, sp in EDIT:
+        cl = names.get(c)
+        got = min(cl["kept"], key=lambda k: abs(k["in"] - a)) if cl else None
+        edge = got is not None and got.get("cut_off")
+        # flat clips against a graded vlog: a sped-up pan is placed within 0.4 s
+        ok = got is not None and abs(got["in"] - a) <= 0.4 and (abs(got["out"] - b) <= 0.4 or (edge and 0 <= b - got["out"] <= 0.6))
+        check(f"{label}: clip {c} {a:g}-{b:g} s kept, through the grade", ok,
+              "" if got is None else f"{got['in']}-{got['out']} of {cl['length']} s" + (" (cut off)" if edge else ""))
+    drop = rec.get("dropped") or []
+    check(f"{label}: clip D played and dropped, once, after the host's second talk",
+          len(drop) == 1 and abs(drop[0]["length"] - LENGTH["D"]) <= 0.6 and abs(drop[0]["t0"] - d_at) <= 1.0,
+          str([(x["t0"], x["length"]) for x in drop]))
+    tl = [x for x in ((names.get("A") or {}).get("looks") or []) if x["timeline"]]
+    near = lambda ls, a, b: any(abs(x["in"] - a) <= 0.4 and abs(x["out"] - b) <= 0.4 for x in ls)
+    check(f"{label}: the edit played back in the program viewer lands on clip A's clock",
+          len(tl) == 2 and near(tl, 2.0, 6.0) and near(tl, 9.0, 13.0),
+          str([(x["in"], x["out"]) for x in tl]))
+    o = T.order_of(rec) if clips else {}
+    check(f"{label}: three cuts in the order the clips were played, the last back to A",
+          o.get("in_order") == [True, True, True, False] and o.get("returns") == 1, str(o))
+
+
+# --------------------------------------------------------------------------
 # the learner, on made-up records
 # --------------------------------------------------------------------------
 
@@ -370,9 +510,24 @@ def main() -> int:
         check("the finished vlog is the posted one", (rec2.get("final") or {}).get("source") == "posted",
               str(rec2.get("final") or rec2.get("error")))
         reader(rec2, "posted")
+        print("a recording like the real ones: a host on camera most of the time, two viewers, a graded vlog")
+        path4, final_at, d_at = davinci(d, files)
+        rec4 = T.read_video(path4, id="T903", creator="someone", log=lambda s: print("   ", s))
+        two_viewers(rec4, final_at, d_at)
         print("a video that isn't a screen recording")
         rec3 = T.read_video(files["A"], id="T902", creator="someone", log=lambda s: None)
         check("no editor's screen, no record of moves", "error" in rec3 and not rec3.get("clips"), rec3.get("error", ""))
+    print("the finished vlog a description links")
+    from taste.collect import final_link
+    desc = ("Gear: https://amzn.to/x\nMy last video https://www.youtube.com/watch?v=aaaaaaaaaaa is about cameras\n"
+            "Watch the final vlog here: https://youtu.be/1zbjKdgYW4c\n")
+    check("a 'final vlog' line's link, not the gear or another video",
+          final_link(desc, "https://www.youtube.com/watch?v=pzj0Ijk_nTk") == "https://youtu.be/1zbjKdgYW4c")
+    check("上期's documentary on Bilibili", final_link("上期纪录片 https://www.bilibili.com/video/BV1nNNgztEnV/",
+          "https://www.bilibili.com/video/BV14KoYB2EYe/") == "https://www.bilibili.com/video/BV1nNNgztEnV")
+    check("never the tutorial itself, and nothing when nothing's named",
+          final_link("this vlog https://youtu.be/pzj0Ijk_nTk", "https://www.youtube.com/watch?v=pzj0Ijk_nTk") is None
+          and final_link("subscribe https://youtu.be/abcdefghijk", "x") is None)
     print("the learner")
     learner()
     print(f"\n{len(failures)} failed" if failures else "\nall passed")
