@@ -30,7 +30,6 @@ const label = 'text-[11px] font-medium uppercase tracking-[0.16em] text-muted'
 
 // Minimal, refined palette: white text, one subtle accent
 const ACCENT = '#d4af37'  // Warm gold, used sparingly
-const ACCENT_MUTED = '#8b7d6b'  // Muted warm tone
 
 export function Landing() {
   const [scrolled, setScrolled] = useState(false)
@@ -519,9 +518,9 @@ function MoveArt({ m, i }: { m: Move; i: number }) {
 
 function How({ onStart }: { onStart: () => void }) {
   const steps: { n: string; title: string; text: string; art: ReactNode }[] = [
-    { n: ‘01’, title: ‘Drop your clips’, text: ‘A folder, or a hundred files.’, art: <ArtDrop /> },
-    { n: ‘02’, title: ‘Make two picks’, text: ‘Frame and look. That\’s it.’, art: <ArtPicks /> },
-    { n: ‘03’, title: ‘Watch, then post’, text: ‘Tweak in one tap. Save to Photos.’, art: <ArtWatch /> },
+    { n: '01', title: 'Drop your clips', text: 'A folder, or a hundred files.', art: <ArtDrop /> },
+    { n: '02', title: 'Make two picks', text: 'Frame and look. That’s it.', art: <ArtPicks /> },
+    { n: '03', title: 'Watch, then post', text: 'Tweak in one tap. Save to Photos.', art: <ArtWatch /> },
   ]
   return (
     <section id="how" className="mx-auto max-w-[1120px] scroll-mt-20 px-6 py-24">
@@ -534,7 +533,7 @@ function How({ onStart }: { onStart: () => void }) {
             <div className="grid h-[168px] place-items-center overflow-hidden rounded-[12px] border border-white/8 bg-zinc-900/40 transition-all hover:border-white/15">{s.art}</div>
             <div className="mt-7 flex items-baseline gap-3">
               <span className="font-serif text-[16px] font-bold text-white">{s.n}</span>
-              <h3 className={cx(display, ‘text-[26px] font-semibold’)}>{s.title}</h3>
+              <h3 className={cx(display, 'text-[26px] font-semibold')}>{s.title}</h3>
             </div>
             <p className="mt-2 text-[15px] text-zinc-400">{s.text}</p>
           </div>
@@ -543,13 +542,12 @@ function How({ onStart }: { onStart: () => void }) {
         <div className="mt-10 flex flex-wrap items-center gap-x-8 gap-y-4 rounded-[12px] border border-white/10 bg-zinc-900/30 p-8">
           <span aria-hidden className="grid size-12 shrink-0 place-items-center rounded-[8px] border border-white/10 text-[18px] font-bold text-white">↗</span>
           <div className="min-w-0 flex-1 basis-[300px]">
-            <h3 className={cx(display, ‘text-[24px] font-semibold’)}>Or paste a reel you love.</h3>
+            <h3 className={cx(display, 'text-[24px] font-semibold')}>Or paste a reel you love.</h3>
             <p className="mt-1 text-[15px] text-zinc-400">Your day, cut to its rhythm. Never its frames.</p>
           </div>
           <Btn ghost onClick={onStart}>Try it with a reel</Btn>
         </div>
         </div>
-      </div>
     </section>
   )
 }
@@ -608,35 +606,35 @@ function Promise() {
     { share: 10, what: 'Taste', c: ACCENT },
   ]
   return (
-    <section className=”border-y border-zinc-800/30 bg-zinc-900/20”>
-      <div className=”mx-auto grid max-w-[1120px] gap-14 px-6 py-24 lg:grid-cols-[1fr_1.1fr] lg:items-end”>
+    <section className="border-y border-zinc-800/30 bg-zinc-900/20">
+      <div className="mx-auto grid max-w-[1120px] gap-14 px-6 py-24 lg:grid-cols-[1fr_1.1fr] lg:items-end">
         <div>
-          <Label n=”03”>The promise</Label>
+          <Label n="03">The promise</Label>
           <H2>Not “beautiful”.<br /><Em>No amateur tells.</Em></H2>
-          <p className=”mt-5 text-[16px] text-zinc-400”>We fix the craft. The taste stays yours.</p>
+          <p className="mt-5 text-[16px] text-zinc-400">We fix the craft. The taste stays yours.</p>
         </div>
         <div>
-          <div className=”flex gap-1”>
+          <div className="flex gap-1">
             {rows.map((r) => (
-              <div key={r.what} className=”min-w-0” style={{ flex: r.share }}>
-                <div className=”h-1” style={{ background: r.c }} />
-                <div className=”mt-5 hidden font-serif text-[40px] leading-none whitespace-nowrap sm:block”>{r.share}<span className=”text-[0.5em] text-zinc-500”>%</span></div>
-                <div className=”mt-2 hidden text-[12px] leading-tight text-zinc-400 sm:block”>{r.what}</div>
+              <div key={r.what} className="min-w-0" style={{ flex: r.share }}>
+                <div className="h-1" style={{ background: r.c }} />
+                <div className="mt-5 hidden font-serif text-[40px] leading-none whitespace-nowrap sm:block">{r.share}<span className="text-[0.5em] text-zinc-500">%</span></div>
+                <div className="mt-2 hidden text-[12px] leading-tight text-zinc-400 sm:block">{r.what}</div>
               </div>
             ))}
           </div>
-          <div className=”mt-5 grid grid-cols-2 gap-x-6 gap-y-4 sm:hidden”>
+          <div className="mt-5 grid grid-cols-2 gap-x-6 gap-y-4 sm:hidden">
             {rows.map((r) => (
-              <div key={r.what} className=”flex items-baseline gap-2.5”>
-                <span className=”size-2 shrink-0 self-center” style={{ background: r.c }} />
-                <span className=”font-serif text-[28px] leading-none”>{r.share}<span className=”text-[0.5em] text-zinc-500”>%</span></span>
-                <span className=”text-[12px] leading-tight text-zinc-400”>{r.what}</span>
+              <div key={r.what} className="flex items-baseline gap-2.5">
+                <span className="size-2 shrink-0 self-center" style={{ background: r.c }} />
+                <span className="font-serif text-[28px] leading-none">{r.share}<span className="text-[0.5em] text-zinc-500">%</span></span>
+                <span className="text-[12px] leading-tight text-zinc-400">{r.what}</span>
               </div>
             ))}
           </div>
-          <div className=”mt-8 flex text-[11px] tracking-[0.16em] uppercase”>
-            <span className=”border-t border-zinc-600 pt-3 text-zinc-500” style={{ flex: 90 }}>VibeCut</span>
-            <span className=”ml-1 border-t pt-3” style={{ flex: 10, color: ACCENT, borderColor: ACCENT }}>You</span>
+          <div className="mt-8 flex text-[11px] tracking-[0.16em] uppercase">
+            <span className="border-t border-zinc-600 pt-3 text-zinc-500" style={{ flex: 90 }}>VibeCut</span>
+            <span className="ml-1 border-t pt-3" style={{ flex: 10, color: ACCENT, borderColor: ACCENT }}>You</span>
           </div>
         </div>
       </div>
