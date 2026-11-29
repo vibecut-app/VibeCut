@@ -13,10 +13,15 @@ up 2x in the edit, and one of E; clip D was played and dropped.
 The reader must find the preview window (not the face cam, not the
 scrolling strip), the recording's speed, each kept stretch in its clip's
 own seconds, the sped-up shot as sped up, and D as played and dropped.
-With the finished vlog posted separately it must find the same. Then the
-learner: on made-up records where editors cut in as the camera settles,
-it must beat Make's rule on creators it never saw, and Make must ask it
-only once it's trusted.
+Every look at a clip must land on its own clock: A once whole on its own,
+then twice in the timeline playing through, at the parts kept. The
+vlog's order against the order the clips were first played: three cuts
+in that order, the last one back to A, and A coming back. With the
+finished vlog posted separately it must find the same. The replay page
+must draw each clip in the order it was played and each shot from its
+clip. Then the learner: on made-up records where editors cut in as the
+camera settles, it must beat Make's rule on creators it never saw, and
+Make must ask it only once it's trusted.
 
     python tests/test_tutorial.py
 """
@@ -205,6 +210,52 @@ def reader(rec: dict, label: str) -> None:
     check(f"{label}: once-a-second readings over the clip", len(g.get("subject") or []) == int(LENGTH["A"])
           and g["motion"][0] is None and all(v is not None for v in g["motion"][1:]),
           str(len(g.get("subject") or [])))
+    # every look at a clip, on its own clock
+    shown = lambda ls: str([(l["in"], l["out"], "timeline" if l["timeline"] else "own") for l in ls])
+    lk = (cl or {}).get("looks") or []
+    own = [x for x in lk if not x["timeline"]]
+    tl = [x for x in lk if x["timeline"]]
+    check(f"{label}: clip A played once on its own, whole",
+          len(own) == 1 and own[0]["in"] == 0 and abs(own[0]["out"] - LENGTH["A"]) <= 0.5, shown(lk))
+    near = lambda ls, a, b: any(abs(x["in"] - a) <= 0.4 and abs(x["out"] - b) <= 0.4 for x in ls)
+    check(f"{label}: clip A twice more as the timeline played through, at the parts kept",
+          len(tl) == 2 and near(tl, 2.0, 6.0) and near(tl, 9.0, 13.0), shown(lk))
+    for c, a, b, sp in EDIT[1:4]:
+        ls = (names.get(c) or {}).get("looks") or []
+        check(f"{label}: clip {c} on its own, then {a:g}-{b:g} s in the timeline",
+              sum(not x["timeline"] for x in ls) == 1 and near([x for x in ls if x["timeline"]], a, b), shown(ls))
+    dl = (drop[0] if drop else {}).get("looks") or []
+    check(f"{label}: clip D looked at once, on its own", len(dl) == 1 and not dl[0]["timeline"], shown(dl))
+    o = T.order_of(rec)
+    check(f"{label}: three cuts in the order the clips were played, the last back to A",
+          o["in_order"] == [True, True, True, False] and o["returns"] == 1 and o["opens_late"] is False, str(o))
+    replay_page(rec, label)
+
+
+def replay_page(rec: dict, label: str) -> None:
+    from taste import replay
+    s = replay.session(rec) or {}
+    cl = s.get("clips") or []
+    check(f"{label}: replay draws every clip in the order played, D left out",
+          [c["kept"] for c in cl] == [True, True, True, False, True], str([(c["n"], c["kept"]) for c in cl]))
+    check(f"{label}: replay's vlog lane takes each shot from its clip",
+          [x["clip"] for x in s.get("shots") or []] == [1, 2, 3, 5, 1], str([x["clip"] for x in s.get("shots") or []]))
+    wins = [w for c in cl for w in c["windows"]]
+    check(f"{label}: replay has Make's rule's window beside each kept part",
+          len(wins) == len(EDIT) and all(w["rule"] and abs((w["rule"][1] - w["rule"][0]) - (w["out"] - w["in"])) < 0.05
+                                         for w in wins), str([w["rule"] for w in wins]))
+    page = replay.page([rec])
+    check(f"{label}: replay page carries its numbers and a name", "<title>How Editors Cut</title>" in page
+          and page.startswith("<!doctype html>") and '"read_s"' in page and "</script" not in page.split(
+              'id="data" type="application/json">')[1].split("</script>")[0], "")
+    node = subprocess.run(["which", "node"], capture_output=True, text=True).stdout.strip()
+    if node:
+        js = page.split("<script>")[-1].split("</script>")[0]
+        with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False) as f:
+            f.write(js)
+        r = subprocess.run([node, "--check", f.name], capture_output=True, text=True)
+        os.unlink(f.name)
+        check(f"{label}: replay page's script parses", r.returncode == 0, r.stderr[-300:])
 
 
 # --------------------------------------------------------------------------

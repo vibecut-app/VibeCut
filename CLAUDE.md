@@ -80,8 +80,15 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   left-out seconds and the clips dropped. A scorer of which window to keep
   (movement / subject / edge, never position, never the rule's distance)
   must beat the rule, the middle and chance on unseen creators; once
-  trusted, `select.window` lets it pick the part of the clip. Not yet
-  run: `taste.collect --only tutorials` on her Mac. `tests/test_tutorial.py`.
+  trusted, `select.window` lets it pick the part of the clip. Since
+  2026-11-29 (her "continue building this") every look at a clip is read
+  onto its clock (on its own, or the timeline played through), the report
+  says how the editors worked (looks, watching it back, the vlog's order
+  against the order clips were first played, how far Make's rule cuts in
+  from them), and `python -m taste.tutorial show` draws a session as a
+  replay (`taste/replay.py`, numbers only, the rule's window dashed beside
+  the editor's). Not yet run: `taste.collect --only tutorials` on her Mac.
+  `tests/test_tutorial.py`.
 - `web/` — the app (FastAPI + Vite/React). Built at the user's explicit
   request despite the "no web UI" non-goal below; scope is deliberately one
   path: **Projects → Footage → (style questions) → Story → Export**, the rough trim automatic

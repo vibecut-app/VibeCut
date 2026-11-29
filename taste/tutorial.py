@@ -35,13 +35,23 @@ Reading one recording (`read_video`):
    showed the most of its clip around it, so the clip's left-out seconds
    are seen. The recording's own speed-up (editing shown at 4x) comes
    from the matches, and a shot the editor sped up or slowed is marked.
+5. Looks: every other playback is placed on a kept clip's own clock, so
+   each clip carries every time it played and which seconds it showed:
+   played on its own (a look at the clip), or straight on from the shot
+   before it across a cut (the timeline played through, the editor
+   watching the edit back). A playback no kept clip explains is a clip
+   looked at and left out; a second look at one joins it.
 
 Record (taste/tutorials/<id>.json, on sarah's Mac; *.json stays out of
 git): numbers only. It holds where the preview sits, each clip played
-(its seconds on the clip's own clock), the windows kept, the
-once-a-second movement / subject / edge as Make's index reads a clip,
-the clips played and never kept, and when everything played. No frame,
-word or sound is kept.
+(its seconds on the clip's own clock), every look at it, the windows
+kept, the once-a-second movement / subject / edge as Make's index reads
+a clip, the clips played and never kept, and when everything played. No
+frame, word or sound is kept.
+
+`show` draws the records as a replay (taste/replay.py): the clips light
+up as the editor played them, the parts kept fly into the finished vlog
+in its order, and Make's rule's window sits dashed beside the editor's.
 
 Learning (`train`): every kept window is a choice among the other
 windows of the same length in the same clip. It is ranked with a
@@ -55,6 +65,7 @@ about the editor's hand than about the clip.
 
     python -m taste.tutorial read <recording> [--final <posted vlog>]
     python -m taste.tutorial train
+    python -m taste.tutorial show [<id> ...]
 
 Every constant is a prior.
 """
@@ -79,7 +90,7 @@ OUT = HERE / "tutorials"
 LIST = HERE / "data" / "tutorials.csv"
 MODEL = HERE / "model" / "tutorials.json"
 REPORT = HERE / "model" / "tutorials-report.md"
-VERSION = 1
+VERSION = 2            # 2: every look at a clip (2026-11-29)
 
 # --- reading a recording ----------------------------------------------------
 STUDY_FPS = 2.0
@@ -439,6 +450,25 @@ def _grid(frames: np.ndarray, rate: float, length: float) -> dict:
     return {"motion": mot, "subject": sub, "edge": edg}
 
 
+def _back_to_back(pbs: list[tuple[int, int]]) -> set[int]:
+    """Playbacks that run straight on from the one before or into the one
+    after, split only by a cut: the timeline playing through an edit, not
+    a clip played on its own (a clip played alone ends in a pause or a
+    click away)."""
+    out = set()
+    for i in range(1, len(pbs)):
+        if pbs[i][0] == pbs[i - 1][1]:
+            out |= {i - 1, i}
+    return out
+
+
+def _place(frames: np.ndarray, srcs: list[P.Source]) -> dict | None:
+    """One playback as a single shot against these sources: which one it
+    shows and where, or None."""
+    m = P.align(Clip(frames, READ_FPS), [], srcs, per_source=True)
+    return m[0] if m and m[0].get("clip") is not None else None
+
+
 def _same_as(a: np.ndarray, b: np.ndarray) -> bool:
     """Most of playback a's pictures are found in playback b."""
     if not len(a) or not len(b):
@@ -486,12 +516,12 @@ def _candidates(path, size, g, away, mon_frames, pbs, final_path, log) -> list[d
     return out
 
 
-def read_video(path: str, *, id: str, creator: str, final_path: str | None = None, app: str = "",
+def read_video(path: str, *, id: str, creator: str, final_path: str | None = None, app: str = "", url: str = "",
                limit_s: float | None = MAX_S, log=print) -> dict:
     """One screen recording (and the posted vlog, if given) -> its record."""
     w0, h0, dur = probe(path)
     rec = {"v": VERSION, "id": id, "creator": creator, "app": app, "duration": _r(dur),
-           "read_s": _r(min(dur, limit_s) if limit_s else dur)}
+           "read_s": _r(min(dur, limit_s) if limit_s else dur), **({"url": url} if url else {})}
     g = study(path, (w0, h0), limit_s)
     away, still = screen(g)
     rec["away"] = _r(away.mean())
@@ -560,18 +590,53 @@ def read_video(path: str, *, id: str, creator: str, final_path: str | None = Non
         cl["kept"].sort(key=lambda x: x["in"])
         cl["grid"] = _grid(mon[a:b], rate, cl["length"])
 
+    # every time a clip played, on its own clock: a kept clip's clock is its widest playback
+    tl = _back_to_back(pbs)
+    order = sorted(clips)
+    ksrc = [srcs[pi] for pi in order]
+
+    def look(i, at=None):
+        a, b = pbs[i]
+        row = {"t0": _r(a / READ_FPS), "t1": _r(b / READ_FPS), "in": None, "out": None, "timeline": i in tl}
+        if at is not None:
+            row.update({"in": _r(at["src_in"] / rate), "out": _r(at["src_out"] / rate)})
+        return row
+
+    for pi, cl in clips.items():
+        cl["looks"] = []
+    loose = []
+    for i, (a, b) in enumerate(pbs):
+        if i in clips:
+            clips[i]["looks"].append(dict(look(i), **{"in": 0.0, "out": clips[i]["length"]}))
+            continue
+        at = _place(mon[a:b], ksrc) if ksrc else None
+        if at is None:
+            loose.append(i)
+        else:
+            clips[int(at["clip"])]["looks"].append(look(i, at))
+
     kept_pics = [srcs[pi].desc[:, 0] for pi in clips]
     dropped, seen = [], []
-    for i, (a, b) in enumerate(pbs):
+    for i in loose:
+        a, b = pbs[i]
         length = (b - a) / READ_FPS / rate
-        if i in clips or i in c["own"] or length < DROP_MIN_S:
-            continue
+        if i in c["own"]:
+            continue                                     # the finished vlog itself
         pic = srcs[i].desc[:, 0]
-        if any(_same_as(pic, k) for k in kept_pics) or any(_same_as(pic, s) for s in seen):
-            continue                                     # part of a kept clip, or a clip seen before
+        if any(_same_as(pic, k) for k in kept_pics):
+            continue                                     # part of a kept clip it couldn't be placed in
+        j = next((j for j, s in enumerate(seen) if _same_as(pic, s)), None)
+        if j is not None:                                # a clip left out, looked at again
+            dropped[j]["looks"].append(look(i, _place(mon[a:b], [srcs[dropped[j]["playback"]]])))
+            continue
+        if length < DROP_MIN_S:
+            continue
         seen.append(pic)
         dropped.append({"playback": i, "t0": _r(a / READ_FPS), "t1": _r(b / READ_FPS), "length": _r(length),
+                        "looks": [dict(look(i), **{"in": 0.0, "out": _r(length)})],
                         "grid": _grid(mon[a:b], rate, length)})
+    for x in [*clips.values(), *dropped]:
+        x["looks"].sort(key=lambda l: l["t0"])
     rec["clips"] = sorted(clips.values(), key=lambda x: x["t0"])
     rec["dropped"] = dropped
     rec["shots"] = [{"a": s["a"], "b": s["b"], "playback": None if s.get("clip") is None else int(s["clip"])}
@@ -823,19 +888,68 @@ def wins(rep: dict) -> bool:
                 and rep.get("gain_low") is not None and rep["gain_low"] > 0)
 
 
+def first_look(clip: dict) -> float:
+    """When the editor first played a clip on its own (the timeline playing
+    through doesn't count, unless that's all there is)."""
+    ls = clip.get("looks") or []
+    own = [float(l["t0"]) for l in ls if not l.get("timeline")]
+    return min(own or [float(l["t0"]) for l in ls] or [float(clip.get("t0") or 0.0)])
+
+
+def sequence(rec: dict) -> list[int]:
+    """The kept clips (by playback) in the finished vlog's order, a clip
+    held over a cut counted once."""
+    seq = [s["playback"] for s in rec.get("shots") or [] if s.get("playback") is not None]
+    return [p for k, p in enumerate(seq) if k == 0 or p != seq[k - 1]]
+
+
+def rule_window(clip: dict, w: float) -> float | None:
+    """Where select.window's rule would start a `w`-second window of this
+    clip as it played."""
+    L = float(clip["length"])
+    g = clip.get("grid") or {}
+    R = readings(g.get("motion") or [], g.get("subject") or [], g.get("edge") or [], 0.0, L)
+    return None if R is None or L - w < 0 else rule_start(R, w)
+
+
+def order_of(rec: dict) -> dict:
+    """The finished vlog's order against the order the editor first played
+    the clips: neighbours kept in that order, the opening taken from the
+    second half of what they played, clips used twice apart."""
+    first = {cl["playback"]: first_look(cl) for cl in rec.get("clips") or [] if cl.get("playback") is not None}
+    seq = [p for p in sequence(rec) if p in first]
+    pairs = list(zip(seq, seq[1:]))
+    played = sorted(first, key=first.get)
+    return {"in_order": [first[x] < first[y] for x, y in pairs],
+            "opens_late": (played.index(seq[0]) >= len(played) / 2) if len(played) >= 3 and seq else None,
+            "returns": sum(seq.count(p) >= 2 for p in set(seq))}
+
+
 def habits(recs: list[dict]) -> dict:
     """What the recordings show about editors' hands, whatever the scorer
-    makes of it: how much of a clip they keep, and where."""
+    makes of it: how much of a clip they keep, and where; how often they
+    look at a clip; the order they put the vlog in; how far Make's rule
+    would cut in from them."""
     kept_share, kept_s, where, pieces, sped = [], [], [], [], 0
     n_clips = n_drop = 0
+    in_order, opens_late, returns, looks, back, rule_off = [], [], 0, [], [], []
     for r in recs:
         n_drop += len(r.get("dropped") or [])
+        if r.get("clips"):
+            o = order_of(r)
+            in_order += o["in_order"]
+            returns += o["returns"]
+            if o["opens_late"] is not None:
+                opens_late.append(o["opens_late"])
+            back.append(any(l.get("timeline") for cl in r["clips"] for l in cl.get("looks") or []))
         for cl in r.get("clips") or []:
             n_clips += 1
             L = float(cl["length"])
             ks = cl["kept"]
             pieces.append(len(ks))
             sped += sum(not k.get("steady") for k in ks)
+            if cl.get("looks"):
+                looks.append(sum(not l.get("timeline") for l in cl["looks"]))
             tot = sum(float(k["out"]) - float(k["in"]) for k in ks)
             if L > 0:
                 kept_share.append(min(1.0, tot / L))
@@ -844,11 +958,19 @@ def habits(recs: list[dict]) -> dict:
                 kept_s.append(w)
                 if L - w > 0.5:
                     where.append(float(k["in"]) / (L - w))
+                if k.get("steady") and not k.get("cut_off") and w >= MIN_W:
+                    t = rule_window(cl, w)
+                    if t is not None:
+                        rule_off.append(abs(t - float(k["in"])))
     q = lambda xs: [round(float(np.percentile(xs, p)), 3) for p in (25, 50, 75)] if xs else None
+    share = lambda xs: round(float(np.mean(xs)), 3) if xs else None
     return {"recordings": len(recs), "read": sum("error" not in r for r in recs), "clips_kept": n_clips,
             "clips_dropped": n_drop, "kept_share": q(kept_share), "kept_s": q(kept_s), "where": q(where),
             "two_or_more": round(float(np.mean([p >= 2 for p in pieces])), 3) if pieces else None,
-            "speed_changed": sped}
+            "speed_changed": sped, "in_order": share(in_order), "pairs": len(in_order),
+            "opens_late": share(opens_late), "returns": returns, "looks": q(looks),
+            "looked_again": share([n >= 2 for n in looks]), "watched_back": share(back),
+            "rule_off": q(rule_off), "rule_near": share([x <= 0.5 for x in rule_off]), "windows": len(rule_off)}
 
 
 def train(folder: Path | None = None, model_path: Path | None = None, report_path: Path | None = None,
@@ -888,6 +1010,19 @@ def describe_report(model: dict) -> str:
                   f"{h.get('speed_changed', 0)} windows were sped up or slowed.",
                   f"- Where the window started, from 0 (the clip's start) to 1 (its end): median {wh[1]}, "
                   f"quartiles {wh[0]}-{wh[2]}. Only a hint: a playback starts and stops where the editor clicked.",
+                  ""]
+        lk, ro = h.get("looks") or [None] * 3, h.get("rule_off") or [None] * 3
+        lines += ["How they worked:",
+                  f"- A kept clip was played on its own {'-' if lk[1] is None else f'{lk[1]:g}'} time(s) (median); "
+                  f"{_pct(h.get('looked_again'))} were played on their own twice or more.",
+                  f"- {_pct(h.get('watched_back'))} of the recordings show the editor playing the timeline "
+                  "through, watching the edit back.",
+                  f"- Of {h.get('pairs', 0)} neighbouring shots in the vlogs, {_pct(h.get('in_order'))} come in the "
+                  "order the editor first played their clips; the rest were moved.",
+                  f"- {_pct(h.get('opens_late'))} of the vlogs open on a clip from the second half of what the "
+                  f"editor played; {h.get('returns', 0)} clips come back later in the same vlog.",
+                  f"- Make's rule would start its window within 0.5 s of the editor's on {_pct(h.get('rule_near'))} "
+                  f"of {h.get('windows', 0)} windows (median {ro[1]} s away).",
                   ""]
     if rep.get("choices"):
         r = rep["rank"]
@@ -948,7 +1083,15 @@ def place(rec: dict, start: float, end: float, want: float, lo: float, hi: float
     R = readings([None, *mo[1:n]] if n else [], su[:n], ed[:n], float(start), float(end))
     if R is None:
         return None
-    rule = float(around) if around is not None else rule_start(R, want)
+    return pick(R, want, lo, hi, float(around) if around is not None else rule_start(R, want), mdl)
+
+
+def pick(R: Readings, want: float, lo: float, hi: float, rule: float, mdl: dict) -> float | None:
+    """The scorer's start for a `want`-second window inside lo..hi of these
+    readings, the rule's start kept on a tie; None without two windows it
+    can read whole."""
+    if hi - lo < want + STEP - 1e-9:
+        return None
     starts = np.round(np.arange(lo, hi - want + 1e-6, STEP), 3)
     starts = np.unique(np.append(starts, round(float(np.clip(rule, lo, hi - want)), 3)))
     X = features(R, starts, want)
@@ -972,7 +1115,20 @@ def main(argv: list[str] | None = None) -> None:
     rd.add_argument("--id", default="T000")
     rd.add_argument("--creator", default="someone")
     rd.add_argument("--save", action="store_true")
+    sh = sub.add_parser("show", help="draw the records as a replay page (taste/tutorials/replay.html)")
+    sh.add_argument("ids", nargs="*", help="only these recordings (default: every one read)")
+    sh.add_argument("--out", help="where to write the page")
     a = ap.parse_args(argv)
+    if a.cmd == "show":
+        from . import replay
+        recs = [r for r in load_records() if not a.ids or r.get("id") in a.ids]
+        if not recs:
+            print(f"no records in {OUT}: run `python -m taste.collect --only tutorials` first")
+            return
+        out = Path(a.out) if a.out else OUT / "replay.html"
+        replay.write(recs, out, model=load())
+        print(f"{out}  ({len(recs)} recording{'s' * (len(recs) != 1)}; open it in a browser)")
+        return
     if a.cmd == "read":
         rec = read_video(a.path, id=a.id, creator=a.creator, final_path=a.final)
         print(f"{len(choices(rec))} choices to learn from")

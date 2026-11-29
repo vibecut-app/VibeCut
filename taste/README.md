@@ -392,11 +392,37 @@ Reading a recording (`read_video`, free, picture only):
   agree on. A shot the editor sped up or slowed is marked, as is a shot
   the recording's edge clipped.
 
+- **Looks** (record version 2, 2026-11-29). Every other playback is
+  placed on a kept clip's own clock, so each clip carries every time it
+  played and which seconds showed: on its own (a look at the clip), or
+  straight on from the shot before across a cut (the timeline playing
+  through, the editor watching the edit back). A playback no kept clip
+  explains is a clip left out; a second look at one joins it.
+
 The record (`tutorials/<id>.json`, stays on her Mac) holds numbers only:
 where the preview sits, each clip played (its seconds on the clip's own
-clock), the windows kept, once-a-second movement / subject / edge as Make's
-index reads a clip, the clips played and dropped, and when everything
-played.
+clock), every look at it, the windows kept, once-a-second movement /
+subject / edge as Make's index reads a clip, the clips played and dropped,
+and when everything played.
+
+**How they worked** (`habits`, in the report, descriptive only): how many
+times a kept clip was played on its own, how many sessions watch the
+timeline back, the share of the vlog's neighbouring shots that keep the
+order the clips were first played in (the rest were moved), how often the
+vlog opens on a clip from the second half of what was played, clips used
+twice, and how far Make's rule would start its window from the editor's.
+The order is the order of first looks, not of filming: an editor who
+places each clip as they look at it reads as "in order" whatever they did.
+
+**The replay** (`replay.py`; sarah: "i want to see the cuts in motion").
+`python -m taste.tutorial show [<id> …]` writes `tutorials/replay.html`
+(ignored by git, stays on the Mac): three lanes, the recording on top,
+each clip on its own clock (lighting up as it plays, look by look), the
+finished vlog at the bottom, filled shot by shot as the kept parts fly
+down into it. Make's rule's window for the same length sits dashed beside
+the editor's, the learnt scorer's dotted once it's trusted, and a "watch at
+3:42" link opens the creator's own video at the moment the clip was first
+played. Numbers only: nothing of the recording is drawn.
 
 **Learning.** Each kept window is a choice among the clip's other windows
 of its length, ranked by a conditional logit on movement, subject and edge
@@ -437,7 +463,8 @@ reads it, deletes it, then tests and fits; free):
     cd ~/Desktop/VibeCut/repo && caffeinate -i .venv/bin/python -m taste.collect --only tutorials
 
 → `tutorials/<id>.json`, `model/tutorials.json`, `model/tutorials-report.md`.
-`python -m taste.tutorial train` reruns the test. Known: many recordings
+`python -m taste.tutorial train` reruns the test; `python -m taste.tutorial
+show` draws the replay. Known: many recordings
 skim clips rather than play them, or never show the finished vlog, and
 those give nothing. The picture is read once a second on the clip's clock,
 as in Make, so the scorer can't place a window more finely than its readings.

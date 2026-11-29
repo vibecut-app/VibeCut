@@ -808,7 +808,8 @@ def _fetch_and_read_tutorial(row: dict, log) -> bool:
         log(f"{row['id']} ({row.get('creator')}, {row.get('app') or 'app not named'}):")
         try:
             rec = tutorial.read_video(path, id=row["id"], creator=row.get("creator") or row["id"], final_path=final,
-                                      app=row.get("app") or "", limit_s=TUTORIAL_S, log=log)
+                                      app=row.get("app") or "", url=row.get("url") or "",
+                                      limit_s=TUTORIAL_S, log=log)
         except Exception as e:   # one unreadable recording must not stop the batch
             rec = {"v": tutorial.VERSION, "id": row["id"], "creator": row.get("creator") or row["id"],
                    "error": f"{type(e).__name__}: {str(e)[:160]}"}
