@@ -353,6 +353,26 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   every later line landed a stop early. `tests/test_caption_memory.py`.
   Walked through on her face-free clips: three retypes on one video came
   back at the same stops on the next. Priors.
+  **The venue's name, without typing it** (2026-10-26, the user: "餐厅名也
+  可以作为独自的 … 就不用写上啥餐厅了"; `places.with_venues` / `venue_at`,
+  `vibeplace --poi`): the geocoder names a campus or a neighbourhood, never
+  which restaurant, so the Swift helper gained a `--poi` mode (MapKit
+  `MKLocalPointsOfInterestRequest`, 120 m, coordinates only leave the Mac,
+  ~0.5 s a point, cached in `venues.json` at 4 decimals). At Make, Apple
+  Maps is asked only around shots whose picture vouches for a kind of venue
+  (`VENUE_KINDS`: food labels ↔ Restaurant / Cafe / Bakery…, grass ↔ Park,
+  art ↔ Museum, books ↔ Library, gym, shop, fun; `MIN_LABEL` 0.3), and
+  `make.stop_places` takes the venue over the neighbourhood when the
+  nearest place of a vouched kind is within `RADIUS_M` 60 and no other of a
+  vouched kind sits within `AMBIG_M` 15 of it in distance (a street of
+  restaurants names none; the same name twice is one place; a landmark with
+  no category never counts). It rides as the stop's `sub` through
+  `arrivals` as before (named once, alone when the stop has no line) and
+  reaches caption memory's "lunch at {place}". Good is the bar, not
+  complete: a missed name costs nothing. The venues ride in the same
+  `found` dict as the geocoder's answers under `poi:` keys. Not for the
+  describe captions (daylog) or the chat yet. `tests/test_venues.py`
+  (`VIBECUT_LIVE_POI=1` also asks Maps once). Every number is a prior.
 - **Posting** (2026-10-18): `POST /api/export/{jid}/photos` imports the
   file into Photos by AppleScript (Mac only, says so elsewhere); the
   export dialog has Save to Photos and "Copy caption + credit" (the title
