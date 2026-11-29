@@ -1,5 +1,8 @@
 # VibeCut — working notes for Claude
 
+Start with @CLAUDE.team.md: how the team works, the security and money
+rules, sarah's Mac and where things stand. This file is the product's notes.
+
 Read this before touching anything. It carries the decisions that are
 already made, so they don't get relitigated every session.
 
@@ -82,6 +85,18 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   "as simple as possible"): "Good morning / afternoon / evening, <profile first name>!", then
   "Start with your clips", "Drag clips / folder here", Add clips + Add folder (a
   browser picker can't take both; a phone version only needs Add clips).
+  Under the box, **Your recent videos** (sarah, 2026-10-27; `web/backend/
+  recent.py`, `tests/test_recent.py`): every video as its own picture, a frame
+  of its export (the chosen cover's moment, else the hook's middle noted on
+  the export's record as `poster_t`, 640 px JPEG cached under `posters/`),
+  else the edit's first shot (`snapshot.poster`), else its first clip; its
+  length; Open, and Share once an export's file is still where it was saved.
+  Share opens the project (the words, credit and cover are read from it) and
+  takes the export up again from its record when the job is gone after a
+  restart (`recent.revive`), then shows the video and the same Share box.
+  Videos saved before this get their first shot and length filled once in
+  the background from their own log (`projects.refresh_snapshot`, keeps
+  `updated`); a picture that won't load falls back to the next one.
   Footage has no preview panel: an opened stack is a vertical column on its own side (Kept left, Left out right), the other stack shrinks opposite as the drop target; a clicked clip plays in place with a "Move to …" button (no double-click). See `web/README.md`.
   **The edit screen** (sarah, 2026-10-16: "change the layout to this
   reference photo", same colours; `App.tsx` frames view, `Inspector.tsx`,
@@ -1126,6 +1141,23 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   Deleting leaves the shot silent; a cut through a silenced shot keeps both
   pieces silent. Preview and export hear it through the same mixer.
   `tests/test_extract_audio.py`.
+- **Voiceover** (sarah, 2026-10-27: "build voiceover"; `web/backend/mic.py`,
+  `/api/voice`, `board.add_voice`, the timeline's Record button, `App.tsx`
+  `startRecording`). CapCut / iMovie's convention whole: Record (next to
+  Split / Delete) → 3-2-1 over the preview → the edit plays from the playhead
+  without its sound (`transport.silent`, iMovie's "Mute project") while the
+  browser records the mic (echo cancel, noise suppression) → Stop, Space,
+  Escape or the end of the video puts the take on its own orange strip in a
+  Voice row of the Audio lane where recording started, one undoable turn.
+  The take is saved once as 48 kHz WAV under `$VIBECUT_CACHE/voice/`; the
+  board keeps its id, place and level (`sound.voice`), and it is moved,
+  levelled (0–200%), faded, muted and deleted like an extracted strip
+  (`edit_audio` / `drop_audio`). The mixer (preview and export alike) places
+  it and ducks the music to `VOICE_DUCK` 0.3 where the voice is heard
+  (`mic.speaking`: a level gate, pauses under 0.6 s bridged), back up in the
+  pauses. Nothing is transcribed and nothing leaves the computer; this is not
+  the script-led voiceover proposal (`voiceover.py`). Not from chat. Priors.
+  `tests/test_mic.py`.
 - **Shot bar** (`ShotBar.tsx`; `board.set_shot`, fields `speed` / `gain` /
   `mute` / `rotate` / `fill` / `mirror` / `fade_in` / `fade_out` on the
   entry, kept through a cut except the fade on the cut side; sarah,
@@ -1160,6 +1192,32 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   `set_music volume` (1 = as placed, ≤2) folded into the gain by
   `export.music_spec`; with `level` the loudnorm still levels the whole
   mix, so on a short it mostly moves the balance.
+- **Colour adjust and Stabilise** (sarah, 2026-10-27: "build colori adjust
+  and stabilize"; `tests/test_adjust.py`, `tone.test.ts`). Both are
+  `set_shot` fields, kept through a cut and by Copy / Paste settings.
+  **Adjust tab**: Brightness / Contrast / Saturation sliders, -100..100
+  (`brightness` / `contrast` / `saturation`, -1..1 on the entry), on the
+  clicked shot, else every shot; Use for every shot, Back to as filmed; the
+  picture follows the hand while a slider is held (`transport.setToneLive`),
+  one turn when let go; the look stays below. They are the browser's own
+  CSS filters (`tone.ts` in `transport.paint`, also on the held-frame
+  canvas) and export copies the same sums in ffmpeg (`tone.chain`: lutrgb
+  then CSS saturate's matrix in colorchannelmixer, before fades and the
+  look's LUT), within 1 of 255 on known colours. Ends (`BRIGHT` 0.4,
+  `CONTRAST` 0.5, `SATURATE` 1; -100 = black and white) are priors. A held
+  frame keeps the colour. **Stabilise** (Edit tab slider, Off..100%,
+  `stabilize` 0..1): `stable.py` runs vidstabdetect + vidstabtransform
+  (optzoom: cropped just enough to hide the moving edges) over the span
+  with `PAD` 1.5 s either side (a dissolve's handles), strength = how much
+  of the camera's path is smoothed (`SMOOTH_S` 0.25–1.5 s, priors), for
+  the player (`/api/steady`, 540p, made on first ask, so the shot waits a
+  moment the first time) and export (output size); backwards = the steady
+  span reversed. Hardware decode on the Mac. Not on a held frame. An ffmpeg
+  without vid.stab (Homebrew's slim one) gets the same in numpy: phase
+  correlation for the picture's shift, the path smoothed, each frame's
+  window moved against it (`MAX_ZOOM` 1.2), sideways / up-down only, no
+  tilt. On a synthetic shaky pan: 4.7 px of shake → 0.7 / 0.4 (vid.stab,
+  30% / 100%), 0.6 / 0.3 (numpy), the pan kept. Not yet judged on her footage.
 - **My resources** (`web/backend/resources.py`, `/api/resources`,
   `Resources.tsx`; sarah, 2026-10-19: "a resources folder so i can save my
   own animations or templates forever", on the left rail, in the profile,
