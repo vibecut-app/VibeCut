@@ -491,6 +491,19 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   numbers, `aimView.drawBackdrop`; a test checks the two sets agree). A
   version in the other frame leaves it alone. On her day: 23 filled, 8
   over their blur, none cut. Priors.
+  **No face, still not the middle** (2026-11-29, sarah: her London Live
+  Photos turned wide were "randomly cut in the middle and not so pretty";
+  `aim.place`, `aim.from_bodies`, `aim.from_detail`, `vision/vibebody.swift`):
+  with no face to keep, someone seen from behind is kept by Vision's body
+  box (a separate helper, cached `bodyboxes.json`; a failed build only loses
+  bodies), head `BACK_HEAD_AT` 0.30 down the window, never above it; with
+  nobody in it the window goes where the index samples have the most edges
+  and colour (`interest`, `FLAT` plain = middle), only when that holds
+  `DETAIL_GAIN` more than the middle, leaning to it (`DETAIL_PULL`). Faces
+  first, then bodies, then detail; Make's fill and the other-frame version
+  alike, the note counts each. On six of her clips: the sunglasses close-up
+  and the ginkgo walk from behind kept whole where the middle cut the face /
+  head. Priors. `tests/test_aim_nobody.py`.
   **A teaser opening** (`make.teaser`, 2026-10-26, the user after the
   side-by-side: both references open on a reason to keep watching, Seoul
   on a "preview" of later moments; ours opened on "A day in my life" over
