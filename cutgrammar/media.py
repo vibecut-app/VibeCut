@@ -162,8 +162,16 @@ def load(path: str, verbose: bool = False, limit_s: float | None = None) -> Medi
     # The grid starts at the file's zero, not at the first picture: a picture
     # that starts a frame after the sound (concat's audio priming) is held
     # over that frame, as before, so cuts and sound stay lined up.
+    # One grid for the whole file (`-reinit_filter 0`): a file joined from
+    # shots that don't share a colour description or a size (an export whose
+    # clips came from different cameras, a reel stitched in an app) changes
+    # its frame properties at a cut. ffmpeg then rebuilds the filter chain,
+    # and the new grid starts at zero again: it held the first frame after
+    # the change all the way back to the start, so a 360-frame export read
+    # as 479 and every cut after the change sat 4 s late. Kept, the chain
+    # converts each frame by its own description and size, as before.
     raw = _run([
-        "ffmpeg", "-v", "error", "-i", path, *head,
+        "ffmpeg", "-v", "error", "-reinit_filter", "0", "-i", path, *head,
         "-f", "rawvideo", "-pix_fmt", "rgb24",
         "-vf", f"fps={_rate(v) or f'{fps:.6f}'}:start_time=0,scale={FRAME_W}:{FRAME_H}",
         "-fps_mode", "passthrough",

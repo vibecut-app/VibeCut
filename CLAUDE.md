@@ -1472,6 +1472,13 @@ grid derived in memory. It exists because full-rate decode of 4K60 HEVC is
 use `load()`; index mode is for shots, thumbnails (`bestframe.py`) and
 storyboards, where ±1s cut accuracy is fine.
 
+`load()` reads a file on one frame grid from start to end, also when the
+file changes colour description or size at a cut (`-reinit_filter 0`;
+2026-11-30). Left to rebuild its filters there, ffmpeg restarted the grid
+and held the first frame after the change back to zero: VibeCut's own
+export of clips from two cameras read 119 frames too long, every later cut
+late. `tests/test_media_joined.py`.
+
 ```
 media.load()   ffprobe metadata + tiny frames + audio
   └ shots.detect()      histogram distance, adaptive threshold
@@ -1540,3 +1547,7 @@ Every new rule ships with a discrimination test or it does not ship.
 3. No face detection: shot size and subtitle-over-face unmeasured.
 4. No beat tracking: cut-to-music alignment unmeasured.
 5. Shot detection misses dissolves and fades (TransNetV2 is the fix).
+6. The export does no colour conversion: each shot keeps its clip's own
+   colour description (matrix, range) through the stream-copy join, so a
+   file cut from unlike cameras changes description at a cut and its header
+   names only the first shot's. Not measured on a player; found 2026-11-30.
