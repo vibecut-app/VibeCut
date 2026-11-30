@@ -228,8 +228,9 @@ export const api = {
     j<ChatResult>(post('/api/chat', { message, style: style ?? null, ai_ok: ai_ok ?? null, t: t ?? null, rid: rid ?? null,
       range: stretch ? [stretch.a, stretch.b] : null, version: stretch?.rev ?? null })),
   // a change on a stretch from the app's own controls (no AI): cut at its two ends, change only what's between, one turn
-  range: (stretch: StretchOf, change: Record<string, unknown>, label: string) =>
-    j<Session & { stretch?: [number, number] }>(post('/api/range', { range: [stretch.a, stretch.b], version: stretch.rev, change, label })),
+  // overLock: her own yes to changing a scene she locked (asked for where the change was refused)
+  range: (stretch: StretchOf, change: Record<string, unknown>, label: string, overLock = false) =>
+    j<Session & { stretch?: [number, number] }>(post('/api/range', { range: [stretch.a, stretch.b], version: stretch.rev, change, label, over_lock: overLock })),
   chatStop: (rid: string) => j<{ ok: boolean }>(post('/api/chat/stop', { rid })),
   chatEstimate: (t?: number | null) => j<ChatEstimate>(fetch(t == null ? '/api/chat/estimate' : `/api/chat/estimate?t=${t.toFixed(3)}`)),
   autoBrief: (picks?: { format: string; look: string }) => j<Session>(post('/api/brief/auto', picks ?? {})),

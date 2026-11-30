@@ -645,6 +645,16 @@ def _room(it: dict, clips: dict[str, dict], side: str, n: int) -> bool:
     return it["src_end"] + need <= float(c.get("duration") or 0) - 1 / FPS
 
 
+def _seek(t: float) -> str:
+    """Where a segment starts reading its source, as ffmpeg's -ss takes it.
+    Rounded down, never up: 1.86666… written as 1.8667 is *after* the frame
+    at that time, so the segment started one frame late and, with its length
+    capped, came out one frame short -- and the export one frame short of its
+    timeline (a blend's lead-in lands on such a time for 2 starts in 3 at
+    30 fps; found 2026-11-30 on an edit of 359 frames exported as 358)."""
+    return f"{int(max(0.0, t) * 10000 + 1e-6) / 10000:.4f}"
+
+
 def _shot(job: Job, it: dict, out: Path, tr: dict | None = None) -> None:
     tr = tr or {"head": 0, "tail": 0, "fade_in": None, "fade_out": None}
     n = it["frames"] + tr["head"] + tr["tail"]
@@ -661,7 +671,7 @@ def _shot(job: Job, it: dict, out: Path, tr: dict | None = None) -> None:
     c = job.clips[it["clip_id"]]
     info = _display(c["path"])
     speed = float(it.get("speed") or 1.0)
-    src = ["-ss", f"{it['src_start'] - tr['head'] / FPS:.4f}", "-t", f"{d * speed + 0.5:.4f}", "-i", c["path"]]
+    src = ["-ss", _seek(it["src_start"] - tr["head"] / FPS), "-t", f"{d * speed + 0.5:.4f}", "-i", c["path"]]
     # Freeze frame: the one frame at src_start, held (tpad below) for the
     # whole span. Reverse: the span played backwards, made once by
     # reverse.py at the export's size (the preview plays a small one from
@@ -671,7 +681,7 @@ def _shot(job: Job, it: dict, out: Path, tr: dict | None = None) -> None:
     head = ""
     steady = float(it.get("stabilize") or 0)
     if it.get("freeze"):
-        src = ["-ss", f"{it['src_start']:.4f}", "-t", "1", "-i", c["path"]]
+        src = ["-ss", _seek(it["src_start"]), "-t", "1", "-i", c["path"]]
         head, speed = "trim=end_frame=1,setpts=PTS-STARTPTS,", 1.0
     elif it.get("reverse"):
         from . import reverse, stable
@@ -684,7 +694,7 @@ def _shot(job: Job, it: dict, out: Path, tr: dict | None = None) -> None:
         from . import stable
         f0, held = stable.steady_span(c["path"], float(it["src_start"]), float(it["src_end"]), steady,
                                       max(size["w"], size["h"]))
-        src = ["-ss", f"{max(0.0, it['src_start'] - tr['head'] / FPS - f0):.4f}", "-t", f"{d * speed + 0.5:.4f}",
+        src = ["-ss", _seek(it["src_start"] - tr["head"] / FPS - f0), "-t", f"{d * speed + 0.5:.4f}",
                "-i", str(held)]
         info = {**info, "audio": False, "colour": _display(str(held))["colour"]}
     # the shot menu's fixes: a quarter turn, then its speed (frames retimed;
@@ -788,8 +798,13 @@ def _dissolve_runs(job: Job, segs: list[Path], plan: list[dict], seg_dir: Path) 
         for n in range(1, len(run)):
             ov = plan[run[n - 1]]["tail"] + plan[run[n]]["head"]
             swipe = plan[run[n - 1]].get("blend") == "swipe"
+            # xfade starts blending at the first frame whose time is not before `offset`, and times are
+            # kept in microseconds: 7.8666… s printed as 7.866667 is *after* its own frame, so the blend
+            # began a frame late, ran out of the first shot a frame early, and the run came out one frame
+            # short of its shots (2 offsets in 3 round that way at 30 fps). Rounded down, never up.
+            start = int((length - ov) * 1_000_000 // FPS) / 1_000_000
             parts.append(f"{v}[v{n}]xfade={_xfade(plan[run[n - 1]].get('blend'))}:duration={ov / FPS:.6f}"
-                         f":offset={(length - ov) / FPS:.6f}[x{n}]")
+                         f":offset={start:.6f}[x{n}]")
             parts.append(f"{a}[a{n}]acrossfade=d={ov / FPS:.6f}:c1=tri:c2=tri[y{n}]")
             v, a = f"[x{n}]", f"[y{n}]"
             if swipe:

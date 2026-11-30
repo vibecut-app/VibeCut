@@ -1372,6 +1372,11 @@ def describe(d: dict, a: dict | None, b: dict | None, ops: list[dict] | None = N
             if o["op"] == "lock_scene" and bid in title and (bid in la) != (bid in lb):
                 lines.append({"kind": "locked", "beat": bid, "text": (
                     f"Locked “{title[bid]}”: later edits leave it as it is" if bid in lb else f"Unlocked “{title[bid]}”")})
+            elif o["op"] == "lock_scene" and bid in title and bid in lb and lock_parts(a, bid) != lock_parts(b, bid):
+                held = lock_parts(b, bid)
+                lines.append({"kind": "locked", "beat": bid, "text": (
+                    f"“{title[bid]}” is locked as a whole again" if held == LOCK_PARTS
+                    else f"“{title[bid]}” now holds only " + ov.what_list([LOCK_NAMES[p] for p in held]))})
             elif o["op"] == "split_beat" and o.get("id") in title and o["id"] not in {x["id"] for x in a["beats"]}:
                 at = [x["id"] for x in b["beats"]].index(o["id"])
                 src = b["beats"][at - 1]["title"] if at else "a scene"

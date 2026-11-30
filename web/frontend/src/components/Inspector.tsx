@@ -76,6 +76,9 @@ export function Inspector(p: {
     onSound: (patch: { gain?: number; mute?: boolean }, label: string) => void
     onDelete: () => void
     onClear: () => void
+    /** why the last change here didn't land (a locked scene, an empty space), and her way to do it anyway */
+    said?: string | null
+    onAnyway?: (() => void) | null
   } | null
   onCaptionWatch: () => void
   onCaptionDone: () => void
@@ -135,6 +138,13 @@ export function Inspector(p: {
   const role: LineRole | null = cap && grouped ? p.line ?? (ownLook ? 'main' : null) : null
   const shot = it && it.kind === 'shot' ? it : null
   const st = p.stretch ?? null
+  // a change on the stretch that didn't land is said right where it was asked for, in every tab that acts on it
+  const stSaid = st?.said ? (
+    <div role="status" className="rounded-lg border border-amber-400/50 bg-amber-400/10 px-3 py-2 font-serif text-[15px] leading-snug text-zinc-100">
+      {st.said}
+      {st.onAnyway && <div className="pt-1.5"><Chip onClick={st.onAnyway}>Change it anyway</Chip></div>}
+    </div>
+  ) : null
   // at the top of what it saves, so it's seen without scrolling past the tiles
   const save = (kind: ResourceKind, what: string) => (
     <div><SaveChip what={what} ready={!p.saveWhy[kind]} onClick={() => p.onSave(kind, p.saveWhy[kind])} /></div>
@@ -157,6 +167,7 @@ export function Inspector(p: {
       <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5">
         {p.tab === 'edit' && (st ? (
           <Section title={`These seconds · ${st.name}`}>
+            {stSaid}
             <Hint>{st.title ? `${st.seconds.toFixed(1)} s in ${st.title}. ` : `${st.seconds.toFixed(1)} s. `}
               What you change here goes on these seconds only: VibeCut cuts at both ends for you. Or say it in AI Edit.</Hint>
             <SpeedLine speed={st.speed ?? 1} onFix={st.onSpeed} />
@@ -287,6 +298,7 @@ export function Inspector(p: {
         {p.tab === 'effects' && <>
           {!p.joinPicked && (st ? (
             <Section title={`Effect on ${st.name}`}>
+              {stSaid}
               <Hint>On these seconds only. VibeCut cuts at both ends for you.</Hint>
               <EffectTiles n={null} effect={null} amount={1} thumb={p.itemThumb ?? p.allEffect.thumb}
                            onPick={(patch) => st.onEffect(patch, patch.effect === null ? `You took the effect off ${st.name}`
@@ -353,6 +365,7 @@ export function Inspector(p: {
 
         {p.tab === 'adjust' && st && (
           <Section title={`Colour of ${st.name}`}>
+            {stSaid}
             <Hint>On these seconds only. VibeCut cuts at both ends for you.</Hint>
             <ToneSliders key={st.name} tone={{ brightness: 0, contrast: 0, saturation: 0 }} onLive={() => {}}
                          onCommit={(f, v, name) => st.onTone({ [f]: v },
