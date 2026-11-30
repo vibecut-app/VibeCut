@@ -91,7 +91,19 @@ export type BoardShot = {
   thumb: string; lean: boolean; gap?: boolean
 }
 export type BoardBeat = { id: string; title: string; detail: string; shots: BoardShot[] }
-export type Board = { option: string; name: string; structure: string; beats: BoardBeat[]; style?: BoardStyle | null }
+export type Board = { option: string; name: string; structure: string; beats: BoardBeat[]; style?: BoardStyle | null
+  locked?: string[] }   // parts the creator locked (board.lock_scene): only her own hand changes them
+
+// The board read as scenes a person would name (backend scenes.py): one card per part.
+export type SceneCard = {
+  id: string; n: number; title: string; suggest: string | null; scene: string | null; time: string; place: string | null
+  from: string | null; start: number; end: number; seconds: number
+  shots: { key: string; thumb: string; seconds: number; gap: boolean }[]; clips: string[]
+  lines: string[]; more_lines: number; voice: boolean; locked: boolean
+  // what it is for, only from what she said in the talk: her words and / or the answer she tapped
+  purpose: { text: string; tag: string | null; fact: string; said: string | null; read: string | null } | null
+}
+export type Storyboard = { cards: SceneCard[]; story: string | null; talked: boolean }
 
 // A borrowed style (restyle.py): timing is already in the beats; the rest is rendered at export.
 export type TransitionPolicy = { between: string; within: string; dur: number; open: boolean; close: boolean }
@@ -287,6 +299,10 @@ export type Session = {
     takes: number; recorded: boolean; unheard: number } | null
   // the talk about the footage before it is cut (backend director.py): how far it got
   director?: { mode: 'tell' | 'talk' | 'surprise' | null; done: boolean; facts: number; story: boolean; voices: number } | null
+  // the board as scenes (backend scenes.py), read from the board on every request
+  storyboard?: Storyboard | null
+  // a hand edit that would change a locked scene: nothing landed, these are the scenes to ask about
+  locked_ask?: string[]
   // which state of the project this is: the turn log's ids and which are undone
   version?: { turn: number; turns: number; rev: string }
   overlays: Overlays

@@ -218,7 +218,8 @@ export const api = {
   guess: () => j<{ about: string }>(fetch('/api/brief/guess')),
   suggestions: () => j<{ suggestions: string[]; source: string }>(fetch('/api/brief/suggestions')),
   questions: (message: string) => j<{ questions: StyleQuestion[]; tailored: boolean }>(post('/api/brief/questions', { message })),
-  ops: (ops: Record<string, unknown>[], label: string) => j<Session>(post('/api/ops', { ops, label })),
+  // over_lock: the creator's yes to changing a scene they locked (asked first; see Session.locked_ask)
+  ops: (ops: Record<string, unknown>[], label: string, over_lock = false) => j<Session>(post('/api/ops', { ops, label, over_lock })),
   length: () => j<LengthSlider & { current: number }>(fetch('/api/length')),
   setLength: (seconds: number) => j<Session & { length_note: string }>(post('/api/length', { seconds })),
   smooth: (order: boolean, nudge: boolean) => j<Session>(post('/api/smooth', { order, nudge })),

@@ -157,6 +157,7 @@ How the sound crosses a cut. Between parts the place's sound already carries a b
 - If the user describes the video itself rather than an edit (e.g. the first message, "it's a trip to Tokyo"), set `direction`: the themes to lean into, mapped to labels that exist in FOOTAGE. VibeCut then rebuilds the three proposals — this never touches the working storyboard.
 - If that description is too vague to know what to lean into, and the footage has clearly different threads (e.g. lots of food and lots of people), ask exactly one question offering two or three concrete choices grounded in the footage ("Is this more about the food or the people you were with?"), put those choices in `choices`, and set nothing else. Don't ask when the footage only supports one reading or the user already said.
 - If the request, or part of it, needs something these operations can't do, do the part you can and say in `reply`, in one short sentence, what's left and where in VibeCut it's done. Where things are: video effects (shake, glow, VHS, zoom…) are under Effects on the right after clicking a shot, and transitions there after clicking the dot between two shots; speed, turning, mirroring, cropping and trimming are under Edit after clicking a shot; a different song, or the music on or off, is Music in the left rail (or Audio on the right with nothing clicked); a shot's own sound is Audio after clicking the shot. New or generated footage isn't possible at all. Never pretend to have done something.
+- A beat marked LOCKED is one the creator finished and locked: never change its shots, their order or length, its title, its words, or where it sits. If the request is about a locked beat, return no operation for it and say in `reply` that the scene is locked and that Scenes (above the timeline) unlocks it. A request about the whole video still applies to every beat that isn't locked. (An operation on a locked beat is refused anyway and shown as skipped.)
 - Never ask more than one question at a time. Never ask when the request is clear.
 - `reply` is one short sentence saying what you did (or empty if you asked a question). No lists, no restating the whole storyboard."""
 
@@ -333,9 +334,11 @@ def render_state(cat: bd.Catalog, session: bd.Session, rules: str = "") -> str:
     if b:
         total = sum(s["end"] - s["start"] for bt in b["beats"] for s in bt["shots"])
         out.append(f"STORYBOARD (from '{b['name']}', {_mmss(total)} total):")
+        held = set(bd.locked(b))
         for i, bt in enumerate(b["beats"]):
             d = sum(s["end"] - s["start"] for s in bt["shots"])
-            out.append(f"beat {bt['id']} #{i + 1} \"{bt['title']}\" — {len(bt['shots'])} shots, {_mmss(d)}")
+            out.append(f"beat {bt['id']} #{i + 1} \"{bt['title']}\" — {len(bt['shots'])} shots, {_mmss(d)}"
+                       + (" — LOCKED by the creator" if bt["id"] in held else ""))
             for s in bt["shots"]:
                 if bd.is_gap(s):
                     out.append(f"  {bd.key(s)} (gap, {s['end'] - s['start']:.1f}s of black)")

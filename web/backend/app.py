@@ -40,6 +40,7 @@ from . import audiomix, bed, brief, captionmem, cloud, cutnotes, defaults, direc
 from .preferences import PreferenceError, Preferences
 from .workflow import GATE, Workflow, WorkflowError
 from . import graphics, resources, reverse, transitions
+from . import scenes
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
@@ -581,6 +582,7 @@ def _session() -> dict:
     board = None if b is None else {
         **{k: b[k] for k in ("option", "name", "structure")},
         "style": _style(b),
+        "locked": bd.locked(b),
         "beats": [{**bt, "shots": [shot(x) for x in bt["shots"]]} for bt in b["beats"]],
     }
     tl = timeline.build(b, CLIPS, _track())
@@ -629,6 +631,7 @@ def _session() -> dict:
         "prefer": _prefer_public(),
         "voiceover": _voiceover_public(),
         "director": _director_brief(),
+        "storyboard": _storyboard(),
         "version": _version(),
         "project": _meta(),
         "brief": PROJECT["p"].brief if PROJECT["p"] else None,
@@ -1565,6 +1568,30 @@ def _version() -> dict:
             "rev": hashlib.sha1(key.encode()).hexdigest()[:10]}
 
 
+DAY: dict = {"key": None, "scenes": []}
+
+
+def _storyboard() -> dict | None:
+    """The board as scenes a person would name (scenes.py): one card per
+    part, read from the board on every request, so the Scenes view and the
+    timeline can't disagree. The Director's scenes of the day are worked out
+    once per set of clips and rough cut; place names only from the cache
+    (a session request never waits on the geocoder)."""
+    b, pr = SESSION.board, PROJECT["p"]
+    if not b or pr is None:
+        return None
+    key = (id(CATALOG["cat"]), id(PLAN["plan"]), len(CLIPS))
+    if DAY["key"] != key:
+        cut_now = cut.for_story(PLAN["plan"])
+        DAY["scenes"] = director.scenes(CLIPS, cut_now, places.cached([c.get("gps") for c in CLIPS.values()]))
+        DAY["key"] = key
+    st = director.state_of(pr)
+    renamed = {o.get("beat") for t in SESSION.turns if not t.undone for o in t.ops if o.get("op") == "retitle_beat"}
+    told = st.get("story") or {}
+    return {"cards": scenes.cards(b, CATALOG["cat"], DAY["scenes"], st["facts"], renamed),
+            "story": (told.get("text") or "") or None, "talked": bool(st["facts"] or told)}
+
+
 def _director_brief() -> dict | None:
     pr = PROJECT["p"]
     if pr is None:
@@ -1833,6 +1860,14 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
         own = musiclib.STATE["tracks"] if musiclib.STATE["status"] == "ready" else None
         clips = dict(CLIPS)
         cut_now = cut.for_story(PLAN["plan"])
+        # scenes she locked stay as they are: the new cut is made from the rest of
+        # the footage and is shorter by what they already hold (scenes.carry puts them back)
+        held = scenes.kept(SESSION.board)
+        if held["ids"]:
+            if not (set(clips) - set(cut_now[0]) - held["clips"]):
+                raise HTTPException(409, "Every clip is in a scene you locked, so there is nothing to make again. "
+                                         "Unlock a scene first (Scenes, above the timeline).")
+            cut_now = (set(cut_now[0]) | held["clips"], cut_now[1])
         remembered = defaults.get()
         # the creator's habits, from every video so far (habits.py): a nudge
         # on the picks, the music switch's default, their own phrasing
@@ -1874,6 +1909,19 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
                     musiclib.STATE["tracks"].append(t)
                 musiclib.use(t.id)
             ops_ = list(job.result["ops"])
+            if not (job.result.get("ai") or {}).get("chapters") and ops_ and isinstance(ops_[0].get("snapshot"), dict):
+                # parts go by the names the Director gave their scenes (AI chapters name their own)
+                ops_[0] = {**ops_[0], "snapshot": copy.deepcopy(ops_[0]["snapshot"])}
+                scenes.name_parts(ops_[0]["snapshot"], d_scenes)
+            kept_names: list[str] = []
+            if bd.locked(SESSION.board):
+                try:
+                    ops_, kept_names = scenes.carry(SESSION.board, ops_, CATALOG["cat"])
+                except scenes.CantKeep as e:
+                    # said plainly, and nothing changes: no turn is added
+                    job.stage, job.error = "error", f"Couldn't make it again: {e}. Nothing was changed."
+                    return
+            made_n = len(ops_)
             if caption_style:
                 ops_.append({"op": "overlay_style", **caption_style, "source": "defaults"})   # as last time
             if recipe:
@@ -1894,18 +1942,24 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
             heard = [x for x in told["said"] if not x.startswith("“")] + [
                 f"“{line}” is on screen." for line in dict.fromkeys(told["lines"].values())
                 if any(c in on_board for c, l in told["lines"].items() if l == line)]
+            kept_said = ""
+            if kept_names:
+                kept_said = (" Kept " + overlays.what_list([f"“{n_}”" for n_ in kept_names]) + " as you locked "
+                             + ("it" if len(kept_names) == 1 else "them") + " and cut the rest around "
+                             + ("it." if len(kept_names) == 1 else "them."))
             made_turn = SESSION.add({"kind": "direct", "text": MAKE_TEXT, "ops": ops_,
-                                     "reply": job.result["reply"] + (" " + said if said else "")
+                                     "reply": job.result["reply"] + kept_said + (" " + said if said else "")
                                               + (" From what you told me: " + " ".join(heard) if heard else "")},
                                     CATALOG["cat"], _make_proposals)
             # the songs to swap between (songs.py), and what a remake on another one needs
             _songs_set(mx, job.result.get("remake"), made_turn.id, style.get("look"), style.get("format", "tall"),
-                       extra=ops_[len(job.result["ops"]):])
+                       extra=ops_[made_n:])
             # "which do you like better?" (prefer.py): the versions the taste model weighed
             pick_ = job.result.get("taste_pick") or {}
             PREFER["deck"] = (prefer.Deck(job.result["deck"], pick_, made_turn.id, getattr(PROJECT["p"], "id", None),
-                                          extra=ops_[len(job.result["ops"]):])
-                              if job.result.get("deck") and len(pick_.get("specs") or []) > 1 else None)
+                                          extra=ops_[made_n:])
+                              # a version one change apart is a whole new cut: not offered around a locked scene
+                              if job.result.get("deck") and len(pick_.get("specs") or []) > 1 and not kept_names else None)
             if job.result.get("check"):
                 _check_landed(job.result["check"], PROJECT["p"], "make")     # its fixes undo on their own
             if style.get("format", "tall") != "short" and not job.result["fp"].get("refs_used") and SESSION.board:
@@ -1964,12 +2018,18 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
             trial = bd.Session()
             trial.turns = copy.deepcopy(SESSION.turns)
             trial._next = SESSION._next
-            trial.add({"kind": "direct", "text": MAKE_TEXT, "ops": copy.deepcopy(ops_)}, CATALOG["cat"], _make_proposals)
+            ops_c = copy.deepcopy(ops_)
+            try:
+                ops_c, _kept = scenes.carry(SESSION.board, ops_c, CATALOG["cat"])    # as it will land, locked scenes in
+            except scenes.CantKeep:
+                pass
+            trial.add({"kind": "direct", "text": MAKE_TEXT, "ops": ops_c}, CATALOG["cat"], _make_proposals)
             board_, cat_, clips_ = trial.board, CATALOG["cat"], dict(CLIPS)
         return _check(board_, cat_, clips_, style.get("format", "tall"), float(style.get("seconds") or 60.0), period)
 
     job = make.start(clips, cut_now, style.get("format", "tall"), style.get("pace", "balanced"),
-                     style.get("look"), about, float(style.get("seconds") or 60.0), own, None, None, on_done,
+                     style.get("look"), about,
+                     max(scenes.MIN_REMAKE_S, float(style.get("seconds") or 60.0) - held["seconds"]), own, None, None, on_done,
                      want_music=want_music, register=register, vibe=vibe_fp, taste=taste,
                      bias=h_bias, found=found, phrasing=phrasing, told=told,
                      use_ai=use_ai, check=check_made if use_ai else None,
@@ -3114,12 +3174,21 @@ def _caption_ctx(o: dict) -> dict:
 class OpsReq(BaseModel):
     ops: list[dict]
     label: str
+    over_lock: bool = False     # the creator's yes to changing a scene they locked
 
 
 @app.post("/api/ops")
 def api_ops(req: OpsReq) -> dict:
     """Direct manipulation (Apply, timeline drag/delete) -- same log, same undo."""
     with LOCK:
+        if bd.locked(SESSION.board):
+            if req.over_lock:
+                req.ops = [{**o, "over_lock": True} for o in req.ops]
+            else:
+                # a hand edit inside a locked scene asks first: nothing lands, the scene is named
+                hit = scenes.in_the_way(SESSION.board, copy.deepcopy(req.ops), CATALOG["cat"], SESSION.proposals)
+                if hit:
+                    return {**_session(), "locked_ask": hit}
         before = {o["id"]: o for o in overlays.resolve(SESSION.board)} if SESSION.board else {}
         SESSION.add({"kind": "direct", "text": req.label, "ops": req.ops},
                     CATALOG["cat"], _make_proposals)
@@ -4052,7 +4121,8 @@ def _swap_ops(mx: dict, guide: bool = False) -> tuple[list[dict], str]:
     cur = dict(b.get("music") or {})
     fmt = _fmt_now()
     rk = SONGS.get("remake")
-    if rk and _made_untouched() and not _vlog_board() and mx.get("drop") is not None:
+    # with a scene locked the video is never made again for a song: the cuts outside it move onto the beat
+    if rk and _made_untouched() and not bd.locked(b) and not _vlog_board() and mx.get("drop") is not None:
         from . import tastepick
         made = tastepick.build(rk.get("chosen") or [{"name": "today"}], rk["raw"], rk["clips"], rk["fp"], mx, fmt,
                                rk["look"], rk["about"], rk["talking"], rk.get("lines"))
