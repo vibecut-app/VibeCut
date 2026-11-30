@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { api, type AIEstimate, type AIState, type ChatProvider, type MakeJob, saving } from './api'
 import { AISwitch } from './components/AISwitch'
-import { Chat, type ChatItem, type SendExtra } from './components/Chat'
+import { Chat, type ChatItem, type ChatStretch, type SendExtra } from './components/Chat'
 import { KIND_META, partsOf } from './overlayDraw'
 import { askedHere, loadProfile } from './profile'
 import { StyleQuestions } from './components/StyleQuestions'
@@ -171,6 +171,24 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
   const tr = useStore(transportStore)
   const tl = session?.timeline ?? EMPTY_TL
   const fr = 1 / tl.fps
+  // ---- a stretch of time: the seconds marked (I / O) or dragged (Shift on the ruler) ----
+  // It names seconds of one state of the edit, so it carries that state's version; a dragged
+  // stretch is let go when the edit moves on under it (those seconds may hold another picture).
+  const rev = session?.version?.rev ?? ''
+  const marksRev = useRef('')
+  const markStretch = (m: Marks, at = rev) => { marksRev.current = at; setMarks(m) }
+  useEffect(() => {
+    if (marks.drag && marksRev.current !== rev) setMarks({ in: null, out: null })
+  }, [rev]) // eslint-disable-line react-hooks/exhaustive-deps
+  const stretch: ChatStretch | null = useMemo(() => {
+    if (marks.in == null || marks.out == null || marks.out - marks.in <= fr || !tl.items.length) return null
+    const a = Math.max(0, marks.in), b = Math.min(tl.total, marks.out)
+    // the scenes under it, by the names the timeline shows
+    const names: string[] = []
+    for (const it of tl.items) if (it.seq_end > a + fr / 2 && it.seq_start < b - fr / 2 && names.at(-1) !== it.beat_title) names.push(it.beat_title)
+    return { a, b, rev: marks.drag ? marksRev.current || rev : rev,
+             title: names.length > 1 ? `${names[0]} to ${names.at(-1)}` : names[0] ?? '' }
+  }, [marks, tl, rev, fr])
   const ovData = session?.overlays ?? EMPTY_OVERLAYS
   const art = session?.graphics?.items ?? NO_ART      // the graphic animations, drawn under the captions
   const caps = session?.capabilities ?? NO_CAPS
@@ -363,8 +381,10 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
     setPending(text)
     const mine = { id: uid(), role: 'user' as const, text, at: Date.now() }
     try {
-      const r = await api.chat(text, style, extra?.ai_ok ?? null, extra?.t ?? null, rid)
+      const r = await api.chat(text, style, extra?.ai_ok ?? null, extra?.t ?? null, rid, extra?.stretch ?? null)
       setSession(r)
+      // the stretch it was about, where it sits now (slowed, it is longer): still selected, on the new state
+      if (r.stretch && !r.stopped) markStretch({ in: r.stretch[0], out: r.stretch[1], drag: true }, r.version?.rev ?? '')
       if (stopped.current.has(rid)) {
         stopped.current.delete(rid)
         // Stop came too late: the answer had already changed the edit
@@ -568,6 +588,28 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
       undoTimer.current = window.setTimeout(() => setUndoable(null), 7000)
     }
   }
+
+  // A change on the selected stretch from the app's own controls (no AI): the backend cuts at its two
+  // ends and changes only what's between, one undoable turn; what reached outside it is said.
+  const runStretch = async (change: Record<string, unknown>, label: string) => {
+    if (!stretch) return null
+    try {
+      const s = await api.range(stretch, change, label)
+      setSession(s)
+      offerUndo(s)
+      if (change.remove) { setMarks({ in: null, out: null }); transport.seek(stretch.a) }
+      else if (s.stretch) markStretch({ in: s.stretch[0], out: s.stretch[1], drag: true }, s.version?.rev ?? '')
+      // what it did outside the stretch (everything after starts later, the music didn't move): said
+      // with its Undo, where the eye is, and kept with the turn in History
+      const last = s.turns.at(-1)
+      if (last?.reply && !last.skipped.length) setUndoable({ turn: last.id, text: last.reply })
+      return s
+    } catch (e) {
+      note((e as Error).message)
+      return null
+    }
+  }
+  const stretchName = stretch ? `${clock(stretch.a)}–${clock(stretch.b)}` : ''
 
   // a hand edit inside a locked scene asks first (the server names the scene and changes nothing)
   const [lockAsk, setLockAsk] = useState<{ ops: Record<string, unknown>[]; label: string; scenes: string[] } | null>(null)
@@ -1055,7 +1097,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
         trimBy(units, mod ? 'beat' : e.shiftKey ? 'second' : 'frame')
       } else if (e.key === 'Delete' || e.key === 'Backspace') deleteSelection(e.altKey)
       else if (e.key === '?') setHelp((h) => !h)
-      else if (e.key === 'Escape') { setHelp(false); setSelected(null); setSelAudio(null); setSelJoin(null) }
+      else if (e.key === 'Escape') { setHelp(false); setSelected(null); setSelAudio(null); setSelJoin(null); setMarks({ in: null, out: null }) }
       else handled = false
       if (handled) e.preventDefault()
     }
@@ -1435,7 +1477,8 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
           timeline={session?.board ? tl.items : undefined} paused={!tr.playing && !segment} selected={selItem}
           prefs={session?.preferences ?? null} onClassify={classify} onRule={changeRule}
           onSuggest={async (r) => { const s = await api.suggest(r); setSession(s) }}
-          review={session?.last ? { turn: session.last.turn, items: session.last.review ?? [] } : null} />
+          review={session?.last ? { turn: session.last.turn, items: session.last.review ?? [] } : null}
+          stretch={session?.board ? stretch : null} onStretchClear={() => setMarks({ in: null, out: null })} />
   )
 
   // ---- the edit screen's pieces ------------------------------------------------
@@ -1534,7 +1577,27 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                caption={ovSel ?? null}
                onCaptionEdit={(patch, label) => ovSel && run([{ op: 'edit_overlay', overlay: ovSel.id, ...patch }], label)}
                onCaptionDelete={() => { if (ovSel) { run([{ op: 'drop_overlay', overlay: ovSel.id }], `You removed the ${KIND_META[ovSel.kind].label.toLowerCase()}`); setSelOverlay(null) } }}
-               onCaptionAdd={() => runOverlay([{ op: 'add_overlay', kind: 'caption', ...newOverlayAt('caption') }], 'You added a caption')}
+               onCaptionAdd={async () => {
+                 if (!stretch) { runOverlay([{ op: 'add_overlay', kind: 'caption', ...newOverlayAt('caption') }], 'You added a caption'); return }
+                 // over the stretch, for as long as it lasts; then picked, so its words can be typed
+                 const before = new Set(ovData.items.map((o) => o.id))
+                 const s = await runStretch({ caption: 'What you said here' }, `You added a caption over ${stretchName}`)
+                 const added = s?.overlays.items.find((o) => !before.has(o.id))
+                 if (added) setSelOverlay(added.id)
+               }}
+               stretch={stretch && session?.board ? {
+                 name: stretchName, title: stretch.title, seconds: stretch.b - stretch.a,
+                 speed: (() => {
+                   const under = shotItems.filter((x) => x.seq_end > stretch.a + fr / 2 && x.seq_start < stretch.b - fr / 2)
+                   return under.length && under.every((x) => (x.speed ?? 1) === (under[0].speed ?? 1)) ? under[0].speed ?? 1 : null
+                 })(),
+                 onSpeed: (x) => runStretch({ speed: x }, x === 1 ? `You put ${stretchName} back to normal speed` : `You set ${stretchName} to ${x}×`),
+                 onEffect: (patch, label) => runStretch(patch, label),
+                 onTone: (patch, label) => runStretch(patch, label),
+                 onSound: (patch, label) => runStretch(patch, label),
+                 onDelete: () => runStretch({ remove: true }, `You removed ${stretchName}`),
+                 onClear: () => setMarks({ in: null, out: null }),
+               } : null}
                onCaptionWatch={() => ovSel && watchOverlay(ovSel)}
                onCaptionDone={() => setSelOverlay(null)}
                onCaptionPlace={(place, label) => ovSel && run([{ op: 'edit_overlay', overlay: ovSel.id, place }], label)}
@@ -1918,7 +1981,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
               </div>
             ) : null}
             <div className={cx(card, lane === 'scenes' && session?.storyboard?.cards.length ? 'hidden' : '')}>
-              <Timeline tl={tl} marks={marks} marksOf={marksOf} selected={selected} flash={flash} alt={alt} height={layout.timeline}
+              <Timeline tl={tl} marks={marks} onMarks={(m) => markStretch(m)} marksOf={marksOf} selected={selected} flash={flash} alt={alt} height={layout.timeline}
                         onTrimEdge={(key, edge, to) => {
                           const it = tl.items.find((x) => x.key === key)
                           const longer = edge === 'out' ? to > (it?.src_end ?? to) : to < (it?.src_start ?? to)
