@@ -3915,6 +3915,59 @@ def api_ops(req: OpsReq) -> dict:
         return _session()
 
 
+@app.get("/api/range")
+def api_range_read(a: float, b: float) -> dict:
+    """What lies under a stretch of the edit, read only: the shot pieces with
+    their source seconds, the scenes, words, graphics, sound and voice, which
+    of those scenes are locked, and the state of the edit this was read on.
+    Free; no model. What the chat is told about a selected stretch, for
+    anything else that needs to know what is at a time (a live assistant)."""
+    with LOCK:
+        if not SESSION.board:
+            raise HTTPException(409, "There's no video to select a stretch of yet.")
+        try:
+            over = timeline.under(SESSION.board, a, b)
+        except timeline.RangeError as e:
+            raise HTTPException(409, str(e)) from e
+        lk = set(bd.locked(SESSION.board))
+        return {**over, "version": _version(),
+                "locked": [{"id": x["id"], "title": x["title"], "holds": list(bd.lock_parts(SESSION.board, x["id"]))}
+                           for x in over["beats"] if x["id"] in lk],
+                "narration": [v for v in narration.assets(SESSION.board) if v["at"] < over["b"] and v["end"] > over["a"]]}
+
+
+class PreviewReq(BaseModel):
+    ops: list[dict]
+    ai: bool = False              # judge them as an AI's turn would be (it may not re-dress the whole video over a lock)
+    version: str | None = None    # the state they were written for; refused when the edit has moved on
+
+
+@app.post("/api/ops/preview")
+def api_ops_preview(req: PreviewReq) -> dict:
+    """What these ops would do, worked out on a copy: the same lines a turn
+    would show, what would be skipped and why, which locked scenes are in
+    the way, what would be left behind. Nothing is logged and nothing
+    changes; apply them with /api/ops (one undoable turn)."""
+    with LOCK:
+        if req.version is not None and req.version != _version()["rev"]:
+            raise HTTPException(409, "Your edit has changed since those changes were worked out, so they weren't tried. Work them out again.")
+        cat, was = CATALOG["cat"], SESSION.board
+        trial, skipped, hit = was, [], []
+        for k, op in enumerate(copy.deepcopy(req.ops)):
+            try:
+                trial, _ = bd.apply(trial, op, cat, SESSION.proposals, new_id=lambda k=k: f"preview{k}", whole_ok=not req.ai)
+            except bd.LockError as e:
+                skipped.append(str(e))
+                if e.scene not in hit:
+                    hit.append(e.scene)
+            except (bd.OpError, overlays.OverlayError) as e:
+                skipped.append(str(e))
+        lines = bd.describe(bd.diff(was, trial), was, trial, req.ops) if trial is not was else []
+        total = lambda b_: round(timeline.layout(b_)[-1]["seq_end"], 3) if b_ and timeline.layout(b_) else 0.0   # noqa: E731
+        return {"version": _version(), "lines": [{"kind": l["kind"], "text": l["text"]} for l in lines], "skipped": skipped,
+                "locked": hit, "seconds": [total(was), total(trial)], "changes": trial is not was and trial != was}
+
+
 class RangeReq(BaseModel):
     range: list[float]            # [from, to] in edit seconds
     version: str | None = None    # session.version.rev the stretch was dragged on
