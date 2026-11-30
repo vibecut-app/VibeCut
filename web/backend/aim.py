@@ -21,6 +21,20 @@ camera), from the face boxes Vision already finds on the index's samples.
   (a wide version of a vertical shot) it sits at `HEAD_AT` of the height,
   leaving headroom above it as a framed shot would.
 
+With no face to keep (2026-11-29, sarah: "now it's just randomly cut in
+the middle and not so pretty"), the window still isn't left in the middle:
+
+- **Someone seen from behind** (walking away, looking out): Vision's body
+  box (`bodies`, a separate helper) gives where they are; the window keeps
+  their head and shoulders, the head `BACK_HEAD_AT` down, never their knees
+  with the head cut off.
+- **Nobody in it**: the window goes where the picture has something to look
+  at -- edges and colour, summed along the cropped side (`from_detail`) --
+  not on plain sky or floor; it only moves off the middle when that holds
+  clearly more (`DETAIL_GAIN`), and leans to the middle (`DETAIL_PULL`).
+
+`place` is the one entry: faces first, then bodies, then detail.
+
 Boxes are read from the index's sample JPEGs (never the original file) and
 cached beside them as `faceboxes.json`; on a machine without Vision there
 are none and every crop keeps the middle, which the export says.
@@ -29,7 +43,10 @@ are none and every crop keeps the middle, which the export says.
 from __future__ import annotations
 
 import json
+import subprocess
 from statistics import median
+
+import numpy as np
 
 from . import vision
 from .indexer import clip_dir
@@ -165,3 +182,170 @@ def aim(it: dict, clip: dict, faces: list[list[list[float]]], window: tuple[floa
         return None
     x, y = turned((median(p[0] for p in seen), median(p[1] for p in seen)), int(it.get("rotate") or 0), bool(it.get("mirror")))
     return round(x, 4), round(y, 4)
+
+
+# --- no face to keep: someone from behind, else the detail -----------------
+# 2026-11-29: on her London Live Photos turned wide, a walk filmed from
+# behind lost the head (the middle of a vertical picture is the hips) and a
+# street with nobody in it showed half sky. [priors, set on those six clips]
+BACK_HEAD_AT = 0.30   # a head seen from behind sits this far down the window: head and shoulders in
+BODY_HEAD = 0.08      # the head's centre, this far down a standing person's box
+MIN_BODY = 0.15       # a person shorter than this share of the picture is scenery, not the subject
+DETAIL_GAIN = 0.06    # the detail window must hold this much more (relative) than the middle to move
+DETAIL_PULL = 0.15    # lean towards the middle, per share of the room moved
+DETAIL_N = 5          # samples read per shot
+FLAT = 4.0            # mean edge + colour (0..255 a pixel step) under which a picture is plain: nothing to aim at
+
+
+def _body_cache(cid: str):
+    return clip_dir(cid) / "bodyboxes.json"
+
+
+def bodies(clips: list[dict]) -> dict[str, list[list[list[float]]]]:
+    """{clip id: body boxes per sample}, read once per clip and cached like faces."""
+    out, need = {}, []
+    for c in clips:
+        cid, files = c.get("id"), (c.get("samples") or {}).get("files")
+        if not cid or not files:
+            continue
+        try:
+            got = json.loads(_body_cache(cid).read_text())
+            if len(got) == len(files):
+                out[cid] = got
+                continue
+        except (OSError, ValueError):
+            pass
+        need.append(c)
+    if need:
+        paths = {c["id"]: [str(clip_dir(c["id"]) / f) for f in c["samples"]["files"]] for c in need}
+        found = vision.bodies([p for ps in paths.values() for p in ps])
+        if found:
+            for cid, ps in paths.items():
+                out[cid] = [found.get(p, []) for p in ps]
+                try:
+                    _body_cache(cid).write_text(json.dumps(out[cid]))
+                except OSError:
+                    pass
+    return out
+
+
+def _inside(it: dict, clip: dict, n: int) -> list[int]:
+    times = (clip.get("samples") or {}).get("times") or []
+    a, b = float(it.get("src_start", 0)), float(it.get("src_end", 0))
+    got = [i for i, t in enumerate(times) if a <= t <= b and i < n]
+    if not got and times and n:
+        mid = (a + b) / 2
+        got = [min(range(min(len(times), n)), key=lambda i: abs(times[i] - mid))]
+    return got
+
+
+def _point(top: float, left: float, window: tuple[float, float]) -> tuple[float, float]:
+    """A window's top-left (shares) as the point export._fit centres on."""
+    return round(left + window[0] / 2, 4), round(top + HEAD_AT * window[1], 4)
+
+
+def from_bodies(it: dict, clip: dict, boxes: list[list[list[float]]] | None,
+                window: tuple[float, float]) -> tuple[float, float] | None:
+    """The window on the person seen most, head and shoulders in: the largest
+    body on each sample inside the shot, median of where its head is."""
+    if not boxes or int(it.get("rotate") or 0) % 360:
+        return None
+    inside = _inside(it, clip, len(boxes))
+    heads = []
+    for i in inside:
+        big = [b for b in boxes[i] if b[3] >= MIN_BODY]
+        if big:
+            b = max(big, key=lambda b: b[2] * b[3])
+            top = 1 - (b[1] + b[3])
+            heads.append((b[0] + b[2] / 2, top + BODY_HEAD * b[3], top))
+    if not heads or len(heads) < MIN_SEEN * len(inside):
+        return None
+    x, head, top = (median(h[k] for h in heads) for k in range(3))
+    wx, wy = window
+    win_top = min(head - BACK_HEAD_AT * wy, top - 0.02)    # never above the window: the head stays whole
+    if it.get("mirror"):
+        x = 1 - x
+    return _point(win_top, x - wx / 2, window)
+
+
+def _picture(path: str, w: int, h: int) -> np.ndarray | None:
+    p = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-vf", f"scale={w}:{h}:flags=area",
+                        "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True)
+    if p.returncode != 0 or len(p.stdout) < w * h * 3:
+        return None
+    return np.frombuffer(p.stdout[: w * h * 3], np.uint8).reshape(h, w, 3).astype(np.float32)
+
+
+def interest(img: np.ndarray) -> np.ndarray:
+    """Something to look at, per pixel: edges plus colour. Plain sky, a wall
+    or the floor score low; a face, a shop front, leaves score high."""
+    g = img.mean(axis=2)
+    e = np.abs(np.diff(g, axis=0, append=g[-1:])) + np.abs(np.diff(g, axis=1, append=g[:, -1:]))
+    sat = img.max(axis=2) - img.min(axis=2)
+    return e + 0.5 * sat
+
+
+def best_window(profile: np.ndarray, share: float) -> float | None:
+    """Where (start, as a share of the side) a window `share` long holds the
+    most of `profile`, or None when the middle is as good."""
+    n = len(profile)
+    win = max(1, int(round(share * n)))
+    if win >= n:
+        return None
+    cum = np.concatenate([[0.0], np.cumsum(profile)])
+    mass = (cum[win:] - cum[:-win]) / max(cum[-1], 1e-9)
+    room = n - win
+    pos = np.arange(room + 1)
+    mid = room / 2
+    score = mass - DETAIL_PULL * np.abs(pos - mid) / max(room, 1) * mass.max()
+    k = int(np.argmax(score))
+    middle = mass[int(round(mid))]
+    if mass[k] < middle * (1 + DETAIL_GAIN):
+        return None
+    return k / n
+
+
+def from_detail(it: dict, clip: dict, window: tuple[float, float]) -> tuple[float, float] | None:
+    """The window where the picture has the most to look at, over a few
+    samples inside the shot (the index's JPEGs, read small)."""
+    files = (clip.get("samples") or {}).get("files") or []
+    if not files or int(it.get("rotate") or 0) % 360:
+        return None
+    w0, h0 = clip.get("width") or 0, clip.get("height") or 0
+    if not (w0 and h0):
+        return None
+    k = 96 / max(w0, h0)
+    w, h = max(8, int(w0 * k) // 2 * 2), max(8, int(h0 * k) // 2 * 2)
+    inside = _inside(it, clip, len(files))
+    if len(inside) > DETAIL_N:
+        inside = [inside[int(j * len(inside) / DETAIL_N)] for j in range(DETAIL_N)]
+    wx, wy = window
+    vertical = wy < 1 - 1e-3
+    starts = []
+    for i in inside:
+        img = _picture(str(clip_dir(clip["id"]) / files[i]), w, h)
+        if img is None:
+            continue
+        m = interest(img)
+        if m.mean() < FLAT:
+            starts.append(None)
+            continue
+        at = best_window(m.sum(axis=1) if vertical else m.sum(axis=0), wy if vertical else wx)
+        starts.append(at)
+    if not starts or sum(s is None for s in starts) > len(starts) / 2:
+        return None
+    s = median(x for x in starts if x is not None)
+    if vertical:
+        return _point(s, 0.5 - wx / 2, window)
+    if it.get("mirror"):
+        s = 1 - wx - s
+    return _point(0.5 - wy / 2, s, window)
+
+
+def place(it: dict, clip: dict, faces: list[list[list[float]]] | None,
+          body: list[list[list[float]]] | None, window: tuple[float, float]) -> tuple[float, float] | None:
+    """Where the crop of this shot centres: on its faces, else on someone
+    seen from behind, else on what there is to look at; None = the middle."""
+    return ((aim(it, clip, faces, window) if faces else None)
+            or from_bodies(it, clip, body, window)
+            or from_detail(it, clip, window))

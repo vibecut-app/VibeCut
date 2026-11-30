@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api, type AIEstimate, type AIState, type NamedStyle, type VibeJob } from '../api'
 import { Button, Dialog, inputCls } from '../ui'
 import { AISwitch } from './AISwitch'
+import { Templates } from './Templates'
 import { loadProfile, saveProfile } from '../profile'
 
 // The two picks before anything is cut (plan of 2026-10-10, step 2): the
@@ -310,6 +311,7 @@ export function Setup({ data, busy, progress, onDone, onCancel, ai, estimate, on
             )}
           </div>
         )}
+        {data && <Templates />}
         <label className="flex items-center gap-2 text-[12px] text-zinc-300">
           <input type="checkbox" checked={withMusic} onChange={(e) => setMusic(e.target.checked)} />
           Music under it{music === null && mine && mine.dress.music !== null ? <span className="text-muted"> · from your style</span>
