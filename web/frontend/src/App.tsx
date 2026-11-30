@@ -26,6 +26,8 @@ import { Music } from './components/Music'
 import { SongPicker } from './components/SongPicker'
 import { Director } from './components/Director'
 import { Review } from './components/Review'
+import { MatchClips, ToneDefs } from './components/MatchClips'
+import { tonesOf } from './toneView'
 import type { ClassifyReq } from './components/Remember'
 import { Resources, type SaveWhy } from './components/Resources'
 import { ProfileAsk, type Picks as ProfilePicks } from './components/ProfileAsk'
@@ -1594,6 +1596,9 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                onLineLook={(role, look, label) => ovSel && run([{ op: 'edit_overlay', overlay: ovSel.id, lines: { [role]: look } }], label)}
                looks={ovData.look ? { id: ovData.look.id, all: ovData.look.all } : null}
                music={musicNode}
+               match={session?.board ? <MatchClips items={tl.items} item={selItem ?? null} note={note}
+                                                  onSession={(r) => { setSession(r); offerUndo(r) }} onOps={run}
+                                                  onSeek={(t) => { timelineOwns(); snapStore.set(null); transport.seek(t) }} /> : null}
                voiceover={session?.board ? <VoiceoverRow current={session.voiceover ?? null} canHear={caps.speech} record={recording} onOpen={openVoiceover} /> : null}
                video={session?.board ? (
                  <div className="space-y-2">
@@ -1754,6 +1759,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
 
   return (
     <>
+    <ToneDefs tones={tonesOf(tl.items)} />
     {directing && <Director locale={voLocale} note={note} onClose={() => { setDirecting(false); refresh().catch(() => {}) }}
                             onDone={() => { setDirecting(false); refresh().catch(() => {}); openSetup() }} />}
     {setup && <Setup data={setup.data} busy={setup.busy} progress={setup.progress} onDone={makeIt} onCancel={() => { if (!setup.busy) setSetup(null) }}

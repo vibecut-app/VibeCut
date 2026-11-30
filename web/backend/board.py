@@ -100,6 +100,10 @@ FX_PLAIN = {"aim": None, "backdrop": None, "speed": 1.0, "gain": 1.0, "mute": Fa
             "fade_in": 0.0, "fade_out": 0.0, "punch": 0.0, "effect": None, "effect_amount": 1.0,
             "reverse": False, "brightness": 0.0, "contrast": 0.0, "saturation": 0.0, "stabilize": 0.0}
 FADE_MAX = 5.0   # a shot's own sound fading in or out, seconds
+# tone: a shot's brightness and colour cast brought toward the rest of its scene
+# (match.py): {"p", "r", "b"}, set only by "Match my clips" on her yes, or taken
+# off by hand. Not one of SHOT_FX: it belongs to this footage in this scene, so
+# it is never copied to another shot or saved as a setting.
 
 FRAME = 1 / 30  # sequence frame; the smallest piece a cut or trim may leave
 
@@ -330,7 +334,7 @@ def _split(board: dict, k: str, at: float) -> str | None:
         raise OpError(f"{at:.2f}s is outside that shot ({e['start']:.2f}–{e['end']:.2f}s)")
     second = {"key": _fresh_key(board, f"{e['id']}~{int(round(at * 1000))}"), "id": e["id"],
               "start": round(at, 3), "end": e["end"],
-              **{f: e[f] for f in SHOT_FX if f in e and f != "fade_in"}}
+              **{f: e[f] for f in SHOT_FX + ("tone",) if f in e and f != "fade_in"}}     # its match to its scene comes along
     if is_freeze(e):
         # both halves hold the same frame; `at` only says how long each lasts
         second.update(freeze=True, start=e["start"], end=round(e["start"] + e["end"] - at, 3))
@@ -391,8 +395,15 @@ def _shot_fx(b: dict, op: dict) -> None:
     e = beat["shots"][i]
     if is_gap(e):
         raise OpError("an empty space has nothing to change")
-    if not any(f in op for f in SHOT_FX):
+    if not any(f in op for f in SHOT_FX + ("tone",)):
         raise OpError("nothing to change")
+    if "tone" in op:
+        from . import match
+        tone = match.clean(op["tone"])
+        if tone:
+            e["tone"] = tone
+        else:
+            e.pop("tone", None)       # None, or a tone that changes nothing: the shot as filmed
     if "speed" in op:
         e["speed"] = round(max(SPEEDS[0], min(SPEEDS[1], float(op["speed"]))), 3)
     if "gain" in op:
@@ -647,7 +658,7 @@ def _apply(board: dict | None, op: dict, cat: Catalog, proposals: dict | None,
     op = {k: v for k, v in op.items() if v is not None or (k in ("dur", "place") and kind in OVERLAY_OPS + GRAPHIC_OPS)
           or (k in ("template", "enter", "text_color", "typeface", "outline", "shadow", "backdrop", "thick")
               and kind == "overlay_style")   # None = back to the look's own
-          or (k == "effect" and kind == "set_shot")}   # None = no effect
+          or (k in ("effect", "tone") and kind == "set_shot")}   # None = no effect / the shot as filmed
 
     if kind == "choose_option":
         snap = op.get("snapshot")
@@ -1325,6 +1336,14 @@ def _describe_sound(a: dict | None, b: dict | None) -> list[dict]:
                         }[f]()
                 lines.append({"kind": "sound" if f in ("gain", "mute", "fade_in", "fade_out") else "trimmed", "beat": bt["id"],
                               "shot": key(s), "text": text})
+            if o.get("tone") != s.get("tone"):
+                # matched to the rest of its scene (match.py), or back to as filmed
+                t = s.get("tone")
+                how = ("brightened" if t["p"] < 1 else "darkened" if t["p"] > 1 else "") if t else ""
+                cast = bool(t) and (t["r"] != 1 or t["b"] != 1)
+                lines.append({"kind": "style", "beat": bt["id"], "shot": key(s),
+                              "text": ("Matched a shot to the rest of its part: " + " and ".join(x for x in [how, "its whites evened" if cast else ""] if x))
+                              if t else "A shot is back to how it was filmed"})
     sa = {x["id"]: x for x in (a.get("sound") or {}).get("strips", [])}
     sb_ = {x["id"]: x for x in (b.get("sound") or {}).get("strips", [])}
     for i in sb_.keys() - sa.keys():

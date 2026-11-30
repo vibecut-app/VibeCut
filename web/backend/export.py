@@ -423,7 +423,8 @@ BACKDROP_DIM = 0.8      # ...and darkened, so the picture in front reads first [
 
 
 def _fit(size: dict, style: dict | None = None, fades: str = "", fill: bool = False,
-         at: list[float] | None = None, adjust: str = "", backdrop: str | None = None) -> str:
+         at: list[float] | None = None, adjust: str = "", backdrop: str | None = None,
+         matched: dict | None = None) -> str:
     w, h = size["w"], size["h"]
     look = (style or {}).get("look")
     # The grade goes on the picture before padding, so bars stay black, and
@@ -450,7 +451,10 @@ def _fit(size: dict, style: dict | None = None, fades: str = "", fill: bool = Fa
     # The shot's own Brightness / Contrast / Saturation (tone.py) come before
     # any fade, so a dip still reaches black, and before the look's grade,
     # which then colours the evened-out shot like its neighbours.
-    chain = (f"{fit},{adjust}{fades}{grade}"
+    # A shot matched to its scene (match.py) is evened out first of all, as a
+    # colourist would; the player draws the same transfer.
+    from . import match
+    chain = (f"{fit},{match.ffmpeg(matched)}{adjust}{fades}{grade}"
              f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:black,setsar=1,fps={FPS}")
     bar = _bar(size, style)
     if bar:
@@ -625,7 +629,7 @@ def _shot(job: Job, it: dict, out: Path, tr: dict | None = None) -> None:
     # short; hold the last frame so every shot is exactly its frame count.
     args = [*src, "-map", "0:v:0", *amap, "-vf",
             head + turn + retime + _fit(size, job.style, vfade, bool(it.get("fill")), it.get("aim"),
-                                        adjust=tone.chain(it), backdrop=it.get("backdrop"))
+                                        adjust=tone.chain(it), backdrop=it.get("backdrop"), matched=it.get("tone"))
             + effects.chain(it.get("effect"), float(it.get("effect_amount") or 1.0), size, tr["head"] / FPS, it["frames"], FPS)
             + punch
             + f",tpad=stop_mode=clone:stop_duration={d + 1 if it.get('freeze') else 1:.4f}", *common]

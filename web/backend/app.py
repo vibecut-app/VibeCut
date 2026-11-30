@@ -38,7 +38,7 @@ from cutgrammar import music as mu
 
 from . import board as bd
 from . import projects as pj
-from . import audiomix, bed, brief, captionmem, cloud, cutnotes, defaults, director, habits, make, recipes, review, sfx, songs, trend, vibes, vlog, ytlib, tempo, ink, moment, cut, export, looks, pitch, seams, selfcheck, smooth, sound, subtitles, places, indexer, llm, locate, musiclib, oai, overlays, reference, remix, share, covers, postcopy, speech, story, storyboard, talk, timeline, vision, voiceover, youtube
+from . import audiomix, bed, brief, captionmem, cloud, cutnotes, defaults, director, habits, make, match, recipes, review, sfx, songs, trend, vibes, vlog, ytlib, tempo, ink, moment, cut, export, looks, pitch, seams, selfcheck, smooth, sound, subtitles, places, indexer, llm, locate, musiclib, oai, overlays, reference, remix, share, covers, postcopy, speech, story, storyboard, talk, timeline, vision, voiceover, youtube
 from .preferences import PreferenceError, Preferences
 from .workflow import GATE, Workflow, WorkflowError
 from . import dna, graphics, mic, resources, reverse, transitions
@@ -2110,6 +2110,74 @@ def _director_voices(st: dict, scs: list) -> tuple[list[dict], list[str], list[s
         caps, _doubted = voiceover.caption_ops(script)
         ops_ = voiceover.strip_ops(script) + caps
     return ops_, placed, missed
+
+
+# --------------------------------------------------------------------------
+# match my clips: each shot toward the rest of its own scene, on her yes (match.py)
+# --------------------------------------------------------------------------
+
+MATCH_TEXT = "Matched your clips"
+
+
+class MatchReq(BaseModel):
+    strength: float = 1.0       # the tab's slider: 0 = leave them, 1 = as far as it goes
+
+
+def _match_proposal(strength: float) -> tuple[dict, list[dict]]:
+    if not SESSION.board:
+        raise HTTPException(409, "There's no video to match yet.")
+    items = timeline.layout(SESSION.board)
+    prop = match.propose(items, CLIPS, strength)
+    cat = CATALOG["cat"]
+    for r in prop["shots"]:
+        sh = cat.shots.get(r["shot_id"] or "")
+        r["thumb"] = sh.thumb if sh else ""
+    return prop, items
+
+
+@app.post("/api/match/preview")
+def api_match_preview(req: MatchReq | None = None) -> dict:
+    """What matching would change, shot by shot, with the readings behind
+    each. Changes nothing; free; no model."""
+    with LOCK:
+        prop, items = _match_proposal((req or MatchReq()).strength)
+        return {**prop, "matched": sum(1 for it in items if it.get("tone")), "would": match.say(prop)}
+
+
+@app.post("/api/match")
+def api_match(req: MatchReq | None = None) -> dict:
+    """Her yes: the proposal lands as one undoable turn. A shot matched
+    before and now inside the tolerance goes back to as filmed."""
+    with LOCK:
+        prop, items = _match_proposal((req or MatchReq()).strength)
+        want = {r["key"] for r in prop["shots"]}
+        ops_ = match.ops(prop) + [{"op": "set_shot", "shot": it["key"], "tone": None}
+                                  for it in items if it.get("tone") and it["key"] not in want]
+        if not ops_:
+            raise HTTPException(409, match.say(prop))
+        SESSION.add({"kind": "direct", "text": MATCH_TEXT, "ops": ops_, "reply": match.say(prop)}, CATALOG["cat"], _make_proposals)
+        if PROJECT["p"] is not None:
+            # the record the limits will be set from: what was proposed, with its readings
+            PROJECT["p"].events.append({"kind": "match", "at": time.time(), "strength": prop["strength"], "shots": len(prop["shots"]),
+                                        "same": prop["same"], "unread": prop["unread"], "alone": prop["alone"], "scenes": prop["scenes"],
+                                        "rows": [{"key": r["key"], "tone": r["tone"], "before": r["before"], "target": r["target"]}
+                                                 for r in prop["shots"]]})
+        return _session()
+
+
+@app.post("/api/match/clear")
+def api_match_clear() -> dict:
+    """Every shot back to as filmed, as one turn."""
+    with LOCK:
+        if not SESSION.board:
+            raise HTTPException(409, "There's no video yet.")
+        toned = [it["key"] for it in timeline.layout(SESSION.board) if it.get("tone")]
+        if not toned:
+            raise HTTPException(409, "No shot is matched.")
+        SESSION.add({"kind": "direct", "text": "Took the match off", "ops": [{"op": "set_shot", "shot": k, "tone": None} for k in toned],
+                     "reply": f"{len(toned)} shot{'s' * (len(toned) != 1)} back to how {'it was' if len(toned) == 1 else 'they were'} filmed."},
+                    CATALOG["cat"], _make_proposals)
+        return _session()
 
 
 # --------------------------------------------------------------------------

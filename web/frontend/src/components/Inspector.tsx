@@ -84,6 +84,7 @@ export function Inspector(p: {
   music: ReactNode
   /** the voiceover the edit follows, and the way to add one (Voiceover.tsx) */
   voiceover?: ReactNode
+  match?: ReactNode     // Match my clips (MatchClips.tsx), under the looks
   /** Length, tempo, frame, smoother cuts: the whole video's own controls */
   video: ReactNode
   /** the Graphic animations tab (Graphics.tsx) */
@@ -376,6 +377,7 @@ export function Inspector(p: {
             </div>
           </Section>
         )}
+        {p.tab === 'adjust' && p.match && <Section title="Match my clips">{p.match}</Section>}
         {p.tab === 'adjust' && !!p.looks?.all.length && (
           <Section title="Look">
             <div className="flex flex-col gap-2">
