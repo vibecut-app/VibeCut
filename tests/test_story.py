@@ -350,9 +350,19 @@ def api() -> None:
             sheet = [p for p in looks[0]["messages"][1]["content"] if p["type"] == "image_url"]
             check("it looked at a contact sheet of the real clips", sheet and sheet[0]["image_url"]["detail"] == "high")
             s = c.get("/api/session").json()
-            kinds = [t["kind"] for t in s["turns"]][-2:]
-            check("the look lands as its own turn after the video", kinds == ["direct", "check"]
-                  and s["turns"][-1]["sheets"] and "holds up" in s["turns"][-1]["reply"], str(kinds))
+            # the video, then the look as the very next turn. A vlog Make (tall / wide, no reel copied) may
+            # then nudge its cuts onto movement as one more turn of its own ("Smoother cuts", vlog.py step 5:
+            # only when it finds a cut to move); nothing else may come between or after.
+            turns = s["turns"]
+            at = max((i for i, t in enumerate(turns) if t["text"] == backend.MAKE_TEXT), default=None)
+            after = [(t["kind"], t["text"]) for t in turns[at:]] if at is not None else []
+            check("the look lands as its own turn after the video",
+                  after[:2] == [("direct", backend.MAKE_TEXT), ("check", backend.CHECK_TEXT)]
+                  and after[2:] in ([], [("direct", "Smoother cuts")])
+                  and turns[at + 1]["sheets"] and "holds up" in turns[at + 1]["reply"]
+                  and not turns[at + 1]["has_ops"]            # it found nothing to fix, so it changed nothing
+                  and all(t["has_ops"] for t in turns[at + 2:])
+                  and not any(t["undone"] for t in turns[at:]), str(after or [(t["kind"], t["text"]) for t in turns[-3:]]))
             ev = backend.PROJECT["p"].events
             check("both costs are kept", ev[-1]["kind"] == "make" and ev[-2]["kind"] == "check" and ev[-2]["cost"] > 0,
                   json.dumps(ev[-2:])[:200])

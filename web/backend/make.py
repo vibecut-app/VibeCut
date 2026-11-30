@@ -57,7 +57,8 @@ LEVELS = {"short": {"gain": remix.MUSIC_GAIN, "original": remix.ORIGINAL_GAIN},
           "tall": {"gain": audiomix.MUSIC_GAIN, "original": 1.0},
           "wide": {"gain": audiomix.MUSIC_GAIN, "original": 1.0}}
 STAGES = {"choosing": "Choosing the moments…", "music": "Finding music and its drop…",
-          "words": "Writing the words…", "checking": "Checking its own edit…", "done": "Done", "error": "Failed"}
+          "words": "Writing the words…", "checking": "Checking its own edit…", "landing": "Putting it on your timeline…",
+          "done": "Done", "error": "Failed"}
 
 
 def fingerprint(fmt: str, pace: str, seconds: float, styles: list[dict] | None = None,
@@ -696,9 +697,14 @@ class Job:
         self.error: str | None = None
         self.started = time.time()
         self.result: dict | None = None
+        # on_done has put the turn on the edit (or there was nothing to put). Until then nobody is
+        # told "done": the app reads the edit the moment it hears it, and must find the new video
+        # there, not the one before (2026-11-30: the job said done a moment before its turn landed).
+        self.landed = False
 
     def public(self) -> dict:
-        return {"id": self.id, "stage": self.stage, "line": self.line or STAGES.get(self.stage, ""),
+        stage = self.stage if self.stage != "done" or self.landed else "landing"
+        return {"id": self.id, "stage": stage, "line": (self.line if stage == self.stage else "") or STAGES.get(stage, ""),
                 "done": self.done, "total": self.total, "error": self.error,
                 "elapsed": round(time.time() - self.started, 1)}
 
@@ -835,8 +841,14 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
         except Exception as e:  # noqa: BLE001 -- the dialog shows it; nothing was changed
             job.stage, job.error = "error", str(e)[:300]
         finally:
-            if on_done:
-                on_done(job)
+            try:
+                if on_done:
+                    on_done(job)
+            except Exception as e:  # noqa: BLE001 -- the video was cut but couldn't be put on the edit: said, not left as "done"
+                print(f"make: landing failed: {e!r}", file=sys.stderr)
+                job.stage, job.error = "error", f"The video was made but something went wrong putting it on your timeline: {str(e)[:200]}"
+            finally:
+                job.landed = True
 
     threading.Thread(target=run, daemon=True).start()
     return job

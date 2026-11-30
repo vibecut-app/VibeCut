@@ -50,15 +50,18 @@ def check(name: str, cond: bool, got: str = "") -> None:
         failures.append(name)
 
 
-SRCS = ["testsrc2=size=640x360:rate=30", "mandelbrot=size=640x360:rate=30", "life=size=640x360:rate=30:mold=10:ratio=0.1",
-        "smptebars=size=640x360:rate=30", "rgbtestsrc=size=640x360:rate=30", "gradients=size=640x360:rate=30:speed=0.05",
-        "cellauto=size=640x360:rate=30:rule=110", "testsrc=size=640x360:rate=30"]
+# Every source that draws from chance is seeded (life, gradients, cellauto, and the noise under each
+# clip): unseeded, the pictures differed run to run, so which scene measured as "the strongest moment"
+# and which as "seen only once" swapped between runs, and the talk below was about different questions.
+SRCS = ["testsrc2=size=640x360:rate=30", "mandelbrot=size=640x360:rate=30", "life=size=640x360:rate=30:mold=10:ratio=0.1:seed=7",
+        "smptebars=size=640x360:rate=30", "rgbtestsrc=size=640x360:rate=30", "gradients=size=640x360:rate=30:speed=0.05:seed=7",
+        "cellauto=size=640x360:rate=30:rule=110:seed=7", "testsrc=size=640x360:rate=30"]
 # three together in the morning, then one every couple of hours
 WHEN = ["10:00", "10:03", "10:06", "12:00", "14:00", "16:00", "18:00", "20:00"]
 
 
 def clip(path: Path, dur: float, src: str, when: str) -> str:
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", src, "-f", "lavfi", "-i", f"anoisesrc=d={dur}:c=pink:r=16000:a=0.02",
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", src, "-f", "lavfi", "-i", f"anoisesrc=d={dur}:c=pink:r=16000:a=0.02:seed=7",
                     "-t", str(dur), "-metadata", f"creation_time=2026-09-20T{when}:00", "-c:v", "libx264", "-preset", "ultrafast", "-g", "15",
                     "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(path)], check=True)
     return str(path)
@@ -251,7 +254,14 @@ def api() -> None:
                 heard = r.json()
                 d = c.get("/api/director").json()
                 check("heard is not yet said: no answer was made of it", len(d["facts"]) == 3)
-                d = c.post("/api/director/answer", json={"ask": hi["id"], "text": heard["text"], "chip": "highlight", "audio": heard["audio"]}).json()
+                # she taps the answer that question offers for "this mattered": its id differs by question
+                # ("highlight", "special", "keep"), and a tap that isn't one of its answers is refused
+                star = next(c_ for c_, _, m in director.CHIPS[hi["kind"]] if m.get("highlight"))
+                wrong = next(c_ for k_, cs_ in director.CHIPS.items() for c_, _, _ in cs_ if c_ not in {x for x, _, _ in director.CHIPS[hi["kind"]]})
+                r = c.post("/api/director/answer", json={"ask": hi["id"], "text": heard["text"], "chip": wrong, "audio": heard["audio"]})
+                check("a tap this question doesn't offer is refused, never read as no tap; the recording is still there to confirm",
+                      r.status_code == 422 and len(c.get("/api/director").json()["facts"]) == 3, f"{wrong!r} on a {hi['kind']} question: {r.status_code}")
+                d = c.post("/api/director/answer", json={"ask": hi["id"], "text": heard["text"], "chip": star, "audio": heard["audio"]}).json()
                 f_v = next(f for f in d["facts"] if f["ask"] == hi["id"])
                 folder = pj.folder(pid) / "director"
                 kept = sorted(p.name for p in folder.iterdir())
