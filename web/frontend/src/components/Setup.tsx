@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, type AIEstimate, type AIState, type VibeJob } from '../api'
+import { api, type AIEstimate, type AIState, type NamedStyle, type VibeJob } from '../api'
 import { Button, Dialog, inputCls } from '../ui'
 import { AISwitch } from './AISwitch'
 import { loadProfile, saveProfile } from '../profile'
@@ -18,6 +18,10 @@ export type SetupData = {
   vibes?: { id: string; name: string; line: string; kind: 'library' | 'reference' | 'recipe'
             dress?: { format: string | null; look: string | null; music: boolean } }[]
   vibe?: string | null
+  // "In your style" (dna.py): what you've said yes to so far, and the styles you saved under a name;
+  // a style may bring a look and the music switch, and says what it asks not to have added
+  styles?: NamedStyle[]
+  style?: string | null
   formats: { key: string; label: string; seconds: number }[]
   look: string; looks: { id: string; name: string; line: string; font: string; palette: string[]; status: string }[]
   about: string
@@ -42,7 +46,7 @@ export function Setup({ data, busy, progress, onDone, onCancel, ai, estimate, on
   busy: boolean
   onReload?: () => Promise<void>        // after a vibe is learnt in place, so it appears under Cut it like
   progress?: { line: string; done: number; total: number; elapsed: number } | null   // where the making is
-  onDone: (format: string, look: string, music: boolean, vibe: string | null, aiCost: number | null) => void   // aiCost: the price shown, null = no AI
+  onDone: (format: string, look: string, music: boolean, vibe: string | null, aiCost: number | null, style: string | null) => void   // aiCost: the price shown, null = no AI
   onCancel: () => void
 }) {
   const [format, setFormat] = useState<string | null>(null)
@@ -65,6 +69,11 @@ export function Setup({ data, busy, progress, onDone, onCancel, ai, estimate, on
   const [music, setMusic] = useState<boolean | null>(null)
   const [vibe, setVibe] = useState<string | null | undefined>(undefined)   // undefined = not touched
   const chosenVibe = vibe === undefined ? (data?.vibe ?? null) : vibe
+  const [style, setStyle] = useState<string | null | undefined>(undefined)   // undefined = not touched
+  const chosenStyle = style === undefined ? (data?.style ?? null) : style
+  const mine = data?.styles?.find((s) => s.id === chosenStyle) ?? null
+  // a style that brings its own pace sets the cut, as a vibe does
+  const styleCuts = !!mine && (mine.groups.rhythm ?? []).length > 0
   // learn a vibe from reels, right here (vibes.py as a job)
   const [learning, setLearning] = useState<{ open: boolean; niche: string; links: string; job: VibeJob | null; error: string | null }>({ open: false, niche: '', links: '', job: null, error: null })
   const learn = async () => {
@@ -93,8 +102,9 @@ export function Setup({ data, busy, progress, onDone, onCancel, ai, estimate, on
     return v && (k === 'format' ? data?.formats.some((f) => f.key === v) : data?.looks.some((l) => l.id === v)) ? v : null
   }
   const fmt = format ?? fromRecipe('format') ?? data?.format ?? 'tall'
-  const lk = look ?? fromRecipe('look') ?? data?.look ?? 'cozy'
-  const withMusic = music ?? recipe?.dress?.music ?? data?.music ?? true
+  const styleLook = mine?.dress.look && data?.looks.some((l) => l.id === mine.dress.look) ? mine.dress.look : null
+  const lk = look ?? styleLook ?? fromRecipe('look') ?? data?.look ?? 'cozy'
+  const withMusic = music ?? mine?.dress.music ?? recipe?.dress?.music ?? data?.music ?? true
   // rename or delete the picked recipe, right where it's picked
   const [editing, setEditing] = useState<{ mode: 'rename' | 'delete'; name: string; error: string | null } | null>(null)
   useEffect(() => { setEditing(null) }, [chosenVibe])
@@ -109,10 +119,10 @@ export function Setup({ data, busy, progress, onDone, onCancel, ai, estimate, on
     catch (e) { setEditing((x) => x && { ...x, error: (e as Error).message }) }
   }
   const asWhat = (k: 'format' | 'look', touched: boolean) =>
-    touched ? null : fromRecipe(k) ? 'from your recipe' : last?.[k] ? 'as last time' : null
+    touched ? null : k === 'look' && styleLook ? 'from your style' : fromRecipe(k) ? 'from your recipe' : last?.[k] ? 'as last time' : null
   useEffect(() => { first.current?.focus() }, [data])
   // a chosen vibe sets the cut itself, so the AI doesn't plan it (and nothing is spent)
-  const aiOn = !!ai?.available && !!ai?.on && !chosenVibe
+  const aiOn = !!ai?.available && !!ai?.on && !chosenVibe && !styleCuts
   const cost = aiOn && estimate?.on ? estimate.dollars : null
   const usd = (d: number) => d < 0.01 ? 'under 1¢' : `$${d.toFixed(2)}`
   const say = (s: number) => s < 60 ? `${s} s` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
@@ -127,7 +137,7 @@ export function Setup({ data, busy, progress, onDone, onCancel, ai, estimate, on
                 </span>
               )}
               <Button variant="ghost" onClick={onCancel} disabled={busy}>Not yet</Button>
-              <Button variant="primary" onClick={() => onDone(fmt, lk, withMusic, chosenVibe, cost)} disabled={!data || busy || (aiOn && cost == null)}>
+              <Button variant="primary" onClick={() => onDone(fmt, lk, withMusic, chosenVibe, cost, mine ? mine.id : null)} disabled={!data || busy || (aiOn && cost == null)}>
                 {busy ? 'Making it…' : cost != null ? `Make my video · ${usd(cost)}` : 'Make my video'}
               </Button>
             </>}>
@@ -139,6 +149,7 @@ export function Setup({ data, busy, progress, onDone, onCancel, ai, estimate, on
             <p className="font-serif text-[15px] leading-snug text-zinc-200">
               {!ai.available ? 'No AI key on this Mac, so the usual rules make the edit.'
                 : ai.on && chosenVibe ? 'Cutting it like a vibe follows that vibe, so AI doesn’t plan this one. Free.'
+                : ai.on && styleCuts ? 'Your style brings its own pace, so AI doesn’t plan this one. Free.'
                 : !aiOn ? 'Off: the usual rules make the edit, free.'
                 : cost == null ? 'Working out what this edit costs…'
                 : <>AI plans this edit into chapters, then looks over the finished cut and fixes it: about <b>{usd(cost)}</b> ({estimate!.moments} moments, {estimate!.model}). Nothing is spent until you press Make.</>}
@@ -200,6 +211,30 @@ export function Setup({ data, busy, progress, onDone, onCancel, ai, estimate, on
           {data && <p className="mt-1 font-serif text-[13px] text-zinc-300">{data.looks.find((l) => l.id === lk)?.line}</p>}
           <p className="mt-0.5 text-[10px] text-muted">A look sets the words, the colour, how parts join and the music's feel. Change it later under Captions.</p>
         </div>
+        {data && (data.styles?.length ?? 0) > 0 && (
+          <div>
+            <div className="mb-1.5 flex items-baseline gap-2 text-[11px] font-semibold uppercase tracking-wider text-muted">In your style
+              {data.style && style === undefined && <span className="font-normal normal-case tracking-normal">as last time</span>}
+            </div>
+            <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="In your style">
+              <button type="button" role="radio" aria-checked={mine === null} onClick={() => setStyle(null)}
+                      className={`rounded-full border px-2.5 py-1 text-[12px] ${mine === null ? 'border-accent bg-raised text-zinc-100' : 'border-line text-zinc-400 hover:text-zinc-200'}`}>
+                As usual
+              </button>
+              {data.styles!.map((s) => (
+                <button key={s.id} type="button" role="radio" aria-checked={mine?.id === s.id} onClick={() => setStyle(s.id)} title={s.line}
+                        className={`rounded-full border px-2.5 py-1 text-[12px] ${mine?.id === s.id ? 'border-accent bg-raised text-zinc-100' : 'border-line text-zinc-400 hover:text-zinc-200'}`}>
+                  {s.name}
+                </button>
+              ))}
+            </div>
+            <p className="mt-1 font-serif text-[13px] text-zinc-300">
+              {mine ? mine.line + '.' : 'Nothing of yours is laid over this one; the picks below decide.'}
+              {mine && (mine.limits.words || mine.limits.plain) && <span className="text-muted"> Nothing it doesn’t ask for is added.</span>}
+            </p>
+            <p className="mt-0.5 text-[10px] text-muted">Where it names a source for the pace, the words or the music, that wins over “Cut it like”. See and change it under your video’s name, in Your style.</p>
+          </div>
+        )}
         {data && (data.vibes?.length ?? 0) > 0 && (
           <div>
             <div className="mb-1.5 flex items-baseline gap-2 text-[11px] font-semibold uppercase tracking-wider text-muted">Cut it like
@@ -271,7 +306,8 @@ export function Setup({ data, busy, progress, onDone, onCancel, ai, estimate, on
         )}
         <label className="flex items-center gap-2 text-[12px] text-zinc-300">
           <input type="checkbox" checked={withMusic} onChange={(e) => setMusic(e.target.checked)} />
-          Music under it{music === null && recipe?.dress ? <span className="text-muted"> · from your recipe</span>
+          Music under it{music === null && mine && mine.dress.music !== null ? <span className="text-muted"> · from your style</span>
+            : music === null && recipe?.dress ? <span className="text-muted"> · from your recipe</span>
             : last?.music && music === null ? <span className="text-muted"> · as last time</span> : null}
         </label>
       </div>

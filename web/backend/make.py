@@ -517,7 +517,8 @@ def ops(plan: sel.Plan, fp: dict, mx: dict | None, fmt: str, look: str | None, a
     `chapters` (story.py): the plan's chapters, which then carry the words --
     a designed title and a plain line under it each -- instead of a clock
     time per stop."""
-    ramp = ramp_hook(plan, mx, fmt)
+    plain = bool(fp.get("plain"))     # a style that asks for plain cuts (dna.py): nothing below moves the picture
+    ramp = None if plain else ramp_hook(plan, mx, fmt)
     board = remix.board_of(plan, fp, name)
     board["option"] = "made"
     board["structure"] = (f"Made from your clips, cut like {fp['like']} — " if fp.get("like")
@@ -544,14 +545,15 @@ def ops(plan: sel.Plan, fp: dict, mx: dict | None, fmt: str, look: str | None, a
         out.extend(vlog.carries(plan))                       # the place's sound runs on under the next shot
     if look:
         out.append({"op": "set_look", "look": look})
-    out.extend(punches(plan, mx, not is_vlog(fmt, fp)))
+    if not plain:
+        out.extend(punches(plan, mx, not is_vlog(fmt, fp)))
     if ramp:
         hook_key, cut_at, second = ramp
         out.append({"op": "split", "shot": hook_key, "at": cut_at})
         out.append({"op": "set_shot", "shot": second, "speed": RAMP_SPEED})
         if look in FLASH_LOOKS:
             out.append({"op": "set_transition", "shot": second, "kind": "flash", "dur": FLASH_S})
-    elif look in FLASH_LOOKS and plan.hook and mx and not is_vlog(fmt, fp):
+    elif look in FLASH_LOOKS and plan.hook and mx and not is_vlog(fmt, fp) and not plain:
         out.append({"op": "set_transition", "shot": plan.hook[-1].shot.id, "kind": "flash", "dur": FLASH_S})
     if chapters:
         return out + story.heading_ops(plan, chapters)    # beat-anchored, so the ramp moves nothing
@@ -580,7 +582,7 @@ def ops(plan: sel.Plan, fp: dict, mx: dict | None, fmt: str, look: str | None, a
         if c["kind"] == "title":
             out.append({"op": "add_overlay", "kind": "title", "text": c["text"], "sub": c.get("sub", ""),
                         "anchor": {"to": "edit"}, "at": round(c["start"], 2), "dur": round(c["end"] - c["start"], 2), "anim": "rise"})
-        elif c["kind"] == "scene":
+        elif c["kind"] == "scene" and not fp.get("titles_only"):     # a style of few words (dna.py): the title alone
             # a vlog's words sit low, as in the good vlogs (12% of their words' time at the top, house.py)
             sub, _, text = c["text"].rpartition(PLACE_SEP)
             op_ = {"op": "add_overlay", "kind": "part", "text": text or sub, "pos": "bottom-left" if is_vlog(fmt, fp) else "top",
@@ -708,7 +710,8 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
           own: list[mu.Track] | None, styles: list[dict] | None, judge, on_done, want_music: bool = True,
           register=None, vibe: dict | None = None, taste: str = "", words_ask=None,
           bias: dict | None = None, found: dict | None = None, phrasing: list[str] | None = None,
-          use_ai: bool = False, check=None, want_sfx: bool = True, told: dict | None = None) -> Job:
+          use_ai: bool = False, check=None, want_sfx: bool = True, told: dict | None = None,
+          shape: dict | None = None) -> Job:
     """Run the pipeline in a thread; `on_done(job)` puts the ops on the session.
     Everything the thread needs is copied in now, so later edits can't move it.
     `register(job)` is called before the thread starts: a fast job (no music,
@@ -718,7 +721,10 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
     their own, so they undo on their own. `told`: what the creator said in
     this video's talk, as director.effects gives it -- the highlight's
     boost, the clips to leave out, her lines, a quiet ending, and her words
-    for the story planner. The talk outranks the measurements."""
+    for the story planner. The talk outranks the measurements. `shape`: the
+    creator's own style (dna.py) laid over the fingerprint, group by group --
+    the pace from one source, the words from another; `plain` in it means no
+    motion is added (no ramp, push, flash or transition sound)."""
     told = told or {}
     if told.get("skip"):
         # left out for this video only: the clips stay in Media, to be moved back in
@@ -740,8 +746,10 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
         try:
             job.stage = "choosing"
             fp = fingerprint(fmt, pace, seconds, styles, vibe)
+            if shape:
+                fp = {**fp, **shape}
             plan, chapters, ai = None, None, None
-            if use_ai and oai.enabled() and not styles and not vibe:
+            if use_ai and oai.enabled() and not styles and not vibe and not fp.get("refs_used"):
                 # the story editor (story.py): only with the AI switch on and this edit's cost agreed;
                 # references or a chosen vibe set the cut themselves
                 job.line = "Planning the story…"
@@ -812,7 +820,7 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
                     picked = {"error": str(e)[:160]}
                 job.line = ""
             chose = tastepick.sentence(picked) if raw is not None else ""
-            sounds = with_sounds(made, clips, mx, fmt, fp) if want_sfx else []
+            sounds = with_sounds(made, clips, mx, fmt, fp) if want_sfx and not fp.get("plain") else []
             remake.update(lines=lines, chosen=[c for c in ((picked or {}).get("chosen") or []) if c.get("name") != "today"],
                           clips=clips)
             job.result = {"ops": made, "music": mx, "fp": fp, "plan": plan, "taste": taste, "written": wrote,

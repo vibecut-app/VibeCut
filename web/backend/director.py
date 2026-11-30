@@ -34,10 +34,32 @@ What it does, and what it deliberately does not:
   folder and goes nowhere. It reaches the video only after she says so,
   per answer (`audio.use`), and then as a sound strip she can undo.
 
-No model asks the questions or reads the answers: they come from what was
-measured (worth.py, sound.json, the labels) and a short table of words. A
-model that holds a free conversation is the next step, not this one. Every
-number is a prior.
+Without AI, no model asks or reads anything: the questions come from what
+was measured (worth.py, sound.json, the labels) and the answers are read by
+a short table of words.
+
+**With AI, priced first** (the user, 2026-11-30: "Yes, priced first"). The
+moments asked about are still chosen by measurement, and her answers are
+still hers; the model does the two things a word table can't:
+
+- it **reads an answer** for what it means for the cut ("we were there
+  nine hours, I couldn't feel my legs but I was so proud" says highlight
+  without the word), and may pick, from her own words and only from them,
+  the few that would sit on screen;
+- it may **ask one more thing** about what she just said, once per moment
+  (FOLLOW_MAX), so the talk follows her and not a list;
+- told the whole story at once, it finds which scene each part of it is
+  about.
+
+Her tap always outranks its reading; its reading is marked `read: "ai"`,
+shown as "AI took that as …", and hers to take back; a line it picks that
+isn't word for word hers is thrown away (`check_reading`). Only text goes:
+her words and each scene's time, place and labels. No frame, no recording.
+The talk shows what it costs before it starts (`price`: about a cent an
+answer on the course model) and she agrees to a most; each call is counted
+against it and when it's used up the rules read the rest, and say so. A
+failed call costs what it cost and the rules' reading stands. Every number
+is a prior.
 """
 
 from __future__ import annotations
@@ -58,6 +80,10 @@ HIGHLIGHT_LIFT = 1.0   # a highlight scene's share of the picks, on top of its f
 MENTION_W = 0.1        # a push per label her story names; half a habit's (habits.LABEL_W) [prior]
 QUIET_END_S = 6.0      # a quiet ending holds about this long (make.end_beats caps it at 4 beats) [prior]
 MODES = ("tell", "talk", "surprise")
+FOLLOW_MAX = 1         # the model's follow-ups per moment: a talk follows up once, an interview keeps going [prior]
+FOLLOW_CHARS = 160     # a follow-up is one short question
+AI_IN, AI_OUT = 900, 900      # tokens a reading takes, with the model's own thinking [prior; the real cost is read from each reply]
+AI_MAX_TOKENS = 2500          # the most one reading may write back, so one call can't run away
 
 # Suggested answers. `means` is what the tap changes; an empty one is an
 # answer that changes nothing ("just part of the day") and is still hers.
@@ -111,7 +137,8 @@ _QUIET = re.compile(r"\b(quiet|no words|nothing to say|let (it|the (visuals?|pic
 
 
 def new_state() -> dict:
-    return {"v": VERSION, "mode": None, "story": None, "facts": [], "skipped": [], "audio": {}, "done": False}
+    # ai: None = this talk is read by the rules; else {"ok": the most she agreed to, "spent", "calls"}
+    return {"v": VERSION, "mode": None, "story": None, "facts": [], "skipped": [], "audio": {}, "done": False, "ai": None}
 
 
 def state_of(project) -> dict:
@@ -266,6 +293,8 @@ def answer(state: dict, ask: dict, text: str = "", chip: str | None = None, audi
     words are read (read_means) and marked as read, not said."""
     text = " ".join((text or "").split())[:600]
     means = chip_means(ask["kind"], chip)
+    if chip is not None and means is None:
+        raise ValueError("that isn't one of the answers to this question")   # never read a tap as no tap
     read = "chip"
     if means is None:
         means, read = read_means(text, ask["kind"]), "rules"
@@ -278,6 +307,8 @@ def answer(state: dict, ask: dict, text: str = "", chip: str | None = None, audi
             "src": [ask["clip"], ask["t0"], ask["t1"]], "text": text, "chip": chip,
             "said": "spoken" if rec else ("typed" if text else "chip"),
             "means": means, "read": read if means else None, "by": "you", "at": time.time(),
+            # with AI: the words of hers it picked for the screen, its one follow-up, and what she said to it
+            "line": "", "follow": None, "more": [],
             "audio": {**rec, "use": False} if rec else None}
     state["facts"].append(fact)
     state["skipped"] = [a for a in state["skipped"] if a != ask["id"]]
@@ -373,7 +404,7 @@ def effects(state: dict, scs: list[dict], shots: list, ai: bool = False) -> dict
         if not cs:
             continue                                  # its footage is gone from the video
         m = f.get("means") or {}
-        text = (f.get("text") or "").strip()
+        text = said_of(f)
         if m.get("leave_out"):
             skip |= set(cs)
             said.append(f"Left out {name(f)}, as you said.")
@@ -391,8 +422,9 @@ def effects(state: dict, scs: list[dict], shots: list, ai: bool = False) -> dict
         if used:
             voices.append(f["id"])
             said.append(f"Your own voice plays over {name(f)}.")
-        elif text:
-            line = story.line_of(text)
+        elif text and f.get("kind") != "story":
+            # her answer if it is short enough to be a caption, else the words of hers picked from it
+            line = story.line_of(text) or story.line_of(f.get("line") or "")
             if line:
                 for c in cs:
                     lines.setdefault(c, line)
@@ -427,7 +459,7 @@ def effects(state: dict, scs: list[dict], shots: list, ai: bool = False) -> dict
         context = ("WHAT THE CREATOR TOLD YOU ABOUT THIS FOOTAGE (their own words, confirmed by them; build the story "
                    "on it, never contradict it, never add to it):\n" + "\n".join(ctx))
     if ai and context and any((f.get("text") or "").strip() for f in state.get("facts", [])) or (ai and told):
-        said.append("The story planner reads everything you said, in your words.")
+        said.append("If AI plans the edit, it reads everything you said, in your words.")
     return {"boost": boost, "skip": skip, "bias": bias, "lines": lines, "quiet_end": quiet,
             "context": context, "said": said, "voices": voices}
 
@@ -443,6 +475,7 @@ def public(state: dict, clips: dict[str, dict], cut=None, found: dict | None = N
         f = by_ask.get(q["id"])
         q["state"] = "answered" if f else "skipped" if q["id"] in state["skipped"] else "open"
         q["fact"] = f["id"] if f else None
+        q["follow"] = (f.get("follow") or {}).get("q") if f and (f.get("follow") or {}).get("open") else None
     titles = {s["id"]: s["title"] for s in scs}
     times = {s["id"]: s["time"] for s in scs}
     st = state.get("story")
@@ -454,10 +487,226 @@ def public(state: dict, clips: dict[str, dict], cut=None, found: dict | None = N
         "story": {"text": st["text"], "said": st["said"], "voice": _voice(st.get("audio"))} if st else None,
         "facts": [{"id": f["id"], "ask": f.get("ask"), "scene": f["scene"], "title": titles.get(f["scene"], "A part of the day"), "time": times.get(f["scene"], ""),
                    "text": f["text"], "chip": f.get("chip"), "said": f["said"], "means": f.get("means") or {},
-                   "read": f.get("read"), "voice": _voice(f.get("audio"))} for f in state["facts"]],
+                   "read": f.get("read"), "voice": _voice(f.get("audio")), "kind": f.get("kind"),
+                   "line": f.get("line") or "", "more": [{"q": x["q"], "text": x["text"]} for x in f.get("more") or []]}
+                  for f in state["facts"]],
         "will": eff["said"],
+        "talk_ai": talk_ai(state, len(qs)) if ai else None,
     }
 
 
 def _voice(a: dict | None) -> dict | None:
     return {"seconds": a.get("seconds"), "use": bool(a.get("use")), "audio": a.get("id")} if a else None
+
+
+# --------------------------------------------------------------------------
+# with AI: reading what she said, and asking one more thing
+# --------------------------------------------------------------------------
+
+AI_SYSTEM = """You are a video editor sitting with a creator, going through footage of their day before you cut it into a vlog. You showed them a few seconds of one scene and asked a question. Read their answer for what it means for the cut.
+
+Rules:
+- Go only on what they said. Never invent a fact, a feeling or an event. If they didn't say it, it isn't so.
+- highlight: true only if they make clear this scene matters most to them, or is what the day was about. Liking it a little is not that.
+- leave_out: true only if they clearly don't want it in the video.
+- ending: "quiet" if they want the video to end without words, "say" if they want to say something over the ending, else "none". Only when the question was about the ending.
+- line: at most 6 words COPIED EXACTLY, in order, from their answer, that would sit on screen over this scene like a caption a vlogger types ("nine hours later"). No rewording, no added word. If nothing in their answer works as it stands, give "".
+- follow_up: at most ONE short question (under 20 words), in plain friendly words, about something they just said that would change the cut or be worth hearing them say more about. Never ask what they already answered, never ask about a feeling they didn't mention, never ask more than one thing. If their answer is complete, or you are told not to ask, give "". Most answers need no follow-up."""
+
+AI_SCHEMA = {
+    "type": "object", "additionalProperties": False,
+    "required": ["highlight", "leave_out", "ending", "line", "follow_up"],
+    "properties": {"highlight": {"type": "boolean"}, "leave_out": {"type": "boolean"},
+                   "ending": {"type": "string", "enum": ["none", "quiet", "say"]},
+                   "line": {"type": "string"}, "follow_up": {"type": "string"}},
+}
+
+STORY_SYSTEM = """You are a video editor. A creator has told you, in their own words, the story of the footage they filmed. Below are the scenes of the day as the footage shows them. For each part of their story that is clearly about one scene, say which scene and what it means for the cut.
+
+Rules:
+- Go only on what they said. A scene they didn't talk about is not in your answer.
+- Match a scene only when the time, place or what is in it fits what they said. If you can't tell which scene they mean, leave it out of your answer.
+- highlight: true only for what they make clear mattered most. leave_out: true only if they clearly don't want it shown.
+- quote: the words of theirs about that scene, COPIED EXACTLY from their story (a clause or a sentence), or ""."""
+
+STORY_SCHEMA = {
+    "type": "object", "additionalProperties": False, "required": ["scenes"],
+    "properties": {"scenes": {"type": "array", "items": {
+        "type": "object", "additionalProperties": False, "required": ["scene", "highlight", "leave_out", "quote"],
+        "properties": {"scene": {"type": "integer"}, "highlight": {"type": "boolean"},
+                       "leave_out": {"type": "boolean"}, "quote": {"type": "string"}}}}},
+}
+
+
+def said_of(f: dict) -> str:
+    """Everything she said about a moment: her answer, then what she said to a follow-up."""
+    return " ".join(x for x in [(f.get("text") or "").strip()] + [(m.get("text") or "").strip() for m in f.get("more") or []] if x)
+
+
+def price(n_asks: int) -> dict:
+    """What a talk with AI costs, before it starts: about `per` dollars an
+    answer, `most` for the whole of it (every moment answered and followed
+    up, and the story). The real cost is read from each reply."""
+    from . import oai
+    p_in, _, p_out = oai.PRICES.get(oai.model(), oai.DEAREST)
+    per = (AI_IN * p_in + AI_OUT * p_out) / 1e6
+    calls = n_asks * (1 + FOLLOW_MAX) + 1
+    return {"per": round(per, 4), "most": round(per * calls, 3), "calls": calls, "model": oai.model()}
+
+
+def talk_ai(state: dict, n_asks: int) -> dict:
+    """The price, and where an agreed talk stands against it."""
+    a = state.get("ai")
+    return {**price(n_asks), "agreed": a is not None, "ok": (a or {}).get("ok"), "spent": round((a or {}).get("spent", 0.0), 4),
+            "left": can_spend(state, n_asks)}
+
+
+def agree(state: dict, ok: float | None) -> None:
+    """She saw the price and said yes to at most `ok` dollars for this talk
+    (None: this talk is read by the rules). A new yes is a new allowance."""
+    state["ai"] = None if ok is None else {"ok": round(max(0.0, float(ok)), 4), "spent": 0.0, "calls": 0, "at": time.time()}
+
+
+def can_spend(state: dict, n_asks: int = 0) -> bool:
+    """One more reading fits in what she agreed to."""
+    from . import oai
+    a = state.get("ai")
+    return bool(a) and oai.enabled() and a["spent"] + price(n_asks)["per"] <= a["ok"] + 1e-9
+
+
+def spent(state: dict, usage: dict | None) -> float:
+    c = float((usage or {}).get("cost") or 0.0)
+    if state.get("ai") is not None:
+        state["ai"]["spent"] = round(state["ai"]["spent"] + c, 4)
+        state["ai"]["calls"] += 1
+    return c
+
+
+def _day(scs: list[dict]) -> str:
+    return "\n".join(f"{s['n'] + 1}. {s['time'] or 'time unknown'} · {s['title']}"
+                      + (f" · at {s['place']}" if s["place"] and s["place"] != s["title"] else "")
+                      + (f" · the picture shows: {', '.join(s['labels'])}" if s["labels"] else "")
+                      + f" · {s['seconds']:.0f} s filmed" for s in scs)
+
+
+def _within(quote: str, text: str) -> str:
+    """`quote` as it stands in `text`, or "": word for word hers, case and spacing aside."""
+    q = " ".join((quote or "").split()).strip(" .,!?;:\"'“”‘’")
+    if not q:
+        return ""
+    t = " ".join(text.split())
+    i = t.casefold().find(q.casefold())
+    return t[i:i + len(q)] if i >= 0 else ""
+
+
+def check_reading(got: dict, text: str, kind: str, chip_means: dict | None, may_follow: bool) -> dict:
+    """The model's reading, held to what it may be: her tap outranks it; a
+    meaning only of the kinds there are; a line only if it is word for word
+    hers and a caption a person would type; one question or none."""
+    if chip_means is not None:
+        means, read = dict(chip_means), "chip"
+    else:
+        means = {}
+        if got.get("leave_out") is True:
+            means["leave_out"] = True
+        elif got.get("highlight") is True:
+            means["highlight"] = True
+        if kind == "ending" and got.get("ending") in ("quiet", "say") and not means.get("leave_out"):
+            means["ending"] = got["ending"]
+        read = "ai"
+    line = story.line_of(_within(str(got.get("line") or ""), text))
+    q = " ".join(str(got.get("follow_up") or "").split())
+    if "?" in q:
+        q = q[:q.index("?") + 1]
+    follow = q if may_follow and q.endswith("?") and 8 <= len(q) <= FOLLOW_CHARS else ""
+    return {"means": means, "read": read if means else None, "line": line, "follow": follow}
+
+
+def read_answer(scs: list[dict], ask: dict, fact: dict, state: dict, may_follow: bool, post=None) -> tuple[dict, dict]:
+    """Ask the model what her answer means. -> (the checked reading, usage).
+    Raises oai.OAIError; its `usage` says what a failed answer still cost."""
+    from . import oai
+    sc = next((s for s in scs if s["id"] == ask["scene"]), None)
+    chip = next((label for c, label, _ in CHIPS.get(ask["kind"], []) if c == fact.get("chip")), None)
+    earlier = [f for f in state["facts"] if f["id"] != fact["id"] and said_of(f)]
+    told = ((state.get("story") or {}).get("text") or "").strip()
+    parts = ["THE DAY, AS THE FOOTAGE SHOWS IT:\n" + _day(scs),
+             f"THE SCENE YOU SHOWED THEM: scene {sc['n'] + 1 if sc else '?'} ({ask['title']}{', ' + ask['time'] if ask['time'] else ''}). "
+             f"You showed it because: {ask['why']}.",
+             f'YOU ASKED: "{ask["question"]}"']
+    if chip:
+        parts.append(f'THEY TAPPED: "{chip}"')
+    parts.append(f'THEY SAID: "{(fact.get("text") or "").strip()}"')
+    for m in fact.get("more") or []:
+        parts.append(f'YOU THEN ASKED: "{m["q"]}"\nTHEY SAID: "{m["text"]}"')
+    if told:
+        parts.append(f'EARLIER, ABOUT THE WHOLE DAY, THEY SAID: "{told}"')
+    if earlier:
+        parts.append("EARLIER IN THIS TALK THEY SAID:\n" + "\n".join(f'- "{said_of(f)}"' for f in earlier[-4:]))
+    parts.append("YOU MAY ASK ONE FOLLOW-UP." if may_follow else "DO NOT ASK A FOLLOW-UP: give \"\" for follow_up.")
+    got, usage = oai.ask_json(AI_SYSTEM, [{"type": "text", "text": "\n\n".join(parts)}], AI_SCHEMA, "director_reading",
+                              max_tokens=AI_MAX_TOKENS, post=post)
+    return check_reading(got, said_of(fact), ask["kind"], chip_means(ask["kind"], fact.get("chip")), may_follow), usage
+
+
+def apply_reading(fact: dict, r: dict) -> None:
+    """Put a checked reading on her answer. Her words are not touched."""
+    if fact.get("read") != "you":            # what she set by hand in the summary stays
+        fact["means"], fact["read"] = r["means"], r["read"]
+    if r["line"] and not fact.get("line"):
+        fact["line"] = r["line"]
+    if r["follow"] and len(fact.get("more") or []) < FOLLOW_MAX and not fact.get("follow"):
+        fact["follow"] = {"q": r["follow"], "by": "ai", "open": True, "at": time.time()}
+
+
+def follow_up(fact: dict, text: str) -> bool:
+    """Her answer to the follow-up (empty: she passed on it). -> whether she said anything."""
+    f = fact.get("follow")
+    if not f or not f.get("open"):
+        raise ValueError("there's no question waiting there")
+    f["open"] = False
+    text = " ".join((text or "").split())[:600]
+    if text:
+        fact.setdefault("more", []).append({"q": f["q"], "text": text, "at": time.time()})
+    return bool(text)
+
+
+def read_story(scs: list[dict], told: str, post=None) -> tuple[list[dict], dict]:
+    """Ask the model which scene each part of her story is about. -> ([{scene
+    (a scene dict), means, quote}], usage); a scene twice counts once, a
+    quote that isn't word for word hers is dropped, an unknown scene ignored."""
+    from . import oai
+    got, usage = oai.ask_json(STORY_SYSTEM, [{"type": "text", "text": "THE SCENES:\n" + _day(scs) + f'\n\nTHEIR STORY: "{told}"'}],
+                              STORY_SCHEMA, "director_story", max_tokens=AI_MAX_TOKENS, post=post)
+    out, seen = [], set()
+    for row in got.get("scenes") or []:
+        n = row.get("scene")
+        if not isinstance(n, int) or not 1 <= n <= len(scs) or n in seen:
+            continue
+        seen.add(n)
+        means = {"leave_out": True} if row.get("leave_out") is True else {"highlight": True} if row.get("highlight") is True else {}
+        quote = _within(str(row.get("quote") or ""), told)
+        if means or quote:
+            out.append({"scene": scs[n - 1], "means": means, "quote": quote})
+    return out, usage
+
+
+def story_facts(state: dict, rows: list[dict]) -> int:
+    """What the model found in her story, as answers about scenes: replacing
+    what an earlier telling gave, never an answer she gave about a scene
+    herself. -> how many were added."""
+    drop(state, [f["id"] for f in state["facts"] if f.get("kind") == "story"])
+    direct = {f["scene"] for f in state["facts"]}
+    n = 0
+    for r in rows:
+        sc = r["scene"]
+        if sc["id"] in direct:
+            continue
+        b = sc["best"]
+        state["facts"].append({"id": uuid.uuid4().hex[:8], "ask": None, "kind": "story", "scene": sc["id"], "clips": None,
+                               "shot": b["shot"], "src": [b["clip"], b["t0"], b["t1"]], "text": r["quote"], "chip": None,
+                               "said": (state.get("story") or {}).get("said", "typed"), "means": r["means"],
+                               "read": "ai" if r["means"] else None, "by": "you", "at": time.time(),
+                               "line": "", "follow": None, "more": [], "audio": None})
+        n += 1
+    return n

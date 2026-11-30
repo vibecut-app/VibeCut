@@ -193,6 +193,9 @@ def apply(b: dict, op: dict, cat) -> None:
         "letterbox": snap.get("letterbox") if "frame" in traits else None,
         "report": report,
     }
+    if op.get("still"):
+        # a plain style (dna.py): the look's own camera move is not added either (looks.camera)
+        b["style"]["still"] = True
 
 
 def describe(a: dict | None, b: dict | None) -> list[dict]:

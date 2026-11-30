@@ -123,6 +123,14 @@ export function CreatorProfile({ onClose }: { onClose: () => void }) {
             </div>
             {error && <Notice tone="bad">{error}</Notice>}
 
+            <a href="#/style" className="flex items-center gap-4 rounded-xl border border-line bg-panel px-4 py-3.5 hover:border-zinc-500">
+              <span className="min-w-0 flex-1">
+                <span className="block font-serif text-[19px] text-zinc-100">Your style</span>
+                <span className="mt-0.5 block text-[12px] text-zinc-400">Everything VibeCut knows about how your videos look and sound, in one place: where each thing came from, and yours to keep, turn down or refuse. Save it under a name and pick it for your next video.</span>
+              </span>
+              <span className="font-serif text-[15px] text-accent">Open →</span>
+            </a>
+
             <Section n="01" title="You" text="Used for name tags and end cards.">
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Your name"><input value={profile.name} maxLength={80} autoComplete="given-name" placeholder="What should we call you?" onChange={e => update('name', e.target.value)} className={inputCls} /></Field>

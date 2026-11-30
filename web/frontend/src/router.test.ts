@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { parseRoute, routeHash } from './router.ts'
 
 test('routes parse and print both ways', () => {
-  for (const h of ['#/', '#/profile', '#/polish', '#/welcome', '#/p/0123456789ab', '#/p/0123456789ab/frames']) {
+  for (const h of ['#/', '#/profile', '#/style', '#/polish', '#/welcome', '#/p/0123456789ab', '#/p/0123456789ab/frames']) {
     assert.equal(routeHash(parseRoute(h)), h)
   }
 })

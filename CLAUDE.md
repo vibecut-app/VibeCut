@@ -142,6 +142,63 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   sides of the before/after are drawn in CSS because every real screenshot
   shows the creator's face. The app's home (`#/`) stays bare; the page is
   linked only from the profile page ("About VibeCut"). Copy keeps to "no amateur tells", never "beautiful".
+- **Your style** (the brief's "Creative DNA", `design/specs/story-director.md`
+  plan item 3; 2026-11-30; `web/backend/dna.py`, `dna_api.py`, `/api/dna`,
+  `YourStyle.tsx`, route `#/style`, reached from the profile page's card and
+  the name menu's "Your style…"). One page of *traits*: what VibeCut knows
+  about how the creator's videos look and sound, each a plain line with where
+  it came from, in the brief's groups: colour, rhythm, words, motion, sound,
+  story. Nothing is copied: `dna.gather` reads the stores that act (a learnt
+  reel's `style`, the library's vibes, recipes, `defaults`, `habits`, the
+  confirmed rules, the caption voice, the song taste) and `dna.json` keeps only
+  the creator's answers and the named styles. **Status** says how well a
+  thing is known, never how good it is: *Seen once* (one reel), *Not sure yet*
+  (a set of reels, or a pick made once), *Yours* (saved, confirmed, repeated,
+  or said yes to for good). Two kinds: what already **acts by itself** (a
+  habit, the caption voice, the song taste, a remembered pick) until refused,
+  and what a reel / recipe / vibe could **supply**, which does nothing until
+  a yes. Answers: yes, no, "for this video" or always (supplied traits only),
+  a little less or more where the thing underneath has such a knob
+  (`STRENGTHS` 0.5 / 1 / 1.5: a label habit's nudge via `habits.bias`, the
+  song taste's lean in `songs.lean_for`, a recipe's effect amount, a reel's
+  grade subtle / full). A no on something that acts by itself goes through
+  to its own switch (`habits.switch`, `captionmem.switch`, the pick cleared,
+  the rule revoked), so there is one truth; a refused trait leaves the list,
+  is listed under "What you said no to" (Bring back), and
+  `dna.allowed(defaults.get())` keeps a refused pick from being offered "as
+  last time" even after Make writes it down again. **Mixing**: one supplier
+  per kind (`SLOT`), the latest yes wins and the loser says what is used
+  instead; `style_of` → `compose` gives `shape` (laid over the fingerprint by
+  `make.start(shape=)`: pace, opening, words, music, ending, each from its
+  own source; `refs_used` only when a pace was supplied) and `dress` (the
+  Make turn's ops: caption style, a transition for every cut, an effect, and
+  **one** `apply_style` op carrying one reel's fitted grade and another's
+  transitions, since the board has one `style` slot). **Named styles**
+  (`save_style`: what is in use and Yours, as a snapshot, so it means the
+  same after its reel is forgotten; rename, delete) are picked in the two
+  picks under "In your style" (above "Cut it like"; `style.dna`,
+  `BriefAutoReq.dna`, remembered as `defaults` `dna`); "What you've said yes
+  to" is the unnamed one (`current`), offered once something was chosen. A
+  chosen style replaces the caption default and the "From your profile" turn
+  on that Make. **Restraint** (`limits`, `restrain`, `adds`): a words trait
+  under `NO_WORDS` 0.05 = no words, under `FEW_WORDS` 0.2 = the title alone
+  (`fp["titles_only"]`); motion traits that are all plain cuts = `plain`
+  (`fp["plain"]`: make.ops skips the ramp, the pushes and the flash, no
+  transition sounds; the apply_style op carries a cut policy over the look's
+  joins and `still`, which `looks.camera` honours). `adds(board)` counts what
+  was added, so the claim is checked: the same Make went from 2 words, 4
+  moves, 1 transition and 3 sounds to none. **Reset** takes back the answers;
+  **Delete everything VibeCut has learnt** removes the reels, vibes, habits,
+  caption voice, song taste, picks and answers, keeps what was saved by hand
+  (recipes, named styles, My resources, confirmed rules), and sets
+  `forgot_at` so `habits.derive` no longer counts earlier videos. Mirrored as
+  kind `dna` (migration 0003; `absorb` on start). No model, nothing
+  generated, and a reel's font is never a trait. `tests/test_dna.py`;
+  `design/eval/2026-11-30-your-style-{page,pick}.jpg` (synthetic clips).
+  Known: a later beat snap from the Music switch replaces the board's one
+  `style` slot, a borrowed grade included (as it does after Borrow a
+  feeling); approving a reel's "hard cuts only" makes the whole style plain;
+  the thresholds are priors; not tried on real footage or real learnt reels.
 - Chat editing rule: a turn applies operations to the working storyboard
   (`web/backend/board.py`), never regenerates it. The LLM only emits ops;
   the diff is computed, not reported by the model. Keep it that way.
@@ -1162,16 +1219,82 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   its recording, `DELETE /api/director` everything. `session.version`
   (`app._version`: the turn log's ids and which are undone) names the
   state a talk or an answer was about. `HoldToRecord` took `send`, `label`
-  and `hotkey` props for this. No model asks or reads anything here; a
-  model-run conversation is the plan's next step for it. Not tried: the
-  microphone in a real browser (the Browser pane blocks it; the endpoint
-  was fed a `say`-made file), her words reaching a live planner. An
+  and `hotkey` props for this. Without AI no model asks or reads anything.
+  **With AI, priced first** (the user, same day: "Yes, priced first"; the
+  course key through `oai.ask_json`, only when `oai.enabled()`): the
+  opening's cards carry the price (`director.price`: `AI_IN` / `AI_OUT`
+  900 tokens a reading ≈ 1¢ on the course model, `most` = every moment
+  answered and followed up plus the story) and a tick "Let AI read what I
+  say"; picking a card with it is her yes to at most that
+  (`/api/director/mode {ai_ok}` → `state.ai {ok, spent, calls}`; the
+  switch on is not a yes). Then an answer **in words** is read by the
+  model (`read_answer`, outside LOCK via `_director_read`; a tap alone is
+  never sent): what it means, a line for the screen, and at most one
+  follow-up per moment (`FOLLOW_MAX` 1; `/api/director/follow`, her reply
+  joins the fact's `more`, the model reads once more and is told not to
+  ask again). `check_reading` holds it: her tap outranks its reading; a
+  line survives only if it is word for word hers (`_within`) and passes
+  `story.line_of`; a follow-up is one question or none. Its reading is
+  `read: "ai"`, shown as "AI took that as …" / "AI picked your words …"
+  with "Not what I meant" / "Don't use them" (a meaning she sets is
+  `read: "you"` and nothing re-reads it). Told the whole story, the model
+  places it on scenes (`read_story` → `story_facts`, kind `story`:
+  replaced on a retelling, never over an answer she gave about that scene
+  herself, never a line on screen by itself). **Only text goes**: her
+  words and each scene's time, place and labels; no frame, no recording.
+  Every call is a `director` event with its cost (a failed one too) and
+  counts in `_ai_spent`; used up, switched off or unreachable → the
+  rules' reading stands and the reply's `note` says which. An unknown tap
+  id is refused (it was read as no tap). `tests/test_director_ai.py`
+  (stand-in replies: good, wrong and failed). Walked through against a
+  stand-in (`design/eval/director_ai_standin.py`, launch config
+  `backend-standin-ai`; `design/eval/2026-11-30-director-ai-*.jpg`).
+  **Not yet run against the live model**: what a real model asks and
+  reads is unjudged, and `AI_OUT` is a guess at its thinking. Not tried:
+  the microphone in a real browser (the Browser pane blocks it; the
+  endpoint was fed a `say`-made file), her words reaching a live planner. An
   approved recording isn't fitted to its scene's length. Her lines from
   the talk don't yet enter caption memory. Every number is a prior.
   `tests/test_director.py` (each effect against the same Make with no
   talk; consent with a spoken answer); walked through in the app
   (`design/eval/2026-11-30-director-*.jpg`). `tests/test_story.py` had one
   failing check before this work ("the look lands as its own turn").
+- **The review pass** (`web/backend/review.py`, `/api/review…`,
+  `Review.tsx`; the user's second brief of 2026-11-30, sections 21–31,
+  audited in part two of `design/specs/story-director.md`; this is the
+  part of its "Live Director Mode" that needs no live model). On the Watch
+  screen, **Watch and tell me**: the video plays and keeps playing while
+  she holds a button and says what should change, or types it. A note is
+  about what was on screen when she *began* (`t0`; typed: the first
+  keystroke), and her words can point it elsewhere (`review.resolve`:
+  "that last shot" = the one before, "the intro" = the opening, "the
+  ending", "this part" = the scene, "the whole thing"); begun within
+  `EARLY_S` 0.6 s of a cut it is marked unsure and offers the shot
+  before. A note holds on to its shot, not a second (`target`: board key,
+  shot id, source seconds; `locate` finds it by key, else the same footage
+  after a cut or trim, else says its shot is gone), and the pass records
+  the version it watched (`session.version.rev`). The queue
+  (`Project.review.pass.notes`) shows what each is about and why, free or
+  AI; she can retype, point elsewhere (`retarget`: shot / previous / next /
+  scene / video) or remove. `POST /api/review/apply {ai_ok}` runs as a job
+  in the video's order, each note its own undoable turn ("Review note:
+  …"): two changes are plain enough for a rule (`plain`: take this shot
+  out → `drop_shot`; take the words off here → `drop_overlay` of the line
+  that was up), everything else is one AI Edit message about its moment
+  (`_target` at the located shot, `review.message` says how wide she
+  meant it; `choose_option` never), sent only with the price she saw
+  (`_review_price`: notes × the chat's estimate; `ai_ok` is the most,
+  counted as it goes; a `chat` event `where: review`). No AI, not agreed,
+  used up or failed → the note stays a note and says which. A spoken note
+  (`/api/review/voice`, headers `x-t0` / `x-t1`) is heard on this Mac and
+  its recording and the recogniser's copy are deleted at once: never
+  narration. `POST /api/review/done` keeps the pass as counts (a `review`
+  event: notes, applied, kept, skipped, retargeted, unsure). Not built: a
+  streaming model that answers while she watches (the brief names Gemini
+  Live; a provider, key and frames leaving the Mac are her decisions),
+  previews of a change, echo cancellation. Not tried: the microphone in a
+  real browser; the AI path beyond stand-in answers. The rules read
+  English. `tests/test_review.py`; `design/eval/2026-11-30-review-*.jpg`.
 - **Launch log** (`web/backend/launchlog.py`, `/api/exports/{n}/verdict`,
   the question in `Export.tsx`; launch checklist, 2026-10-11): the one
   workflow is drop → two picks → watch → export; completion = an export

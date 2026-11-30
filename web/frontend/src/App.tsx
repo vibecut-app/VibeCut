@@ -25,6 +25,7 @@ import { Menu, SwapPicker, type MenuItem } from './components/Menus'
 import { Music } from './components/Music'
 import { SongPicker } from './components/SongPicker'
 import { Director } from './components/Director'
+import { Review } from './components/Review'
 import type { ClassifyReq } from './components/Remember'
 import { Resources, type SaveWhy } from './components/Resources'
 import { ProfileAsk, type Picks as ProfilePicks } from './components/ProfileAsk'
@@ -469,6 +470,15 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
   // the footage before the two picks. Once it is done (or "Surprise me" was
   // picked) the picks open straight away; the name menu reopens the talk.
   const [directing, setDirecting] = useState(false)
+  // Watch and tell me (Review.tsx; the brief's Live Director, its part that needs no live model):
+  // the video plays, notes are taken about what is on screen, the queue is applied at the end
+  const [reviewing, setReviewing] = useState(false)
+  const startReview = () => {
+    timelineOwns(); snapStore.set(null)
+    if (tl.total && phStore.get() > tl.total - 1) transport.seek(0)
+    setReviewing(true)
+    transport.play(1)
+  }
   const openSetup = () => {
     setSetup({ data: null, busy: false })
     api.setup().then((d) => setSetup((x) => x && { ...x, data: d }), (e) => { note((e as Error).message); setSetup(null) })
@@ -507,13 +517,13 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
     api.makeEstimate().then((e) => live && setEstimate(e), (e) => live && note((e as Error).message))
     return () => { live = false }
   }, [!!setup, ai?.on]) // eslint-disable-line react-hooks/exhaustive-deps
-  const makeIt = async (format: string, look: string, music: boolean = true, vibe: string | null = null, aiCost: number | null = null) => {
+  const makeIt = async (format: string, look: string, music: boolean = true, vibe: string | null = null, aiCost: number | null = null, dna: string | null = null) => {
     if (autoBrief.current) return
     autoBrief.current = true
     setSetup((x) => x && { ...x, busy: true })
     try {
       // the price the button showed goes with it; without one the rules make the edit, free
-      let job = await api.make({ format, look, music, vibe, ai_ok: aiCost })
+      let job = await api.make({ format, look, music, vibe, dna, ai_ok: aiCost })
       setSetup((x) => x && { ...x, progress: job })
       while (job.stage !== 'done' && job.stage !== 'error') {
         await new Promise((r) => window.setTimeout(r, 700))
@@ -1770,6 +1780,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                 { label: 'Look at your footage again', hint: 'Every clip, kept and left out', disabled: !framesView, onClick: () => showStep('footage') },
                 { label: 'Make my video again…', hint: 'The two picks (and AI, if on), then a fresh edit; Undo brings this one back', disabled: !clips.length || !session?.board, onClick: () => { transport.stop(); startQuestions() } },
                 { label: 'Save as my recipe…', hint: 'Cut and dress your next video like this one', disabled: !session?.board, onClick: () => setSavingRecipe(true) },
+                { label: 'Your style…', hint: 'What VibeCut knows about your videos: say yes or no to each', onClick: () => { transport.stop(); go({ kind: 'style' }) } },
                 { label: 'Other stories…', hint: 'The same clips told another way', disabled: !session?.proposals || !session?.board || shown !== 'story', onClick: () => { transport.stop(); setOthersOpen(true); setLevel('story') } },
                 { label: 'Feel like a video you love…', hint: 'Its pace, cuts and colour, never its frames', disabled: !clips.length || shown !== 'story', onClick: () => { transport.stop(); setMenu(null); setReferencing(true) } },
                 { label: 'Talking to camera…', hint: caps.speech ? 'Transcribe on this Mac, cut pauses and retakes' : 'Needs macOS 26 with the Xcode command-line tools', disabled: !caps.speech || !clips.length, onClick: openTalk },
@@ -1820,7 +1831,17 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
             <div ref={stageRef} className="mt-3 flex min-h-0 w-full max-w-[1100px] flex-1 flex-col overflow-hidden rounded-2xl bg-[#121212]">
               {player(true)}
             </div>
-            <div className="mt-3 flex w-full max-w-[1100px] flex-wrap items-center justify-center gap-2">
+            {reviewing && (
+              <Review locale={voLocale} note={note} getTime={() => phStore.get()} onQuiet={(q) => transport.setQuiet(q)}
+                      onSeek={(t) => { timelineOwns(); snapStore.set(null); transport.seek(t); transport.play(1) }}
+                      onChanged={async () => { setSession(await api.session()) }}
+                      onClose={() => { setReviewing(false); transport.setQuiet(false); refresh().catch(() => {}) }} />
+            )}
+            <div className={cx('mt-3 w-full max-w-[1100px] flex-wrap items-center justify-center gap-2', reviewing ? 'hidden' : 'flex')}>
+              <Button variant="secondary" size="md" onClick={startReview}
+                      title="The video plays; you say or type what should change as you watch. Nothing changes until you say so.">
+                {session?.review?.queued ? `Watch and tell me · ${session.review.queued} note${session.review.queued === 1 ? '' : 's'} waiting` : 'Watch and tell me'}
+              </Button>
               <button type="button" disabled={session?.bed?.stage === 'looking'}
                       title={session?.music ? 'Take the music out' : 'Find a track that fits and put the cuts on its beat'}
                       onClick={async () => { try { const r = await api.bed(!session?.music); setSession(r); if (session?.music) offerUndo(r) } catch (e) { note((e as Error).message) } }}
