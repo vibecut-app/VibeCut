@@ -58,7 +58,7 @@ app. Nothing is restructured for this brief; it fits what is there.
 | 8.2 | Conversation to voiceover, with consent | **Built today** | — | trim or re-record one answer in place |
 | 8.3 | Guided recording, teleprompter | No | — | scene-by-scene prompts with the footage playing |
 | 8.4 | Voiceover editing by request | Part | `talk.py` cuts pauses, fillers and retakes for talking-head footage | not wired to a voiceover strip |
-| 9 | Scene storyboard, drag and drop | Part | the Story level (parts and shots), reorder, retitle, move between parts | **no scene lock**, no narrative-purpose line per scene, the level is behind "Other stories" |
+| 9 | Scene storyboard, drag and drop | **Built 2026-11-30** (section 6) | a Scenes view one click from the timeline: named cards, what each is for, reorder, split, join, lock | cards are not yet on the Watch screen; scene notes she types on a card |
 | 9.3 | Chronological or director's order | Has | time / place / subject stories; hook-first Make; AI chapters with a key | — |
 | 10 | Automatic first cut | Has | Make: picks, order, music, beat, captions, look, joins, hook, ending | — |
 | 11 | Edit by talking, at four levels | Part | whole video, a shot, the paused moment (`moment.py`) | **no time-range selection**: a stretch across shots can't be named |
@@ -115,10 +115,10 @@ In order. Each is one slice that ends in something a creator can use.
    set under a name; pick one at Make. Mostly a view over stores that
    exist; `apply_style` already takes a list of traits, which is "the
    transitions from this one, the colours from that one".
-4. **The storyboard as the shared workspace.** Scenes by the names the
-   Director gave them, what each is for (from the talk), lock a scene so a
-   later Make or chat edit can't move it, and bring the level out from
-   behind "Other stories".
+4. **The storyboard as the shared workspace** — built, section 6. Scenes
+   by the names the Director gave them, what each is for (from the talk),
+   a lock that a later Make or chat edit respects, and the level brought
+   out from behind "Other stories".
 
 **P1**
 
@@ -266,6 +266,72 @@ everything pressed there.
   and is on `main` too ("the export is exactly as long as the timeline");
   `tests/test_director.py` reads the board straight after a Make without
   waiting for the turn to land and fails now and then.
+
+## 5c. The storyboard, built on 2026-11-30
+
+Plan item 4 (`web/backend/scenes.py`, `board.SCENE_OPS`, `Scenes.tsx`,
+`tests/test_scene_lock.py`; the standing note is in `CLAUDE.md`).
+
+- **A Scenes view, one click from the timeline.** A Timeline · Scenes
+  switch above the timeline. One card per part of the board as it is: its
+  name, where it starts, its seconds, its shots' pictures, the words on
+  screen, whether her voice plays over it, and what it is for. The cards
+  are read from the board on every request, so a change anywhere shows on
+  them without a reload, and the test checks that cards and timeline
+  describe one board before and after a move.
+- **What a scene is for is only ever hers**: her words from the talk, or
+  the answer she tapped. Where she said nothing, the card says nothing.
+- **One name per scene.** A Make gives its parts the Director's names for
+  their scenes on the board itself, so the card, the timeline, History and
+  the chat's view agree. A part named another way is offered the
+  Director's name as one click.
+- **A lock** (`lock_scene`, an op, undone like any turn). Enforced where
+  every op lands: a locked part's shots, order, trims, name, words and
+  place are not changed by a chat answer (skipped, with the reason), the
+  Length slider, Smoother cuts, a new song's beat, the repeat check, or a
+  new Make (which keeps the locked scenes as they were and cuts the rest
+  around them, or says it couldn't and changes nothing). A hand edit
+  inside a locked scene asks first.
+- **Split a scene at a shot, join two neighbours** (`split_beat`,
+  `merge_beats`), as ops.
+
+**Verified**: `tests/test_scene_lock.py`: each of those edits against a
+control (the same edit with the scene unlocked, or on an unlocked part
+beside it) on a four-part board, and through the app on eight clips
+(cards against the timeline, a chat answer, a hand edit, the Length
+slider, Make again, split and join). Frontend typecheck clean. Walked
+through in the app: the cards, a lock, click to go there, the "locked,
+change it anyway?" question, Length and Make again around a lock
+(`design/eval/2026-11-30-scenes-*.jpg`).
+
+**Not verified, not built**
+
+- Only synthetic clips were used: the Director can name their scenes by
+  the hour only, so the names a person would use ("Pottery class") were
+  seen in tests with stand-in scenes and on one test clip set, not on a
+  real shoot.
+- Dragging a card was not driven by hand in the Browser pane; `move_beat`
+  from the same handler is tested through the API.
+- After a Make around a locked scene, the cuts that follow it were fitted
+  to the beat without it: they sit on the beat only if the locked scene is
+  a whole number of beats long. Nothing re-fits them.
+- A new Make leaves the locked scenes' whole clips alone, not only the
+  seconds they use, so other moments of those clips can't appear elsewhere.
+- Other machine turns (a clip moved between the piles, the Watch screen's
+  cut / longer, the Captions switch, the tempo button, Other stories,
+  Remix, the talking-head cut) meet the lock at the board and report what
+  was skipped; they do not ask first, and they were not each walked.
+- The lock holds the scene, not its dress: the look, the music, a shot's
+  volume, effect or colour can still change under it. That line is a
+  first guess.
+- The Scenes view is in the editor, not on the Watch screen.
+- The branch now holds `origin/main` too (Voiceover #58, colour /
+  stabilise #60, recent videos #61), through the one resolution of that
+  merge the Creative DNA session made (commit 12f2924: both voiceovers
+  kept). On the merged code a take recorded over the video shows on its
+  scene's card and rides with a locked scene through a new Make, and a
+  teaser and hook stay in front of a carried scene; a Make with a teaser
+  around a locked scene was run by the test, not looked at in the app.
 
 ---
 

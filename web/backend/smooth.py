@@ -98,8 +98,11 @@ def order_ops(board: dict, clips: dict) -> tuple[list[dict], dict]:
     order = [it["key"] for it in items]
     cache: dict = {}
     ops, saved, parts = [], 0.0, 0
+    held = set(bd.locked(board))
     for bi, beat in enumerate(board["beats"]):
         keys = [bd.key(s) for s in beat["shots"]]
+        if beat["id"] in held:
+            continue    # a locked scene keeps the order she left it in
         if any(bd.is_gap(s) for s in beat["shots"]):
             continue    # a gap is a deliberate hole (a voiceover line); leave the part as placed
         first = order.index(keys[0])
@@ -125,9 +128,10 @@ def _mean(x: list[float], a: float, b: float) -> float:
 def nudge_ops(board: dict, clips: dict, cat: bd.Catalog) -> tuple[list[dict], dict]:
     """trim ops that slide shot windows onto movement, within their own shot."""
     ops, moved = [], 0
+    held = bd.locked_keys(board)      # a locked scene keeps its trims
     for beat in board["beats"]:
         for e in beat["shots"]:
-            if bd.is_gap(e) or e["id"] not in cat.shots:
+            if bd.is_gap(e) or e["id"] not in cat.shots or bd.key(e) in held:
                 continue
             c = clips.get(e["id"].split(":")[0]) or {}
             sig = c.get("signals") or {}
