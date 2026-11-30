@@ -30,6 +30,7 @@ import type { ClassifyReq } from './components/Remember'
 import { Resources, type SaveWhy } from './components/Resources'
 import { ProfileAsk, type Picks as ProfilePicks } from './components/ProfileAsk'
 import { Shelf } from './components/Shelf'
+import { Scenes } from './components/Scenes'
 import { SmoothButton, Story, type PlayItem, type Selection } from './components/Story'
 import { CutNotes } from './components/CutNotes'
 import { Timeline, type Marks } from './components/Timeline'
@@ -577,6 +578,10 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
     }
   }
 
+  // a hand edit inside a locked scene asks first (the server names the scene and changes nothing)
+  const [lockAsk, setLockAsk] = useState<{ ops: Record<string, unknown>[]; label: string; scenes: string[] } | null>(null)
+  // the bottom card: the timeline, or the same edit as scenes (Scenes.tsx)
+  const [lane, setLane] = useState<'timeline' | 'scenes'>('timeline')
   // A change on the selected stretch from the app's own controls (no AI): the backend cuts at its two
   // ends and changes only what's between, one undoable turn; what reached outside it is said.
   const runStretch = async (change: Record<string, unknown>, label: string) => {
@@ -599,10 +604,11 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
   }
   const stretchName = stretch ? `${clock(stretch.a)}–${clock(stretch.b)}` : ''
 
-  const run = async (ops: Record<string, unknown>[], label: string) => {
+  const run = async (ops: Record<string, unknown>[], label: string, overLock = false) => {
     try {
-      const s = await api.ops(ops, label)
+      const s = await api.ops(ops, label, overLock)
       setSession(s)
+      if (s.locked_ask?.length) { setLockAsk({ ops, label, scenes: s.locked_ask }); return null }
       offerUndo(s)
       return s
     } catch (e) {
@@ -1931,7 +1937,25 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
             </div>
             <Handle axis="y" size={layout.timeline} grow={-1} onSize={(v, save) => setSize('timeline', v, save)}
                     max={() => window.innerHeight - 56 - 300} label="Drag to make the timeline taller or shorter" />
-            <div className={card}>
+            {session?.storyboard?.cards.length ? (
+              <div role="tablist" aria-label="How the edit is shown" className="mb-1 flex shrink-0 items-center gap-1 px-1 text-[12px]">
+                {([['timeline', 'Timeline', 'Every shot, caption and sound, to the frame'],
+                   ['scenes', 'Scenes', 'The same edit as scenes: what each is for, reorder them, lock one when it’s right']] as const).map(([id, label, hint]) => (
+                  <button key={id} type="button" role="tab" aria-selected={lane === id} title={hint} onClick={() => setLane(id)}
+                          className={cx('rounded-full px-3 py-1', lane === id ? 'bg-panel text-accent ring-1 ring-line' : 'text-muted hover:text-zinc-100')}>
+                    {label}{id === 'scenes' && session.board?.locked?.length ? ` · ${session.board.locked.length} locked` : ''}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+            {lane === 'scenes' && session?.storyboard?.cards.length ? (
+              <div className={card}>
+                <Scenes board={session.storyboard} height={layout.timeline}
+                        onSeek={(t) => { snapStore.set(null); transport.seek(Math.min(t + 0.001, Math.max(0, tl.total - 0.03))) }}
+                        onRun={(ops, label) => { run(ops, label) }} />
+              </div>
+            ) : null}
+            <div className={cx(card, lane === 'scenes' && session?.storyboard?.cards.length ? 'hidden' : '')}>
               <Timeline tl={tl} marks={marks} onMarks={(m) => markStretch(m)} marksOf={marksOf} selected={selected} flash={flash} alt={alt} height={layout.timeline}
                         onTrimEdge={(key, edge, to) => {
                           const it = tl.items.find((x) => x.key === key)
@@ -2020,6 +2044,12 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                                    onApplied={(s) => { setSession(s); offerUndo(s); setReferencing(false); setPeek(null); setLevel('frames') }} />}
       {savingRecipe && <SaveRecipe onClose={() => setSavingRecipe(false)}
                                    onSaved={(r, replaced) => { setSavingRecipe(false); note(`${replaced ? 'Replaced' : 'Saved'} your recipe “${r.name}”. Pick it under Cut it like when you make your next video.`) }} />}
+      {lockAsk && (
+        <Confirm title={lockAsk.scenes.length === 1 ? 'This scene is locked' : 'These scenes are locked'} action="Change it anyway"
+                 text={<>You locked {lockAsk.scenes.map((n) => `“${n}”`).join(' and ')}, so nothing has been changed. Change {lockAsk.scenes.length === 1 ? 'it' : 'them'} anyway? {lockAsk.scenes.length === 1 ? 'It stays' : 'They stay'} locked afterwards, as you leave {lockAsk.scenes.length === 1 ? 'it' : 'them'}.</>}
+                 onNo={() => setLockAsk(null)}
+                 onYes={() => { const a = lockAsk; setLockAsk(null); run(a.ops, a.label, true) }} />
+      )}
       {restart && <Confirm title="Start this video over?" action="Start over" danger onNo={() => setRestart(false)} onYes={startOver}
                            text="The footage list, the rough trim, the story and its history are cleared. Your clip files and anything you exported are untouched." />}
 

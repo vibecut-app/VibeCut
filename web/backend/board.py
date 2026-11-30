@@ -68,6 +68,11 @@ OPS = OPS + ("fill_gap",)
 # undo, anchored like captions. From the Graphic animations tab, never chat.
 GRAPHIC_OPS = ("add_graphic", "edit_graphic", "drop_graphic")
 OPS = OPS + GRAPHIC_OPS
+# The storyboard as the place the creator and the app share (the Story
+# Director brief, section 9): a scene can be locked, cut in two at a shot, or
+# joined to the one after it. From the Scenes view, never chat.
+SCENE_OPS = ("lock_scene", "split_beat", "merge_beats")
+OPS = OPS + SCENE_OPS
 AUDIO_GAIN_MAX = 2.0   # 200%: louder than filmed, short of distorting most phone sound
 # The everyday shot fixes every editor has, on the shot itself: speed (slow
 # motion, fast forward), its own volume or mute, a quarter turn for a clip
@@ -141,6 +146,85 @@ def _gap(k: str, dur: float) -> dict:
 
 class OpError(Exception):
     pass
+
+
+class LockError(OpError):
+    """The op would have changed a scene the creator locked."""
+
+    def __init__(self, title: str) -> None:
+        super().__init__(locked_note(title))
+        self.scene = title
+
+
+# --------------------------------------------------------------------------
+# locked scenes
+# --------------------------------------------------------------------------
+#
+# Why a lock exists in editing terms: once a scene is right, the creator
+# stops looking at it. Every later edit that isn't her own hand -- a chat
+# answer, the Length slider, Smoother cuts, a new song's beat, the repeat
+# check, a whole new Make -- has to leave it exactly as she left it, or she
+# has to re-check the whole video after every change and the tool reads as
+# random. So the lock is enforced here, where every op lands, not in each
+# feature: an op that would change a locked scene's shots, their order,
+# their trims, its name, its words on screen or its place among the other
+# locked scenes is refused and reported. What it does not hold: the look,
+# the music, a shot's volume, effect or colour -- dress, not the scene.
+# `over_lock` on an op is the creator's own yes to a hand edit ("this scene
+# is locked, change it anyway?"); it is recorded, so replay is exact.
+
+LOCK_ENTRY = ("id", "start", "end", "speed", "reverse", "freeze", "gap")
+
+
+def locked(board: dict | None) -> list[str]:
+    """Ids of the locked parts that are still on the board."""
+    have = {bt["id"] for bt in (board or {}).get("beats", [])}
+    return [i for i in (board or {}).get("locked") or [] if i in have]
+
+
+def locked_keys(board: dict | None) -> set[str]:
+    """Entry keys inside locked parts: what a feature should plan around."""
+    lk = set(locked(board))
+    return {key(e) for bt in (board or {}).get("beats", []) if bt["id"] in lk for e in bt["shots"]}
+
+
+def _lock_sig(board: dict, bid: str):
+    """What the lock holds for one part: name, shots in order with their
+    trims and timing, and the words that hang off it."""
+    bt = next((x for x in board.get("beats", []) if x["id"] == bid), None)
+    if bt is None:
+        return None
+    keys = {key(e) for e in bt["shots"]}
+    words = sorted(
+        (o.get("kind"), o.get("text"), o.get("sub") or "", o["anchor"].get("to"), o["anchor"].get("id"),
+         o.get("at"), o.get("dur"))
+        for o in board.get("overlays") or []
+        if (o["anchor"].get("to") == "beat" and o["anchor"].get("id") == bid)
+        or (o["anchor"].get("to") == "shot" and o["anchor"].get("id") in keys))
+    return (bt.get("title"), [(key(e),) + tuple(e.get(f) for f in LOCK_ENTRY) for e in bt["shots"]],
+            [tuple(str(x) for x in w) for w in words])
+
+
+def lock_broken(before: dict | None, after: dict | None) -> str | None:
+    """The title of a locked scene `after` no longer holds as `before` had
+    it (changed, gone, unlocked, or out of order among the locked), else None."""
+    ids = locked(before)
+    if not ids:
+        return None
+    title = {bt["id"]: bt.get("title") or "that scene" for bt in before["beats"]}
+    still = set((after or {}).get("locked") or [])
+    for i in ids:
+        if after is None or i not in still or _lock_sig(before, i) != _lock_sig(after, i):
+            return title[i]
+    order = [bt["id"] for bt in after["beats"] if bt["id"] in ids]
+    was = [bt["id"] for bt in before["beats"] if bt["id"] in ids]
+    if order != was:
+        return title[next(i for i, j in zip(was, order) if i != j)]
+    return None
+
+
+def locked_note(title: str) -> str:
+    return f"that scene is locked (“{title}” stays as you left it)"
 
 
 # --------------------------------------------------------------------------
@@ -533,7 +617,27 @@ def _prune(board: dict) -> None:
 
 def apply(board: dict | None, op: dict, cat: Catalog, proposals: dict | None,
           new_id: callable) -> tuple[dict | None, dict]:
-    """Apply one op to a copy of `board`. Returns (board, op as recorded)."""
+    """Apply one op to a copy of `board`. Returns (board, op as recorded).
+    An op that would change a locked scene raises LockError and changes
+    nothing, unless it carries the creator's own yes (`over_lock`)."""
+    out, rec = _apply(board, op, cat, proposals, new_id)
+    if board is not None and board.get("locked") and op.get("op") != "lock_scene":
+        if not op.get("over_lock"):
+            if op.get("op") == "move_beat" and op.get("beat") in locked(board):
+                raise LockError(_beat(board, op["beat"]).get("title") or "that scene")
+            hurt = lock_broken(board, out)
+            if hurt is not None:
+                raise LockError(hurt)
+    if out is not None and "locked" in out:
+        # a lock goes with its part: cut or joined away by hand, it is gone too
+        out["locked"] = locked(out)
+        if not out["locked"]:
+            del out["locked"]
+    return out, rec
+
+
+def _apply(board: dict | None, op: dict, cat: Catalog, proposals: dict | None,
+           new_id: callable) -> tuple[dict | None, dict]:
     kind = op.get("op")
     if kind not in OPS:
         raise OpError(f"unknown operation {kind!r}")
@@ -667,6 +771,69 @@ def apply(board: dict | None, op: dict, cat: Catalog, proposals: dict | None,
                 del b["music"]["volume"]
             else:
                 b["music"]["volume"] = v
+        return b, op
+
+    if kind == "lock_scene":
+        # Lock or unlock one part. The lock is board state, so it is undone
+        # like any turn and survives a restart with the log.
+        beat = _beat(b, op.get("beat"))
+        on = bool(op.get("on", True))
+        now = [i for i in locked(b) if i != beat["id"]]
+        if on == (beat["id"] in locked(b)):
+            raise OpError("that scene is already locked" if on else "that scene isn't locked")
+        if on:
+            now.append(beat["id"])
+        b["locked"] = [bt["id"] for bt in b["beats"] if bt["id"] in now]
+        if not b["locked"]:
+            del b["locked"]
+        return b, op
+
+    if kind == "split_beat":
+        # One scene cut in two at a shot: that shot and everything after it
+        # become a scene of their own, right after. Words that hang off the
+        # scene stay with its first half; a shot's own words go with the shot.
+        beat, i = _where(b, op.get("shot"))
+        if i == 0:
+            raise OpError("that's the scene's first shot — pick the shot the new scene should start on")
+        nid = op.get("id") or new_id()
+        if any(bt["id"] == nid for bt in b["beats"]):
+            raise OpError(f"there is already a part {nid}")
+        op["id"] = nid
+        title = (op.get("title") or "").strip() or f"{beat.get('title') or 'Scene'}, part 2"
+        op["title"] = title
+        new = {"id": nid, "title": title, "detail": beat.get("detail", ""), "shots": beat["shots"][i:]}
+        beat["shots"] = beat["shots"][:i]
+        b["beats"].insert(b["beats"].index(beat) + 1, new)
+        if beat["id"] in locked(b):
+            b["locked"] = list(b["locked"]) + [nid]      # both halves of a locked scene stay locked
+        ov.prune(b)
+        return b, op
+
+    if kind == "merge_beats":
+        # A scene joined to the one after it: one scene, the first one's
+        # name, the shots in the order they play. Words that hung off the
+        # second scene keep their moment.
+        beat = _beat(b, op.get("beat"))
+        k = b["beats"].index(beat)
+        if k + 1 >= len(b["beats"]):
+            raise OpError("that's the last scene — there's none after it to join")
+        nxt = b["beats"][k + 1]
+        if beat.get("line") or nxt.get("line"):
+            raise OpError("a scene that follows a voiceover line keeps its own length — it can't be joined")
+        shift = sum(seq_dur(e) for e in beat["shots"])
+        length = sum(seq_dur(e) for e in nxt["shots"])
+        for o in (b.get("overlays") or []) + (b.get("graphics") or []):
+            if o["anchor"].get("to") == "beat" and o["anchor"].get("id") == nxt["id"]:
+                if o.get("dur") is None:
+                    o["dur"] = round(max(FRAME, length - float(o.get("at") or 0.0)), 3)   # it filled its scene: it still ends there
+                o["anchor"], o["at"] = {"to": "beat", "id": beat["id"]}, round(float(o.get("at") or 0.0) + shift, 3)
+        beat["shots"] = beat["shots"] + nxt["shots"]
+        if nxt.get("detail") and nxt["detail"] != beat.get("detail"):
+            beat["detail"] = "; ".join(x for x in (beat.get("detail"), nxt["detail"]) if x)
+        b["beats"].remove(nxt)
+        if nxt["id"] in (b.get("locked") or []) and beat["id"] not in b["locked"]:
+            b["locked"] = list(b["locked"]) + [beat["id"]]
+        ov.prune(b)
         return b, op
 
     if kind == "move_beat":
@@ -848,6 +1015,9 @@ def applied(board: dict | None, ops: list[dict], cat: Catalog | None, proposals:
     for k, op in enumerate(ops, first_id):
         try:
             board, _ = apply(board, op, cat, proposals, new_id=lambda k=k: f"trial{k}")
+        except LockError:
+            if op.get("op") == "choose_option":
+                break       # a new video refused for a locked scene: none of its turn lands (as replay)
         except (OpError, ov.OverlayError):
             continue
     return board
@@ -991,6 +1161,28 @@ def describe(d: dict, a: dict | None, b: dict | None, ops: list[dict] | None = N
                     else f"Held a frame for {float(o.get('dur') or FREEZE_S):g}s at {int(t // 60)}:{t % 60:05.2f}")
             lines.append({"kind": "added", "beat": bt["id"], "shot": k, "text": text})
         return lines
+
+    # The Scenes view's own ops: a lock, a scene cut in two, two joined. The
+    # shot diff alone would read a split as "new beat, moved shots".
+    if ops and a is not None and b is not None and all(o.get("op") in SCENE_OPS for o in ops):
+        la, lb = set(locked(a)), set(locked(b))
+        for o in ops:
+            bid = o.get("beat")
+            if o["op"] == "lock_scene" and bid in title and (bid in la) != (bid in lb):
+                lines.append({"kind": "locked", "beat": bid, "text": (
+                    f"Locked “{title[bid]}”: later edits leave it as it is" if bid in lb else f"Unlocked “{title[bid]}”")})
+            elif o["op"] == "split_beat" and o.get("id") in title and o["id"] not in {x["id"] for x in a["beats"]}:
+                at = [x["id"] for x in b["beats"]].index(o["id"])
+                src = b["beats"][at - 1]["title"] if at else "a scene"
+                lines.append({"kind": "added", "beat": o["id"],
+                              "text": f"Split “{src}” in two: “{title[o['id']]}” starts at the shot you picked"})
+            elif o["op"] == "merge_beats" and bid in title and len(b["beats"]) < len(a["beats"]):
+                was = [x["id"] for x in a["beats"]]
+                k = was.index(bid) if bid in was else -1
+                other = a["beats"][k + 1]["title"] if 0 <= k < len(was) - 1 else "the next scene"
+                lines.append({"kind": "moved", "beat": bid, "text": f"Joined “{title[bid]}” and “{other}” into one scene"})
+        if lines:
+            return lines
 
     def mmss(s: float) -> str:
         return f"{int(s // 60)}:{int(s % 60):02d}"
@@ -1226,11 +1418,22 @@ class Session:
                 proposals = make_proposals(t.direction)
             before = board
             recorded = []
+            refused = False
             for k, op in enumerate(t.ops):
+                if refused:
+                    recorded.append(op)     # the music, look and words of a video that wasn't made
+                    continue
                 try:
                     board, rec = apply(board, op, cat, proposals,
                                        new_id=lambda k=k, t=t: f"n{t.id}{chr(97 + k)}")
                     recorded.append(rec)
+                except LockError as e:
+                    # one line however many ops met the lock ("Skipped: that scene is locked")
+                    if str(e) not in t.skipped:
+                        t.skipped.append(str(e))
+                    recorded.append(op)
+                    # a whole new video refused for a locked scene: nothing of that turn lands
+                    refused = op.get("op") == "choose_option"
                 except OpError as e:
                     t.skipped.append(str(e))
                     recorded.append(op)
