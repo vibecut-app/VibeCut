@@ -279,7 +279,7 @@ def _total(rows: list[dict]) -> float:
 
 
 def _mmss(s: float) -> str:
-    s = int(round(s))
+    s = int(s)      # whole seconds passed, as the player and the cards write a length
     return f"{s // 60}:{s % 60:02d}"
 
 
@@ -295,7 +295,8 @@ def facts(board: dict | None, brief: dict | None = None) -> dict:
     first = next((r for r in rows if not r["gap"]), None)
     ovs = (board or {}).get("overlays") or []
     music = (board or {}).get("music") or {}
-    return {"seconds": round(_total(rows), 2), "scenes": len(scenes), "shots": sum(1 for r in rows if not r["gap"]),
+    # to a tenth, as the cards at Home and the version rows read it (projects.snapshot_of)
+    return {"seconds": round(_total(rows), 1), "scenes": len(scenes), "shots": sum(1 for r in rows if not r["gap"]),
             "teaser": any(b["id"] == bd.TEASER_BEAT for b in (board or {}).get("beats", [])),
             "opening": None if first is None else {"shot": first["e"]["id"], "clip": first["clip"],
                                                    "start": round(float(first["e"]["start"]), 2)},

@@ -34,8 +34,11 @@ const POST_TO: { label: string; platforms: string[] }[] = [
   { label: 'Both', platforms: ['TikTok', 'Instagram', 'YouTube'] },
 ]
 
-export function Setup({ data, busy, progress, onDone, onCancel, ai, estimate, onAI, onReload, told = 0 }: {
+export function Setup({ data, busy, progress, onDone, onCancel, ai, estimate, onAI, onReload, told = 0, version }: {
   data: SetupData | null
+  // Try another version… (Versions.tsx): these picks make a new version, the video that's open stays as it is;
+  // `frame` starts the frame pick on the other one
+  version?: { name: string; frame?: string | null } | null
   told?: number   // things said in the talk before this (Director.tsx): the cut follows them
   ai?: AIState | null; estimate?: AIEstimate | null   // the AI switch, and what this edit would cost with it on
   onAI?: (on: boolean) => void
@@ -45,7 +48,7 @@ export function Setup({ data, busy, progress, onDone, onCancel, ai, estimate, on
   onDone: (format: string, look: string, music: boolean, vibe: string | null, aiCost: number | null) => void   // aiCost: the price shown, null = no AI
   onCancel: () => void
 }) {
-  const [format, setFormat] = useState<string | null>(null)
+  const [format, setFormat] = useState<string | null>(version?.frame ?? null)
   const [posted, setPosted] = useState<{ label: string; why: string | null } | null>(null)
   const [postErr, setPostErr] = useState<string | null>(null)
   const answerPost = async (o: { label: string; platforms: string[] }) => {
@@ -118,7 +121,8 @@ export function Setup({ data, busy, progress, onDone, onCancel, ai, estimate, on
   const say = (s: number) => s < 60 ? `${s} s` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 
   return (
-    <Dialog title="Two picks, then your video" sub={data ? `From the clips: ${data.about}. ${told ? `The cut follows the ${told === 1 ? 'one thing' : `${told} things`} you told me. ` : ''}Length, pace and captions are read from the footage; change any of it in Frames.` : 'Reading your clips…'}
+    <Dialog title={version ? `A new version: “${version.name}”` : 'Two picks, then your video'}
+            sub={data ? `${version ? 'The video you have stays exactly as it is; this one is made fresh from the same clips. ' : ''}From the clips: ${data.about}. ${told ? `The cut follows the ${told === 1 ? 'one thing' : `${told} things`} you told me. ` : ''}Length, pace and captions are read from the footage; change any of it in Frames.` : 'Reading your clips…'}
             onClose={onCancel} busy={busy} width={560}
             footer={<>
               {busy && progress && (
@@ -128,7 +132,7 @@ export function Setup({ data, busy, progress, onDone, onCancel, ai, estimate, on
               )}
               <Button variant="ghost" onClick={onCancel} disabled={busy}>Not yet</Button>
               <Button variant="primary" onClick={() => onDone(fmt, lk, withMusic, chosenVibe, cost)} disabled={!data || busy || (aiOn && cost == null)}>
-                {busy ? 'Making it…' : cost != null ? `Make my video · ${usd(cost)}` : 'Make my video'}
+                {busy ? 'Making it…' : `${version ? 'Make this version' : 'Make my video'}${cost != null ? ` · ${usd(cost)}` : ''}`}
               </Button>
             </>}>
       <div className="space-y-4">
