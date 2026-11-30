@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { api, type ChatEstimate, type ChatProvider, type CheckEstimate } from '../api'
+import { api, type ChatEstimate, type ChatProvider, type CheckEstimate, type StretchOf } from '../api'
 import { cents, centsRange } from '../format'
 import { locate, type SeqItem } from '../sequence'
 import { phStore, useStore } from '../transport'
@@ -11,10 +11,15 @@ const EXAMPLE = 'three days in Tokyo, lean into the food'
 // it's about. A tap puts one in the box, so its cost is on Send first.
 const IDEAS = ['Make it shorter', 'Open on the best moment', 'Less of my face', 'Make the opening punchier', 'Make the captions easier to read']
 const SHOT_IDEAS = ['Cut this shot', 'Make this shot shorter', 'Swap it for a better one', 'Open the video with it']
+// ...and for a stretch of time dragged on the timeline (stretch.py): only those seconds change
+const STRETCH_IDEAS = ['Slow this down', 'Speed this up', 'Mute the sound here', 'Make it black and white', 'Cut this out']
 
 export type ChatItem = { type: 'local'; msg: Msg } | { type: 'turn'; turn: Turn }
 // What a message goes with: the moment it's about (edit seconds) and the cost the box showed.
-export type SendExtra = { t: number | null; ai_ok: number | null }
+// stretch: the seconds dragged on the timeline it's about, instead of a shot.
+export type SendExtra = { t: number | null; ai_ok: number | null; stretch?: StretchOf | null }
+// The selected stretch as the chat shows it: its seconds and the scene (or scenes) it's in.
+export type ChatStretch = StretchOf & { title: string }
 
 const MARK: Record<DiffLine['kind'], { sym: string; cls: string }> = {
   removed: { sym: '−', cls: 'text-rose-300 bg-rose-400/10' },
@@ -75,7 +80,7 @@ function About({ timeline, paused, selected, whole, onWhole, onKey }: {
 // has cost on this video. Check my edit: the AI looks over every shot of the
 // cut at once and fixes what's clearly wrong, priced on the button first.
 export function Chat({ items, pending, pendingLine, onSend, onStop, onCheck, onToggle, disabled, who, turnsKey, spent, aiSwitch, aiKey, hasBoard,
-  timeline, paused, selected, prefs, onClassify, onRule, onSuggest, review }: {
+  timeline, paused, selected, prefs, onClassify, onRule, onSuggest, review, stretch = null, onStretchClear }: {
   items: ChatItem[]
   pending: string | null
   pendingLine?: string            // what it's doing while it thinks
@@ -98,6 +103,9 @@ export function Chat({ items, pending, pendingLine, onSend, onStop, onCheck, onT
   onRule: (id: string, action: 'forget' | 'narrow') => void
   onSuggest?: (r: { id: string; klass: 'long_term' | 'project' | 'rejected'; rule?: string; scope?: string; counter?: string }) => Promise<void>
   review?: { turn: number; items: Review[] } | null
+  /** a stretch of time dragged on the timeline: what's said is about exactly those seconds */
+  stretch?: ChatStretch | null
+  onStretchClear?: () => void
 }) {
   const candidate = new Map((prefs?.candidates ?? []).map((c) => [c.turn, c]))
   const [text, setText] = useState('')
@@ -109,8 +117,10 @@ export function Chat({ items, pending, pendingLine, onSend, onStop, onCheck, onT
   const [shotKey, setShotKey] = useState<string | null>(null)
   const [whole, setWhole] = useState(false)
   useEffect(() => { setWhole(false) }, [shotKey])
-  const target = hasBoard && who && shotKey && !whole ? shotKey : null
+  // a selected stretch comes first: then it isn't about one shot
+  const target = hasBoard && who && shotKey && !whole && !stretch ? shotKey : null
   const aboutT = () => {
+    if (stretch) return (stretch.a + stretch.b) / 2
     if (!target || !timeline) return null
     const it = timeline.find((x) => x.key === target)
     if (!it) return null
@@ -130,7 +140,7 @@ export function Chat({ items, pending, pendingLine, onSend, onStop, onCheck, onT
     let live = true
     api.chatEstimate(aboutT()).then((e) => live && setCost(e), () => live && setCostErr(true))
     return () => { live = false }
-  }, [who, turnsKey, target, ask]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [who, turnsKey, target, ask, stretch?.a, stretch?.b]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // What one look over the whole cut costs (free to ask), again when the edit changes.
   const [checkCost, setCheckCost] = useState<CheckEstimate | null>(null)
@@ -158,7 +168,8 @@ export function Chat({ items, pending, pendingLine, onSend, onStop, onCheck, onT
     if (!t || disabled || !priced || locked) return
     const usd = usdFor(t.length)
     // the cost goes with the message only when the estimate was the course key's
-    onSend(t, { t: aboutT(), ai_ok: cost?.provider === 'openai' && usd ? usd[1] : null })
+    onSend(t, { t: stretch ? null : aboutT(), ai_ok: cost?.provider === 'openai' && usd ? usd[1] : null,
+      stretch: stretch ? { a: stretch.a, b: stretch.b, rev: stretch.rev } : null })
     setText('')
   }
   // a description that built the edit isn't a conversation yet
@@ -171,7 +182,7 @@ export function Chat({ items, pending, pendingLine, onSend, onStop, onCheck, onT
   const lastQuestion = [...items].reverse().find((i) => i.type === 'turn')
   const openChoices = lastQuestion?.type === 'turn' && lastQuestion.turn.question && !lastQuestion.turn.undone
     ? lastQuestion.turn.id : null
-  const ideas = target ? SHOT_IDEAS : IDEAS
+  const ideas = stretch ? STRETCH_IDEAS : target ? SHOT_IDEAS : IDEAS
   const stoppable = !!pending && !!who && !!onStop
 
   return (
@@ -213,7 +224,7 @@ export function Chat({ items, pending, pendingLine, onSend, onStop, onCheck, onT
 
       <div className="shrink-0 border-t border-line p-3">
         {/* things it can do, until the first message: a tap fills the box, so the price is on Send first */}
-        {hasBoard && who && !talked && !pending && !text.trim() && (
+        {hasBoard && who && (!talked || !!stretch) && !pending && !text.trim() && (
           <div className="flex flex-wrap gap-1.5 px-1 pb-2.5">
             {ideas.map((c) => (
               <button key={c} type="button" onClick={() => setText(c)}
@@ -232,7 +243,28 @@ export function Chat({ items, pending, pendingLine, onSend, onStop, onCheck, onT
             </button>
           </div>
         )}
-        {hasBoard && who && timeline && (
+        {hasBoard && stretch ? (
+          <div className="px-1 pb-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span data-stretch-chip className="rounded-full bg-accent px-3 py-1 font-serif text-[15px] tabular-nums text-accent-ink">
+                Editing {clock(stretch.a)}–{clock(stretch.b)}{stretch.title ? ` · ${stretch.title}` : ''}
+              </span>
+              {onStretchClear && (
+                <button type="button" onClick={onStretchClear} title="Let the stretch go (Esc)"
+                        className="rounded-full px-3 py-1 font-serif text-[15px] text-zinc-300 hover:bg-raised">
+                  Whole video
+                </button>
+              )}
+            </div>
+            {/* with no AI the stretch still works: said here, where a change would be typed */}
+            {!who && (
+              <p className="pt-1.5 font-serif text-[15px] leading-snug text-zinc-300">
+                Describing a change to these seconds needs AI{aiKey ? ' (the switch is at the top)' : ', and there’s no AI key on this Mac'}.
+                Speed, Effects, Colour and a caption on the right change just this stretch.
+              </p>
+            )}
+          </div>
+        ) : hasBoard && who && timeline && (
           <About timeline={timeline} paused={!!paused} selected={selected ?? null}
                  whole={whole} onWhole={setWhole} onKey={setShotKey} />
         )}
@@ -246,6 +278,7 @@ export function Chat({ items, pending, pendingLine, onSend, onStop, onCheck, onT
               if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() }
             }}
             placeholder={locked ? (aiKey ? 'Turn AI on to edit by chat' : 'Editing by chat needs an AI key')
+              : stretch ? 'What should change in these seconds? “slow this down”, “mute it”, “cut this out”'
               : target ? 'What should change in this shot?'
                 : hasBoard ? 'What should change? “the opening is too slow”, “cut the market”, “end on the sunset”'
                   : `What's this video? e.g. “${EXAMPLE}”`}
@@ -349,6 +382,8 @@ function TurnView({ t, onToggle, onChoice, candidate, onClassify, review }: {
           <div className={`max-w-[85%] rounded-2xl rounded-br-md bg-accent px-3 py-2 font-serif text-[16px] leading-snug text-accent-ink ${faded}`}>{t.text}</div>
         </div>
       )}
+      {/* a change on a stretch of time says what it did outside those seconds (stretch.reach) */}
+      {t.kind === 'direct' && t.reply && !t.undone ? <p className="pl-5 text-[11px] leading-snug text-zinc-400">{t.reply}</p> : null}
       {t.kind === 'direct' && remember ? <div className="flex flex-wrap justify-end pl-5">{remember}</div> : null}
       {review && review.length > 0 && !t.undone && <ReviewLines items={review} />}
 

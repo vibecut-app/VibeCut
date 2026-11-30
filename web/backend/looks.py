@@ -275,7 +275,7 @@ def camera(items: list[dict], b: dict | None) -> list[dict]:
     like the grade; the preview shows the frame as filmed."""
     look = get((b or {}).get("look"))
     cam = (look or {}).get("camera")
-    if not cam:
+    if not cam or ((b or {}).get("style") or {}).get("still"):
         return items
     out = [dict(it) for it in items]
     starts: set[str] = set()

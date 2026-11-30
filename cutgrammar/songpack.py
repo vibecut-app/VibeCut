@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -453,6 +454,45 @@ class PackSource(music.TrackSource):
         mine = {f"{s.id}.m4a" for s in self.songs}
         return [t for t in music.LocalFolderSource(str(folder), progress=self.progress).list()
                 if Path(t.path).name in mine and dress(t) is not None]
+
+
+_WARM = {"lock": threading.Lock(), "running": False, "done": 0, "total": len(SONGS)}
+
+
+def warm(progress=None) -> None:
+    """Render and measure every song once, in the background, on the app's
+    first run (2026-10-26, the user: "right now there is no music"): until
+    then the pack was rendered the first time the online search failed,
+    inside the bed's job, a minute the creator waited through on a Mac that
+    had never needed it. ~3 s a song here, 24 songs. One at a time; a
+    second call while one runs returns at once."""
+    with _WARM["lock"]:
+        if _WARM["running"]:
+            return
+        _WARM["running"] = True
+
+    def run() -> None:
+        try:
+            for pace in PACES:
+                folder = cache_dir() / pace
+                for s in songs_for(pace):
+                    ensure(s, folder)
+                    _WARM["done"] += 1
+                    if progress:
+                        progress(_WARM["done"], _WARM["total"])
+                music.LocalFolderSource(str(folder)).list()     # features, cached beside the files
+        except Exception:  # noqa: BLE001 -- the bed renders what's missing when it needs it
+            pass
+        finally:
+            with _WARM["lock"]:
+                _WARM["running"] = False
+
+    threading.Thread(target=run, daemon=True, name="songpack-warm").start()
+
+
+def ready() -> int:
+    """How many of the pack's songs are rendered."""
+    return sum(1 for s in SONGS if (cache_dir() / s.pace / f"{s.id}.m4a").exists())
 
 
 def dress(t: music.Track) -> music.Track | None:

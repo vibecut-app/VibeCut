@@ -78,6 +78,19 @@ def targets(w: int, h: int, seconds: float) -> list[dict]:
     return [fit(k, w, h, seconds) for k in PLATFORMS]
 
 
+def youtube_only(platforms: list[dict]) -> list[dict]:
+    """The file carries a song from YouTube's Audio Library on its standard
+    licence (ytlib.py): every platform but YouTube is told so, in amber."""
+    from . import ytlib
+    out = []
+    for p in platforms:
+        p = dict(p)
+        if p["id"] != "youtube":
+            p.update(ok=False, why=ytlib.YT_ONLY)
+        out.append(p)
+    return out
+
+
 def other_version(w: int, h: int, seconds: float, alt: bool = False) -> dict | None:
     """The same edit in the other frame, for the platforms this one doesn't
     fit: a wide video gets a vertical version for TikTok / Reels (/ Shorts

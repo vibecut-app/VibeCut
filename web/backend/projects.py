@@ -64,6 +64,20 @@ class Project:
     # what happened to this video that isn't a turn (launchlog.py): the bed's
     # pick landing or not, an export's verdict -- {"kind", "at", ...}
     events: list[dict] = field(default_factory=list)
+    # the talk about the footage before it is cut (director.py): her story, what she said
+    # about each scene, and her recordings' paths (private until she approves one)
+    director: dict = field(default_factory=dict)
+    # the review pass (review.py): what she said should change while watching, each note
+    # tied to its shot, and what became of it
+    review: dict = field(default_factory=dict)
+    # versions of one video (versions.py): `family` is the id of the first video in the
+    # line ("" = this is that first one, the Original), `version` the name the creator
+    # gave this one, `main` the one Home shows for the family, `parent` where it was
+    # branched from. The Original carries none of these, so branching never writes to it.
+    family: str = ""
+    version: str = ""
+    main: bool = False
+    parent: dict = field(default_factory=dict)
     format: int = FORMAT
 
     # ---- what the UI lists -------------------------------------------------
@@ -86,6 +100,9 @@ class Project:
             "last_export": self.exports[-1] if self.exports else None,
             # the exported video Home shows and shares (recent.py)
             "video": recent.public(self.id, self.exports),
+            # one card per family at Home, its versions inside (versions.py)
+            "family": self.family or self.id, "version": self.version.strip() or "Original",
+            "original": not self.family or self.family == self.id, "main": bool(self.main),
         }
 
 
@@ -161,6 +178,14 @@ def set_open(pid: str | None) -> None:
         _write_settings(s)
 
 
+def folder(pid: str) -> Path:
+    """The project's own files (a recorded voiceover's takes), beside its record."""
+    _path(pid)   # validates the id
+    d = DIR / pid
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
 def load(pid: str) -> Project:
     p = _path(pid)
     try:
@@ -175,10 +200,13 @@ def load(pid: str) -> Project:
     return Project(**{k: v for k, v in data.items() if k in known})
 
 
-def save(project: Project) -> None:
-    """Atomic: a crash mid-write never leaves a half project behind."""
+def save(project: Project, touch: bool = True) -> None:
+    """Atomic: a crash mid-write never leaves a half project behind.
+    `touch=False` keeps `updated` (a mark on a video that isn't being
+    edited, e.g. which version is the main one, mustn't reorder Home)."""
     with _lock:
-        project.updated = time.time()
+        if touch:
+            project.updated = time.time()
         _write(project)
 
 

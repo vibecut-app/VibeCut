@@ -264,6 +264,8 @@ def clean_style(style: dict | None) -> dict | None:
     out = {k: style[k] for k, allowed in STYLE_KEYS.items() if style.get(k) in allowed}
     if isinstance(style.get("vibe"), str) and style["vibe"]:
         out["vibe"] = style["vibe"][:80]      # "Cut it like": a library vibe id or ref:<rid> (vibes.py)
+    if isinstance(style.get("dna"), str) and style["dna"]:
+        out["dna"] = style["dna"][:80]        # "In your style": a named style or "current" (dna.py)
     try:
         sec = float(style.get("seconds") or 0)
     except (TypeError, ValueError):
@@ -376,13 +378,17 @@ def repeat_ops(board: dict | None, cat) -> tuple[list[dict], list[str]]:
     -- a look-alike, or the same stretch of one clip twice -- as drop_shot
     ops, keeping the better-made of each group wherever it sits. Returns
     (ops, names of what goes). Vision-only, like `one_per_look`."""
+    from . import board as bd
     # a teaser shows later moments on purpose (make.teaser): never a repeat, never the one kept
     entries = [e for bt in (board or {}).get("beats", []) for e in bt["shots"]
                if not e.get("gap") and not e.get("teaser") and e.get("id") in cat.shots]
+    # a locked scene keeps every shot she left in it: of a repeat, the one
+    # outside the lock goes, however well made (board.lock_scene)
+    held = bd.locked_keys(board)
     rank = lambda e: cat.shots[e["id"]].score + (0.15 if cat.shots[e["id"]].lean else 0.0)  # noqa: E731
-    keep: list[dict] = []
+    keep: list[dict] = [e for e in entries if bd.key(e) in held]
     ops, names = [], []
-    for e in sorted(entries, key=rank, reverse=True):
+    for e in sorted((e for e in entries if bd.key(e) not in held), key=rank, reverse=True):
         s = cat.shots[e["id"]]
         same = any(e["id"] == k["id"] and e["start"] < k["end"] and k["start"] < e["end"] for k in keep)
         if same or any(alike(s, cat.shots[k["id"]]) for k in keep):
@@ -533,11 +539,15 @@ def length_ops(board: dict | None, cat, pool: list, target: float, vision: bool)
     window, never one that repeats a shot already in (`alike`). Returns the
     ops and a sentence saying what happened."""
     from . import board as bd
-    beats = [{"id": bt["id"], "title": bt.get("title", ""),
+    # a locked scene is neither shortened nor added to: the length comes
+    # from the rest of the video, and the sentence says when that fell short
+    held = set(bd.locked(board))
+    beats = [{"id": bt["id"], "title": bt.get("title", ""), "locked": bt["id"] in held,
               "shots": [{"key": bd.key(e), "id": e.get("id"), "len": e["end"] - e["start"], "gap": bool(e.get("gap"))}
                         for e in bt["shots"]]} for bt in (board or {}).get("beats", [])]
     rank = lambda sid: worth.of(cat.shots[sid]) + (0.15 if cat.shots[sid].lean else 0.0)  # noqa: E731
     total = sum(e["len"] for bt in beats for e in bt["shots"])
+    kept_note = " Your locked scenes were left as they are." if held else ""
     was = total
     tol = max(2.0, 0.03 * target)
     ops: list[dict] = []
@@ -547,7 +557,7 @@ def length_ops(board: dict | None, cat, pool: list, target: float, vision: bool)
     imp = worth.importance([cat.shots[e["id"]] for bt in beats for e in bt["shots"] if e["id"] in cat.shots], where)
     if total > target + tol:
         while total > target + tol:
-            spare = [(rank(e["id"]), bi, e) for bi, bt in enumerate(beats) if len(bt["shots"]) > 1
+            spare = [(rank(e["id"]), bi, e) for bi, bt in enumerate(beats) if len(bt["shots"]) > 1 and not bt["locked"]
                      for e in bt["shots"] if not e["gap"] and e["id"] in cat.shots]
             if not spare:
                 break
@@ -557,7 +567,10 @@ def length_ops(board: dict | None, cat, pool: list, target: float, vision: bool)
             ops.append({"op": "drop_shot", "shot": e["key"]})
             total -= e["len"]
         while total > target + tol and len(beats) - hook > 1:
-            bi = min(range(hook, len(beats)), key=lambda i: max(
+            free = [i for i in range(hook, len(beats)) if not beats[i]["locked"]]
+            if not free:
+                break
+            bi = min(free, key=lambda i: max(
                 (rank(e["id"]) for e in beats[i]["shots"] if e["id"] in cat.shots), default=-9))
             total -= sum(e["len"] for e in beats[bi]["shots"])
             ops.append({"op": "drop_beat", "beat": beats[bi]["id"]})
@@ -567,7 +580,9 @@ def length_ops(board: dict | None, cat, pool: list, target: float, vision: bool)
         what = f"took out {n} of the weaker shot{'s' * (n != 1)}" if n else ""
         if parts:
             what += (" and " if what else "took out ") + f"{parts} part{'s' * (parts != 1)}"
-        return ops, f"Now about {say_length(total)} (was {say_length(was)}): {what}. Undo puts them back."
+        if not ops:
+            return [], f"It stays about {say_length(total)}: what's left to shorten is in scenes you locked."
+        return ops, f"Now about {say_length(total)} (was {say_length(was)}): {what}.{kept_note} Undo puts them back."
 
     if total < target - tol:
         on = {e["id"] for bt in beats for e in bt["shots"] if e["id"]}
@@ -598,7 +613,7 @@ def length_ops(board: dict | None, cat, pool: list, target: float, vision: bool)
             return [], f"That's all the good footage there is: the edit stays about {say_length(total)}."
         more = "" if total >= target - tol else " That's all the good footage there is."
         return ops, (f"Now about {say_length(total)} (was {say_length(was)}): put back {added} "
-                     f"shot{'s' * (added != 1)}, each where it happened.{more} Undo takes them out again.")
+                     f"shot{'s' * (added != 1)}, each where it happened.{more}{kept_note} Undo takes them out again.")
     return [], f"It's already about {say_length(total)}."
 
 
@@ -608,12 +623,12 @@ def _put_back(beats: list, hook: int, cat, s) -> dict | None:
     Updates `beats` (length_ops' light copy of the board) to match."""
     when = lambda sid: cat.shots[sid].when if sid in cat.shots else None  # noqa: E731
     spots = [(bi, i, when(e["id"])) for bi, bt in enumerate(beats) for i, e in enumerate(bt["shots"])
-             if e["id"] and when(e["id"]) is not None and bi >= hook]
+             if e["id"] and when(e["id"]) is not None and bi >= hook and not bt.get("locked")]
     if s.when is not None and spots:
         before = [t for t in spots if t[2] <= s.when]
         bi, i = (max(before, key=lambda t: t[2])[:2] if before else min(spots, key=lambda t: t[2])[:2])
         at = i + 1 if before else i
-    elif beats:
+    elif beats and not beats[-1].get("locked"):
         bi, at = len(beats) - 1, len(beats[-1]["shots"])
     else:
         return None
