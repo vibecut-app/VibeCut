@@ -78,6 +78,27 @@ export type Recipe = {
   dress: { format: string | null; look: string | null; music: boolean }
   from: string | null; saved_at: number
 }
+// Your style (backend dna.py): what VibeCut knows about the creator, one trait at a time
+export type StyleTrait = {
+  id: string; group: string; kind: string; text: string; status: 'seen_once' | 'tentative' | 'yours'
+  acts: 'itself' | 'chosen'     // already at work until refused / does nothing until said yes to
+  source: { kind: string; key: string; name: string; line: string; evidence?: string[] }
+  strengths: number[] | null; strength: number | null; swatch: string[] | null; frame: string | null
+  approved: boolean; refused: boolean; in_use: boolean; instead: string | null; scope: 'always' | 'video' | null; fixed: boolean
+}
+export type StyleLimits = { words: 'none' | 'few' | null; plain: boolean }
+export type NamedStyle = {
+  id: string; name: string; line: string; traits: number; kind: 'current' | 'named'
+  dress: { look: string | null; music: boolean | null }; limits: StyleLimits; groups: Record<string, string[]>
+}
+export type StylePage = {
+  groups: { id: string; name: string; traits: StyleTrait[] }[]
+  refused: { id: string; group: string | null; text: string; line: string; back: boolean }[]
+  status_names: Record<string, string>; styles: NamedStyle[]; in_use: number; can_save: boolean; limits: StyleLimits
+  learnt: { reels: number; vibes: number; habits: number; phrases: number; captions: number; lines: number; songs: number; picks: number
+            answers: number; kept: { recipes: number; styles: number; rules: number } }
+  project: string | null; video: string | null
+}
 export type RecipeDraft = { name: string; words: string[]; names: string[] }
 export type VibeJob = { id: string; stage: 'learning' | 'done' | 'error'; lines: string[]; error: string | null; done: number; total: number; vibe: string | null; elapsed: number }
 
@@ -193,7 +214,17 @@ export const api = {
   deleteRecipe: (id: string) => j<{ recipes: Recipe[] }>(fetch(`/api/recipes/${encodeURIComponent(id)}`, { method: 'DELETE' })),
   profileGet: () => j<{ profile: Record<string, unknown> | null; at: number | null; cloud: { on: boolean } }>(fetch('/api/profile')),
   profilePut: (profile: Record<string, unknown>) => j<{ profile: Record<string, unknown>; at: number }>(post('/api/profile', { profile })),
-  make: (picks: { format: string; look: string; music?: boolean; vibe?: string | null; ai_ok?: number | null }) => j<MakeJob>(post('/api/make', picks)),
+  make: (picks: { format: string; look: string; music?: boolean; vibe?: string | null; dna?: string | null; ai_ok?: number | null }) => j<MakeJob>(post('/api/make', picks)),
+  // Your style (dna.py)
+  style: () => j<StylePage>(fetch('/api/dna')),
+  styleTrait: (body: { id: string; verdict?: 'approved' | 'rejected' | 'clear'; scope?: 'always' | 'video'; strength?: number }) =>
+    j<StylePage>(post('/api/dna/trait', body)),
+  styleSave: (name: string) => j<StylePage & { saved: string; replaced: boolean }>(post('/api/dna/styles', { name })),
+  styleRename: (id: string, name: string) =>
+    j<StylePage>(fetch(`/api/dna/styles/${encodeURIComponent(id)}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name }) })),
+  styleDelete: (id: string) => j<StylePage>(fetch(`/api/dna/styles/${encodeURIComponent(id)}`, { method: 'DELETE' })),
+  styleReset: () => j<StylePage & { reset: number }>(post('/api/dna/reset', {})),
+  styleForget: () => j<StylePage>(post('/api/dna/forget', { sure: true })),
   ai: () => j<AIState>(fetch('/api/ai')),
   setAI: (on: boolean) => j<AIState>(post('/api/ai', { on })),
   makeEstimate: () => j<AIEstimate>(fetch('/api/make/estimate')),

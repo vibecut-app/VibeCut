@@ -40,7 +40,7 @@ from . import projects as pj
 from . import audiomix, bed, brief, captionmem, cloud, cutnotes, defaults, director, habits, make, recipes, sfx, songs, trend, vibes, vlog, ytlib, tempo, ink, moment, cut, export, looks, pitch, seams, selfcheck, smooth, sound, subtitles, places, indexer, llm, locate, musiclib, oai, overlays, reference, remix, share, covers, postcopy, speech, story, storyboard, talk, timeline, vision, voiceover, youtube
 from .preferences import PreferenceError, Preferences
 from .workflow import GATE, Workflow, WorkflowError
-from . import graphics, mic, resources, reverse, transitions
+from . import dna, graphics, mic, resources, reverse, transitions
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
@@ -194,6 +194,7 @@ def _cloud_pull() -> None:
     if prof:
         _profile_store(prof[-1]["value"], prof[-1].get("at") or 0, sync=False)
     resources.absorb([r for r in rows if r.get("kind") == "resource"])
+    dna.absorb([r for r in rows if r.get("kind") == "dna"])
 
 
 def _profile_store(profile: dict, at: float, sync: bool = True) -> dict:
@@ -530,6 +531,9 @@ _NO_PROJECT_OK += ("/api/resources",)
 _PROFILE_ONLY = ("/api/post-to", "/api/captions/voice", "/api/captions/lines", "/api/captions/rules")
 _NO_PROJECT_OK += _PROFILE_ONLY
 _NOT_SAVED += _PROFILE_ONLY
+# and what VibeCut knows about the creator, with their answers (dna.py)
+_NO_PROJECT_OK += ("/api/dna",)
+_NOT_SAVED += ("/api/dna",)
 
 
 @app.middleware("http")
@@ -1568,8 +1572,9 @@ def api_brief_setup() -> dict:
         about = pitch.guess(list(CLIPS.values())) or "My video"
         marks = brief.length_marks(_usable_s(), about)
         share = _portrait_share()
-        remembered = defaults.get()
+        remembered = dna.allowed(defaults.get())      # a pick refused on Your style isn't offered again
         vs = vibes.choices()          # a remembered pick that's gone (a deleted recipe) isn't shown as picked
+        mine = dna.choices(getattr(PROJECT["p"], "id", None), PREFS)
         # where they post sets the frame (brief.frame_for); asked once, then a pick in the setup wins
         posted = brief.frame_for(remembered.get("post_to"), share, marks["max"])
         return {"format": remembered.get("format") or (posted[0] if posted else None) or brief.suggest_format(share, marks["max"]),
@@ -1580,6 +1585,8 @@ def api_brief_setup() -> dict:
                 "formats": [{"key": k, "label": v, "seconds": round(brief.length_for(k, marks, _vlog_reach()))} for k, v in brief.FORMATS.items()],
                 "look": (_direction() or {}).get("style", {}).get("look") or remembered.get("look") or "cozy",
                 "vibes": vs, "vibe": remembered.get("vibe") if any(v["id"] == remembered.get("vibe") for v in vs) else None,
+                # "In your style" (dna.py): a named style, or everything said yes to so far
+                "styles": mine, "style": remembered.get("dna") if any(s["id"] == remembered.get("dna") for s in mine) else None,
                 "looks": looks.public(), "about": about}
 
 
@@ -1610,6 +1617,7 @@ class BriefAutoReq(BaseModel):
     look: str | None = None
     music: bool | None = None       # None = as last time (defaults.py), else this time's switch
     vibe: str | None = None         # "Cut it like": a library vibe id or ref:<rid> (vibes.py); None = the frame's prior
+    dna: str | None = None          # "In your style": a named style (style:<id>) or "current" (dna.py)
     ai_ok: float | None = None      # Make only: the AI estimate the creator saw and went ahead with
 
 
@@ -1642,7 +1650,7 @@ def api_brief_auto(req: BriefAutoReq | None = None) -> dict:
             subtitles.prefetch(list(CLIPS.values()), about)
         fmt = req.format or brief.suggest_format(_portrait_share(), marks["max"])
         style = {"seconds": brief.length_for(fmt, marks, _vlog_reach()), "captions": said_words, "pace": feel["pace"],
-                 "format": fmt, "look": req.look or "cozy", "vibe": req.vibe or None}
+                 "format": fmt, "look": req.look or "cozy", "vibe": req.vibe or None, "dna": req.dna or None}
         pr.brief = {"message": about, "style": brief.clean_style(style) or {}, "tempo": feel["why"],
                     "said": f"{brief.FORMATS[fmt].split(' ·')[0]} · about {brief.say_length(style['seconds'])} · "
                             f"{tempo.NAMES[feel['pace']].lower()} · {looks.get(style['look'])['name']} · "
@@ -1939,7 +1947,7 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
         own = musiclib.STATE["tracks"] if musiclib.STATE["status"] == "ready" else None
         clips = dict(CLIPS)
         cut_now = cut.for_story(PLAN["plan"])
-        remembered = defaults.get()
+        remembered = dna.allowed(defaults.get())
         # the creator's habits, from every video so far (habits.py): a nudge
         # on the picks, the music switch's default, their own phrasing
         hab = habits.derive(pj.list_all())
@@ -1951,11 +1959,14 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
         found = places.lookup([c.get("gps") for c in CLIPS.values()])
         # the creator's own picks follow them to the next video (defaults.py, layer 1)
         defaults.note(format=style.get("format"), look=style.get("look"), music="on" if want_music else "off",
-                      vibe=style.get("vibe") or None)
+                      vibe=style.get("vibe") or None, dna=style.get("dna") or None)
         vibe_fp = vibes.fingerprint_for(style.get("vibe"))
+        # the creator's own style (dna.py): each group from the source they chose for it, laid over the
+        # fingerprint; its dress rides on the Make turn below, as a recipe's does
+        mine = dna.style_of(style.get("dna"), getattr(pr, "id", None), PREFS)
         # a saved recipe (recipes.py) also brings its dress and the creator's lines
         recipe = recipes.get(style.get("vibe")) if str(style.get("vibe") or "").startswith(recipes.PREFIX) else None
-        phrasing = list(dict.fromkeys(recipes.phrasing(recipe) + habits.phrases()))
+        phrasing = list(dict.fromkeys(recipes.phrasing(recipe) + (mine["phrasing"] if mine else []) + habits.phrases()))
         try:
             prof = (json.loads(defaults.SETTINGS.read_text()).get("profile") or {}).get("value")
         except (OSError, ValueError):
@@ -1980,7 +1991,15 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
                     musiclib.STATE["tracks"].append(t)
                 musiclib.use(t.id)
             ops_ = list(job.result["ops"])
-            if caption_style:
+            if mine:
+                # their style, on the board those ops make: what it asks not to have added taken out, then its
+                # captions, transitions, effect and borrowed grade put on; same turn, same Undo
+                own_, worn, why_not = dna.dress(mine, ops_, lambda o: bd.applied(SESSION.board, o, CATALOG["cat"], SESSION.proposals),
+                                                CATALOG["cat"], style.get("format") == "wide")
+                job.result["ops"], ops_ = own_, own_ + worn
+                job.result["reply"] += (" In your style." if mine["id"] == dna.CURRENT else f" In your style ({mine['name']}).") \
+                    + "".join(" " + w for w in why_not)
+            elif caption_style:
                 ops_.append({"op": "overlay_style", **caption_style, "source": "defaults"})   # as last time
             if recipe:
                 # its caption style, its transition and its effect, on the board those ops make; same turn, same Undo
@@ -2024,7 +2043,8 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
                                     CATALOG["cat"], _make_proposals)
                 except Exception as e:  # noqa: BLE001 -- a nudge that fails leaves the cut as made
                     job.result.setdefault("notes", []).append(f"no nudge: {e}")
-            _from_profile(True, about)      # its own Undo, like the check
+            if not mine:                    # a chosen style already says how the video starts
+                _from_profile(True, about)      # its own Undo, like the check
             if told["voices"] and SESSION.board:
                 # her own recordings, only the ones she approved, as a turn she can undo on its own
                 v_ops, placed, missed = _director_voices(d_state, d_scenes)
@@ -2062,7 +2082,8 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
     # the AI plans this edit only when it is switched on and the creator went
     # ahead having seen what it would cost (/api/make/estimate); a chosen vibe
     # sets the cut itself, so it never spends then
-    use_ai = bool(req and req.ai_ok is not None and oai.enabled() and not vibe_fp)
+    use_ai = bool(req and req.ai_ok is not None and oai.enabled() and not vibe_fp
+                  and not (mine and mine["shape"].get("refs_used")))
 
     def check_made(ops_: list[dict], period: float | None) -> dict:
         # the finished cut as it will land, worked out on a copy of the log (the price shown covered this look)
@@ -2079,7 +2100,8 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
                      want_music=want_music, register=register, vibe=vibe_fp, taste=taste,
                      bias=h_bias, found=found, phrasing=phrasing, told=told,
                      use_ai=use_ai, check=check_made if use_ai else None,
-                     want_sfx=remembered.get("sfx", "on") != "off")
+                     want_sfx=remembered.get("sfx", "on") != "off" and not (mine and mine["sfx"] is False),
+                     shape=dna.shape_for(mine))
     return job.public()
 
 
@@ -4688,6 +4710,11 @@ def api_sample(clip_id: str, i: int) -> FileResponse:
 from . import polish_api  # noqa: E402
 
 app.include_router(polish_api.router)
+
+# your style: what VibeCut knows about the creator, as traits to say yes or no to (dna.py)
+from . import dna_api  # noqa: E402
+
+app.include_router(dna_api.router)
 
 DIST = Path(__file__).resolve().parent.parent / "frontend" / "dist"
 

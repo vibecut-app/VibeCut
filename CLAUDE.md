@@ -142,6 +142,63 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   sides of the before/after are drawn in CSS because every real screenshot
   shows the creator's face. The app's home (`#/`) stays bare; the page is
   linked only from the profile page ("About VibeCut"). Copy keeps to "no amateur tells", never "beautiful".
+- **Your style** (the brief's "Creative DNA", `design/specs/story-director.md`
+  plan item 3; 2026-11-30; `web/backend/dna.py`, `dna_api.py`, `/api/dna`,
+  `YourStyle.tsx`, route `#/style`, reached from the profile page's card and
+  the name menu's "Your style…"). One page of *traits*: what VibeCut knows
+  about how the creator's videos look and sound, each a plain line with where
+  it came from, in the brief's groups: colour, rhythm, words, motion, sound,
+  story. Nothing is copied: `dna.gather` reads the stores that act (a learnt
+  reel's `style`, the library's vibes, recipes, `defaults`, `habits`, the
+  confirmed rules, the caption voice, the song taste) and `dna.json` keeps only
+  the creator's answers and the named styles. **Status** says how well a
+  thing is known, never how good it is: *Seen once* (one reel), *Not sure yet*
+  (a set of reels, or a pick made once), *Yours* (saved, confirmed, repeated,
+  or said yes to for good). Two kinds: what already **acts by itself** (a
+  habit, the caption voice, the song taste, a remembered pick) until refused,
+  and what a reel / recipe / vibe could **supply**, which does nothing until
+  a yes. Answers: yes, no, "for this video" or always (supplied traits only),
+  a little less or more where the thing underneath has such a knob
+  (`STRENGTHS` 0.5 / 1 / 1.5: a label habit's nudge via `habits.bias`, the
+  song taste's lean in `songs.lean_for`, a recipe's effect amount, a reel's
+  grade subtle / full). A no on something that acts by itself goes through
+  to its own switch (`habits.switch`, `captionmem.switch`, the pick cleared,
+  the rule revoked), so there is one truth; a refused trait leaves the list,
+  is listed under "What you said no to" (Bring back), and
+  `dna.allowed(defaults.get())` keeps a refused pick from being offered "as
+  last time" even after Make writes it down again. **Mixing**: one supplier
+  per kind (`SLOT`), the latest yes wins and the loser says what is used
+  instead; `style_of` → `compose` gives `shape` (laid over the fingerprint by
+  `make.start(shape=)`: pace, opening, words, music, ending, each from its
+  own source; `refs_used` only when a pace was supplied) and `dress` (the
+  Make turn's ops: caption style, a transition for every cut, an effect, and
+  **one** `apply_style` op carrying one reel's fitted grade and another's
+  transitions, since the board has one `style` slot). **Named styles**
+  (`save_style`: what is in use and Yours, as a snapshot, so it means the
+  same after its reel is forgotten; rename, delete) are picked in the two
+  picks under "In your style" (above "Cut it like"; `style.dna`,
+  `BriefAutoReq.dna`, remembered as `defaults` `dna`); "What you've said yes
+  to" is the unnamed one (`current`), offered once something was chosen. A
+  chosen style replaces the caption default and the "From your profile" turn
+  on that Make. **Restraint** (`limits`, `restrain`, `adds`): a words trait
+  under `NO_WORDS` 0.05 = no words, under `FEW_WORDS` 0.2 = the title alone
+  (`fp["titles_only"]`); motion traits that are all plain cuts = `plain`
+  (`fp["plain"]`: make.ops skips the ramp, the pushes and the flash, no
+  transition sounds; the apply_style op carries a cut policy over the look's
+  joins and `still`, which `looks.camera` honours). `adds(board)` counts what
+  was added, so the claim is checked: the same Make went from 2 words, 4
+  moves, 1 transition and 3 sounds to none. **Reset** takes back the answers;
+  **Delete everything VibeCut has learnt** removes the reels, vibes, habits,
+  caption voice, song taste, picks and answers, keeps what was saved by hand
+  (recipes, named styles, My resources, confirmed rules), and sets
+  `forgot_at` so `habits.derive` no longer counts earlier videos. Mirrored as
+  kind `dna` (migration 0003; `absorb` on start). No model, nothing
+  generated, and a reel's font is never a trait. `tests/test_dna.py`;
+  `design/eval/2026-11-30-your-style-{page,pick}.jpg` (synthetic clips).
+  Known: a later beat snap from the Music switch replaces the board's one
+  `style` slot, a borrowed grade included (as it does after Borrow a
+  feeling); approving a reel's "hard cuts only" makes the whole style plain;
+  the thresholds are priors; not tried on real footage or real learnt reels.
 - Chat editing rule: a turn applies operations to the working storyboard
   (`web/backend/board.py`), never regenerates it. The LLM only emits ops;
   the diff is computed, not reported by the model. Keep it that way.
