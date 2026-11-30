@@ -1050,10 +1050,40 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   its recording, `DELETE /api/director` everything. `session.version`
   (`app._version`: the turn log's ids and which are undone) names the
   state a talk or an answer was about. `HoldToRecord` took `send`, `label`
-  and `hotkey` props for this. No model asks or reads anything here; a
-  model-run conversation is the plan's next step for it. Not tried: the
-  microphone in a real browser (the Browser pane blocks it; the endpoint
-  was fed a `say`-made file), her words reaching a live planner. An
+  and `hotkey` props for this. Without AI no model asks or reads anything.
+  **With AI, priced first** (the user, same day: "Yes, priced first"; the
+  course key through `oai.ask_json`, only when `oai.enabled()`): the
+  opening's cards carry the price (`director.price`: `AI_IN` / `AI_OUT`
+  900 tokens a reading ≈ 1¢ on the course model, `most` = every moment
+  answered and followed up plus the story) and a tick "Let AI read what I
+  say"; picking a card with it is her yes to at most that
+  (`/api/director/mode {ai_ok}` → `state.ai {ok, spent, calls}`; the
+  switch on is not a yes). Then an answer **in words** is read by the
+  model (`read_answer`, outside LOCK via `_director_read`; a tap alone is
+  never sent): what it means, a line for the screen, and at most one
+  follow-up per moment (`FOLLOW_MAX` 1; `/api/director/follow`, her reply
+  joins the fact's `more`, the model reads once more and is told not to
+  ask again). `check_reading` holds it: her tap outranks its reading; a
+  line survives only if it is word for word hers (`_within`) and passes
+  `story.line_of`; a follow-up is one question or none. Its reading is
+  `read: "ai"`, shown as "AI took that as …" / "AI picked your words …"
+  with "Not what I meant" / "Don't use them" (a meaning she sets is
+  `read: "you"` and nothing re-reads it). Told the whole story, the model
+  places it on scenes (`read_story` → `story_facts`, kind `story`:
+  replaced on a retelling, never over an answer she gave about that scene
+  herself, never a line on screen by itself). **Only text goes**: her
+  words and each scene's time, place and labels; no frame, no recording.
+  Every call is a `director` event with its cost (a failed one too) and
+  counts in `_ai_spent`; used up, switched off or unreachable → the
+  rules' reading stands and the reply's `note` says which. An unknown tap
+  id is refused (it was read as no tap). `tests/test_director_ai.py`
+  (stand-in replies: good, wrong and failed). Walked through against a
+  stand-in (`design/eval/director_ai_standin.py`, launch config
+  `backend-standin-ai`; `design/eval/2026-11-30-director-ai-*.jpg`).
+  **Not yet run against the live model**: what a real model asks and
+  reads is unjudged, and `AI_OUT` is a guess at its thinking. Not tried:
+  the microphone in a real browser (the Browser pane blocks it; the
+  endpoint was fed a `say`-made file), her words reaching a live planner. An
   approved recording isn't fitted to its scene's length. Her lines from
   the talk don't yet enter caption memory. Every number is a prior.
   `tests/test_director.py` (each effect against the same Make with no

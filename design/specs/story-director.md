@@ -51,7 +51,7 @@ app. Nothing is restructured for this brief; it fits what is there.
 | 5.2 | Aesthetic features | Part | colour, rhythm, text band / hold / caps, beat sync, ending | font identity (by rule: recognising a font is not a licence to draw it), illustration and sticker style |
 | 5.3 | An editable Creative DNA profile | Part | recipes ("Cut it like"), vibes, the profile page's habits, caption voice and defaults | **no one page that shows it all as traits to approve, reject, turn up or down; no named profiles ("my Sunday vlog")** |
 | 5.4 | Apply it everywhere | Part | a recipe dresses a Make (frame, look, captions, joins, effect, music) | no "knows when not to add" check beyond each feature being opt-in |
-| 6 | A director who asks about the story | **Built today, rules only** | — | a model that holds a free conversation |
+| 6 | A director who asks about the story | **Built today**: rules, and with AI at an agreed price | — | the model picks no moments and opens no topics of its own; not yet run live |
 | 7 | Video-assisted conversation | **Built today** | — | see section 5 |
 | 7.4 | Conversation mapped to scenes, clips, seconds; said vs inferred kept apart | **Built today** | — | — |
 | 8.1 | Voiceover: record, upload, transcribe, align, captions, ducking | Has | `voiceover.py`, hold to record, heard on this Mac, strips, heard captions | narration recorded *before* a cut exists only as a dropped file |
@@ -124,6 +124,8 @@ In order. Each is one slice that ends in something a creator can use.
 
 5. A model-run Director: free follow-up questions, answers read by the
    model, priced before it speaks, on the same facts and the same effects.
+   **Built 2026-11-30** (the user: "Yes, priced first"), see section 5.
+   Still to do: run it against the live model and judge its questions.
 6. Guided recording: a scene plays, a prompt shows, hold to talk; the take
    lands on that scene.
 7. Voiceover editing by request (pauses, fillers, shorter), through
@@ -166,6 +168,20 @@ the two picks:
 - The talk is kept with the project, can be reopened from the name menu,
   and each Make records what talk was behind it.
 
+**With AI, priced first** (the same day, on the user's yes;
+`tests/test_director_ai.py`). The opening's cards show what a talk read by
+AI costs before anything is sent, about a cent an answer and a most for
+the whole of it, and picking a card is the yes to at most that. Then an
+answer in words is read by the model for what it means, it may pick a few
+of her own words for the screen, and it may ask one more thing about what
+she said, once per moment. Told the whole story, it finds which scene each
+part is about. It is held in code: her tap outranks its reading, a line
+must be word for word hers, its reading is marked as AI's and hers to take
+back. Only her words and each scene's time, place and labels are sent: no
+picture, no recording. Every call's cost is kept with the video; when the
+agreed amount is used up, or AI is off or unreachable, the rules read
+instead and she is told.
+
 **Verified**: the test builds a day of eight clips and checks each effect
 against a control (the same Make with no talk); the consent path is
 checked with a spoken answer made by the Mac's own voice; the app was
@@ -174,9 +190,14 @@ walked through from the opening line to a made video
 
 **Not verified, not built**
 
-- No model was involved, so nothing here is "AI" in the sense the brief
-  means in section 6. With the switch on, her words reach the story
-  planner's prompt; that path has stand-in tests only.
+- The model path has only been run against stand-in replies (the tests,
+  and a stand-in server for the walk-through). What a real model asks and
+  how well it reads an answer is unjudged, and the price rests on a guess
+  at how much it thinks per answer; the real cost is read from each reply.
+- The model does not choose which moments to ask about or open a topic of
+  its own: measurement picks the moments, it follows up on her answers.
+- With the switch on, her words also reach the story planner's prompt at
+  Make; that path has stand-in tests only.
 - The microphone path in a real browser: the Browser pane blocks the mic,
   as with hold-to-record. The endpoint was exercised with a recorded file.
 - An approved recording is placed where its scene starts. The scene is

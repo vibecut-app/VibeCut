@@ -1215,13 +1215,13 @@ def _chat_spent(out: dict, where: str) -> float | None:
 
 
 def _ai_spent() -> float:
-    """Dollars AI has cost on this video: every chat answer, AI-planned Make
-    and check of the edit."""
+    """Dollars AI has cost on this video: every chat answer, AI-planned Make,
+    check of the edit and reading in the talk before it (director.py)."""
     pr = PROJECT["p"]
     if pr is None:
         return 0.0
     return round(sum(float(e.get("cost") or (e.get("ai") or {}).get("cost") or 0) for e in pr.events
-                     if e.get("kind") in ("chat", "make", "check")), 4)
+                     if e.get("kind") in ("chat", "make", "check", "director")), 4)
 
 
 class QuestionsReq(BaseModel):
@@ -1615,19 +1615,66 @@ def api_director() -> dict:
 class DirectorModeReq(BaseModel):
     mode: str | None = None       # tell | talk | surprise
     done: bool | None = None
+    ai_ok: float | None = None    # with a mode: the most this talk may cost, as the price she saw; None = read by the rules, free
 
 
 @app.post("/api/director/mode")
 def api_director_mode(req: DirectorModeReq) -> dict:
+    """How she wants to go on. Choosing to talk or tell with `ai_ok` is her
+    yes to at most that much for AI to read this talk; without it (or with
+    the AI switch off) the rules read it, free."""
     with LOCK:
         st, _scs, _shots = _director_now()
         if req.mode is not None:
             if req.mode not in director.MODES:
                 raise HTTPException(422, "tell, talk or surprise")
             st["mode"] = req.mode
+            if req.mode != "surprise":
+                director.agree(st, req.ai_ok if (req.ai_ok is not None and oai.enabled()) else None)
         if req.done is not None:
             st["done"] = bool(req.done)
         return _director_public(st)
+
+
+def _director_event(pr, what: str, usage: dict | None, error: str | None = None) -> None:
+    """One reading by the model, kept with the video: what it cost, even when it failed."""
+    pr.events.append({"kind": "director", "at": time.time(), "what": what, "cost": float((usage or {}).get("cost") or 0.0),
+                      "model": (usage or {}).get("model"), **({"error": error[:160]} if error else {})})
+
+
+def _director_read(pr, fid: str, ask_id: str) -> str | None:
+    """Have the model read one answer, outside LOCK (it can take seconds),
+    and put its checked reading on that answer if it is still the answer.
+    -> a line for her when the model couldn't be used, else None."""
+    with LOCK:
+        if PROJECT["p"] is not pr:
+            return None
+        st, scs, _shots = _director_now()
+        f = next((x for x in st["facts"] if x["id"] == fid), None)
+        q = next((a for a in director.asks(scs) if a["id"] == ask_id), None)
+        if f is None or q is None or not director.said_of(f) or st.get("ai") is None:
+            return None
+        if not director.can_spend(st, len(director.asks(scs))):
+            return ("AI is switched off now, so I read that by the usual rules." if not oai.enabled()
+                    else "The amount you agreed for AI in this talk is used up, so I read that by the usual rules.")
+        may_follow = len(f.get("more") or []) < director.FOLLOW_MAX and not f.get("follow")
+        snap, words = copy.deepcopy(st), director.said_of(f)
+    try:
+        reading, usage = director.read_answer(scs, q, copy.deepcopy(f), snap, may_follow)
+        err = None
+    except oai.OAIError as e:
+        reading, usage, err = None, getattr(e, "usage", None), str(e)
+    with LOCK:
+        if PROJECT["p"] is not pr:
+            return None
+        st = director.state_of(pr)
+        director.spent(st, usage)
+        _director_event(pr, "answer", usage, err)
+        f = next((x for x in st["facts"] if x["id"] == fid), None)
+        if reading and f is not None and director.said_of(f) == words:     # still what she said
+            director.apply_reading(f, reading)
+        pr.director = st
+        return f"AI couldn't read that ({err}), so I read it by the usual rules." if err else None
 
 
 class DirectorSayReq(BaseModel):
@@ -1640,19 +1687,81 @@ class DirectorSayReq(BaseModel):
 @app.post("/api/director/answer")
 def api_director_answer(req: DirectorSayReq) -> dict:
     """Her answer, as given: typed words, a tapped suggestion, or a
-    recording she has just read back and confirmed."""
+    recording she has just read back and confirmed. The rules read it at
+    once; when she agreed a price for AI in this talk and said something in
+    words, the model reads it too (its reading replaces the rules', never
+    her tap) and may ask one more thing. A tap alone is never sent."""
+    note = None
     with LOCK:
         st, scs, _shots = _director_now()
+        pr = PROJECT["p"]
         if req.audio and req.audio not in st["audio"]:
             raise HTTPException(404, "That recording is gone. Say it again.")
+        fid = None
         if req.ask is None:
             director.tell(st, req.text, req.audio)
+            if not st["story"]:
+                director.drop(st, [f["id"] for f in st["facts"] if f.get("kind") == "story"])
         else:
             try:
-                director.answer(st, _director_ask(scs, req.ask), req.text, req.chip, req.audio)
+                fid = director.answer(st, _director_ask(scs, req.ask), req.text, req.chip, req.audio)["id"]
             except ValueError as e:
                 raise HTTPException(422, str(e)) from e
-        return _director_public(st)
+        pr.director = st
+        told = (st.get("story") or {}).get("text") if req.ask is None else None
+        story_ai = bool(told) and st.get("ai") is not None and director.can_spend(st, len(director.asks(scs)))
+        if told and st.get("ai") is not None and not story_ai:
+            note = "The amount you agreed for AI in this talk is used up, so your story is kept as you told it."
+    if fid:
+        note = _director_read(pr, fid, req.ask)
+    elif story_ai:
+        try:
+            rows, usage, err = *director.read_story(scs, told), None
+        except oai.OAIError as e:
+            rows, usage, err = [], getattr(e, "usage", None), str(e)
+        with LOCK:
+            if PROJECT["p"] is pr:
+                st = director.state_of(pr)
+                director.spent(st, usage)
+                _director_event(pr, "story", usage, err)
+                if not err and (st.get("story") or {}).get("text") == told:
+                    director.story_facts(st, rows)
+                pr.director = st
+        note = f"AI couldn't read your story ({err}); it is kept as you told it." if err else None
+    with LOCK:
+        if PROJECT["p"] is not pr:
+            raise HTTPException(409, "Another video is open now.")
+        return {**_director_public(director.state_of(pr)), "note": note}
+
+
+class DirectorFollowReq(BaseModel):
+    ask: str
+    text: str = ""       # empty: she passed on the follow-up
+
+
+@app.post("/api/director/follow")
+def api_director_follow(req: DirectorFollowReq) -> dict:
+    """What she said to the one more thing the model asked (or that she
+    passed on it). Her words join her answer; the model reads the whole of
+    it once more, and asks nothing further."""
+    with LOCK:
+        st, scs, _shots = _director_now()
+        pr = PROJECT["p"]
+        q = _director_ask(scs, req.ask)
+        f = next((x for x in st["facts"] if x.get("ask") == q["id"]), None)
+        if f is None:
+            raise HTTPException(404, "That answer is gone.")
+        try:
+            said = director.follow_up(f, req.text)
+        except ValueError as e:
+            raise HTTPException(409, str(e)) from e
+        pr.director = st
+        fid = f["id"]
+    note = _director_read(pr, fid, req.ask) if said else None
+    with LOCK:
+        if PROJECT["p"] is not pr:
+            raise HTTPException(409, "Another video is open now.")
+        return {**_director_public(director.state_of(pr)), "note": note}
 
 
 class DirectorSkipReq(BaseModel):
@@ -1673,6 +1782,7 @@ def api_director_skip(req: DirectorSkipReq) -> dict:
 class DirectorFactReq(BaseModel):
     text: str | None = None
     means: dict | None = None     # {} clears what the rules read into her words
+    line: str | None = None       # "" = don't put the words AI picked on screen
     use_voice: bool | None = None  # her own recording in the finished video: only ever set by her
 
 
@@ -1687,7 +1797,9 @@ def api_director_fact(fid: str, req: DirectorFactReq) -> dict:
             f["text"] = " ".join(req.text.split())[:600]
         if req.means is not None:
             f["means"] = {k: v for k, v in req.means.items() if k in ("highlight", "leave_out", "ending") and v}
-            f["read"] = "you" if f["means"] else None
+            f["read"] = "you"      # her own word on it: a later reading (rules or AI) leaves it be
+        if req.line is not None:
+            f["line"] = director._within(req.line, director.said_of(f))     # only ever words of hers
         if req.use_voice is not None:
             if not f.get("audio"):
                 raise HTTPException(409, "That answer was typed, so there's no recording to use.")
