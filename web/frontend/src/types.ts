@@ -106,6 +106,9 @@ export type SceneCard = {
   from: string | null; start: number; end: number; seconds: number
   shots: { key: string; thumb: string; seconds: number; gap: boolean }[]; clips: string[]
   lines: string[]; more_lines: number; voice: boolean; locked: boolean
+  // what its lock holds: 'all' = the whole scene as approved (shots, voice, sound, colour, words, graphics, effects),
+  // or the parts it was narrowed to (board.LOCK_PARTS); null when it isn't locked
+  holds?: 'all' | string[] | null
   // what it is for, only from what she said in the talk: her words and / or the answer she tapped
   purpose: { text: string; tag: string | null; fact: string; said: string | null; read: string | null } | null
 }
