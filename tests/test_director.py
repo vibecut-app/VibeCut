@@ -251,7 +251,9 @@ def api() -> None:
                 heard = r.json()
                 d = c.get("/api/director").json()
                 check("heard is not yet said: no answer was made of it", len(d["facts"]) == 3)
-                d = c.post("/api/director/answer", json={"ask": hi["id"], "text": heard["text"], "chip": "highlight", "audio": heard["audio"]}).json()
+                # the first suggested answer of any question about a moment is the one that marks it out
+                # ("The highlight" / "Keep this in" / "Something special"): a tap this question doesn't offer is refused
+                d = c.post("/api/director/answer", json={"ask": hi["id"], "text": heard["text"], "chip": hi["chips"][0]["id"], "audio": heard["audio"]}).json()
                 f_v = next(f for f in d["facts"] if f["ask"] == hi["id"])
                 folder = pj.folder(pid) / "director"
                 kept = sorted(p.name for p in folder.iterdir())

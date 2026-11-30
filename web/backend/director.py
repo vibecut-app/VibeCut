@@ -267,6 +267,105 @@ def asks(scs: list[dict]) -> list[dict]:
             for kind, sc, moment in picked]
 
 
+# Any scene can be talked about, not only the few the talk would ask after
+# (the studio, 2026-11-30: "avoid forcing the user through a predetermined
+# list of questions"). A scene she picks herself gets a plain question; its
+# answers are read and used exactly as the others are.
+ANY = "any:"
+ANY_QUESTION = "What was this part of the day?"
+ANY_WHY = "you picked it"
+
+
+def ask_for(scs: list[dict], scene_id: str) -> dict | None:
+    """The question about one scene: the one the talk would ask about it,
+    else the plain one."""
+    q = next((a for a in asks(scs) if a["scene"] == scene_id), None)
+    if q is not None:
+        return q
+    sc = next((s for s in scs if s["id"] == scene_id), None)
+    if sc is None:
+        return None
+    return {"id": ANY + sc["id"], "kind": "about", "scene": sc["id"], "title": sc["title"], "time": sc["time"],
+            "place": sc["place"], "question": ANY_QUESTION, "why": ANY_WHY, "hints": HINTS["about"],
+            "chips": [{"id": c, "label": label} for c, label, _ in CHIPS["about"]], **sc["best"]}
+
+
+def ask_by_id(scs: list[dict], ask_id: str) -> dict | None:
+    if ask_id.startswith(ANY):
+        q = ask_for(scs, ask_id[len(ANY):])
+        return q if q is not None and q["id"] == ask_id else None
+    return next((a for a in asks(scs) if a["id"] == ask_id), None)
+
+
+def mark(state: dict, ask: dict, means: dict | None = None, line: str | None = None) -> dict:
+    """Her own hand on a scene of the proposal, with no question answered:
+    what it is for (`means`: the highlight, left out, a quiet ending, or {}
+    = just part of the day) and the line that goes on screen there. Kept as
+    the answer to that scene's question, marked as hers (`read: you`), so a
+    later reading by the rules or AI leaves it be."""
+    f = next((x for x in state["facts"] if x.get("ask") == ask["id"]), None)
+    if f is None:
+        f = {"id": uuid.uuid4().hex[:8], "ask": ask["id"], "kind": ask["kind"], "scene": ask["scene"],
+             "clips": [ask["clip"]] if ask["kind"] == "laugh" else None, "shot": ask["shot"],
+             "src": [ask["clip"], ask["t0"], ask["t1"]], "text": "", "chip": None, "said": "typed",
+             "means": {}, "read": None, "by": "you", "at": time.time(), "line": "", "follow": None, "more": [], "audio": None}
+        state["facts"].append(f)
+        state["skipped"] = [a for a in state["skipped"] if a != ask["id"]]
+    if means is not None:
+        f["means"] = {k: v for k, v in means.items() if k in ("highlight", "leave_out", "ending") and v}
+        f["read"] = "you"
+    if line is not None:
+        f["text"] = " ".join(line.split())[:600]
+        f["said"] = "typed"
+    if not f["text"] and not f["means"] and not f.get("audio") and not f.get("more"):
+        drop(state, [f["id"]])           # nothing said and nothing meant: no answer at all
+    return f
+
+
+PURPOSE = {"highlight": "The highlight: it opens the video and gets more of it", "leave_out": "Left out of this video",
+           "quiet": "The ending: the last shot holds, with no words over it", "say": "The ending: you’ll say something here"}
+
+
+def moments(state: dict, scs: list[dict]) -> list[dict]:
+    """Every scene as something to look at and talk about, in the day's
+    order, with what it is for in the video: confirmed by her (`by: you`) or
+    only suggested from what was measured (`by: vibecut`), never mixed up.
+    `share`: about how much of the video it gets (the picker's square-root
+    quota, a highlight doubled, a left-out scene none)."""
+    asked = {a["scene"] for a in asks(scs)}
+    by_ask = {f["ask"]: f for f in state["facts"] if f.get("ask")}
+    out, weight = [], []
+    for i, sc in enumerate(scs):
+        q = ask_for(scs, sc["id"])
+        f = by_ask.get(q["id"])
+        m = (f or {}).get("means") or {}
+        said = said_of(f) if f else ""
+        emphasis = "leave_out" if m.get("leave_out") else "highlight" if m.get("highlight") else m.get("ending") or None
+        if emphasis:
+            # read from free words by the rules or AI: shown as a reading until she confirms or corrects it
+            purpose, by = PURPOSE[emphasis], "you" if (f.get("read") in ("chip", "you")) else "read"
+        else:
+            why = sc["why"]
+            purpose = ("Where the day starts" if i == 0 and len(scs) > 1 else "Where it ends" if i == len(scs) - 1 and len(scs) > 1
+                       else "A fun moment: I heard laughing" if sc["laugh"] else "Something the day shows only once" if "something the day shows only once" in why
+                       else "A new place" if any("new place" in w for w in why) else "Part of the day")
+            by = "you" if f and f.get("chip") else "vibecut"
+        line = "" if m.get("leave_out") or not said or (f or {}).get("kind") == "story" else (story.line_of(said) or story.line_of(f.get("line") or ""))
+        w = 0.0 if m.get("leave_out") else (sc["seconds"] ** 0.5) * (1.0 + (HIGHLIGHT_LIFT if m.get("highlight") else 0.0))
+        weight.append(w)
+        out.append({**q, "n": sc["n"], "seconds": sc["seconds"], "labels": sc["labels"], "clips": len(sc["clips"]),
+                    "recommended": sc["id"] in asked,
+                    "state": "answered" if f else "skipped" if q["id"] in state["skipped"] else "open",
+                    "fact": f["id"] if f else None,
+                    "follow": (f.get("follow") or {}).get("q") if f and (f.get("follow") or {}).get("open") else None,
+                    "emphasis": emphasis, "purpose": purpose, "by": by, "said": said, "line": line or "",
+                    "voice": bool(f and (f.get("audio") or {}).get("use"))})
+    total = sum(weight) or 1.0
+    for o, w in zip(out, weight):
+        o["share"] = round(w / total, 4)
+    return out
+
+
 def chip_means(kind: str, chip: str | None) -> dict | None:
     return next((dict(m) for c, _, m in CHIPS.get(kind, []) if c == chip), None)
 
@@ -483,7 +582,7 @@ def public(state: dict, clips: dict[str, dict], cut=None, found: dict | None = N
         "opening": opening(clips, scs) if clips else "",
         "scenes": [{k: s[k] for k in ("id", "n", "title", "place", "time", "seconds", "labels")} | {"thumb": s["best"]["thumb"], "clips": len(s["clips"])}
                    for s in scs],
-        "asks": qs, "mode": state["mode"], "done": state["done"],
+        "asks": qs, "moments": moments(state, scs), "mode": state["mode"], "done": state["done"],
         "story": {"text": st["text"], "said": st["said"], "voice": _voice(st.get("audio"))} if st else None,
         "facts": [{"id": f["id"], "ask": f.get("ask"), "scene": f["scene"], "title": titles.get(f["scene"], "A part of the day"), "time": times.get(f["scene"], ""),
                    "text": f["text"], "chip": f.get("chip"), "said": f["said"], "means": f.get("means") or {},

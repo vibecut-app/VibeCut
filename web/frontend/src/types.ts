@@ -42,9 +42,28 @@ export type ProjectMeta = {
   poster?: string | null; seconds?: number | null
   // the exported video Home shows and shares (backend recent.py); null when none is left on disk
   video?: RecentVideo | null
+  // the card's picture: the edit at its clearest, a full-size frame of its clip (recent.pick_still)
+  picture?: string | null
+  // versions of one video (backend versions.py): the family it belongs to, this one's name,
+  // whether it is the first of the line and the one Home shows; how many the family has
+  family?: string; version?: string; original?: boolean; main?: boolean; versions?: number
 }
+// One version of the open video, and the family on the session
+export type VersionRow = { id: string; name: string; original: boolean; main: boolean; open: boolean
+  seconds: number | null; parts: number | null; poster: string | null; updated: number; exports: number
+  from: string | null; before: boolean }
+export type Family = { id: string; name: string; original: boolean; versions: VersionRow[] }
+export type FamilyFull = Family & { suggest: string; steps: { id: number; text: string; at: number }[] }
+export type VersionSide = { id: string; name: string; seconds: number; scenes: number; shots: number; opening: string | null
+  parts: { id: string; title: string; thumb: string | null }[] }
+export type VersionMoment = { t: number; how: 'moment' | 'shot' | 'clip' | 'scene' | 'share'; words: string }
+export type VersionCompare = { a: VersionSide; b: VersionSide; differences: { what: string; text: string }[]; same: boolean
+  moment: VersionMoment }
+export type VersionScene = { id: string; title: string; shots: number; seconds: number; thumb: string | null
+  replaces: string | null; same: boolean; can: boolean; why: string | null }
 export type RecentVideo = { n: number; file: string; seconds: number | null; size: { w: number; h: number } | null
-  at: number | null; alt: boolean; poster: string }
+  at: number | null; alt: boolean; poster: string
+  chosen?: boolean }   // the creator chose this cover to post with: the card shows it
 export type ExportRecord = { job: string; file: string; path: string; at: number; seconds: number; size: { w: number; h: number }
   music: boolean; overlays: number; bytes: number | null
   // launch tracking (backend/launchlog.py): the one question after an export, and what it cost
@@ -95,9 +114,25 @@ export type Proposals = {
 export type BoardShot = {
   id: string; key: string; clip_id: string | null; start: number; end: number; src_start: number; src_end: number
   thumb: string; lean: boolean; gap?: boolean
+  mood?: MoodLevels     // this shot's own lean of the look (backend moods.py)
 }
-export type BoardBeat = { id: string; title: string; detail: string; shots: BoardShot[] }
-export type Board = { option: string; name: string; structure: string; beats: BoardBeat[]; style?: BoardStyle | null }
+// The video's one look leaned a little: steps from -2 to 2 along three directions (backend moods.py).
+// The whole video, a part and a shot each have their own; they add up.
+export type MoodLevels = { warm?: number; light?: number; punch?: number }
+export type BoardBeat = { id: string; title: string; detail: string; shots: BoardShot[]; mood?: MoodLevels }
+export type Board = { option: string; name: string; structure: string; beats: BoardBeat[]; style?: BoardStyle | null; mood?: MoodLevels | null
+  locked?: string[] }   // parts the creator locked (board.lock_scene): only her own hand changes them
+
+// The board read as scenes a person would name (backend scenes.py): one card per part.
+export type SceneCard = {
+  id: string; n: number; title: string; suggest: string | null; scene: string | null; time: string; place: string | null
+  from: string | null; start: number; end: number; seconds: number
+  shots: { key: string; thumb: string; seconds: number; gap: boolean }[]; clips: string[]
+  lines: string[]; more_lines: number; voice: boolean; locked: boolean
+  // what it is for, only from what she said in the talk: her words and / or the answer she tapped
+  purpose: { text: string; tag: string | null; fact: string; said: string | null; read: string | null } | null
+}
+export type Storyboard = { cards: SceneCard[]; story: string | null; talked: boolean }
 
 // A borrowed style (restyle.py): timing is already in the beats; the rest is rendered at export.
 export type TransitionPolicy = { between: string; within: string; dur: number; open: boolean; close: boolean }
@@ -297,8 +332,14 @@ export type Session = {
   director?: { mode: 'tell' | 'talk' | 'surprise' | null; done: boolean; facts: number; story: boolean; voices: number } | null
   // the review pass (backend review.py): whether one is open and how many notes wait in it
   review?: { open: boolean; queued: number } | null
+  // the board as scenes (backend scenes.py), read from the board on every request
+  storyboard?: Storyboard | null
+  // a hand edit that would change a locked scene: nothing landed, these are the scenes to ask about
+  locked_ask?: string[]
   // which state of the project this is: the turn log's ids and which are undone
   version?: { turn: number; turns: number; rev: string }
+  // the versions of this video (backend versions.py): which one this is, and the others
+  family?: Family | null
   overlays: Overlays
   graphics?: Graphics
   project: ProjectMeta | null

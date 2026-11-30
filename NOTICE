@@ -94,9 +94,22 @@ deliberately not adopted. Here a reference is only *measured*
 (cutgrammar/style.py) and applied to the creator's own footage
 (web/backend/restyle.py, reference.py, export.py).
 
+Learning to Cut — https://github.com/PardoAlejo/LearningToCut
+Pardo, Caba Heilbron, León Alcázar, Thabet, Ghanem, "Learning to Cut by
+Watching Movies", ICCV 2021. Code licensed under the MIT License.
+
+Method only: a finished edit's real cuts are the positives and the other
+moments the editor could have cut at are the negatives, ranked by a
+softmax over each cut's candidates, with nothing read about where in the
+shot a moment sits. No code, weights or data are included; the readings
+and the scorer are VibeCut's own (taste/cuts.py).
+
 Caption fonts — web/frontend/public/fonts/
 TikTok Sans, Montserrat, Poppins, Bebas Neue, Anton, Archivo Black,
 Bangers, Fredoka, Pacifico, Lobster, Caveat, Playfair Display and Courier
-Prime are licensed under the SIL Open Font License 1.1; Luckiest Guy and
+Prime, and Inter, Cormorant Garamond, Reenie Beanie and Nunito (the quiet
+faces added 2026-11-10, with Poppins Light and Montserrat Light; Inter
+Regular 2026-11-24), are
+licensed under the SIL Open Font License 1.1; Luckiest Guy and
 Permanent Marker under the Apache License 2.0. Files from Fontsource
 (https://fontsource.org), unmodified; each folder carries its licence.

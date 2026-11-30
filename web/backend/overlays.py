@@ -35,6 +35,7 @@ import re
 from datetime import datetime
 
 FRAME = 1 / 30
+CUT_SNAP = 1.5 * FRAME      # a new overlay placed this close before a cut starts with the shot after it
 
 # kind -> defaults. `dur` None = as long as what it hangs off.
 KINDS: dict[str, dict] = {
@@ -82,7 +83,9 @@ ENTERS = {"fade": "Fade up", "pop": "Pop", "slide": "Slide in", "stamp": "Stamp"
 # The captions' typeface, picked by hand (the Captions tab). None = the
 # template's or the look's own. Ids of web/frontend/src/captionFonts.ts, whose
 # openly licensed files ship with the app so preview and export match.
-TYPEFACES = {"tiktok-sans": "TikTok Sans", "montserrat": "Montserrat", "poppins": "Poppins",
+TYPEFACES = {"inter-light": "Inter Light", "inter": "Inter", "montserrat-light": "Montserrat Light", "poppins-light": "Poppins Light",
+             "cormorant-italic": "Cormorant Italic", "nunito": "Nunito", "reenie-beanie": "Reenie Beanie",
+             "tiktok-sans": "TikTok Sans", "montserrat": "Montserrat", "poppins": "Poppins",
              "bebas-neue": "Bebas Neue", "anton": "Anton", "archivo-black": "Archivo Black",
              "luckiest-guy": "Luckiest Guy", "bangers": "Bangers", "fredoka": "Fredoka",
              "permanent-marker": "Permanent Marker", "caveat": "Caveat", "pacifico": "Pacifico",
@@ -322,9 +325,13 @@ def exists(board: dict, anchor: dict) -> bool:
     return anchor_span(board, anchor) is not None
 
 
-def anchor_at(board: dict, t: float, prefer: dict | None = None) -> tuple[dict, float]:
+def anchor_at(board: dict, t: float, prefer: dict | None = None, snap: float = 0.0) -> tuple[dict, float]:
     """A sequence time -> (anchor, offset). Edit- and end-anchored overlays
-    stay that way; everything else hangs off whatever is under `t`."""
+    stay that way; everything else hangs off whatever is under `t`. `snap`:
+    a time this close before a cut is the cut -- a line written for where a
+    scene starts (times arrive rounded to 0.01 s) hangs off that scene's
+    first shot, not the last frame of the shot before, so it moves, locks
+    and goes with the scene it was written for."""
     beats, shots, total = _spans(board)
     if total <= 0:
         raise OverlayError("there is no edit to put an overlay on")
@@ -338,8 +345,12 @@ def anchor_at(board: dict, t: float, prefer: dict | None = None) -> tuple[dict, 
         for bid, (a, z) in beats.items():
             if a <= t < z:
                 return {"to": "beat", "id": bid}, round(t - a, 3)
-    for k, (a, z) in shots.items():
+    keys = list(shots)
+    for i, k in enumerate(keys):
+        a, z = shots[k]
         if a <= t < z:
+            if snap and z - t <= snap and i + 1 < len(keys):
+                return {"to": "shot", "id": keys[i + 1]}, 0.0
             return {"to": "shot", "id": k}, round(t - a, 3)
     raise OverlayError(f"nothing in the edit at {t:.2f}s")
 
@@ -392,7 +403,7 @@ def add(b: dict, op: dict, new_id) -> None:
         elif kind in ("chapters",):
             op["anchor"], op["at"] = {"to": "edit"}, 0.0
         else:
-            op["anchor"], op["at"] = anchor_at(b, float(op.pop("start", 0.0)))
+            op["anchor"], op["at"] = anchor_at(b, float(op.pop("start", 0.0)), snap=CUT_SNAP)
     op.pop("start", None)
     if op["anchor"].get("to") not in ANCHORS:
         raise OverlayError("an overlay hangs off the edit, its end, a part or a shot")

@@ -27,8 +27,9 @@ needs no real-time model:
 - **The queue is hers**: every note is listed with what it is about; she
   can retype it, move it to the shot before or after, the scene or the
   whole video, or drop it. Nothing changes until she says apply.
-- **Applying.** Two things are plain enough for a rule: take this shot
-  out, take the words off here. Anything else is a sentence for the AI
+- **Applying.** Three things are plain enough for a rule: take this shot
+  out, take the words off here, and lean the picture a step (warmer,
+  brighter, softer: moods.py). Anything else is a sentence for the AI
   Edit chat, sent with that moment as its subject, one undoable turn per
   note, in the video's order, with the price of the whole queue shown
   first and counted as it goes. With no AI the other notes stay as notes
@@ -73,6 +74,18 @@ _DROP_TAIL = re.compile(r"\b(take|cut|leave) (this|that|it|the (shot|clip)) out\
 _WORDS = r"\b(caption|captions|text|words|subtitle|subtitles)\b"
 _WORDS_OFF = re.compile(r"\b(remove|delete|drop|lose|get rid of|take (off|out|away)|no)\b.{0,24}" + _WORDS      # "remove the caption"
                         + r"|\btake\b.{0,16}" + _WORDS + r".{0,8}\b(off|out|away)\b", re.I)                     # "take the words off"
+
+# A third plain change (moods.py): the picture leaned one step. Only when the
+# note is about the picture, not the music getting softer or the words darker.
+_NOT_PICTURE = re.compile(r"\b(music|song|sound|audio|voice|caption|captions|text|words|title|subtitle|subtitles|transition|cut|cuts)\b", re.I)
+_LEAN = [
+    (re.compile(r"\b(warmer|more warm(th)?|too (cold|cool|blue))\b", re.I), "warm", 1),
+    (re.compile(r"\b(cooler|less warm|too (warm|yellow|orange))\b", re.I), "warm", -1),
+    (re.compile(r"\b(brighter|lighter|too dark)\b", re.I), "light", 1),
+    (re.compile(r"\b(darker|too bright|blown out|overexposed)\b", re.I), "light", -1),
+    (re.compile(r"\b(softer|gentler|less harsh|too (harsh|contrasty))\b", re.I), "punch", -1),
+    (re.compile(r"\b(punchier|more (contrast|pop|punch)|too flat|washed out)\b", re.I), "punch", 1),
+]
 
 SCOPES = ("shot", "previous", "next", "scene", "video")
 
@@ -251,11 +264,48 @@ def retarget(note: dict, scope: str, items: list[dict]) -> None:
 # applying
 # --------------------------------------------------------------------------
 
-def plain(note: dict, where: dict, overlays: list[dict]) -> tuple[list[dict], str] | None:
-    """The two changes plain enough to make without a model, as board ops
-    and what was done; None when the note needs reading. `overlays`:
-    overlays.resolve's rows (with start / end in edit seconds)."""
+def leans(text: str) -> dict[str, int]:
+    """The picture's lean a note asks for, one step a direction ("warmer",
+    "too dark"), or {} when it isn't about the picture."""
+    if _NOT_PICTURE.search(text):
+        return {}
+    out: dict[str, int] = {}
+    for rx, axis, step in _LEAN:
+        if rx.search(text) and axis not in out:
+            out[axis] = step
+    return out
+
+
+def _lean_ops(note: dict, where: dict, board: dict | None, want: dict[str, int]) -> tuple[list[dict], str]:
+    """One step along each asked direction, at the level the note is about:
+    the whole video, its part, or its shot. On top of what is there."""
+    from . import moods
+    kind = note["target"]["kind"]
+    b = board or {}
+    beat_id = where["items"][0]["beat_id"] if where.get("items") else note["target"].get("beat")
+    beat = next((bt for bt in b.get("beats", []) if bt["id"] == beat_id), None)
+    if kind == "video":
+        cur, at, name = b.get("mood") or {}, {"all": True}, "The whole video"
+    elif kind == "scene":
+        cur, at, name = (beat or {}).get("mood") or {}, {"beat": beat_id}, f"“{(beat or {}).get('title', 'This part')}”"
+    else:
+        e = next((e for bt in b.get("beats", []) for e in bt["shots"] if (e.get("key") or e.get("id")) == where["key"]), {})
+        cur, at, name = e.get("mood") or {}, {"shot": where["key"]}, f"Shot {where['n']}"
+    new = {a: max(-moods.STEPS, min(moods.STEPS, int(cur.get(a, 0)) + want.get(a, 0))) for a in moods.AXES}
+    if all(new[a] == int(cur.get(a, 0)) for a in moods.AXES):
+        return [], f"{name} is already as far that way as it goes."
+    return [{"op": "set_mood", **at, **new}], f"{name} is now {moods.say(new)}."
+
+
+def plain(note: dict, where: dict, overlays: list[dict], board: dict | None = None) -> tuple[list[dict], str] | None:
+    """The changes plain enough to make without a model, as board ops and
+    what was done; None when the note needs reading. `overlays`:
+    overlays.resolve's rows (with start / end in edit seconds); `board`:
+    the edit as it is, for a lean on top of the one already there."""
     text = note["text"]
+    want = leans(text)
+    if want and not _WORDS_OFF.search(text):
+        return _lean_ops(note, where, board, want)
     if _WORDS_OFF.search(text):
         on = [o for o in overlays if o.get("kind") in ("caption", "part") and o["start"] < where["b"] - 1e-3 and o["shown_end"] > where["a"] + 1e-3]
         if note["target"]["kind"] == "shot" and note["target"].get("key") and not _PREV.search(text):
@@ -275,7 +325,7 @@ def plain(note: dict, where: dict, overlays: list[dict]) -> tuple[list[dict], st
 def needs(note: dict) -> str:
     """How a queued note would be applied: "rules" (free) or "ai"."""
     text = note["text"]
-    if _WORDS_OFF.search(text):
+    if _WORDS_OFF.search(text) or leans(text):
         return "rules"
     if note["target"]["kind"] == "shot" and not _NOT_SHOT.search(text) and (_DROP.search(text) or _DROP_TAIL.search(text)):
         return "rules"
