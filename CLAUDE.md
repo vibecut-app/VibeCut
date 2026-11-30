@@ -2194,7 +2194,16 @@ Every new rule ships with a discrimination test or it does not ship.
 3. No face detection: shot size and subtitle-over-face unmeasured.
 4. No beat tracking: cut-to-music alignment unmeasured.
 5. Shot detection misses dissolves and fades (TransNetV2 is the fix).
-6. The export does no colour conversion: each shot keeps its clip's own
-   colour description (matrix, range) through the stream-copy join, so a
-   file cut from unlike cameras changes description at a cut and its header
-   names only the first shot's. Not measured on a player; found 2026-11-30.
+6. An all-HDR shoot is exported as filmed, not decided. Since 2026-11-30
+   an export has one colour description on every frame and in its header
+   (Status, "One colour description per export"): BT.709 SDR whenever any
+   shot is SDR, HDR shots in such an edit tone-mapped as their thumbnails
+   are. But an edit whose every shot is the same HDR (every real clip on
+   this Mac: iPhone HLG) still comes out HLG-tagged in 8-bit H.264, with
+   the look's table, the sliders and the match applied to HLG-coded pixels
+   although all three are worked out on SDR pictures. Next step, hers to
+   choose: SDR for every export (one flag: `hdr_as_filmed` returning False
+   sends those shots through the same tone map; not judged on her footage
+   at video length) or real HDR (10-bit HEVC, and the grade moved into
+   that space). The rule for clips that don't say their colour was
+   measured on Chromium only.
