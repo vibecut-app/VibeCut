@@ -4,6 +4,7 @@ import { fromDataTransfer, fromInput, handOff, handOffRefs, mergePicked, type Pi
 import { bytes, dur } from '../format'
 import { loadProfile } from '../profile'
 import { go } from '../router'
+import { families } from '../versionStore'
 import type { ExportJob, ProjectMeta } from '../types'
 import { ago, Button, Confirm, cx, Dialog, Field, inputCls, Notice, Wordmark } from '../ui'
 import { SharePanel } from './SharePanel'
@@ -113,8 +114,10 @@ export function Projects() {
             <section className="mt-10" aria-labelledby="recent-title">
               <h2 id="recent-title" className="font-serif text-[24px] text-zinc-100">Your recent videos</h2>
               <div className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-4">
-                {list.map((p) => <Card key={p.id} p={p} onOpen={() => open(p)} onShare={() => setSharing(p)}
-                                       onRename={() => setRename(p)} onDelete={() => setRemove(p)} />)}
+                {families(list).map(({ main: p, versions }) => (
+                  <Card key={p.family ?? p.id} p={p} versions={versions} onOpen={() => open(p)} onOpenVersion={open} onShare={() => setSharing(p)}
+                        onRename={() => setRename(p)} onDelete={() => setRemove(p)} />
+                ))}
               </div>
             </section>
           )}
@@ -125,9 +128,9 @@ export function Projects() {
       {sharing && <ShareVideo p={sharing} onClose={() => setSharing(null)} />}
       {rename && <RenameProject p={rename} onClose={() => setRename(null)} onDone={() => { setRename(null); load() }} />}
       {remove && (
-        <Confirm title={`Delete “${remove.name}”?`} action="Delete the project" danger onNo={() => setRemove(null)}
-                 text={<>Only the project is removed: its story, its edits and its history. Your clips and any exported files stay exactly where they are.</>}
-                 onYes={async () => { try { await api.deleteProject(remove.id); setRemove(null); load() } catch (e) { setError((e as Error).message); setRemove(null) } }} />
+        <Confirm title={`Delete “${remove.name}”?`} action={(remove.versions ?? 1) > 1 ? `Delete all ${remove.versions} versions` : 'Delete the project'} danger onNo={() => setRemove(null)}
+                 text={<>{(remove.versions ?? 1) > 1 ? `This video has ${remove.versions} versions, and all of them go: ` : 'Only the project is removed: '}its story, its edits and its history. Your clips and any exported files stay exactly where they are.{(remove.versions ?? 1) > 1 ? ' To remove one version only, open the video and use its versions list.' : ''}</>}
+                 onYes={async () => { try { await api.deleteProject(remove.id, true); setRemove(null); load() } catch (e) { setError((e as Error).message); setRemove(null) } }} />
       )}
     </div>
   )
@@ -136,8 +139,9 @@ export function Projects() {
 // One video: its picture (a frame of the export, else the edit's first shot,
 // else its first clip), its length, and two ways on. A tall video sits whole
 // over a blurred copy of itself rather than cropped to a band.
-function Card({ p, onOpen, onShare, onRename, onDelete }: {
-  p: ProjectMeta; onOpen: () => void; onShare: () => void; onRename: () => void; onDelete: () => void
+function Card({ p, versions, onOpen, onOpenVersion, onShare, onRename, onDelete }: {
+  p: ProjectMeta; versions: ProjectMeta[]; onOpen: () => void; onOpenVersion: (v: ProjectMeta) => void
+  onShare: () => void; onRename: () => void; onDelete: () => void
 }) {
   const [menu, setMenu] = useState(false)
   const v = p.video ?? null
@@ -164,6 +168,20 @@ function Card({ p, onOpen, onShare, onRename, onDelete }: {
       <div className="flex flex-1 flex-col px-3 pb-3 pt-2.5">
         <h3 className="truncate font-serif text-[18px] text-zinc-100">{p.name}</h3>
         <p className="mt-0.5 truncate font-serif text-[15px] text-zinc-300">{line}</p>
+        {versions.length > 1 && (
+          // its versions, inside the one card: the picture above is the main one's
+          <div className="mt-2 flex flex-wrap items-center gap-1.5" aria-label={`The ${versions.length} versions of ${p.name}`}>
+            <span className="font-serif text-[14px] text-zinc-300">{versions.length} versions</span>
+            {versions.map((v) => (
+              <button key={v.id} type="button" onClick={() => onOpenVersion(v)}
+                      title={`Open ${v.version ?? 'this version'}${v.seconds ? `, ${dur(v.seconds)}` : ''}${v.id === p.id ? ' (the main one, shown here)' : ''}`}
+                      className={cx('max-w-[9rem] truncate rounded-full border px-2.5 py-0.5 font-serif text-[14px] hover:bg-raised',
+                        v.id === p.id ? 'border-accent/70 text-zinc-100' : 'border-line text-zinc-200')}>
+                {v.version ?? 'Original'}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="mt-3 flex gap-2">
           <Button variant="primary" onClick={onOpen}>Open</Button>
           {v && <Button onClick={onShare}>Share</Button>}

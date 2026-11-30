@@ -1,6 +1,6 @@
 import type { SetupData } from './components/Setup'
 import type { FaceArea } from './overlayDraw'
-import type { CaptionVoice, Habit, Capabilities, GraphicPiece, ProfileStart, StickerKind, Resource, ResourceFolder, ResourceKind, StartPicks, CutData, CutReport, ExportJob, Job, LengthSlider, LookFit, PrefClass, Project, ProjectMeta, RefCard, RefJob, RefSummary, Session, StyleAnswers, StyleQuestion, TalkState } from './types'
+import type { FamilyFull, VersionCompare, VersionMoment, VersionScene, CaptionVoice, Habit, Capabilities, GraphicPiece, ProfileStart, StickerKind, Resource, ResourceFolder, ResourceKind, StartPicks, CutData, CutReport, ExportJob, Job, LengthSlider, LookFit, PrefClass, Project, ProjectMeta, RefCard, RefJob, RefSummary, Session, StyleAnswers, StyleQuestion, TalkState } from './types'
 
 // songs to swap between (songs.py), transition sounds (sfx.py), a trending sound as a guide (trend.py)
 export type Song = { id: string; title: string; duration: number; bpm: number; in: number; credit: string | null; why: string; audio: string; in_use: boolean; score: number | null }
@@ -8,10 +8,80 @@ export type TrendJob = { id: string; stage: 'fetching' | 'reading' | 'done' | 'e
 export type SongOptions = {
   status: 'none' | 'looking' | 'ready'; songs: Song[]; why: string | null; rebuilds: boolean; sfx: number
   sounds: { id: string; title: string; dur: number }[]; trend: TrendJob | null; can_link: boolean
+  // a song dropped in from YouTube's Audio Library (ytlib.py): where it is, how many so far
+  library?: { url: string; tracks: number }
+}
+export type LibraryLicence = 'standard' | 'cc-by'
+
+// The Director (backend director.py): a talk about the footage before it is cut
+export type DirectorAsk = {
+  id: string; kind: 'highlight' | 'laugh' | 'unclear' | 'about' | 'ending'; scene: string; title: string; time: string; place: string | null
+  question: string; why: string; hints: string[]; chips: { id: string; label: string }[]
+  shot: string; clip: string; t0: number; t1: number; thumb: string; video: string
+  state: 'open' | 'answered' | 'skipped'; fact: string | null
+  follow: string | null     // with AI: one more thing it asked about her answer, waiting for her
+}
+// Every scene as something to look at and talk about (director.moments): the talk's own questions and any scene
+// she picks herself, with what it is for in the video and who said so
+export type DirectorMoment = DirectorAsk & {
+  n: number; seconds: number; labels: string[]; clips: number
+  recommended: boolean                 // one of the few the talk would ask about by itself
+  emphasis: 'highlight' | 'leave_out' | 'quiet' | 'say' | null
+  purpose: string; by: 'you' | 'read' | 'vibecut'   // confirmed by her / read from her free words / only suggested from the footage
+  said: string; line: string; voice: boolean; share: number
+}
+export type DirectorVoice = { seconds: number; use: boolean; audio: string }
+export type DirectorFact = {
+  id: string; ask: string | null; scene: string; title: string; time: string; text: string; chip: string | null
+  said: 'typed' | 'spoken' | 'chip'; means: { highlight?: boolean; leave_out?: boolean; ending?: 'quiet' | 'say' }
+  read: 'chip' | 'rules' | 'ai' | 'you' | null; voice: DirectorVoice | null
+  kind: string | null       // 'story': found by AI in the story she told, not asked about
+  line: string              // with AI: the words of hers it picked for the screen
+  more: { q: string; text: string }[]   // what it asked next, and what she said
+}
+export type DirectorData = {
+  opening: string; mode: 'tell' | 'talk' | 'surprise' | null; done: boolean
+  scenes: { id: string; n: number; title: string; place: string | null; time: string; seconds: number; labels: string[]; thumb: string; clips: number }[]
+  asks: DirectorAsk[]; moments: DirectorMoment[]; facts: DirectorFact[]
+  story: { text: string; said: 'typed' | 'spoken'; voice: DirectorVoice | null } | null
+  will: string[]          // what Make will do with it, in plain words
+  can_hear: boolean; ai: boolean; made: boolean
+  // with the AI switch on: what a talk read by AI costs (dollars an answer, and at most), and where an agreed one stands
+  talk_ai: { per: number; most: number; calls: number; model: string; agreed: boolean; ok: number | null; spent: number; left: boolean } | null
+  note?: string | null    // why AI didn't read the last answer (used up, switched off, unreachable)
+}
+
+// Match my clips (backend match.py): what it would change, shot by shot, before anything changes
+export type MatchRead = { m: number; grey: number; rg: number | null; bg: number | null }
+export type MatchRow = {
+  key: string; n: number; scene: string; at: number; thumb: string; why: string
+  tone: { p: number; r: number; b: number }; before: MatchRead; after: MatchRead; cast_read: boolean
+}
+export type MatchPreview = {
+  shots: MatchRow[]; same: number; unread: number; alone: number; strength: number; matched: number; would: string
+  scenes: { title: string; shots: number; spread: [number, number] }[]
+}
+
+// The review pass (backend review.py): notes taken while the video plays, each tied to its shot
+export type ReviewNote = {
+  id: string; text: string; said: 'typed' | 'spoken'; t0: number; label: string; scope: 'shot' | 'scene' | 'video'; why: string
+  unsure: 'previous' | null; state: 'queued' | 'applied' | 'skipped' | 'kept' | 'failed'; turn: number | null; reply: string; reason: string
+  at: number | null       // where its shot is in the edit now (null once dealt with, or when its shot is gone)
+  at0: number             // where what it is about began, when it was noted
+  gone: boolean; by: 'rules' | 'ai' | null
+}
+export type ReviewData = {
+  review: { id: string; rev: string; notes: ReviewNote[]; queued: number
+            job: { state: 'running' | 'done'; done: number; total: number; spent: number } | null } | null
+  // what applying the queue would cost: `free` notes a rule does, `ai` notes read by the chat's model (dollars, low to high)
+  price: { provider: string | null; model?: string; ai: number; free: number; usd: [number, number]; per: [number, number] }
+  can_hear: boolean; heard?: string
 }
 
 export type MomentInfo = { header: string; key: string; llm: boolean; provider: ChatProvider
   estimate: { tokens_in: number; usd: [number, number] } }
+// A stretch of the edit dragged on the timeline: its seconds, and the state of the edit (session.version.rev) they name.
+export type StretchOf = { a: number; b: number; rev: string }
 export type MomentAnswer = { reply: string; choices: string[]; ops: Record<string, unknown>[]
   preview: { lines: string[]; skipped: string[] } | null; header: string; cost: number | null; spent: number }
 // Who answers the chat: OpenAI on the course key (AI switch on), Claude (its own key), or nobody.
@@ -37,7 +107,8 @@ export type YouTubePost = { id: string; stage: 'uploading' | 'done' | 'error' | 
 export type ChatEstimate = { on: boolean; provider: ChatProvider; model: string | null; tokens_in: number
   usd: [number, number]; spent: number; per_char?: number; base_chars?: number }
 // A chat answer: the session, or (after Stop) the session unchanged and what the dropped answer cost.
-export type ChatResult = Session & { stopped?: boolean; stop_cost?: number | null }
+// stretch: where the stretch the message was about sits now (a new speed makes it longer or shorter)
+export type ChatResult = Session & { stopped?: boolean; stop_cost?: number | null; stretch?: [number, number] }
 
 export type ProjectList = { projects: ProjectMeta[]; open: string | null; capabilities: Capabilities
   filling?: number }   // older videos whose picture and length are being filled in
@@ -52,6 +123,27 @@ export type Recipe = {
   id: string; name: string; kind: 'recipe'; line: string; words: string[]
   dress: { format: string | null; look: string | null; music: boolean }
   from: string | null; saved_at: number
+}
+// Your style (backend dna.py): what VibeCut knows about the creator, one trait at a time
+export type StyleTrait = {
+  id: string; group: string; kind: string; text: string; status: 'seen_once' | 'tentative' | 'yours'
+  acts: 'itself' | 'chosen'     // already at work until refused / does nothing until said yes to
+  source: { kind: string; key: string; name: string; line: string; evidence?: string[] }
+  strengths: number[] | null; strength: number | null; swatch: string[] | null; frame: string | null
+  approved: boolean; refused: boolean; in_use: boolean; instead: string | null; scope: 'always' | 'video' | null; fixed: boolean
+}
+export type StyleLimits = { words: 'none' | 'few' | null; plain: boolean }
+export type NamedStyle = {
+  id: string; name: string; line: string; traits: number; kind: 'current' | 'named'
+  dress: { look: string | null; music: boolean | null }; limits: StyleLimits; groups: Record<string, string[]>
+}
+export type StylePage = {
+  groups: { id: string; name: string; traits: StyleTrait[] }[]
+  refused: { id: string; group: string | null; text: string; line: string; back: boolean }[]
+  status_names: Record<string, string>; styles: NamedStyle[]; in_use: number; can_save: boolean; limits: StyleLimits
+  learnt: { reels: number; vibes: number; habits: number; phrases: number; captions: number; lines: number; songs: number; picks: number
+            answers: number; kept: { recipes: number; styles: number; rules: number } }
+  project: string | null; video: string | null
 }
 export type RecipeDraft = { name: string; words: string[]; names: string[] }
 export type VibeJob = { id: string; stage: 'learning' | 'done' | 'error'; lines: string[]; error: string | null; done: number; total: number; vibe: string | null; elapsed: number }
@@ -119,7 +211,21 @@ export const api = {
   closeProject: () => j<{ projects: ProjectMeta[]; open: null }>(post('/api/projects/close', {})),
   renameProject: (id: string, name: string) =>
     j<{ project: ProjectMeta }>(fetch(`/api/projects/${id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name }) })),
-  deleteProject: (id: string) => j<{ projects: ProjectMeta[]; open: string | null }>(fetch(`/api/projects/${id}`, { method: 'DELETE' })),
+  // `family`: every version of that video (Home's card is the whole family)
+  deleteProject: (id: string, family = false) => j<{ projects: ProjectMeta[]; open: string | null }>(fetch(`/api/projects/${id}${family ? '?family=true' : ''}`, { method: 'DELETE' })),
+  // versions of the open video (backend versions.py): branch, switch, compare, bring a scene across
+  versions: () => j<FamilyFull>(fetch('/api/versions')),
+  versionCreate: (name: string, before: number | null = null) =>
+    j<{ id: string; versions: FamilyFull; session: Session }>(post('/api/versions', { name, before })),
+  versionRename: (id: string, name: string) => j<FamilyFull>(sendAs('PATCH', `/api/versions/${id}`, { name })),
+  versionMain: (id: string) => j<FamilyFull>(post(`/api/versions/${id}/main`, {})),
+  // the Original is only deleted with `confirm` (the server answers 428 without it)
+  versionDelete: (id: string, confirm = false) =>
+    j<{ open: string; versions: FamilyFull; session: Session }>(sendAs('DELETE', `/api/versions/${id}${confirm ? '?confirm=true' : ''}`)),
+  versionCompare: (other: string, t = 0) => j<VersionCompare>(fetch(`/api/versions/compare?other=${other}&t=${t.toFixed(3)}`)),
+  versionMoment: (other: string, t: number) => j<VersionMoment>(fetch(`/api/versions/moment?other=${other}&t=${t.toFixed(3)}`)),
+  versionScenes: (id: string) => j<{ from: string; scenes: VersionScene[] }>(fetch(`/api/versions/${id}/scenes`)),
+  versionScene: (id: string, beat: string) => j<Session>(post(`/api/versions/${id}/scene`, { beat })),
   brief: (message: string | null, style?: StyleAnswers, said?: string) =>
     j<Session>(post('/api/project/brief', { message, style: style ?? null, said: said ?? '' })),
   project: () => j<Project>(fetch('/api/project')),
@@ -140,12 +246,51 @@ export const api = {
   approve: () => j<Session>(post('/api/cut/approve', {})),
   // ai_ok: the cost the box showed for this message; on the course key nothing is sent without it
   // t: the moment it's about (edit seconds); rid: names the request so Stop can drop its answer
-  chat: (message: string, style?: StyleAnswers, ai_ok?: number | null, t?: number | null, rid?: string) =>
-    j<ChatResult>(post('/api/chat', { message, style: style ?? null, ai_ok: ai_ok ?? null, t: t ?? null, rid: rid ?? null })),
+  // stretch: the seconds dragged on the timeline the message is about, with the state of the edit they were dragged on
+  chat: (message: string, style?: StyleAnswers, ai_ok?: number | null, t?: number | null, rid?: string, stretch?: StretchOf | null) =>
+    j<ChatResult>(post('/api/chat', { message, style: style ?? null, ai_ok: ai_ok ?? null, t: t ?? null, rid: rid ?? null,
+      range: stretch ? [stretch.a, stretch.b] : null, version: stretch?.rev ?? null })),
+  // a change on a stretch from the app's own controls (no AI): cut at its two ends, change only what's between, one turn
+  range: (stretch: StretchOf, change: Record<string, unknown>, label: string) =>
+    j<Session & { stretch?: [number, number] }>(post('/api/range', { range: [stretch.a, stretch.b], version: stretch.rev, change, label })),
   chatStop: (rid: string) => j<{ ok: boolean }>(post('/api/chat/stop', { rid })),
   chatEstimate: (t?: number | null) => j<ChatEstimate>(fetch(t == null ? '/api/chat/estimate' : `/api/chat/estimate?t=${t.toFixed(3)}`)),
   autoBrief: (picks?: { format: string; look: string }) => j<Session>(post('/api/brief/auto', picks ?? {})),
   setup: () => j<SetupData>(fetch('/api/brief/setup')),
+  matchPreview: (strength = 1) => j<MatchPreview>(post('/api/match/preview', { strength })),
+  match: (strength = 1) => j<Session>(post('/api/match', { strength })),
+  matchClear: () => j<Session>(post('/api/match/clear', {})),
+  review: () => j<ReviewData>(fetch('/api/review')),
+  reviewStart: () => j<ReviewData>(post('/api/review/start', {})),
+  // t0: the edit second she began to type; the note is about what was on screen then
+  reviewNote: (req: { text: string; t0: number; t1?: number }) => j<ReviewData>(post('/api/review/note', req)),
+  reviewVoice: (take: Blob, t0: number, t1: number, locale: string) =>
+    j<ReviewData>(fetch('/api/review/voice', {
+      method: 'POST', body: take, headers: { 'x-type': take.type || 'audio/webm', 'x-locale': locale, 'x-t0': String(t0), 'x-t1': String(t1) },
+    })),
+  reviewEdit: (id: string, req: { text?: string; scope?: string }) => j<ReviewData>(post(`/api/review/notes/${id}`, req)),
+  reviewDrop: (id: string) => j<ReviewData>(fetch(`/api/review/notes/${id}`, { method: 'DELETE' })),
+  // ai_ok: the most the AI-read notes may cost, as the button showed; null = only what a rule can do
+  reviewApply: (ai_ok: number | null) => j<ReviewData>(post('/api/review/apply', { ai_ok })),
+  reviewDone: () => j<ReviewData>(post('/api/review/done', {})),
+  director: () => j<DirectorData>(fetch('/api/director')),
+  // ai_ok: the most this talk may cost for AI to read it, as the price shown; left out = read by the rules, free
+  directorMode: (req: { mode?: 'tell' | 'talk' | 'surprise'; done?: boolean; ai_ok?: number | null }) => j<DirectorData>(post('/api/director/mode', req)),
+  // what she said to the one more thing AI asked ('' = passed on it)
+  directorFollow: (ask: string, text: string) => j<DirectorData>(post('/api/director/follow', { ask, text })),
+  // ask: the question answered; null = the story of the whole video. audio: a recording just read back and confirmed
+  directorAnswer: (req: { ask: string | null; text?: string; chip?: string | null; audio?: string | null }) => j<DirectorData>(post('/api/director/answer', req)),
+  directorScene: (scene: string, req: { emphasis?: 'highlight' | 'leave_out' | 'quiet' | 'say' | 'usual'; line?: string }) =>
+    j<DirectorData>(post(`/api/director/scenes/${scene}`, req)),
+  directorSkip: (ask: string) => j<DirectorData>(post('/api/director/skip', { ask })),
+  directorFact: (id: string, req: { text?: string; means?: Record<string, unknown>; use_voice?: boolean; line?: string }) => j<DirectorData>(post(`/api/director/facts/${id}`, req)),
+  directorDrop: (id: string) => j<DirectorData>(fetch(`/api/director/facts/${id}`, { method: 'DELETE' })),
+  directorForget: () => j<DirectorData>(fetch('/api/director', { method: 'DELETE' })),
+  // a spoken answer: heard on this Mac and handed back as words to confirm; not an answer until confirmed
+  directorVoice: (take: Blob, locale: string) =>
+    j<{ audio: string; text: string; seconds: number }>(fetch('/api/director/voice', {
+      method: 'POST', body: take, headers: { 'x-type': take.type || 'audio/webm', 'x-locale': locale },
+    })),
   vibeStart: (req: { niche: string; name?: string; links: string[] }) => j<VibeJob>(post('/api/vibes', req)),
   vibeStatus: (id: string) => j<VibeJob>(fetch(`/api/vibes/jobs/${id}`)),
   recipeDraft: () => j<RecipeDraft>(fetch('/api/recipes/draft')),
@@ -155,7 +300,17 @@ export const api = {
   deleteRecipe: (id: string) => j<{ recipes: Recipe[] }>(fetch(`/api/recipes/${encodeURIComponent(id)}`, { method: 'DELETE' })),
   profileGet: () => j<{ profile: Record<string, unknown> | null; at: number | null; cloud: { on: boolean } }>(fetch('/api/profile')),
   profilePut: (profile: Record<string, unknown>) => j<{ profile: Record<string, unknown>; at: number }>(post('/api/profile', { profile })),
-  make: (picks: { format: string; look: string; music?: boolean; vibe?: string | null; ai_ok?: number | null }) => j<MakeJob>(post('/api/make', picks)),
+  make: (picks: { format: string; look: string; music?: boolean; vibe?: string | null; dna?: string | null; ai_ok?: number | null }) => j<MakeJob>(post('/api/make', picks)),
+  // Your style (dna.py)
+  style: () => j<StylePage>(fetch('/api/dna')),
+  styleTrait: (body: { id: string; verdict?: 'approved' | 'rejected' | 'clear'; scope?: 'always' | 'video'; strength?: number }) =>
+    j<StylePage>(post('/api/dna/trait', body)),
+  styleSave: (name: string) => j<StylePage & { saved: string; replaced: boolean }>(post('/api/dna/styles', { name })),
+  styleRename: (id: string, name: string) =>
+    j<StylePage>(fetch(`/api/dna/styles/${encodeURIComponent(id)}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name }) })),
+  styleDelete: (id: string) => j<StylePage>(fetch(`/api/dna/styles/${encodeURIComponent(id)}`, { method: 'DELETE' })),
+  styleReset: () => j<StylePage & { reset: number }>(post('/api/dna/reset', {})),
+  styleForget: () => j<StylePage>(post('/api/dna/forget', { sure: true })),
   ai: () => j<AIState>(fetch('/api/ai')),
   setAI: (on: boolean) => j<AIState>(post('/api/ai', { on })),
   makeEstimate: () => j<AIEstimate>(fetch('/api/make/estimate')),
@@ -172,11 +327,19 @@ export const api = {
   trend: (source: string) => j<TrendJob>(post('/api/music/trend', { source })),
   trendStatus: (id: string) => j<TrendJob & { session: Session | null }>(fetch(`/api/music/trend/${id}`)),
   musicVolume: (volume: number) => j<Session>(post('/api/music/volume', { volume })),   // 1 = as placed
+  // a song the creator downloaded from YouTube's Audio Library, with the licence the library showed
+  musicLibrary: (file: File, title: string, creator: string, licence: LibraryLicence) =>
+    j<Session>(fetch('/api/music/library', {
+      method: 'POST', body: file,
+      headers: { 'x-relpath': encodeURIComponent(file.name), 'x-title': encodeURIComponent(title),
+                 'x-creator': encodeURIComponent(creator), 'x-licence': licence },
+    })),
   pace: (pace: string) => j<Session>(post('/api/pace', { pace })),
   guess: () => j<{ about: string }>(fetch('/api/brief/guess')),
   suggestions: () => j<{ suggestions: string[]; source: string }>(fetch('/api/brief/suggestions')),
   questions: (message: string) => j<{ questions: StyleQuestion[]; tailored: boolean }>(post('/api/brief/questions', { message })),
-  ops: (ops: Record<string, unknown>[], label: string) => j<Session>(post('/api/ops', { ops, label })),
+  // over_lock: the creator's yes to changing a scene they locked (asked first; see Session.locked_ask)
+  ops: (ops: Record<string, unknown>[], label: string, over_lock = false) => j<Session>(post('/api/ops', { ops, label, over_lock })),
   /** a voiceover take from the Record button: on its own strip where recording started, one undoable turn */
   recordVoice: (take: Blob, at: number) => {
     inFlight++
@@ -193,7 +356,18 @@ export const api = {
   momentChat: (t: number, message: string, history: { who: 'you' | 'ai'; text: string }[], ai_ok?: number | null) =>
     j<MomentAnswer>(post('/api/moment/chat', { t, message, history, ai_ok: ai_ok ?? null })),
   toggle: (turn: number) => j<Session>(post(`/api/turns/${turn}/toggle`, {})),
-  voiceover: (text: string) => j<Session>(post('/api/voiceover', { text })),
+  // a recording on this Mac (path, from voiceoverUpload), or the subtitles / script (text)
+  voiceover: (req: { text?: string; path?: string; locale?: string }) => j<Session>(post('/api/voiceover', req)),
+  // one hold of the record button: the take, from the playhead second it started at
+  voiceoverRecord: (take: Blob, at: number, locale: string) =>
+    j<Session>(fetch('/api/voiceover/record', {
+      method: 'POST', body: take,
+      headers: { 'x-at': String(at), 'x-type': take.type || 'audio/webm', 'x-locale': locale },
+    })),
+  voiceoverUpload: (file: File) =>
+    j<{ path: string; duration: number; name: string }>(fetch('/api/voiceover/upload', {
+      method: 'POST', body: file, headers: { 'x-relpath': encodeURIComponent(file.name) },
+    })),
   suggest: (req: { id: string; klass: PrefClass | 'rejected'; rule?: string; scope?: string; counter?: string }) => j<Session>(post('/api/preferences/suggest', req)),
   classify: (req: { turn: number; klass: PrefClass; rule?: string; scope?: string; counter?: string; reason?: string }) =>
     j<Session>(post('/api/preferences/classify', req)),

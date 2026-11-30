@@ -5,6 +5,7 @@ export type Route =
   | { kind: 'projects' }
   | { kind: 'project'; id: string; view: 'story' | 'frames' }
   | { kind: 'profile' }
+  | { kind: 'style' }       // Your style: what VibeCut knows about you, as traits to say yes or no to
   | { kind: 'polish' }
   | { kind: 'landing' }
 
@@ -12,6 +13,7 @@ export function parseRoute(hash: string): Route {
   const h = hash.replace(/^#\/?/, '').replace(/\/+$/, '')
   if (h === '' || h === 'projects' || h === 'tools') return { kind: 'projects' }
   if (h === 'profile') return { kind: 'profile' }
+  if (h === 'style') return { kind: 'style' }
   if (h === 'polish') return { kind: 'polish' }
   if (h === 'welcome' || h.startsWith('welcome#')) return { kind: 'landing' }
   const m = h.match(/^p\/([0-9a-f]{12})(?:\/(frames|story))?$/)
@@ -23,6 +25,7 @@ export function routeHash(r: Route): string {
   switch (r.kind) {
     case 'projects': return '#/'
     case 'profile': return '#/profile'
+    case 'style': return '#/style'
     case 'polish': return '#/polish'
     case 'landing': return '#/welcome'
     case 'project': return `#/p/${r.id}${r.view === 'frames' ? '/frames' : ''}`

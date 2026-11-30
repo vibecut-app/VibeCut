@@ -269,16 +269,20 @@ def _worth(s: sb.Shot, val: dict[str, float]) -> float:
     return float(s.worth) if s.worth is not None else val[s.id]
 
 
-def shares(chs: list[list[sb.Shot]], val: dict[str, float], sheet: dict) -> tuple[list[float], int]:
+def shares(chs: list[list[sb.Shot]], val: dict[str, float], sheet: dict,
+           hers: set[str] | frozenset = frozenset()) -> tuple[list[float], int]:
     """Each chapter's weight in the time, and which is the peak: the one
     whose best moment is strongest runs `peak` times a typical chapter, the
     first `first`, the last `last` (the wind-down), the others inside the
-    pros' middle half by how strong their best moment is."""
+    pros' middle half by how strong their best moment is. `hers`: the shots
+    of what the creator called the highlight (director.py): their chapter
+    is the peak, whatever the picture measured."""
     n = len(chs)
     if n == 1:
         return [1.0], 0
     imp = [max(_worth(s, val) for s in c) for c in chs]
-    peak = int(np.argmax(imp))
+    said = [sum(s.id in hers for s in c) / len(c) for c in chs]
+    peak = max(range(n), key=lambda i: (said[i], imp[i])) if any(said) else int(np.argmax(imp))
     others = sorted((i for i in range(n) if i != peak), key=lambda i: imp[i])
     rank = {i: (k / (len(others) - 1) if len(others) > 1 else 0.5) for k, i in enumerate(others)}
     w = []
@@ -442,13 +446,17 @@ def fill(cands: list[sb.Shot], k: int, val: dict[str, float], clips: dict, talki
 # --------------------------------------------------------------------------
 
 def plan(clips: dict[str, dict], cut, fp: dict, talking: set[str] | None = None, bias: dict | None = None,
-         length: float | None = None, min_s: float = vlog.MIN_PICK_S, group: str = "short") -> sel.Plan:
+         length: float | None = None, min_s: float = vlog.MIN_PICK_S, group: str = "short",
+         boost: dict[str, float] | None = None, lift: float = 1.0) -> sel.Plan:
     """The vlog, planned from its spine: chapters, their time and their peak
     decided first, each chapter's slots filled with the moments that fit
     them, a reason to watch held back to open it. Windows are a first guess
     (the median shot): vlog.breathe holds each pick by what it is. Rules
     only: Claude's judge (select.judge) re-picks the old sessions, not
-    these chapters, so it isn't asked here."""
+    these chapters, so it isn't asked here. `boost` / `lift`: what the
+    creator told the Director (select.choose's meaning): her highlight's
+    shots score higher, so its chapter is the peak and the shot its payoff;
+    the chapter gets `lift` more of the time, and the video opens on it."""
     talking = set(talking or ())
     if cut is None:                       # no rough cut handed in: make one, as remix.plan_shots does
         from .cut import compute as rough_cut, for_story
@@ -461,6 +469,10 @@ def plan(clips: dict[str, dict], cut, fp: dict, talking: set[str] | None = None,
         return sel.Plan(hook=[], sessions=[], titles=[], notes=notes)
     weights = sel.idf(pool)
     scored = {s.id: sel.hero_score(s, clips, weights, bias) for s in pool}
+    boost = {k: float(v) for k, v in (boost or {}).items() if k in scored and v}
+    for sid, bw in boost.items():
+        sc, parts = scored[sid]
+        scored[sid] = (sc + bw, {**parts, "you said": round(bw, 3)})
     val = {k: v[0] for k, v in scored.items()}
     median = float(np.median(list(val.values())))
     sheet = measured(group)
@@ -468,7 +480,9 @@ def plan(clips: dict[str, dict], cut, fp: dict, talking: set[str] | None = None,
     n_body = max(4, int(round(max(1.0, total - fp["hook_s"]) / fp["median_s"])))
     want = int(np.clip(round(n_body / sheet["chapter_shots"]), 1, MAX_CHAPTERS))
     chs = chapters_of(pool, want, clips)
-    w, peak = shares(chs, val, sheet)
+    w, peak = shares(chs, val, sheet, set(boost))
+    if boost:      # her highlight gets time for what it meant, not for how long the camera ran
+        w = [x * (1.0 + lift * sum(s.id in boost for s in c) / len(c)) for x, c in zip(w, chs)]
     k = seats(chs, w, n_body, clips)
 
     def mk(s: sb.Shot, job: str, i: int) -> sel.Pick:
@@ -493,10 +507,19 @@ def plan(clips: dict[str, dict], cut, fp: dict, talking: set[str] | None = None,
     def punch(s: sb.Shot) -> float:
         return (val[s.id] + sel.HOOK_W["distinct"] * scored[s.id][1]["distinct"]
                 + sel.HOOK_W["contrast"] * sel.contrast(clips, s) + sel.HOOK_W["late"] * sel._late(s, pool)
-                + PEAK_HOOK * (s.id in peak_ids))
+                + PEAK_HOOK * (s.id in peak_ids)
+                + (sum(sel.HOOK_W.values()) + boost[s.id] if s.id in boost else 0.0))
     spare = [s for s in pool if s.id not in used and not _talks(s, talking) and sel._novel(s, picked) >= HOOK_LIKE]
     hook: list[sel.Pick] = []
-    if spare:
+    # she named the highlight and none of it is spare: one of its steps opens the video and
+    # leaves its chapter (the setup and the payoff stay), as the old picker's hook came from it
+    hers = [p for sess in sessions for p in sess if p.shot.id in boost and p.job in ("step", "detail")]
+    if boost and hers and not any(s.id in boost for s in spare):
+        h = max(hers, key=lambda p: punch(p.shot))
+        next(sess for sess in sessions if h in sess).remove(h)
+        a, b, short = sel.window(clips, h.shot, fp["hook_s"])
+        hook = [sel.Pick(h.shot, "hook", a, b, h.score, "the reason to watch: you said", 0, short, job="hook")]
+    elif spare:
         h = max(spare, key=punch)
         a, b, short = sel.window(clips, h, fp["hook_s"])
         hook = [sel.Pick(h, "hook", a, b, val[h.id], "the reason to watch", 0, short, job="hook")]

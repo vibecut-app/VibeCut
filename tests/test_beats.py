@@ -310,6 +310,37 @@ def main() -> int:
     check("control: a plan without a sheet goes into filming order whole",
           all([p.shot.order for p in s] == sorted(p.shot.order for p in s) for s in ctrl.sessions))
 
+    print("10. what she told the Director outranks the spine")
+    from web.backend import director
+    base = beats.plan(clips, (set(), {}), fp, talking)
+    stops = [{p.shot.clip_id[:-2] for p in s} for s in base.sessions]
+    named = next(st.pop() for i, st in enumerate(stops) if i != base.sheet["peak"] and len(st) == 1)
+    of = lambda pl: next(i for i, s in enumerate(pl.sessions) if any(p.shot.clip_id.startswith(named) for p in s))  # noqa: E731
+    check("the test bites: the scene she names is neither the peak nor the opening without her",
+          base.sheet["peak"] != of(base) and not (base.hook and base.hook[0].shot.clip_id.startswith(named)), named)
+    boost = {s.id: director.HIGHLIGHT_W for s in pool_of(clips) if s.clip_id.startswith(named)}
+    told = beats.plan(clips, (set(), {}), fp, talking, boost=boost, lift=director.HIGHLIGHT_LIFT)
+    check("her highlight's chapter is the peak", told.sheet["peak"] == of(told), f"peak {told.sheet['peak']}, hers {of(told)}")
+    check("the video opens on her highlight", told.hook and told.hook[0].shot.id in boost,
+          told.hook[0].shot.clip_id if told.hook else "no hook")
+    hj = [p.job for p in told.sessions[of(told)]]
+    check("her chapter still opens on its setup and ends on its payoff or sign-off",
+          len(hj) < 2 or (hj[0] == "setup" and hj[-1] in ("payoff", "signoff")), str(hj))
+    check("the pick says why", told.hook and "you said" in told.hook[0].why, told.hook[0].why if told.hook else "")
+    made = make.moments(clips, (set(), {}), fp, judge=False, fmt="tall", talking=talking, boost=boost,
+                        lift=director.HIGHLIGHT_LIFT)
+    check("a tall Make passes her word to the spine", getattr(made, "sheet", None)
+          and made.hook and made.hook[0].shot.id in boost, made.hook[0].shot.clip_id if made.hook else "no hook")
+    big = day({**SHOTS, named: SHOTS[named] * 2})        # more of it filmed than the spine gives it
+    bt = talking_of(big)
+    many = lambda pl: sum(p.shot.clip_id.startswith(named) for p in pl.picks)  # noqa: E731
+    bb = beats.plan(big, (set(), {}), fp, bt)
+    check("the test bites: without her word it gets fewer moments than it has", many(bb) < 2 * len(SHOTS[named]),
+          f"{many(bb)} of {2 * len(SHOTS[named])}")
+    hb = beats.plan(big, (set(), {}), fp, bt, lift=director.HIGHLIGHT_LIFT,
+                    boost={s.id: director.HIGHLIGHT_W for s in pool_of(big) if s.clip_id.startswith(named)})
+    check("...and more of the video with it", many(hb) > many(bb), f"{many(hb)} vs {many(bb)}")
+
     print(f"\n{len(failures)} failure(s)" if failures else "\nall passed")
     return 1 if failures else 0
 
