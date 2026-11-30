@@ -281,4 +281,29 @@ Screenshots: `design/eval/2026-11-30-integration-*.jpg`,
 
 ## 12. Test report
 
-See the end of this file (filled in from the last full run).
+Every script in `tests/` run one after another on a frozen copy of the
+branch (`python tests/test_x.py`, last line recorded), three times:
+
+| When | Commit | Scripts | Pass | Not passing |
+| --- | --- | --- | --- | --- |
+| after the three merges, before any fix | `0bf1fc5` | 110 | 107 | `test_director` (crash, `KeyError: 'facts'`), `test_restyle` (360 vs 479 frames), `test_story` (the look's turn) |
+| after the test fixes, voice, locks, ripple | `9db487a` | 112 | 112 | none |
+| final code | `9bf049f` | 114 | 113 | `test_songpack`, one check ("nothing online fits: the pack's song lands instead") |
+
+About the last row: `test_songpack` waits 10 s for a background job, and
+that run shared the machine with other test runs started by hand. It passed
+in the two full runs before it and passes alone on the final code (2 of 2).
+Nothing in it was changed. It is a timing limit in the test, not looked into
+further.
+
+Repeated on the final code: `test_director` 5 of 5 (and 8 of 8 right after
+its fix, all asking the same questions), `test_restyle` 3 of 3, `test_story`
+3 of 3. Frontend: `npm test` 129 of 129, `tsc -b` clean, `oxlint` warnings
+only (none new in kind).
+
+New test files: `test_time_range`, `test_narration`, `test_live_tools`,
+`test_media_tags`, `test_export_frames`. Extended: `test_scene_lock`,
+`test_director`, `test_story`, `test_restyle`, `test_make`.
+
+Not covered by any test: a real model's answer to anything; real footage;
+real HDR footage through the export; the microphone in a browser; a phone.
