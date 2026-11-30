@@ -146,9 +146,9 @@ export type TimelineData = { fps: number; total: number; items: SeqItem[]; targe
 /** a shot's sound taken off onto its own strip, or (voice) a take recorded with the Record button */
 export type SoundStrip = { id: string; at: number; dur: number; gain: number; mute: boolean
   // taken off a shot (clip_id, shot, n), the creator's own file (name; role 'voice' = the music ducks under it),
-  // or a take recorded over the video (voice)
+  // or (voice) a take recorded with the Record button
   clip_id?: string | null; shot?: string | null; src_start?: number; n: number | null; fade_in: number; fade_out: number
-  name?: string | null; role?: string | null; voice?: boolean }
+  voice?: boolean; name?: string | null; role?: string | null }
 
 // Words on screen. Anchored to the edit, its end, a part or a shot; the
 // server resolves each to sequence time (start/end) for drawing.

@@ -879,7 +879,7 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
                        selectedAudio === a.id ? 'ring-2 ring-accent' : ''} ${m?.moved ? 'opacity-80' : ''}`}
                      style={{ left: x, width: w, bottom: a.voice ? voiceBottom : stripBottom, height: soundH, fontSize: chipText,
                        backgroundImage: a.mute ? undefined : 'repeating-linear-gradient(90deg, rgba(255,255,255,.18) 0 2px, transparent 2px 5px)' }}>
-                  <span className="shrink-0">{a.mute ? '🔇' : a.voice || a.role === 'voice' ? <Icon name="mic" size={Math.round(chipText * 1.2)} /> : '♪'}</span>
+                  <span className="shrink-0">{a.mute ? '🔇' : a.voice ? <Icon name="mic" size={Math.round(chipText * 1.2)} /> : a.role === 'voice' ? '🎙' : '♪'}</span>
                   <span className="truncate">{label}{a.mute ? ' · muted' : a.gain !== 1 ? ` · ${Math.round(a.gain * 100)}%` : ''}</span>
                 </div>
               )

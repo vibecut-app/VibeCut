@@ -1490,7 +1490,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
     </div>
   ) : null
   const selStrip = selAudio ? [...tl.audio?.strips ?? [], ...tl.audio?.voice ?? []].find((x) => x.id === selAudio) ?? null : null
-  const stripName = (a: { voice?: boolean; role?: string | null; name?: string | null; n: number | null }) =>
+  const stripName = (a: { voice?: boolean; n: number | null; name?: string | null; role?: string | null }) =>
     a.voice ? 'your voice' : a.role === 'voice' ? 'the voiceover' : a.name ? a.name.toLowerCase() : `the sound of shot ${a.n ?? ''}`
   const allJoins = session?.mix?.joins ?? []
   const pickedJoin = selJoin ? allJoins.find((j) => j.after === selJoin) : undefined
