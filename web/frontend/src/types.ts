@@ -285,6 +285,10 @@ export type Session = {
     strip: string | null; empty_now: number
     // recorded in the app, hold by hold: how many takes, and how many nothing could be heard in
     takes: number; recorded: boolean; unheard: number } | null
+  // the talk about the footage before it is cut (backend director.py): how far it got
+  director?: { mode: 'tell' | 'talk' | 'surprise' | null; done: boolean; facts: number; story: boolean; voices: number } | null
+  // which state of the project this is: the turn log's ids and which are undone
+  version?: { turn: number; turns: number; rev: string }
   overlays: Overlays
   graphics?: Graphics
   project: ProjectMeta | null

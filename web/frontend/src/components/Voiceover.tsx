@@ -27,7 +27,16 @@ const MIME = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;co
 /** Press and hold to narrate over the picture (the user, 2026-10-26: "press
  *  hold and do a voice over"). Holding R does the same. Each hold is one take,
  *  sent as one file; the Mac hears it and the picture follows the lines. */
-export function HoldToRecord({ record, canHear, compact }: { record: Recording; canHear: boolean; compact?: boolean }) {
+export function HoldToRecord({ record, canHear, compact, send, label = 'Hold to record', busyLabel, hotkey = true, refused }: {
+  record: Recording; canHear: boolean; compact?: boolean
+  /** Where the take goes instead of the voiceover (the Director's spoken answers): it is not put on the video. */
+  send?: (take: Blob, at: number) => Promise<void>
+  label?: string; busyLabel?: string
+  /** holding R records too (not where there's a box to type in) */
+  hotkey?: boolean
+  /** what to say when the browser can't or won't record */
+  refused?: string
+}) {
   type Phase = 'idle' | 'asking' | 'recording' | 'sending'
   const [state, setState] = useState<Phase>('idle')
   const [level, setLevel] = useState(0)
@@ -43,7 +52,7 @@ export function HoldToRecord({ record, canHear, compact }: { record: Recording; 
     if (phase() !== 'idle') return
     setError(null)
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
-      setError('This browser can’t record. Drop a recording instead, or paste the words.')
+      setError(refused ? `This browser can’t record. ${refused}` : 'This browser can’t record. Drop a recording instead, or paste the words.')
       return
     }
     set('asking')
@@ -52,7 +61,7 @@ export function HoldToRecord({ record, canHear, compact }: { record: Recording; 
       stream = await navigator.mediaDevices.getUserMedia({ audio: true })
     } catch {
       set('idle')
-      setError('The browser didn’t allow the microphone. You can still drop a recording, or paste the words.')
+      setError(refused ? `The browser didn’t allow the microphone. ${refused}` : 'The browser didn’t allow the microphone. You can still drop a recording, or paste the words.')
       return
     }
     // the button may have been let go while the browser asked
@@ -102,8 +111,8 @@ export function HoldToRecord({ record, canHear, compact }: { record: Recording; 
     set('sending')
     done.then(async (blob) => {
       try {
-        const s = await api.voiceoverRecord(blob, l.at, record.locale)
-        record.onDone(s)
+        if (send) await send(blob, l.at)
+        else record.onDone(await api.voiceoverRecord(blob, l.at, record.locale))
       } catch (e) {
         setError((e as Error).message)
       } finally {
@@ -116,6 +125,7 @@ export function HoldToRecord({ record, canHear, compact }: { record: Recording; 
   // Holding R records too, release stops; taken before the timeline's own
   // keys so it never leaks into them. Not while typing in a box.
   useEffect(() => {
+    if (!hotkey) return () => finish()
     const typing = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null
       return el?.tagName === 'INPUT' || el?.tagName === 'TEXTAREA' || !!el?.isContentEditable
@@ -149,7 +159,7 @@ export function HoldToRecord({ record, canHear, compact }: { record: Recording; 
     <div className="space-y-2">
       <div className="flex items-center gap-3">
         <button type="button" disabled={state === 'sending'}
-                aria-pressed={on} aria-label="Hold to record a voiceover over the picture"
+                aria-pressed={on} aria-label={send ? label : 'Hold to record a voiceover over the picture'}
                 onPointerDown={(e) => { if (e.button !== 0) return; e.currentTarget.setPointerCapture(e.pointerId); void begin() }}
                 onPointerUp={finish} onPointerCancel={finish} onLostPointerCapture={finish}
                 onContextMenu={(e) => e.preventDefault()}
@@ -157,15 +167,15 @@ export function HoldToRecord({ record, canHear, compact }: { record: Recording; 
                   on ? 'border-rose-400 bg-rose-500/15 text-rose-100' : state === 'sending' ? 'border-line text-zinc-400'
                     : 'border-line text-zinc-100 hover:border-zinc-500 active:bg-raised')}>
           <span className={cx('inline-block size-3 rounded-full', on ? 'animate-pulse bg-rose-400' : 'bg-rose-500/70')} aria-hidden />
-          {state === 'sending' ? <><Spinner className="size-4" /> {canHear ? 'Listening to your take…' : 'Placing your take…'}</>
-            : on ? `Recording · ${seconds.toFixed(1)} s` : state === 'asking' ? 'Asking for the microphone…' : 'Hold to record'}
+          {state === 'sending' ? <><Spinner className="size-4" /> {busyLabel ?? (canHear ? 'Listening to your take…' : 'Placing your take…')}</>
+            : on ? `Recording · ${seconds.toFixed(1)} s` : state === 'asking' ? 'Asking for the microphone…' : label}
         </button>
         {/* the level meter: the mic is live when it moves */}
         <div className="h-2 w-24 overflow-hidden rounded-full bg-zinc-800" aria-hidden>
           <div className={cx('h-full rounded-full transition-[width] duration-75', level > 0.85 ? 'bg-amber-400' : 'bg-emerald-400')}
                style={{ width: `${Math.round(level * 100)}%` }} />
         </div>
-        {!compact && <span className="text-[12px] text-zinc-500">or hold R</span>}
+        {!compact && hotkey && <span className="text-[12px] text-zinc-500">or hold R</span>}
       </div>
       {!compact && (
         <p className="font-serif text-[15px] leading-snug text-zinc-300">

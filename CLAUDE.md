@@ -1002,6 +1002,64 @@ The promise to a user is therefore *not* "this will be beautiful." It is
     recording itself is not yet tried by hand. Priors: QUIET, MIN_PIECE_S,
     MIN_TAKE_S.
 
+- **The Director** (`web/backend/director.py`, `/api/director…`,
+  `Director.tsx`; the user's brief of 2026-11-30, "AI Story Director":
+  audit against the repo, the gaps and the plan in
+  `design/specs/story-director.md`; this is its first slice). A talk about
+  the footage before it is cut, between Footage's "Looks good" and the two
+  picks (`App.startQuestions` opens it until `session.director.done`; the
+  name menu's "Talk it through…" reopens it, and on a made video ends in
+  "Make it again with this"). Three ways on: **talk it through**, **tell
+  the story** (her own words about the whole video), **surprise me** (as
+  before, no questions). **Scenes** are `brief.spots` stops with a name
+  (`director.scenes`: daylog's phrase, else the place, else the part of
+  day; id `sc<first clip id>`). **Questions** (`asks`, ≤ `ASK_MAX` 4, one
+  per scene, the ending last): the strongest moment (worth.py), a laugh
+  (sound.json), something filmed once, the most footage, the last thing
+  filmed; each shows `PREVIEW_S` 6 s of the clip on a loop, says why it is
+  asked, offers suggested answers (`CHIPS`), a box and hold to talk, and
+  can be skipped. **Facts** (`Project.director`: story, facts, skipped,
+  audio): her words as given, the scene, its clips, the seconds shown; a
+  tap sets `means` (`highlight` / `leave_out` / `ending`), free words are
+  read by a short word table (`read_means`) and marked `read: "rules"`,
+  shown as "I took that as …" with "Not what I meant"; a guess is never
+  stored as something she said. **Effects** (`director.effects` →
+  `make.start(told=)`; the talk outranks the measurements): a highlight
+  adds `HIGHLIGHT_W` 0.3 to its shots (`select.choose(boost=, lift=)`: they
+  win their session, the session's quota is lifted by `HIGHLIGHT_LIFT`,
+  the hook comes from them, the pick's why says "you said"); `leave_out`
+  adds the scene's clips to this Make's rejected set only (they stay in
+  Media); a line that passes `story.line_of` goes on screen at that scene
+  as typed, before caption memory (`make.plain_lines(told=)`, and it
+  stands over a writer's line); a quiet ending holds the last shot
+  `QUIET_END_S` and takes its line off; labels her story names get
+  `MENTION_W`; with AI agreed, all of it rides on the planner's prompt as
+  her words (`context`). The taste pick is skipped when she named the
+  highlight or the ending (a version that opens elsewhere would undo it).
+  The Make reply ends "From what you told me: …" and claims a line only
+  if it is on the board; the `make` event carries the talk (`director`),
+  for guided against unguided. **Her voice needs her yes**: hold to talk
+  → `POST /api/director/voice` keeps the take under
+  `projects.folder(pid)/director/`, hears it on this Mac and hands back
+  words to confirm (not an answer yet; no recogniser → 409 "type it
+  instead", the take not kept); a confirmed spoken fact has `audio.use`
+  false; only `POST /api/director/facts/{id} {use_voice}` sets it; after
+  Make the approved ones land as one turn "Your voice, from our talk"
+  (`_director_voices`: `add_audio` voice strips where each scene starts,
+  heard captions, music ducked), undoable alone; forgetting a fact deletes
+  its recording, `DELETE /api/director` everything. `session.version`
+  (`app._version`: the turn log's ids and which are undone) names the
+  state a talk or an answer was about. `HoldToRecord` took `send`, `label`
+  and `hotkey` props for this. No model asks or reads anything here; a
+  model-run conversation is the plan's next step for it. Not tried: the
+  microphone in a real browser (the Browser pane blocks it; the endpoint
+  was fed a `say`-made file), her words reaching a live planner. An
+  approved recording isn't fitted to its scene's length. Her lines from
+  the talk don't yet enter caption memory. Every number is a prior.
+  `tests/test_director.py` (each effect against the same Make with no
+  talk; consent with a spoken answer); walked through in the app
+  (`design/eval/2026-11-30-director-*.jpg`). `tests/test_story.py` had one
+  failing check before this work ("the look lands as its own turn").
 - **Launch log** (`web/backend/launchlog.py`, `/api/exports/{n}/verdict`,
   the question in `Export.tsx`; launch checklist, 2026-10-11): the one
   workflow is drop → two picks → watch → export; completion = an export

@@ -64,6 +64,9 @@ class Project:
     # what happened to this video that isn't a turn (launchlog.py): the bed's
     # pick landing or not, an export's verdict -- {"kind", "at", ...}
     events: list[dict] = field(default_factory=list)
+    # the talk about the footage before it is cut (director.py): her story, what she said
+    # about each scene, and her recordings' paths (private until she approves one)
+    director: dict = field(default_factory=dict)
     format: int = FORMAT
 
     # ---- what the UI lists -------------------------------------------------

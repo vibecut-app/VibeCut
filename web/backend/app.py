@@ -36,7 +36,7 @@ from cutgrammar import music as mu
 
 from . import board as bd
 from . import projects as pj
-from . import audiomix, bed, brief, captionmem, cloud, cutnotes, defaults, habits, make, recipes, sfx, songs, trend, vibes, vlog, ytlib, tempo, ink, moment, cut, export, looks, pitch, seams, selfcheck, smooth, sound, subtitles, places, indexer, llm, locate, musiclib, oai, overlays, reference, remix, share, covers, postcopy, speech, story, storyboard, talk, timeline, vision, voiceover, youtube
+from . import audiomix, bed, brief, captionmem, cloud, cutnotes, defaults, director, habits, make, recipes, sfx, songs, trend, vibes, vlog, ytlib, tempo, ink, moment, cut, export, looks, pitch, seams, selfcheck, smooth, sound, subtitles, places, indexer, llm, locate, musiclib, oai, overlays, reference, remix, share, covers, postcopy, speech, story, storyboard, talk, timeline, vision, voiceover, youtube
 from .preferences import PreferenceError, Preferences
 from .workflow import GATE, Workflow, WorkflowError
 from . import graphics, resources, reverse, transitions
@@ -628,6 +628,8 @@ def _session() -> dict:
         "habits": MAKE.get("last_habits") or [],
         "prefer": _prefer_public(),
         "voiceover": _voiceover_public(),
+        "director": _director_brief(),
+        "version": _version(),
         "project": _meta(),
         "brief": PROJECT["p"].brief if PROJECT["p"] else None,
         "exports": list(PROJECT["p"].exports) if PROJECT["p"] else [],
@@ -1548,6 +1550,257 @@ def api_brief_auto(req: BriefAutoReq | None = None) -> dict:
 
 
 # --------------------------------------------------------------------------
+# the Director: a talk about the footage before it is cut (director.py)
+# --------------------------------------------------------------------------
+
+def _version() -> dict:
+    """Which state of the project this is: the turn log is the versioned
+    state (the board is only ever its replay), so its ids and which are
+    undone name a version exactly. Anything that reasons about "the edit as
+    it is" (a chat answer, a check, a talk) can carry this and tell when the
+    edit has moved on under it."""
+    key = "|".join(f"{t.id}{'u' if t.undone else ''}" for t in SESSION.turns)
+    live = [t.id for t in SESSION.turns if not t.undone]
+    return {"turn": live[-1] if live else 0, "turns": len(SESSION.turns),
+            "rev": hashlib.sha1(key.encode()).hexdigest()[:10]}
+
+
+def _director_brief() -> dict | None:
+    pr = PROJECT["p"]
+    if pr is None:
+        return None
+    st = director.state_of(pr)
+    return {"mode": st["mode"], "done": st["done"], "facts": len(st["facts"]), "story": bool(st["story"]),
+            "voices": sum(1 for f in st["facts"] if (f.get("audio") or {}).get("use"))}
+
+
+def _director_now() -> tuple[dict, list, list]:
+    """(state, scenes, shots) for the open project, under LOCK."""
+    pr = PROJECT["p"]
+    if pr is None:
+        raise HTTPException(409, "Open a project first.")
+    cut_now = cut.for_story(PLAN["plan"])
+    shots = director.shots_of(CLIPS, cut_now)
+    found = places.lookup([c.get("gps") for c in CLIPS.values()])
+    return director.state_of(pr), director.scenes(CLIPS, cut_now, found, shots), shots
+
+
+def _director_public(st: dict) -> dict:
+    pr = PROJECT["p"]
+    pr.director = st
+    found = places.lookup([c.get("gps") for c in CLIPS.values()])
+    out = director.public(st, CLIPS, cut.for_story(PLAN["plan"]), found, ai=oai.enabled())
+    return {**out, "can_hear": _capabilities().get("speech", False), "ai": oai.enabled(), "made": bool(SESSION.board)}
+
+
+def _director_ask(scs: list, ask_id: str) -> dict:
+    q = next((a for a in director.asks(scs) if a["id"] == ask_id), None)
+    if q is None:
+        raise HTTPException(404, "That question isn't about this footage any more.")
+    return q
+
+
+@app.get("/api/director")
+def api_director() -> dict:
+    """The talk as it stands: what the footage looks like, the few
+    questions worth asking with the seconds each is about, what she has
+    said, and what Make will do with it. Free; no model."""
+    with LOCK:
+        if not CLIPS:
+            raise HTTPException(409, "Add clips first.")
+        st, _scs, _shots = _director_now()
+        return _director_public(st)
+
+
+class DirectorModeReq(BaseModel):
+    mode: str | None = None       # tell | talk | surprise
+    done: bool | None = None
+
+
+@app.post("/api/director/mode")
+def api_director_mode(req: DirectorModeReq) -> dict:
+    with LOCK:
+        st, _scs, _shots = _director_now()
+        if req.mode is not None:
+            if req.mode not in director.MODES:
+                raise HTTPException(422, "tell, talk or surprise")
+            st["mode"] = req.mode
+        if req.done is not None:
+            st["done"] = bool(req.done)
+        return _director_public(st)
+
+
+class DirectorSayReq(BaseModel):
+    ask: str | None = None        # the question answered; None = the story of the whole video
+    text: str = ""
+    chip: str | None = None
+    audio: str | None = None      # a recording just heard (/api/director/voice), now confirmed as this answer
+
+
+@app.post("/api/director/answer")
+def api_director_answer(req: DirectorSayReq) -> dict:
+    """Her answer, as given: typed words, a tapped suggestion, or a
+    recording she has just read back and confirmed."""
+    with LOCK:
+        st, scs, _shots = _director_now()
+        if req.audio and req.audio not in st["audio"]:
+            raise HTTPException(404, "That recording is gone. Say it again.")
+        if req.ask is None:
+            director.tell(st, req.text, req.audio)
+        else:
+            try:
+                director.answer(st, _director_ask(scs, req.ask), req.text, req.chip, req.audio)
+            except ValueError as e:
+                raise HTTPException(422, str(e)) from e
+        return _director_public(st)
+
+
+class DirectorSkipReq(BaseModel):
+    ask: str
+
+
+@app.post("/api/director/skip")
+def api_director_skip(req: DirectorSkipReq) -> dict:
+    with LOCK:
+        st, scs, _shots = _director_now()
+        q = _director_ask(scs, req.ask)
+        director.drop(st, [f["id"] for f in st["facts"] if f.get("ask") == q["id"]])
+        if q["id"] not in st["skipped"]:
+            st["skipped"].append(q["id"])
+        return _director_public(st)
+
+
+class DirectorFactReq(BaseModel):
+    text: str | None = None
+    means: dict | None = None     # {} clears what the rules read into her words
+    use_voice: bool | None = None  # her own recording in the finished video: only ever set by her
+
+
+@app.post("/api/director/facts/{fid}")
+def api_director_fact(fid: str, req: DirectorFactReq) -> dict:
+    with LOCK:
+        st, _scs, _shots = _director_now()
+        f = next((x for x in st["facts"] if x["id"] == fid), None)
+        if f is None:
+            raise HTTPException(404, "no such answer")
+        if req.text is not None:
+            f["text"] = " ".join(req.text.split())[:600]
+        if req.means is not None:
+            f["means"] = {k: v for k, v in req.means.items() if k in ("highlight", "leave_out", "ending") and v}
+            f["read"] = "you" if f["means"] else None
+        if req.use_voice is not None:
+            if not f.get("audio"):
+                raise HTTPException(409, "That answer was typed, so there's no recording to use.")
+            f["audio"]["use"] = bool(req.use_voice)
+            f["audio"]["approved_at"] = time.time() if req.use_voice else None
+        return _director_public(st)
+
+
+@app.delete("/api/director/facts/{fid}")
+def api_director_fact_drop(fid: str) -> dict:
+    with LOCK:
+        st, _scs, _shots = _director_now()
+        director.drop(st, [fid])
+        return _director_public(st)
+
+
+@app.delete("/api/director")
+def api_director_forget() -> dict:
+    """Everything she said about this video, gone, recordings included."""
+    with LOCK:
+        st, _scs, _shots = _director_now()
+        return _director_public(director.forget(st))
+
+
+@app.post("/api/director/voice")
+async def api_director_voice(request: Request) -> dict:
+    """A spoken answer (hold to talk): kept in the project's own folder,
+    heard on this Mac, and handed back as words for her to read and
+    confirm. It is not an answer yet, and it is never part of the video
+    unless she later says so for that answer. Where there's no recogniser
+    the reply says so and she types instead; the recording isn't kept."""
+    pr = PROJECT["p"]
+    if pr is None:
+        raise HTTPException(409, "Open a project first.")
+    mime = (request.headers.get("x-type") or request.headers.get("content-type") or "").split(";")[0].strip().lower()
+    ext = TAKE_EXT.get(mime) or (Path(unquote(request.headers.get("x-relpath", ""))).suffix.lower() or ".webm")
+    loc = request.headers.get("x-locale") or "en-US"
+    if loc not in speech.LOCALES:
+        raise HTTPException(422, "the language is en-US or zh-CN")
+    folder = pj.folder(pr.id) / "director"
+    folder.mkdir(parents=True, exist_ok=True)
+    aid = uuid.uuid4().hex[:8]
+    raw = folder / f"said-{aid}{ext}"
+    with open(raw, "wb") as fh:
+        async for chunk in request.stream():
+            fh.write(chunk)
+    wav = raw.with_suffix(".wav")
+    p = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(raw), "-vn", "-ac", "1", "-ar", str(speech.SR),
+                        "-c:a", "pcm_s16le", str(wav)], capture_output=True, text=True)
+    dur = voiceover.duration_of(str(wav)) if p.returncode == 0 else 0.0
+
+    def gone() -> None:
+        raw.unlink(missing_ok=True)
+        wav.unlink(missing_ok=True)
+    if dur < MIN_TAKE_S:
+        gone()
+        raise HTTPException(400, "That was too short to hear — hold the button while you talk.")
+    rec = {"id": "dr" + hashlib.sha1(str(wav).encode()).hexdigest()[:10], "name": raw.name, "path": str(wav), "duration": dur}
+    try:
+        rows = await asyncio.get_running_loop().run_in_executor(None, speech.transcribe, rec, loc)
+    except speech.SpeechError as e:
+        gone()
+        raise HTTPException(409, f"{e} Type your answer instead.") from e
+    text = " ".join(r.get("text", "").strip() for r in rows).strip()
+    if not text:
+        gone()
+        raise HTTPException(409, "Nothing was heard in that. Say it again, or type it.")
+    with LOCK:
+        if PROJECT["p"] is not pr:
+            gone()
+            raise HTTPException(409, "Another video is open now.")
+        st = director.state_of(pr)
+        # one unconfirmed recording at a time: an earlier one she didn't keep goes
+        for old in st["audio"].values():
+            director._unlink(old.get("path"), old.get("raw"))
+        st["audio"] = {aid: {"id": aid, "path": str(wav), "raw": str(raw), "seconds": round(dur, 2), "text": text,
+                             "rows": rows, "locale": loc}}
+        pr.director = st
+        return {"audio": aid, "text": text, "seconds": round(dur, 2)}
+
+
+VOICES_TEXT = "Your voice, from our talk"
+
+
+def _director_voices(st: dict, scs: list) -> tuple[list[dict], list[str], list[str]]:
+    """The spoken answers she approved, as ops on the board as it is: each
+    recording on its own strip where its scene starts in the edit, with what
+    she said as subtitles. -> (ops, placed fact ids, what couldn't be placed)."""
+    tl = timeline.build(SESSION.board, CLIPS, None)
+    ops_: list[dict] = []
+    placed: list[str] = []
+    missed: list[str] = []
+    takes = []
+    for f in st["facts"]:
+        a = f.get("audio") or {}
+        if not a.get("use"):
+            continue
+        cs = set(director.clips_of(f, scs))
+        it = next((x for x in tl["items"] if x["kind"] == "shot" and x.get("clip_id") in cs), None)
+        if it is None or not os.path.isfile(a.get("path", "")):
+            missed.append(f["id"])
+            continue
+        takes.append(voiceover.take(len(takes) + 1, a.get("rows") or [], float(it["seq_start"]), float(a["seconds"]),
+                                    a["path"], a.get("raw")))
+        placed.append(f["id"])
+    if takes:
+        script = voiceover.script_of_takes(takes)
+        caps, _doubted = voiceover.caption_ops(script)
+        ops_ = voiceover.strip_ops(script) + caps
+    return ops_, placed, missed
+
+
+# --------------------------------------------------------------------------
 # make: the two picks -> a finished video on the board (make.py)
 # --------------------------------------------------------------------------
 
@@ -1603,6 +1856,12 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
             prof = None
         taste = make.taste_text(prof, PREFS.for_model())
         caption_style = {k: remembered[f"caption_{k}"] for k in ("template", "enter") if remembered.get(f"caption_{k}")}
+        # what she said about this footage (director.py): it outranks the measurements
+        d_state = director.state_of(pr)
+        d_shots = director.shots_of(clips, cut_now)
+        d_scenes = director.scenes(clips, cut_now, found, d_shots)
+        told = director.effects(d_state, d_scenes, d_shots, ai=bool(req and req.ai_ok is not None and oai.enabled()))
+        told["lift"] = director.HIGHLIGHT_LIFT
 
     def on_done(job: make.Job) -> None:
         with LOCK:
@@ -1630,8 +1889,14 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
                 due = habits.used([h["id"] for h in acted])
                 for h in due:
                     habits.mark_offered(h["id"])
+            # what the talk changed, said plainly; a line of hers the cut has no room for isn't claimed
+            on_board = {e["id"].split(":")[0] for bt in job.result["ops"][0]["snapshot"]["beats"] for e in bt["shots"] if e.get("id")}
+            heard = [x for x in told["said"] if not x.startswith("“")] + [
+                f"“{line}” is on screen." for line in dict.fromkeys(told["lines"].values())
+                if any(c in on_board for c, l in told["lines"].items() if l == line)]
             made_turn = SESSION.add({"kind": "direct", "text": MAKE_TEXT, "ops": ops_,
-                                     "reply": job.result["reply"] + (" " + said if said else "")},
+                                     "reply": job.result["reply"] + (" " + said if said else "")
+                                              + (" From what you told me: " + " ".join(heard) if heard else "")},
                                     CATALOG["cat"], _make_proposals)
             # the songs to swap between (songs.py), and what a remake on another one needs
             _songs_set(mx, job.result.get("remake"), made_turn.id, style.get("look"), style.get("format", "tall"),
@@ -1654,6 +1919,15 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
                 except Exception as e:  # noqa: BLE001 -- a nudge that fails leaves the cut as made
                     job.result.setdefault("notes", []).append(f"no nudge: {e}")
             _from_profile(True, about)      # its own Undo, like the check
+            if told["voices"] and SESSION.board:
+                # her own recordings, only the ones she approved, as a turn she can undo on its own
+                v_ops, placed, missed = _director_voices(d_state, d_scenes)
+                if v_ops:
+                    SESSION.add({"kind": "direct", "text": VOICES_TEXT, "ops": v_ops,
+                                 "reply": (f"{len(placed)} of your answers play in your own voice, each where its scene starts, "
+                                           "with the music lowered under it. You approved each one; Undo takes them out."
+                                           + (f" {len(missed)} couldn't be placed: that scene isn't in this cut." if missed else ""))},
+                                CATALOG["cat"], _make_proposals)
             pr_ = PROJECT["p"]
             if pr_ is not None and pr_.brief:
                 # the chips read the brief: after Make it must describe the cut, not the guess
@@ -1668,6 +1942,11 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
                 PROJECT["p"].events.append({"kind": "make", "at": time.time(), "music": bool(mx),
                                             "seconds": round(job.result["plan"].duration, 1),
                                             "ai": job.result.get("ai"),
+                                            # the talk behind this cut, to compare guided against unguided (the brief, 19)
+                                            "director": {"mode": d_state["mode"], "facts": len(d_state["facts"]),
+                                                         "skipped": len(d_state["skipped"]), "story": bool(d_state["story"]),
+                                                         "highlight": bool(told["boost"]), "left_out": len(told["skip"]),
+                                                         "lines": len(set(told["lines"].values())), "voices": len(told["voices"])},
                                             "elapsed": round(time.time() - job.started, 1)})
         _save()
 
@@ -1692,7 +1971,7 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
     job = make.start(clips, cut_now, style.get("format", "tall"), style.get("pace", "balanced"),
                      style.get("look"), about, float(style.get("seconds") or 60.0), own, None, None, on_done,
                      want_music=want_music, register=register, vibe=vibe_fp, taste=taste,
-                     bias=h_bias, found=found, phrasing=phrasing,
+                     bias=h_bias, found=found, phrasing=phrasing, told=told,
                      use_ai=use_ai, check=check_made if use_ai else None,
                      want_sfx=remembered.get("sfx", "on") != "off")
     return job.public()

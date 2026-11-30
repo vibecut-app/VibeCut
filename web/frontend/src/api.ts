@@ -13,6 +13,28 @@ export type SongOptions = {
 }
 export type LibraryLicence = 'standard' | 'cc-by'
 
+// The Director (backend director.py): a talk about the footage before it is cut
+export type DirectorAsk = {
+  id: string; kind: 'highlight' | 'laugh' | 'unclear' | 'about' | 'ending'; scene: string; title: string; time: string; place: string | null
+  question: string; why: string; hints: string[]; chips: { id: string; label: string }[]
+  shot: string; clip: string; t0: number; t1: number; thumb: string; video: string
+  state: 'open' | 'answered' | 'skipped'; fact: string | null
+}
+export type DirectorVoice = { seconds: number; use: boolean; audio: string }
+export type DirectorFact = {
+  id: string; ask: string | null; scene: string; title: string; time: string; text: string; chip: string | null
+  said: 'typed' | 'spoken' | 'chip'; means: { highlight?: boolean; leave_out?: boolean; ending?: 'quiet' | 'say' }
+  read: 'chip' | 'rules' | 'you' | null; voice: DirectorVoice | null
+}
+export type DirectorData = {
+  opening: string; mode: 'tell' | 'talk' | 'surprise' | null; done: boolean
+  scenes: { id: string; n: number; title: string; place: string | null; time: string; seconds: number; labels: string[]; thumb: string; clips: number }[]
+  asks: DirectorAsk[]; facts: DirectorFact[]
+  story: { text: string; said: 'typed' | 'spoken'; voice: DirectorVoice | null } | null
+  will: string[]          // what Make will do with it, in plain words
+  can_hear: boolean; ai: boolean; made: boolean
+}
+
 export type MomentInfo = { header: string; key: string; llm: boolean; provider: ChatProvider
   estimate: { tokens_in: number; usd: [number, number] } }
 export type MomentAnswer = { reply: string; choices: string[]; ops: Record<string, unknown>[]
@@ -146,6 +168,19 @@ export const api = {
   chatEstimate: (t?: number | null) => j<ChatEstimate>(fetch(t == null ? '/api/chat/estimate' : `/api/chat/estimate?t=${t.toFixed(3)}`)),
   autoBrief: (picks?: { format: string; look: string }) => j<Session>(post('/api/brief/auto', picks ?? {})),
   setup: () => j<SetupData>(fetch('/api/brief/setup')),
+  director: () => j<DirectorData>(fetch('/api/director')),
+  directorMode: (req: { mode?: 'tell' | 'talk' | 'surprise'; done?: boolean }) => j<DirectorData>(post('/api/director/mode', req)),
+  // ask: the question answered; null = the story of the whole video. audio: a recording just read back and confirmed
+  directorAnswer: (req: { ask: string | null; text?: string; chip?: string | null; audio?: string | null }) => j<DirectorData>(post('/api/director/answer', req)),
+  directorSkip: (ask: string) => j<DirectorData>(post('/api/director/skip', { ask })),
+  directorFact: (id: string, req: { text?: string; means?: Record<string, unknown>; use_voice?: boolean }) => j<DirectorData>(post(`/api/director/facts/${id}`, req)),
+  directorDrop: (id: string) => j<DirectorData>(fetch(`/api/director/facts/${id}`, { method: 'DELETE' })),
+  directorForget: () => j<DirectorData>(fetch('/api/director', { method: 'DELETE' })),
+  // a spoken answer: heard on this Mac and handed back as words to confirm; not an answer until confirmed
+  directorVoice: (take: Blob, locale: string) =>
+    j<{ audio: string; text: string; seconds: number }>(fetch('/api/director/voice', {
+      method: 'POST', body: take, headers: { 'x-type': take.type || 'audio/webm', 'x-locale': locale },
+    })),
   vibeStart: (req: { niche: string; name?: string; links: string[] }) => j<VibeJob>(post('/api/vibes', req)),
   vibeStatus: (id: string) => j<VibeJob>(fetch(`/api/vibes/jobs/${id}`)),
   recipeDraft: () => j<RecipeDraft>(fetch('/api/recipes/draft')),

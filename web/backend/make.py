@@ -168,7 +168,8 @@ HOUR_LINES = {"late night": "late night", "early morning": "early start", "morni
 PLACE_SEP = "\n"     # "Place\nline": the place rides above the line (the overlay's `sub`), as the describe captions do
 
 
-def plain_lines(plan: sel.Plan, found: dict | None, memory=None, fmt: str | None = None) -> list[str]:
+def plain_lines(plan: sel.Plan, found: dict | None, memory=None, fmt: str | None = None,
+                told: dict[str, str] | None = None) -> list[str]:
     """Without a key: one line per stop, the way a day vlog is captioned.
     A day spent on one campus said "Columbia University, morning",
     "…, around noon", "…, night" seven times over (2026-10-25): a geotag,
@@ -181,7 +182,10 @@ def plain_lines(plan: sel.Plan, found: dict | None, memory=None, fmt: str | None
     shaped by her rules (her case, her ending, none of the lines she always
     deletes). No line is said twice, and a stop with nothing new to say
     says nothing (an empty line). `memory`: a captionmem.Memory (tests),
-    else the one on this Mac."""
+    else the one on this Mac. `told`: clip id -> the line the creator gave
+    for that scene in this video's talk (director.py): it goes first, as
+    typed -- nothing knows this moment better than what she just said
+    about it."""
     from . import captionmem, daylog
     mem = memory if memory is not None else captionmem.Memory()
     named = stop_places(plan, found)
@@ -201,7 +205,8 @@ def plain_lines(plan: sel.Plan, found: dict | None, memory=None, fmt: str | None
             for k, v in (getattr(p.shot, "labels", None) or {}).items():
                 labels[k] = max(labels.get(k, 0.0), float(v))
         ctx = captionmem.context(labels, picks[0].shot.when, named[n_], "stop", fmt)
-        hers = mem.suggest(ctx)
+        now = next((told[p.shot.clip_id] for p in picks if p.shot.clip_id in told), "") if told else ""
+        hers = [now] if now and now.lower() not in said else mem.suggest(ctx)
         if hers:
             line = hers[0]
         else:
@@ -230,9 +235,11 @@ def arrivals(named: list[str | None]) -> list[str | None]:
 
 
 def moments(clips: dict[str, dict], cut, fp: dict, judge=None, taste: str = "", bias: dict | None = None,
-            fmt: str = "short", talking: set[str] | None = None) -> sel.Plan:
+            fmt: str = "short", talking: set[str] | None = None, boost: dict | None = None,
+            lift: float = 1.0) -> sel.Plan:
     if not is_vlog(fmt, fp):
-        plan = remix.plan_shots(clips, fp, length=fp["duration"], cut=cut, judge=judge, taste=taste, bias=bias)
+        plan = remix.plan_shots(clips, fp, length=fp["duration"], cut=cut, judge=judge, taste=taste, bias=bias,
+                                boost=boost, lift=lift)
     else:
         # the vlog grammar (vlog.py): shots with room to rest in, scenes of
         # wide -> medium -> close with talk broken up by cutaways, holds by
@@ -242,7 +249,7 @@ def moments(clips: dict[str, dict], cut, fp: dict, judge=None, taste: str = "", 
         length = fp["duration"]
         for _ in range(2):
             plan = remix.plan_shots(clips, fp, length=length, cut=cut, judge=judge, taste=taste, bias=bias,
-                                    min_s=vlog.MIN_PICK_S)
+                                    min_s=vlog.MIN_PICK_S, boost=boost, lift=lift)
             vlog.scenes(plan, talking)
             vlog.flow(plan, clips, talking)
             vlog.breathe(plan, clips, fp, talking)
@@ -343,13 +350,14 @@ def music(clips: dict[str, dict], plan: sel.Plan, fp: dict, pace: str, own: list
 
 
 def words(plan: sel.Plan, about: str, taste: str = "", ask=None, fp: dict | None = None,
-          found: dict | None = None, phrasing: list[str] | None = None) -> list[str] | None:
+          found: dict | None = None, phrasing: list[str] | None = None,
+          told: dict[str, str] | None = None) -> list[str] | None:
     """One line per stop. With a key: Claude, with the creator's taste, from
     each stop's place, time and labels -- the writer the describe captions
     use (llm.day_phrases), lent the creator's own lines (`phrasing`) and the
     reel's. Without one (or when it fails): place and time of day, plainly
     (plain_lines). `ask(items, about, taste)` stands in for tests."""
-    plain = plain_lines(plan, found)
+    plain = plain_lines(plan, found, told=told)
     named = stop_places(plan, found)
     if ask is None:
         from . import llm
@@ -382,7 +390,10 @@ def words(plan: sel.Plan, about: str, taste: str = "", ask=None, fp: dict | None
     got = [str(x).strip() for x in lines][:len(items)] + [""] * max(0, len(items) - len(lines))
     # the writer's line, with the place above it where the day arrives there, as without one
     arrived = arrivals(named)
-    return [(f"{arrived[i]}{PLACE_SEP}{g}" if arrived[i] and g else g) or plain[i] for i, g in enumerate(got)]
+    # a line she gave for a scene in this video's talk stands; the writer fills the rest
+    hers = [bool(told) and any(p.shot.clip_id in told for p in picks) for picks in plan.sessions]
+    return [plain[i] if hers[i] else (f"{arrived[i]}{PLACE_SEP}{g}" if arrived[i] and g else g) or plain[i]
+            for i, g in enumerate(got)]
 
 
 def ops(plan: sel.Plan, fp: dict, mx: dict | None, fmt: str, look: str | None, about: str,
@@ -581,14 +592,26 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
           own: list[mu.Track] | None, styles: list[dict] | None, judge, on_done, want_music: bool = True,
           register=None, vibe: dict | None = None, taste: str = "", words_ask=None,
           bias: dict | None = None, found: dict | None = None, phrasing: list[str] | None = None,
-          use_ai: bool = False, check=None, want_sfx: bool = True) -> Job:
+          use_ai: bool = False, check=None, want_sfx: bool = True, told: dict | None = None) -> Job:
     """Run the pipeline in a thread; `on_done(job)` puts the ops on the session.
     Everything the thread needs is copied in now, so later edits can't move it.
     `register(job)` is called before the thread starts: a fast job (no music,
     few clips) can finish before the caller has even seen it. `check(ops,
     beat period) -> dict`: the AI looks at the finished cut (selfcheck.py),
     only when this edit's AI cost was agreed; its fixes land as a turn of
-    their own, so they undo on their own."""
+    their own, so they undo on their own. `told`: what the creator said in
+    this video's talk, as director.effects gives it -- the highlight's
+    boost, the clips to leave out, her lines, a quiet ending, and her words
+    for the story planner. The talk outranks the measurements."""
+    told = told or {}
+    if told.get("skip"):
+        # left out for this video only: the clips stay in Media, to be moved back in
+        cut = (set(cut[0]) | set(told["skip"]), cut[1]) if cut else (set(told["skip"]), {})
+    if told.get("bias"):
+        bias = {**(bias or {}), **{k: max(v, (bias or {}).get(k, 0.0)) for k, v in told["bias"].items()}}
+    if told.get("context"):
+        taste = (taste + "\n\n" if taste else "") + told["context"]
+    lines_told = told.get("lines") or None
     job = Job()
     JOBS[job.id] = job
     if register:
@@ -618,7 +641,8 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
             pool, _ = sb.usable(sb.shots_from_clips(list(clips.values()), cut))
             talking = tempo.talking(list(clips.values()), pool)
             if plan is None:
-                plan = moments(clips, cut, fp, judge, taste, bias, fmt, talking)
+                plan = moments(clips, cut, fp, judge, taste, bias, fmt, talking, told.get("boost"),
+                               told.get("lift", 1.0))
             if not plan.picks:
                 raise ValueError("none of the clips had a moment worth keeping — add more footage")
             if not chapters and not is_vlog(fmt, fp):
@@ -630,19 +654,32 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
             if not chapters:
                 try:
                     from . import tastepick
-                    raw = tastepick.copy_plan(plan) if tastepick.enabled(fmt) else None
+                    # not when she named the highlight or the ending: a version that opens or
+                    # ends somewhere else would undo what she said
+                    raw = (tastepick.copy_plan(plan) if tastepick.enabled(fmt)
+                           and not (told.get("boost") or told.get("quiet_end")) else None)
                 except Exception as e:  # noqa: BLE001 -- no model to ask: today's edit, as before
                     print(f"tastepick: {e!r}; today's edit stands", file=sys.stderr)
             job.stage = "music"
             remake = {"raw": _copy_plan(plan), "fp": fp, "fmt": fmt, "look": look, "about": about, "talking": talking}
             mx, source = (music(clips, plan, fp, pace, own, progress, fmt=fmt, talking=talking, look=look) if want_music
                           else (None, "off, as last time"))
+            if told.get("quiet_end"):
+                # a quiet ending rests on its last shot, as long as it was filmed, music or not
+                from . import director
+                period = mx["period"] if mx else 1.0
+                hold_ending(clips, plan, period, max(1, round(director.QUIET_END_S / period)))
             job.stage = "words"
             judged = any(n.startswith("Claude judged") for n in plan.notes)
             # chapters carry their own words (a designed title over a line), else a line per stop
-            lines = None if chapters else words(plan, about, taste, words_ask, fp, found, phrasing)
+            lines = None if chapters else words(plan, about, taste, words_ask, fp, found, phrasing, lines_told)
+            if lines and told.get("quiet_end"):
+                lines[-1] = ""            # a quiet ending has no words over it
             # only a writer's lines are "written": place and time of day are the plain fallback
-            wrote = bool(lines) and lines != plain_lines(plan, found)
+            plain_now = plain_lines(plan, found, told=lines_told)
+            if plain_now and told.get("quiet_end"):
+                plain_now[-1] = ""
+            wrote = bool(lines) and lines != plain_now
             made = ops(plan, fp, mx, fmt, look, about, talking, lines=lines, chapters=chapters)
             picked = deck = None
             if raw is not None:
