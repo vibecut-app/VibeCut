@@ -1090,6 +1090,42 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   talk; consent with a spoken answer); walked through in the app
   (`design/eval/2026-11-30-director-*.jpg`). `tests/test_story.py` had one
   failing check before this work ("the look lands as its own turn").
+- **The review pass** (`web/backend/review.py`, `/api/review…`,
+  `Review.tsx`; the user's second brief of 2026-11-30, sections 21–31,
+  audited in part two of `design/specs/story-director.md`; this is the
+  part of its "Live Director Mode" that needs no live model). On the Watch
+  screen, **Watch and tell me**: the video plays and keeps playing while
+  she holds a button and says what should change, or types it. A note is
+  about what was on screen when she *began* (`t0`; typed: the first
+  keystroke), and her words can point it elsewhere (`review.resolve`:
+  "that last shot" = the one before, "the intro" = the opening, "the
+  ending", "this part" = the scene, "the whole thing"); begun within
+  `EARLY_S` 0.6 s of a cut it is marked unsure and offers the shot
+  before. A note holds on to its shot, not a second (`target`: board key,
+  shot id, source seconds; `locate` finds it by key, else the same footage
+  after a cut or trim, else says its shot is gone), and the pass records
+  the version it watched (`session.version.rev`). The queue
+  (`Project.review.pass.notes`) shows what each is about and why, free or
+  AI; she can retype, point elsewhere (`retarget`: shot / previous / next /
+  scene / video) or remove. `POST /api/review/apply {ai_ok}` runs as a job
+  in the video's order, each note its own undoable turn ("Review note:
+  …"): two changes are plain enough for a rule (`plain`: take this shot
+  out → `drop_shot`; take the words off here → `drop_overlay` of the line
+  that was up), everything else is one AI Edit message about its moment
+  (`_target` at the located shot, `review.message` says how wide she
+  meant it; `choose_option` never), sent only with the price she saw
+  (`_review_price`: notes × the chat's estimate; `ai_ok` is the most,
+  counted as it goes; a `chat` event `where: review`). No AI, not agreed,
+  used up or failed → the note stays a note and says which. A spoken note
+  (`/api/review/voice`, headers `x-t0` / `x-t1`) is heard on this Mac and
+  its recording and the recogniser's copy are deleted at once: never
+  narration. `POST /api/review/done` keeps the pass as counts (a `review`
+  event: notes, applied, kept, skipped, retargeted, unsure). Not built: a
+  streaming model that answers while she watches (the brief names Gemini
+  Live; a provider, key and frames leaving the Mac are her decisions),
+  previews of a change, echo cancellation. Not tried: the microphone in a
+  real browser; the AI path beyond stand-in answers. The rules read
+  English. `tests/test_review.py`; `design/eval/2026-11-30-review-*.jpg`.
 - **Launch log** (`web/backend/launchlog.py`, `/api/exports/{n}/verdict`,
   the question in `Export.tsx`; launch checklist, 2026-10-11): the one
   workflow is drop → two picks → watch → export; completion = an export

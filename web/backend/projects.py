@@ -67,6 +67,9 @@ class Project:
     # the talk about the footage before it is cut (director.py): her story, what she said
     # about each scene, and her recordings' paths (private until she approves one)
     director: dict = field(default_factory=dict)
+    # the review pass (review.py): what she said should change while watching, each note
+    # tied to its shot, and what became of it
+    review: dict = field(default_factory=dict)
     format: int = FORMAT
 
     # ---- what the UI lists -------------------------------------------------
