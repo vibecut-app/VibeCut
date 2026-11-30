@@ -6,13 +6,16 @@ the storyboard *text* goes to the chat model (see llm.py).
 
 from __future__ import annotations
 
+import asyncio
 import copy
+import hashlib
 import json
 import os
 import secrets
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import uuid
@@ -31,14 +34,17 @@ from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel
 
 from cutgrammar import grade
+from cutgrammar import music as mu
 
 from . import board as bd
 from . import projects as pj
 from . import templates as tpl
-from . import audiomix, bed, brief, captionmem, cloud, cutnotes, defaults, habits, make, recipes, sfx, songs, trend, vibes, vlog, tempo, ink, moment, cut, export, looks, pitch, seams, selfcheck, smooth, sound, subtitles, places, indexer, llm, locate, musiclib, oai, overlays, reference, remix, share, covers, postcopy, speech, story, storyboard, talk, timeline, vision, voiceover, youtube
+from . import audiomix, bed, brief, captionmem, cloud, cutnotes, defaults, director, habits, make, match, recipes, review, sfx, songs, trend, vibes, vlog, ytlib, tempo, ink, moment, cut, export, looks, pitch, seams, selfcheck, smooth, sound, subtitles, places, indexer, llm, locate, musiclib, oai, overlays, reference, remix, share, covers, postcopy, speech, story, storyboard, talk, timeline, vision, voiceover, youtube
 from .preferences import PreferenceError, Preferences
 from .workflow import GATE, Workflow, WorkflowError
-from . import graphics, mic, resources, reverse, transitions
+from . import dna, graphics, mic, resources, reverse, transitions
+from . import scenes
+from . import stretch
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
@@ -48,6 +54,12 @@ async def lifespan(_: FastAPI):
     indexer.pool()
     if musiclib.load_setting() and os.path.isdir(musiclib.load_setting()):
         musiclib.set_folder(musiclib.load_setting())
+    # VibeCut's own songs, rendered once on the first run (songpack.warm):
+    # before, the first time the free catalogues failed the creator waited
+    # a minute while the bed rendered them inside its job.
+    if os.environ.get("VIBECUT_BED", "1") != "0":
+        from cutgrammar import songpack
+        songpack.warm()
     # What the mirror knows that this Mac doesn't yet (cloud.py): defaults and
     # rules newer than the local copies. In a thread: start must not wait on the net.
     threading.Thread(target=_cloud_pull, daemon=True).start()
@@ -186,6 +198,7 @@ def _cloud_pull() -> None:
     if prof:
         _profile_store(prof[-1]["value"], prof[-1].get("at") or 0, sync=False)
     resources.absorb([r for r in rows if r.get("kind") == "resource"])
+    dna.absorb([r for r in rows if r.get("kind") == "dna"])
 
 
 def _profile_store(profile: dict, at: float, sync: bool = True) -> dict:
@@ -511,7 +524,7 @@ def _capabilities() -> dict:
 # tool and the reference library stand apart: they are not project state.
 _NO_PROJECT_OK = ("/api/projects", "/api/upload", "/api/locate", "/api/polish", "/api/music/folder",
                   "/api/references", "/api/profile", "/api/vibes", "/api/recipes", "/api/youtube")
-_NOT_SAVED = ("/api/projects", "/api/upload", "/api/locate", "/api/polish", "/api/music/folder", "/api/profile", "/api/vibes",
+_NOT_SAVED = ("/api/projects", "/api/upload", "/api/voiceover/upload", "/api/locate", "/api/polish", "/api/music/folder", "/api/profile", "/api/vibes",
               "/api/recipes", "/api/youtube")
 
 
@@ -525,6 +538,9 @@ _NOT_SAVED += _PROFILE_ONLY
 # learning a template is not project state either (making one from it is)
 _NO_PROJECT_OK += ("/api/templates/learn",)
 _NOT_SAVED += ("/api/templates/learn",)
+# and what VibeCut knows about the creator, with their answers (dna.py)
+_NO_PROJECT_OK += ("/api/dna",)
+_NOT_SAVED += ("/api/dna",)
 
 
 @app.middleware("http")
@@ -582,6 +598,8 @@ def _session() -> dict:
     board = None if b is None else {
         **{k: b[k] for k in ("option", "name", "structure")},
         "style": _style(b),
+        "mood": b.get("mood"),       # the look leaned for the whole video (moods.py); parts and shots carry their own
+        "locked": bd.locked(b),
         "beats": [{**bt, "shots": [shot(x) for x in bt["shots"]]} for bt in b["beats"]],
     }
     tl = timeline.build(b, CLIPS, _track())
@@ -629,6 +647,11 @@ def _session() -> dict:
         "habits": MAKE.get("last_habits") or [],
         "prefer": _prefer_public(),
         "voiceover": _voiceover_public(),
+        "director": _director_brief(),
+        "review": _review_brief(),
+        "storyboard": _storyboard(),
+        "version": _version(),
+        "family": versions_api.brief_public(PROJECT["p"]),     # the versions of this video (versions.py)
         "project": _meta(),
         "brief": PROJECT["p"].brief if PROJECT["p"] else None,
         "exports": list(PROJECT["p"].exports) if PROJECT["p"] else [],
@@ -731,9 +754,21 @@ def _music_public() -> dict | None:
             "volume": float(((SESSION.board or {}).get("music") or {}).get("volume", 1.0)),
             # the licence's credit line, for the caption (pasted with it on Save);
             # a trending sound (trend.py) has none: it isn't in the file
-            "credit": None if guide else (ov.credit(lic) if lic else None),
+            "credit": None if guide else _credit_line(lic),
+            # a song from YouTube's Audio Library on its standard licence: YouTube only (ytlib.py)
+            "yt_only": ytlib.yt_only(lic),
             "guide": guide, "start_at": round(float(m.get("in") or 0.0), 2) if guide else None,
             "sfx": len(m.get("sfx") or [])}
+
+
+def _credit_line(lic: dict | None) -> str | None:
+    """The credit a track's licence asks for, whichever catalogue it came from."""
+    if not lic:
+        return None
+    if ytlib.is_library(lic):
+        return ytlib.credit(lic)
+    from cutgrammar import openverse as ov
+    return ov.credit(lic)
 
 
 # Specs of mixes the UI has been told about, by key; the file is rendered
@@ -836,9 +871,22 @@ def _overlays_public(b: dict | None, cat, tl: dict) -> dict:
 
 
 def _voiceover_public() -> dict | None:
+    """The voiceover the edit follows, for the Audio tab: its lines, where
+    its timing came from, the lines left empty (from the proposal, so a
+    filled gap still counts until the line is covered) and its strip."""
     v = (_direction() or {}).get("voiceover")
-    return None if not v else {"source": v["source"], "timing": v["timing"],
-                               "lines": len(v["lines"]), "total": v["total"]}
+    if not v:
+        return None
+    b = SESSION.board or {}
+    opt = next((o for o in (SESSION.proposals or {}).get("options", []) if o["key"] == "voice"), None)
+    gaps = [{"line": g["line"], "text": g["text"], "at": g["at"], "dur": g["dur"], "reason": g["reason"]}
+            for g in (opt or {}).get("gaps") or []]
+    strip = next((x["id"] for x in (b.get("sound") or {}).get("strips") or [] if x.get("role") == "voice"), None)
+    return {"source": v["source"], "timing": v["timing"], "lines": len(v["lines"]), "total": v["total"],
+            "name": v.get("name"), "following": b.get("option") == "voice", "gaps": gaps, "strip": strip,
+            "takes": len(v.get("takes") or []), "recorded": bool(v.get("recorded")),
+            "unheard": sum(1 for t in v.get("takes") or [] if not t.get("heard")),
+            "empty_now": sum(1 for bt in b.get("beats", []) for e in bt["shots"] if bd.is_gap(e)) if b else 0}
 
 
 def _board_before(turn: bd.Turn) -> dict | None:
@@ -1065,7 +1113,7 @@ def _summaries(stale: list[str] | None = None) -> list[dict]:
             if stale is not None and pj.stale(p):
                 stale.append(p.id)
             out.append(p.summary())
-    return out
+    return versions.mark_main(out)     # one card per family at Home: which version it shows
 
 
 # Projects saved before Home showed the made video get its picture and
@@ -1133,6 +1181,7 @@ def api_project_rename(pid: str, req: ProjectReq) -> dict:
     if cur is not None and cur.id == pid:
         cur.name, cur.auto_name = name, False
         _save()
+        versions.rename_family(versions.family_of(cur), name, live=cur)    # one name for all its versions
         return {"project": _meta()}
     try:
         pr = pj.load(pid)
@@ -1140,6 +1189,7 @@ def api_project_rename(pid: str, req: ProjectReq) -> dict:
         raise HTTPException(404, str(e)) from e
     pr.name, pr.auto_name = name, False
     pj.save(pr)
+    versions.rename_family(versions.family_of(pr), name, live=cur)
     return {"project": pr.summary()}
 
 
@@ -1193,12 +1243,20 @@ def api_project_share(pid: str) -> dict:
 
 
 @app.delete("/api/projects/{pid}")
-def api_project_delete(pid: str) -> dict:
-    """Removes the project record only -- never a clip, never an export."""
-    if PROJECT["p"] is not None and PROJECT["p"].id == pid:
+def api_project_delete(pid: str, family: bool = False) -> dict:
+    """Removes the project record only -- never a clip, never an export.
+    `family`: every version of that video (Home's card is the whole family)."""
+    ids = [pid]
+    if family:
+        try:
+            ids = [p.id for p in versions.members(versions.family_of(pj.load(pid)), live=PROJECT["p"])] or [pid]
+        except pj.ProjectError as e:
+            raise HTTPException(404, str(e)) from e
+    if PROJECT["p"] is not None and PROJECT["p"].id in ids:
         _close_project()
     try:
-        pj.delete(pid)
+        for one in ids:
+            pj.delete(one)
     except pj.ProjectError as e:
         raise HTTPException(404, str(e)) from e
     return {"projects": _summaries(), "open": PROJECT["p"].id if PROJECT["p"] else None}
@@ -1239,6 +1297,31 @@ class ChatReq(BaseModel):
     t: float | None = None
     # The box's id for this message, so Stop can find it.
     rid: str | None = None
+    # A stretch of the edit dragged on the timeline, [from, to] in edit
+    # seconds: the message is about exactly those seconds. It names seconds
+    # of one state of the edit, so it comes with that state's `version`
+    # (session.version.rev) and is refused once the edit has moved on.
+    range: list[float] | None = None
+    version: str | None = None
+
+
+def _stretch_of(rng: list[float] | None, version: str | None) -> dict | None:
+    """The stretch a request is about, mapped onto the edit as it is (under
+    LOCK), or None when it's about no stretch. Refused, in a plain sentence,
+    when the edit isn't the one the stretch was dragged on: the same seconds
+    may hold a different picture now."""
+    if rng is None:
+        return None
+    if len(rng) != 2:
+        raise HTTPException(422, "a stretch is two times: where it starts and where it ends")
+    if not SESSION.board:
+        raise HTTPException(409, "There's no video to select a stretch of yet.")
+    if version != _version()["rev"]:
+        raise HTTPException(409, stretch.STALE)
+    try:
+        return timeline.under(SESSION.board, rng[0], rng[1])
+    except timeline.RangeError as e:
+        raise HTTPException(409, str(e)) from e
 
 
 def _chat_gate(ai_ok: float | None) -> str | None:
@@ -1263,13 +1346,13 @@ def _chat_spent(out: dict, where: str) -> float | None:
 
 
 def _ai_spent() -> float:
-    """Dollars AI has cost on this video: every chat answer, AI-planned Make
-    and check of the edit."""
+    """Dollars AI has cost on this video: every chat answer, AI-planned Make,
+    check of the edit and reading in the talk before it (director.py)."""
     pr = PROJECT["p"]
     if pr is None:
         return 0.0
     return round(sum(float(e.get("cost") or (e.get("ai") or {}).get("cost") or 0) for e in pr.events
-                     if e.get("kind") in ("chat", "make", "check")), 4)
+                     if e.get("kind") in ("chat", "make", "check", "director")), 4)     # a review note's answer is a "chat" event
 
 
 class QuestionsReq(BaseModel):
@@ -1303,11 +1386,20 @@ def api_chat(req: ChatReq) -> dict:
             who = None
         else:
             who = _chat_gate(req.ai_ok)
+        # a stretch dragged on the timeline: refused here if the edit moved on since
+        over = _stretch_of(req.range, req.version)
         if who:
-            context, image = _target(req.t)
+            context, image = _target(req.t if over is None else (over["a"] + over["b"]) / 2)
+            if over is not None:
+                context = stretch.describe(over, cat)     # the stretch, not the one shot under its middle
             asked, asked_on = llm.prepare(msg, cat, SESSION, PREFS.for_model(), moment=context), SESSION
         else:
             out = llm.interpret_offline(msg, cat, SESSION, PREFS.for_model())
+            if over is not None and out.get("error"):
+                # said where the box is: what still works on the stretch without AI
+                out["error"] = out["error"].replace(" Timeline edits and Undo still work.", "") + (
+                    f" The stretch {stretch.name(over)} is still selected: Speed, Effects, Colour and a caption "
+                    "on the right change just those seconds.")
     if who:
         rid = req.rid or ""
         try:
@@ -1329,6 +1421,13 @@ def api_chat(req: ChatReq) -> dict:
             return {**_session(), "stopped": True, "stop_cost": cost}
         if who and asked_on is not SESSION:
             raise HTTPException(409, "Another video was opened while the AI answered, so nothing was changed.")
+        if over is not None and req.version != _version()["rev"]:
+            # the edit moved on while it thought: its answer was about seconds that may hold something else now
+            if cost:
+                _save()
+            raise HTTPException(409, "Your edit changed while the AI was answering, so nothing was changed: the "
+                                     "stretch you selected may not be the same seconds any more. Select it again."
+                                     + (f" That answer cost {_cents(cost)}." if cost else ""))
         direction = out.get("direction")
         if direction is not None:
             direction = {**direction, "text": msg}
@@ -1341,18 +1440,33 @@ def api_chat(req: ChatReq) -> dict:
             if style:
                 direction["style"] = style
         ops = out.get("ops", [])
-        if req.t is not None:
+        if req.t is not None or over is not None:
             ops = [o for o in ops if o.get("op") != "choose_option"]   # about a moment of this edit, never a new one
         ops = llm.expand(ops, SESSION.board, CATALOG["cat"], SESSION.proposals)
-        SESSION.add({"kind": "chat", "text": msg, "ops": ops,
-                     "reply": out.get("reply", ""), "question": out.get("question"),
-                     "choices": out.get("choices", []) if out.get("question") else [],
-                     "direction": direction, "cost": cost}, CATALOG["cat"], _make_proposals)
+        said = out.get("reply", "")
+        if over is not None and out.get("stretch"):
+            # the change on the stretch itself: cuts at its two ends, then the ordinary ops on what is
+            # between (stretch.py). First, so the model's other ops find the shots by the ids it read.
+            try:
+                ops = stretch.ops(SESSION.board, cat, SESSION.proposals, over["a"], over["b"], out["stretch"]) + ops
+            except timeline.RangeError as e:
+                said = f"{said} {e}".strip()
+        was = SESSION.board
+        turn = SESSION.add({"kind": "chat", "text": msg, "ops": ops,
+                            "reply": said, "question": out.get("question"),
+                            "choices": out.get("choices", []) if out.get("question") else [],
+                            "direction": direction, "cost": cost}, CATALOG["cat"], _make_proposals)
+        if over is not None and ops:
+            # what it did outside the stretch, read off the boards, never off what the model says it did
+            turn.reply = " ".join([turn.reply, *stretch.reach(was, SESSION.board, over["a"], over["b"])]).strip()
         landed = (SESSION.board or {}).get("overlay_style") or {}
         for o in ops:   # a caption look asked for in words follows the creator too, once it is on the edit
             picks = {f"caption_{k}": o[k] for k in ("template", "enter") if k in o and landed.get(k, "-") == o[k]}
             if o.get("op") == "overlay_style" and SESSION.board is not None and picks:
                 defaults.note(**picks)
+        if over is not None:
+            # where that stretch is now (a new speed made it longer or shorter), for the band on the timeline
+            return {**_session(), "stretch": stretch.after(was, SESSION.board, over["a"], over["b"])}
         return _session()
 
 
@@ -1526,6 +1640,24 @@ def _want() -> str | None:
     return ((pr.brief or {}).get("style") or {}).get("format") if pr else None
 
 
+def _direction_words(about: str, remembered: dict) -> dict:
+    """What the story proposal says about the video's title, sound and
+    captions before it is made: each read from the footage or from what the
+    creator picked before, in the words Make will act on. Nothing invented."""
+    feel = tempo.read(list(CLIPS.values()), cut.for_story(PLAN["plan"]))
+    mine = defaults.get() if defaults.asked() == "made" else {}
+    pace = mine.get("pace") if mine.get("pace") in tempo.NAMES else feel["pace"]
+    lo, hi = bed.PACE_BPM.get(pace, bed.PACE_BPM["balanced"])
+    tpl = remembered.get("caption_template")
+    return {"title": (about or "").split(",")[0].strip()[:40] or "My video",
+            "pace": tempo.NAMES.get(pace, "Steady cuts"), "pace_why": feel.get("why") if pace == feel["pace"] else "As in your profile.",
+            "music": f"around {lo:.0f}–{hi:.0f} beats a minute", "moods": list(bed.MOODS.get(pace, bed.MOODS["balanced"])[:3]),
+            "captions": (f"{overlays.TEMPLATES[tpl]} captions, as last time" if tpl in overlays.TEMPLATES
+                         else "No captions, as in your profile" if remembered.get("captions") == "off"
+                         else "Soft captions: small, lowercase, low on the left"),
+            "lines": "A line per part of the day, from what you said or where you were. No model writes them."}
+
+
 @app.get("/api/brief/setup")
 def api_brief_setup() -> dict:
     """What the up-front popup shows: the frame the footage suggests, the
@@ -1536,8 +1668,9 @@ def api_brief_setup() -> dict:
         about = pitch.guess(list(CLIPS.values())) or "My video"
         marks = brief.length_marks(_usable_s(), about)
         share = _portrait_share()
-        remembered = defaults.get()
+        remembered = dna.allowed(defaults.get())      # a pick refused on Your style isn't offered again
         vs = vibes.choices()          # a remembered pick that's gone (a deleted recipe) isn't shown as picked
+        mine = dna.choices(getattr(PROJECT["p"], "id", None), PREFS)
         # where they post sets the frame (brief.frame_for); asked once, then a pick in the setup wins
         posted = brief.frame_for(remembered.get("post_to"), share, marks["max"])
         return {"format": remembered.get("format") or (posted[0] if posted else None) or brief.suggest_format(share, marks["max"]),
@@ -1548,7 +1681,9 @@ def api_brief_setup() -> dict:
                 "formats": [{"key": k, "label": v, "seconds": round(brief.length_for(k, marks, _vlog_reach()))} for k, v in brief.FORMATS.items()],
                 "look": (_direction() or {}).get("style", {}).get("look") or remembered.get("look") or "cozy",
                 "vibes": vs, "vibe": remembered.get("vibe") if any(v["id"] == remembered.get("vibe") for v in vs) else None,
-                "looks": looks.public(), "about": about}
+                # "In your style" (dna.py): a named style, or everything said yes to so far
+                "styles": mine, "style": remembered.get("dna") if any(s["id"] == remembered.get("dna") for s in mine) else None,
+                "looks": looks.public(), "about": about, "direction": _direction_words(about, remembered)}
 
 
 class PostToReq(BaseModel):
@@ -1578,6 +1713,7 @@ class BriefAutoReq(BaseModel):
     look: str | None = None
     music: bool | None = None       # None = as last time (defaults.py), else this time's switch
     vibe: str | None = None         # "Cut it like": a library vibe id or ref:<rid> (vibes.py); None = the frame's prior
+    dna: str | None = None          # "In your style": a named style (style:<id>) or "current" (dna.py)
     ai_ok: float | None = None      # Make only: the AI estimate the creator saw and went ahead with
 
 
@@ -1610,7 +1746,7 @@ def api_brief_auto(req: BriefAutoReq | None = None) -> dict:
             subtitles.prefetch(list(CLIPS.values()), about)
         fmt = req.format or brief.suggest_format(_portrait_share(), marks["max"])
         style = {"seconds": brief.length_for(fmt, marks, _vlog_reach()), "captions": said_words, "pace": feel["pace"],
-                 "format": fmt, "look": req.look or "cozy", "vibe": req.vibe or None}
+                 "format": fmt, "look": req.look or "cozy", "vibe": req.vibe or None, "dna": req.dna or None}
         pr.brief = {"message": about, "style": brief.clean_style(style) or {}, "tempo": feel["why"],
                     "said": f"{brief.FORMATS[fmt].split(' ·')[0]} · about {brief.say_length(style['seconds'])} · "
                             f"{tempo.NAMES[feel['pace']].lower()} · {looks.get(style['look'])['name']} · "
@@ -1621,6 +1757,797 @@ def api_brief_auto(req: BriefAutoReq | None = None) -> dict:
         if musiclib.STATE["status"] != "ready" and os.environ.get("VIBECUT_BED", "1") != "0":
             bed.prefetch(feel["pace"])
         return _session()
+
+
+# --------------------------------------------------------------------------
+# the Director: a talk about the footage before it is cut (director.py)
+# --------------------------------------------------------------------------
+
+def _version() -> dict:
+    """Which state of the project this is: the turn log is the versioned
+    state (the board is only ever its replay), so its ids and which are
+    undone name a version exactly. Anything that reasons about "the edit as
+    it is" (a chat answer, a check, a talk) can carry this and tell when the
+    edit has moved on under it."""
+    key = "|".join(f"{t.id}{'u' if t.undone else ''}" for t in SESSION.turns)
+    live = [t.id for t in SESSION.turns if not t.undone]
+    return {"turn": live[-1] if live else 0, "turns": len(SESSION.turns),
+            "rev": hashlib.sha1(key.encode()).hexdigest()[:10]}
+
+
+DAY: dict = {"key": None, "scenes": []}
+
+
+def _storyboard() -> dict | None:
+    """The board as scenes a person would name (scenes.py): one card per
+    part, read from the board on every request, so the Scenes view and the
+    timeline can't disagree. The Director's scenes of the day are worked out
+    once per set of clips and rough cut; place names only from the cache
+    (a session request never waits on the geocoder)."""
+    b, pr = SESSION.board, PROJECT["p"]
+    if not b or pr is None:
+        return None
+    key = (id(CATALOG["cat"]), id(PLAN["plan"]), len(CLIPS))
+    if DAY["key"] != key:
+        cut_now = cut.for_story(PLAN["plan"])
+        DAY["scenes"] = director.scenes(CLIPS, cut_now, places.cached([c.get("gps") for c in CLIPS.values()]))
+        DAY["key"] = key
+    st = director.state_of(pr)
+    renamed = {o.get("beat") for t in SESSION.turns if not t.undone for o in t.ops if o.get("op") == "retitle_beat"}
+    told = st.get("story") or {}
+    return {"cards": scenes.cards(b, CATALOG["cat"], DAY["scenes"], st["facts"], renamed),
+            "story": (told.get("text") or "") or None, "talked": bool(st["facts"] or told)}
+
+
+def _director_brief() -> dict | None:
+    pr = PROJECT["p"]
+    if pr is None:
+        return None
+    st = director.state_of(pr)
+    return {"mode": st["mode"], "done": st["done"], "facts": len(st["facts"]), "story": bool(st["story"]),
+            "voices": sum(1 for f in st["facts"] if (f.get("audio") or {}).get("use"))}
+
+
+def _director_now() -> tuple[dict, list, list]:
+    """(state, scenes, shots) for the open project, under LOCK."""
+    pr = PROJECT["p"]
+    if pr is None:
+        raise HTTPException(409, "Open a project first.")
+    cut_now = cut.for_story(PLAN["plan"])
+    shots = director.shots_of(CLIPS, cut_now)
+    found = places.lookup([c.get("gps") for c in CLIPS.values()])
+    return director.state_of(pr), director.scenes(CLIPS, cut_now, found, shots), shots
+
+
+def _director_public(st: dict) -> dict:
+    pr = PROJECT["p"]
+    pr.director = st
+    found = places.lookup([c.get("gps") for c in CLIPS.values()])
+    out = director.public(st, CLIPS, cut.for_story(PLAN["plan"]), found, ai=oai.enabled())
+    return {**out, "can_hear": _capabilities().get("speech", False), "ai": oai.enabled(), "made": bool(SESSION.board)}
+
+
+def _director_ask(scs: list, ask_id: str) -> dict:
+    q = director.ask_by_id(scs, ask_id)     # one of the talk's own questions, or any scene she picked herself
+    if q is None:
+        raise HTTPException(404, "That question isn't about this footage any more.")
+    return q
+
+
+class DirectorSceneReq(BaseModel):
+    emphasis: str | None = None   # "highlight" | "leave_out" | "quiet" | "say" | "usual": what the scene is for
+    line: str | None = None       # the line that goes on screen there, as typed
+
+
+@app.post("/api/director/scenes/{sid}")
+def api_director_scene(sid: str, req: DirectorSceneReq) -> dict:
+    """Her own hand on one scene of the story proposal: what it is for, and
+    the line on screen there. No question is answered and no model reads
+    it; it is kept as hers and Make follows it like anything she said."""
+    means = None
+    if req.emphasis is not None:
+        table = {"highlight": {"highlight": True}, "leave_out": {"leave_out": True}, "quiet": {"ending": "quiet"},
+                 "say": {"ending": "say"}, "usual": {}}
+        if req.emphasis not in table:
+            raise HTTPException(422, "a scene is the highlight, left out, a quiet ending, or just part of the day")
+        means = table[req.emphasis]
+    with LOCK:
+        st, scs, _shots = _director_now()
+        q = director.ask_for(scs, sid)
+        if q is None:
+            raise HTTPException(404, "That scene isn't in this footage any more.")
+        if means and means.get("ending") and sid != scs[-1]["id"]:
+            raise HTTPException(422, "Only the last scene can be the ending.")
+        director.mark(st, q, means, req.line)
+        return _director_public(st)
+
+
+@app.get("/api/director")
+def api_director() -> dict:
+    """The talk as it stands: what the footage looks like, the few
+    questions worth asking with the seconds each is about, what she has
+    said, and what Make will do with it. Free; no model."""
+    with LOCK:
+        if not CLIPS:
+            raise HTTPException(409, "Add clips first.")
+        st, _scs, _shots = _director_now()
+        return _director_public(st)
+
+
+class DirectorModeReq(BaseModel):
+    mode: str | None = None       # tell | talk | surprise
+    done: bool | None = None
+    ai_ok: float | None = None    # with a mode: the most this talk may cost, as the price she saw; None = read by the rules, free
+
+
+@app.post("/api/director/mode")
+def api_director_mode(req: DirectorModeReq) -> dict:
+    """How she wants to go on. Choosing to talk or tell with `ai_ok` is her
+    yes to at most that much for AI to read this talk; without it (or with
+    the AI switch off) the rules read it, free."""
+    with LOCK:
+        st, _scs, _shots = _director_now()
+        if req.mode is not None:
+            if req.mode not in director.MODES:
+                raise HTTPException(422, "tell, talk or surprise")
+            st["mode"] = req.mode
+            if req.mode != "surprise":
+                director.agree(st, req.ai_ok if (req.ai_ok is not None and oai.enabled()) else None)
+        if req.done is not None:
+            st["done"] = bool(req.done)
+        return _director_public(st)
+
+
+def _director_event(pr, what: str, usage: dict | None, error: str | None = None) -> None:
+    """One reading by the model, kept with the video: what it cost, even when it failed."""
+    pr.events.append({"kind": "director", "at": time.time(), "what": what, "cost": float((usage or {}).get("cost") or 0.0),
+                      "model": (usage or {}).get("model"), **({"error": error[:160]} if error else {})})
+
+
+def _director_read(pr, fid: str, ask_id: str) -> str | None:
+    """Have the model read one answer, outside LOCK (it can take seconds),
+    and put its checked reading on that answer if it is still the answer.
+    -> a line for her when the model couldn't be used, else None."""
+    with LOCK:
+        if PROJECT["p"] is not pr:
+            return None
+        st, scs, _shots = _director_now()
+        f = next((x for x in st["facts"] if x["id"] == fid), None)
+        q = director.ask_by_id(scs, ask_id)
+        if f is None or q is None or not director.said_of(f) or st.get("ai") is None:
+            return None
+        if not director.can_spend(st, len(director.asks(scs))):
+            return ("AI is switched off now, so I read that by the usual rules." if not oai.enabled()
+                    else "The amount you agreed for AI in this talk is used up, so I read that by the usual rules.")
+        may_follow = len(f.get("more") or []) < director.FOLLOW_MAX and not f.get("follow")
+        snap, words = copy.deepcopy(st), director.said_of(f)
+    try:
+        reading, usage = director.read_answer(scs, q, copy.deepcopy(f), snap, may_follow)
+        err = None
+    except oai.OAIError as e:
+        reading, usage, err = None, getattr(e, "usage", None), str(e)
+    with LOCK:
+        if PROJECT["p"] is not pr:
+            return None
+        st = director.state_of(pr)
+        director.spent(st, usage)
+        _director_event(pr, "answer", usage, err)
+        f = next((x for x in st["facts"] if x["id"] == fid), None)
+        if reading and f is not None and director.said_of(f) == words:     # still what she said
+            director.apply_reading(f, reading)
+        pr.director = st
+        return f"AI couldn't read that ({err}), so I read it by the usual rules." if err else None
+
+
+class DirectorSayReq(BaseModel):
+    ask: str | None = None        # the question answered; None = the story of the whole video
+    text: str = ""
+    chip: str | None = None
+    audio: str | None = None      # a recording just heard (/api/director/voice), now confirmed as this answer
+
+
+@app.post("/api/director/answer")
+def api_director_answer(req: DirectorSayReq) -> dict:
+    """Her answer, as given: typed words, a tapped suggestion, or a
+    recording she has just read back and confirmed. The rules read it at
+    once; when she agreed a price for AI in this talk and said something in
+    words, the model reads it too (its reading replaces the rules', never
+    her tap) and may ask one more thing. A tap alone is never sent."""
+    note = None
+    with LOCK:
+        st, scs, _shots = _director_now()
+        pr = PROJECT["p"]
+        if req.audio and req.audio not in st["audio"]:
+            raise HTTPException(404, "That recording is gone. Say it again.")
+        fid = None
+        if req.ask is None:
+            director.tell(st, req.text, req.audio)
+            if not st["story"]:
+                director.drop(st, [f["id"] for f in st["facts"] if f.get("kind") == "story"])
+        else:
+            try:
+                fid = director.answer(st, _director_ask(scs, req.ask), req.text, req.chip, req.audio)["id"]
+            except ValueError as e:
+                raise HTTPException(422, str(e)) from e
+        pr.director = st
+        told = (st.get("story") or {}).get("text") if req.ask is None else None
+        story_ai = bool(told) and st.get("ai") is not None and director.can_spend(st, len(director.asks(scs)))
+        if told and st.get("ai") is not None and not story_ai:
+            note = "The amount you agreed for AI in this talk is used up, so your story is kept as you told it."
+    if fid:
+        note = _director_read(pr, fid, req.ask)
+    elif story_ai:
+        try:
+            rows, usage, err = *director.read_story(scs, told), None
+        except oai.OAIError as e:
+            rows, usage, err = [], getattr(e, "usage", None), str(e)
+        with LOCK:
+            if PROJECT["p"] is pr:
+                st = director.state_of(pr)
+                director.spent(st, usage)
+                _director_event(pr, "story", usage, err)
+                if not err and (st.get("story") or {}).get("text") == told:
+                    director.story_facts(st, rows)
+                pr.director = st
+        note = f"AI couldn't read your story ({err}); it is kept as you told it." if err else None
+    with LOCK:
+        if PROJECT["p"] is not pr:
+            raise HTTPException(409, "Another video is open now.")
+        return {**_director_public(director.state_of(pr)), "note": note}
+
+
+class DirectorFollowReq(BaseModel):
+    ask: str
+    text: str = ""       # empty: she passed on the follow-up
+
+
+@app.post("/api/director/follow")
+def api_director_follow(req: DirectorFollowReq) -> dict:
+    """What she said to the one more thing the model asked (or that she
+    passed on it). Her words join her answer; the model reads the whole of
+    it once more, and asks nothing further."""
+    with LOCK:
+        st, scs, _shots = _director_now()
+        pr = PROJECT["p"]
+        q = _director_ask(scs, req.ask)
+        f = next((x for x in st["facts"] if x.get("ask") == q["id"]), None)
+        if f is None:
+            raise HTTPException(404, "That answer is gone.")
+        try:
+            said = director.follow_up(f, req.text)
+        except ValueError as e:
+            raise HTTPException(409, str(e)) from e
+        pr.director = st
+        fid = f["id"]
+    note = _director_read(pr, fid, req.ask) if said else None
+    with LOCK:
+        if PROJECT["p"] is not pr:
+            raise HTTPException(409, "Another video is open now.")
+        return {**_director_public(director.state_of(pr)), "note": note}
+
+
+class DirectorSkipReq(BaseModel):
+    ask: str
+
+
+@app.post("/api/director/skip")
+def api_director_skip(req: DirectorSkipReq) -> dict:
+    with LOCK:
+        st, scs, _shots = _director_now()
+        q = _director_ask(scs, req.ask)
+        director.drop(st, [f["id"] for f in st["facts"] if f.get("ask") == q["id"]])
+        if q["id"] not in st["skipped"]:
+            st["skipped"].append(q["id"])
+        return _director_public(st)
+
+
+class DirectorFactReq(BaseModel):
+    text: str | None = None
+    means: dict | None = None     # {} clears what the rules read into her words
+    line: str | None = None       # "" = don't put the words AI picked on screen
+    use_voice: bool | None = None  # her own recording in the finished video: only ever set by her
+
+
+@app.post("/api/director/facts/{fid}")
+def api_director_fact(fid: str, req: DirectorFactReq) -> dict:
+    with LOCK:
+        st, _scs, _shots = _director_now()
+        f = next((x for x in st["facts"] if x["id"] == fid), None)
+        if f is None:
+            raise HTTPException(404, "no such answer")
+        if req.text is not None:
+            f["text"] = " ".join(req.text.split())[:600]
+        if req.means is not None:
+            f["means"] = {k: v for k, v in req.means.items() if k in ("highlight", "leave_out", "ending") and v}
+            f["read"] = "you"      # her own word on it: a later reading (rules or AI) leaves it be
+        if req.line is not None:
+            f["line"] = director._within(req.line, director.said_of(f))     # only ever words of hers
+        if req.use_voice is not None:
+            if not f.get("audio"):
+                raise HTTPException(409, "That answer was typed, so there's no recording to use.")
+            f["audio"]["use"] = bool(req.use_voice)
+            f["audio"]["approved_at"] = time.time() if req.use_voice else None
+        return _director_public(st)
+
+
+@app.delete("/api/director/facts/{fid}")
+def api_director_fact_drop(fid: str) -> dict:
+    with LOCK:
+        st, _scs, _shots = _director_now()
+        director.drop(st, [fid])
+        return _director_public(st)
+
+
+@app.delete("/api/director")
+def api_director_forget() -> dict:
+    """Everything she said about this video, gone, recordings included."""
+    with LOCK:
+        st, _scs, _shots = _director_now()
+        return _director_public(director.forget(st))
+
+
+@app.post("/api/director/voice")
+async def api_director_voice(request: Request) -> dict:
+    """A spoken answer (hold to talk): kept in the project's own folder,
+    heard on this Mac, and handed back as words for her to read and
+    confirm. It is not an answer yet, and it is never part of the video
+    unless she later says so for that answer. Where there's no recogniser
+    the reply says so and she types instead; the recording isn't kept."""
+    pr = PROJECT["p"]
+    if pr is None:
+        raise HTTPException(409, "Open a project first.")
+    mime = (request.headers.get("x-type") or request.headers.get("content-type") or "").split(";")[0].strip().lower()
+    ext = TAKE_EXT.get(mime) or (Path(unquote(request.headers.get("x-relpath", ""))).suffix.lower() or ".webm")
+    loc = request.headers.get("x-locale") or "en-US"
+    if loc not in speech.LOCALES:
+        raise HTTPException(422, "the language is en-US or zh-CN")
+    folder = pj.folder(pr.id) / "director"
+    folder.mkdir(parents=True, exist_ok=True)
+    aid = uuid.uuid4().hex[:8]
+    raw = folder / f"said-{aid}{ext}"
+    with open(raw, "wb") as fh:
+        async for chunk in request.stream():
+            fh.write(chunk)
+    wav = raw.with_suffix(".wav")
+    p = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(raw), "-vn", "-ac", "1", "-ar", str(speech.SR),
+                        "-c:a", "pcm_s16le", str(wav)], capture_output=True, text=True)
+    dur = voiceover.duration_of(str(wav)) if p.returncode == 0 else 0.0
+
+    def gone() -> None:
+        raw.unlink(missing_ok=True)
+        wav.unlink(missing_ok=True)
+    if dur < MIN_TAKE_S:
+        gone()
+        raise HTTPException(400, "That was too short to hear — hold the button while you talk.")
+    rec = {"id": "dr" + hashlib.sha1(str(wav).encode()).hexdigest()[:10], "name": raw.name, "path": str(wav), "duration": dur}
+    try:
+        rows = await asyncio.get_running_loop().run_in_executor(None, speech.transcribe, rec, loc)
+    except speech.SpeechError as e:
+        gone()
+        raise HTTPException(409, f"{e} Type your answer instead.") from e
+    text = " ".join(r.get("text", "").strip() for r in rows).strip()
+    if not text:
+        gone()
+        raise HTTPException(409, "Nothing was heard in that. Say it again, or type it.")
+    with LOCK:
+        if PROJECT["p"] is not pr:
+            gone()
+            raise HTTPException(409, "Another video is open now.")
+        st = director.state_of(pr)
+        # one unconfirmed recording at a time: an earlier one she didn't keep goes
+        for old in st["audio"].values():
+            director._unlink(old.get("path"), old.get("raw"))
+        st["audio"] = {aid: {"id": aid, "path": str(wav), "raw": str(raw), "seconds": round(dur, 2), "text": text,
+                             "rows": rows, "locale": loc}}
+        pr.director = st
+        return {"audio": aid, "text": text, "seconds": round(dur, 2)}
+
+
+VOICES_TEXT = "Your voice, from our talk"
+
+
+def _director_voices(st: dict, scs: list) -> tuple[list[dict], list[str], list[str]]:
+    """The spoken answers she approved, as ops on the board as it is: each
+    recording on its own strip where its scene starts in the edit, with what
+    she said as subtitles. -> (ops, placed fact ids, what couldn't be placed)."""
+    tl = timeline.build(SESSION.board, CLIPS, None)
+    ops_: list[dict] = []
+    placed: list[str] = []
+    missed: list[str] = []
+    takes = []
+    for f in st["facts"]:
+        a = f.get("audio") or {}
+        if not a.get("use"):
+            continue
+        cs = set(director.clips_of(f, scs))
+        it = next((x for x in tl["items"] if x["kind"] == "shot" and x.get("clip_id") in cs), None)
+        if it is None or not os.path.isfile(a.get("path", "")):
+            missed.append(f["id"])
+            continue
+        takes.append(voiceover.take(len(takes) + 1, a.get("rows") or [], float(it["seq_start"]), float(a["seconds"]),
+                                    a["path"], a.get("raw")))
+        placed.append(f["id"])
+    if takes:
+        script = voiceover.script_of_takes(takes)
+        caps, _doubted = voiceover.caption_ops(script)
+        ops_ = voiceover.strip_ops(script) + caps
+    return ops_, placed, missed
+
+
+# --------------------------------------------------------------------------
+# match my clips: each shot toward the rest of its own scene, on her yes (match.py)
+# --------------------------------------------------------------------------
+
+MATCH_TEXT = "Matched your clips"
+
+
+class MatchReq(BaseModel):
+    strength: float = 1.0       # the tab's slider: 0 = leave them, 1 = as far as it goes
+
+
+def _match_proposal(strength: float) -> tuple[dict, list[dict]]:
+    if not SESSION.board:
+        raise HTTPException(409, "There's no video to match yet.")
+    items = timeline.layout(SESSION.board)
+    prop = match.propose(items, CLIPS, strength)
+    cat = CATALOG["cat"]
+    for r in prop["shots"]:
+        sh = cat.shots.get(r["shot_id"] or "")
+        r["thumb"] = sh.thumb if sh else ""
+    return prop, items
+
+
+@app.post("/api/match/preview")
+def api_match_preview(req: MatchReq | None = None) -> dict:
+    """What matching would change, shot by shot, with the readings behind
+    each. Changes nothing; free; no model."""
+    with LOCK:
+        prop, items = _match_proposal((req or MatchReq()).strength)
+        return {**prop, "matched": sum(1 for it in items if it.get("tone")), "would": match.say(prop)}
+
+
+@app.post("/api/match")
+def api_match(req: MatchReq | None = None) -> dict:
+    """Her yes: the proposal lands as one undoable turn. A shot matched
+    before and now inside the tolerance goes back to as filmed."""
+    with LOCK:
+        prop, items = _match_proposal((req or MatchReq()).strength)
+        want = {r["key"] for r in prop["shots"]}
+        ops_ = match.ops(prop) + [{"op": "set_shot", "shot": it["key"], "tone": None}
+                                  for it in items if it.get("tone") and it["key"] not in want]
+        if not ops_:
+            raise HTTPException(409, match.say(prop))
+        SESSION.add({"kind": "direct", "text": MATCH_TEXT, "ops": ops_, "reply": match.say(prop)}, CATALOG["cat"], _make_proposals)
+        if PROJECT["p"] is not None:
+            # the record the limits will be set from: what was proposed, with its readings
+            PROJECT["p"].events.append({"kind": "match", "at": time.time(), "strength": prop["strength"], "shots": len(prop["shots"]),
+                                        "same": prop["same"], "unread": prop["unread"], "alone": prop["alone"], "scenes": prop["scenes"],
+                                        "rows": [{"key": r["key"], "tone": r["tone"], "before": r["before"], "target": r["target"]}
+                                                 for r in prop["shots"]]})
+        return _session()
+
+
+@app.post("/api/match/clear")
+def api_match_clear() -> dict:
+    """Every shot back to as filmed, as one turn."""
+    with LOCK:
+        if not SESSION.board:
+            raise HTTPException(409, "There's no video yet.")
+        toned = [it["key"] for it in timeline.layout(SESSION.board) if it.get("tone")]
+        if not toned:
+            raise HTTPException(409, "No shot is matched.")
+        SESSION.add({"kind": "direct", "text": "Took the match off", "ops": [{"op": "set_shot", "shot": k, "tone": None} for k in toned],
+                     "reply": f"{len(toned)} shot{'s' * (len(toned) != 1)} back to how {'it was' if len(toned) == 1 else 'they were'} filmed."},
+                    CATALOG["cat"], _make_proposals)
+        return _session()
+
+
+# --------------------------------------------------------------------------
+# the review pass: watch it once and say what should change (review.py)
+# --------------------------------------------------------------------------
+
+REVIEW_TEXT = "Review note: "
+
+
+def _review_brief() -> dict | None:
+    pr = PROJECT["p"]
+    if pr is None:
+        return None
+    cur = review.state_of(pr).get("pass")
+    return {"open": cur is not None, "queued": sum(1 for n in (cur or {}).get("notes", []) if n["state"] == "queued")}
+
+
+def _review_now() -> tuple[dict, list[dict]]:
+    pr = PROJECT["p"]
+    if pr is None:
+        raise HTTPException(409, "Open a project first.")
+    if not SESSION.board:
+        raise HTTPException(409, "There's no video to watch yet.")
+    return review.state_of(pr), timeline.layout(SESSION.board)
+
+
+def _review_price(st: dict, items: list[dict]) -> dict:
+    """What applying the queue would cost, before anything is sent: the
+    notes a rule can do are free; each of the others is one chat message
+    about its moment. Never calls a model."""
+    cur = st.get("pass") or {"notes": []}
+    live = [n for n in cur["notes"] if n["state"] == "queued" and review.locate(n["target"], items) is not None]
+    n_ai = sum(1 for n in live if review.needs(n) == "ai")
+    who = llm.chat_provider()
+    if not who or not n_ai:
+        return {"provider": who, "ai": n_ai, "free": len(live) - n_ai, "usd": [0.0, 0.0], "per": [0.0, 0.0]}
+    est = llm.estimate(_prompt_chars() + 900, True)
+    lo, hi = est["usd"]
+    return {"provider": who, "model": est["model"], "ai": n_ai, "free": len(live) - n_ai,
+            "usd": [round(lo * n_ai, 4), round(hi * n_ai, 4)], "per": [lo, hi]}
+
+
+def _review_public(st: dict, items: list[dict] | None = None) -> dict:
+    pr = PROJECT["p"]
+    pr.review = st
+    items = timeline.layout(SESSION.board) if items is None else items
+    return {"review": review.public(st, items), "price": _review_price(st, items),
+            "can_hear": _capabilities().get("speech", False), "version": _version()}
+
+
+@app.get("/api/review")
+def api_review() -> dict:
+    with LOCK:
+        st, items = _review_now()
+        return _review_public(st, items)
+
+
+@app.post("/api/review/start")
+def api_review_start() -> dict:
+    """Begin watching: notes are taken against this version of the edit.
+    A pass with notes still waiting is picked up again, not thrown away."""
+    with LOCK:
+        st, items = _review_now()
+        review.start(st, _version()["rev"])
+        return _review_public(st, items)
+
+
+class ReviewNoteReq(BaseModel):
+    text: str
+    t0: float                 # the edit second she began to type (or speak)
+    t1: float | None = None
+
+
+@app.post("/api/review/note")
+def api_review_note(req: ReviewNoteReq) -> dict:
+    """A typed note, about what was on screen when she started typing."""
+    with LOCK:
+        st, items = _review_now()
+        try:
+            review.add(st, req.text, req.t0, req.t1, items)
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from e
+        return _review_public(st, items)
+
+
+@app.post("/api/review/voice")
+async def api_review_voice(request: Request) -> dict:
+    """A spoken note (hold to talk while the video plays): heard on this
+    Mac and written down as a note about the second she began to speak
+    (`x-t0`). The recording is deleted as soon as it is heard, whatever
+    happens: what is said while reviewing is never narration and never in
+    the video. No recogniser here: said so, and she types instead."""
+    pr = PROJECT["p"]
+    if pr is None:
+        raise HTTPException(409, "Open a project first.")
+    try:
+        t0 = max(0.0, float(request.headers.get("x-t0") or 0.0))
+        t1 = float(request.headers.get("x-t1") or t0)
+    except ValueError as e:
+        raise HTTPException(400, "x-t0 is the second you began to speak") from e
+    mime = (request.headers.get("x-type") or request.headers.get("content-type") or "").split(";")[0].strip().lower()
+    ext = TAKE_EXT.get(mime) or ".webm"
+    loc = request.headers.get("x-locale") or "en-US"
+    if loc not in speech.LOCALES:
+        raise HTTPException(422, "the language is en-US or zh-CN")
+    tmp = Path(tempfile.mkdtemp(prefix="vibecut-review-"))
+    raw, wav = tmp / f"note{ext}", tmp / "note.wav"
+    rid = "rv" + uuid.uuid4().hex[:10]
+    try:
+        with open(raw, "wb") as fh:
+            async for chunk in request.stream():
+                fh.write(chunk)
+        p = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(raw), "-vn", "-ac", "1", "-ar", str(speech.SR),
+                            "-c:a", "pcm_s16le", str(wav)], capture_output=True, text=True)
+        dur = voiceover.duration_of(str(wav)) if p.returncode == 0 else 0.0
+        if dur < MIN_TAKE_S:
+            raise HTTPException(400, "That was too short to hear — hold the button while you talk.")
+        rec = {"id": rid, "name": raw.name, "path": str(wav), "duration": dur}
+        try:
+            rows = await asyncio.get_running_loop().run_in_executor(None, speech.transcribe, rec, loc)
+        except speech.SpeechError as e:
+            raise HTTPException(409, f"{e} Type your note instead.") from e
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+        shutil.rmtree(indexer.clip_dir(rid), ignore_errors=True)    # the recogniser's own copy of this take goes too
+    text = " ".join(r.get("text", "").strip() for r in rows).strip()
+    if not text:
+        raise HTTPException(409, "Nothing was heard in that. Say it again, or type it.")
+    with LOCK:
+        if PROJECT["p"] is not pr:
+            raise HTTPException(409, "Another video is open now.")
+        st, items = _review_now()
+        if st.get("pass") is None:
+            review.start(st, _version()["rev"])
+        review.add(st, text, t0, t1, items, said="spoken")
+        return {**_review_public(st, items), "heard": text}
+
+
+class ReviewEditReq(BaseModel):
+    text: str | None = None
+    scope: str | None = None      # shot | previous | next | scene | video: what it is about, as she corrects it
+
+
+def _review_note(st: dict, nid: str) -> dict:
+    n = next((x for x in (st.get("pass") or {}).get("notes", []) if x["id"] == nid), None)
+    if n is None:
+        raise HTTPException(404, "That note is gone.")
+    return n
+
+
+@app.post("/api/review/notes/{nid}")
+def api_review_edit(nid: str, req: ReviewEditReq) -> dict:
+    with LOCK:
+        st, items = _review_now()
+        n = _review_note(st, nid)
+        if n["state"] != "queued":
+            raise HTTPException(409, "That note was already dealt with.")
+        if req.text is not None:
+            text = " ".join(req.text.split())[:review.NOTE_CHARS]
+            if not text:
+                raise HTTPException(422, "A note needs words. Remove it instead.")
+            n["text"] = text
+        if req.scope is not None:
+            try:
+                review.retarget(n, req.scope, items)
+            except ValueError as e:
+                raise HTTPException(422, str(e)) from e
+        return _review_public(st, items)
+
+
+@app.delete("/api/review/notes/{nid}")
+def api_review_drop(nid: str) -> dict:
+    with LOCK:
+        st, items = _review_now()
+        _review_note(st, nid)
+        st["pass"]["notes"] = [x for x in st["pass"]["notes"] if x["id"] != nid]
+        return _review_public(st, items)
+
+
+class ReviewApplyReq(BaseModel):
+    ai_ok: float | None = None    # the most the queue's AI notes may cost, as the button showed; None = only what's free
+
+
+@app.post("/api/review/apply")
+def api_review_apply(req: ReviewApplyReq | None = None) -> dict:
+    """Apply the queue, in the video's order, each note as its own
+    undoable turn. A note finds its shot again by what it is (review.locate)
+    however the edit has moved under it; one whose shot is gone is skipped
+    and says so. Runs as a job: GET /api/review shows where it is."""
+    ai_ok = req.ai_ok if req else None
+    with LOCK:
+        st, items = _review_now()
+        cur = st.get("pass")
+        if cur is None or not any(n["state"] == "queued" for n in cur["notes"]):
+            raise HTTPException(409, "There are no notes waiting.")
+        if (cur.get("job") or {}).get("state") == "running":
+            return _review_public(st, items)
+        order = [n["id"] for n in sorted(cur["notes"], key=lambda n: n["t0"]) if n["state"] == "queued"]
+        cur["job"] = {"state": "running", "done": 0, "total": len(order), "spent": 0.0}
+        pr, sess = PROJECT["p"], SESSION
+        pr.review = st
+        out = _review_public(st, items)
+
+    def one(nid: str) -> None:
+        with LOCK:
+            if PROJECT["p"] is not pr or SESSION is not sess:
+                raise RuntimeError("another video was opened")
+            st = review.state_of(pr)
+            job = st["pass"]["job"]
+            n = next((x for x in st["pass"]["notes"] if x["id"] == nid), None)
+            if n is None or n["state"] != "queued":
+                return
+            items = timeline.layout(SESSION.board)
+            where = review.locate(n["target"], items)
+            if where is None:
+                n["state"], n["reason"] = "skipped", "Its shot isn't in the video any more."
+                return
+            got = review.plain(n, where, overlays.resolve(SESSION.board), SESSION.board)
+            if got is not None:
+                ops, said = got
+                if ops:
+                    t = SESSION.add({"kind": "direct", "text": REVIEW_TEXT + n["text"][:80], "ops": ops, "reply": said},
+                                    CATALOG["cat"], _make_proposals)
+                    if t.skipped and len(t.skipped) >= len(ops):
+                        # the board refused it (a scene she locked stays as she left it): said, not claimed
+                        n["state"], n["turn"] = "skipped", t.id
+                        n["reason"] = t.skipped[0][:1].upper() + t.skipped[0][1:] + "."
+                    else:
+                        n["state"], n["turn"], n["reply"] = "applied", t.id, said
+                else:
+                    n["state"], n["reason"] = "skipped", said
+                return
+            who = llm.chat_provider()
+            if not who or ai_ok is None:
+                n["state"] = "kept"
+                n["reason"] = ("It needs AI to read it. It stays here as a note: click it to go to that moment."
+                               if not who else "Kept as a note: AI wasn't asked for this pass.")
+                return
+            per_hi = llm.estimate(_prompt_chars() + 900, True)["usd"][1]
+            if job["spent"] + per_hi > ai_ok + 1e-9:
+                n["state"], n["reason"] = "kept", "Kept as a note: the amount you agreed for this pass is used up."
+                return
+            mid = None if n["target"]["kind"] == "video" else (where["a"] + min(0.5, (where["b"] - where["a"]) / 2))
+            context, image = _target(mid)
+            asked = llm.prepare(review.message(n, where), CATALOG["cat"], SESSION, PREFS.for_model(), moment=context)
+        try:
+            ans = llm.ask(asked, image, who)
+        except llm.LLMError as e:
+            with LOCK:
+                paid = _chat_spent({"usage": e.usage or {}}, "review") or 0.0
+                job["spent"] = round(job["spent"] + paid, 4)
+                n["state"], n["reason"] = "failed", f"AI couldn't answer ({e}). It stays here as a note."
+            return
+        with LOCK:
+            cost = _chat_spent(ans, "review") or 0.0
+            job["spent"] = round(job["spent"] + cost, 4)
+            if PROJECT["p"] is not pr or SESSION is not sess:
+                raise RuntimeError("another video was opened")
+            if ans.get("error"):
+                n["state"], n["reason"] = "failed", str(ans["error"])
+                return
+            ops = [o for o in ans.get("ops", []) if o.get("op") != "choose_option"]     # a note about this edit never starts a new one
+            ops = llm.expand(ops, SESSION.board, CATALOG["cat"], SESSION.proposals)
+            if not ops:
+                n["state"] = "kept"
+                n["reply"] = ans.get("question") or ans.get("reply") or ""
+                n["reason"] = "AI changed nothing for this one. It stays here as a note."
+                return
+            t = SESSION.add({"kind": "chat", "text": REVIEW_TEXT + n["text"], "ops": ops, "reply": ans.get("reply", ""),
+                             "cost": cost}, CATALOG["cat"], _make_proposals)
+            if t.skipped and len(t.skipped) >= len(ops):
+                n["state"], n["turn"] = "skipped", t.id
+                n["reason"] = t.skipped[0][:1].upper() + t.skipped[0][1:] + "."
+            else:
+                n["state"], n["turn"], n["reply"] = "applied", t.id, ans.get("reply", "")
+
+    def run() -> None:
+        try:
+            for nid in order:
+                one(nid)
+                with LOCK:
+                    if PROJECT["p"] is pr:
+                        review.state_of(pr)["pass"]["job"]["done"] += 1
+                _save()
+        except RuntimeError:
+            pass
+        finally:
+            with LOCK:
+                if PROJECT["p"] is pr and (review.state_of(pr).get("pass") or {}).get("job"):
+                    review.state_of(pr)["pass"]["job"]["state"] = "done"
+            _save()
+
+    threading.Thread(target=run, daemon=True, name="review-apply").start()
+    return out
+
+
+@app.post("/api/review/done")
+def api_review_done() -> dict:
+    """Stop reviewing. What became of the notes is kept as counts with the
+    video (how many, applied, kept, how many she had to point elsewhere)."""
+    with LOCK:
+        st, items = _review_now()
+        row = review.finish(st)
+        pr = PROJECT["p"]
+        pr.review = st
+        if row and row["notes"]:
+            pr.events.append({"kind": "review", "at": time.time(), **{k: v for k, v in row.items() if k not in ("id", "at")}})
+        return _review_public(st, items)
 
 
 # --------------------------------------------------------------------------
@@ -1656,7 +2583,15 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
         own = musiclib.STATE["tracks"] if musiclib.STATE["status"] == "ready" else None
         clips = dict(CLIPS)
         cut_now = cut.for_story(PLAN["plan"])
-        remembered = defaults.get()
+        # scenes she locked stay as they are: the new cut is made from the rest of
+        # the footage and is shorter by what they already hold (scenes.carry puts them back)
+        held = scenes.kept(SESSION.board)
+        if held["ids"]:
+            if not (set(clips) - set(cut_now[0]) - held["clips"]):
+                raise HTTPException(409, "Every clip is in a scene you locked, so there is nothing to make again. "
+                                         "Unlock a scene first (Scenes, above the timeline).")
+            cut_now = (set(cut_now[0]) | held["clips"], cut_now[1])
+        remembered = dna.allowed(defaults.get())
         # the creator's habits, from every video so far (habits.py): a nudge
         # on the picks, the music switch's default, their own phrasing
         hab = habits.derive(pj.list_all())
@@ -1668,17 +2603,26 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
         found = places.lookup([c.get("gps") for c in CLIPS.values()])
         # the creator's own picks follow them to the next video (defaults.py, layer 1)
         defaults.note(format=style.get("format"), look=style.get("look"), music="on" if want_music else "off",
-                      vibe=style.get("vibe") or None)
+                      vibe=style.get("vibe") or None, dna=style.get("dna") or None)
         vibe_fp = vibes.fingerprint_for(style.get("vibe"))
+        # the creator's own style (dna.py): each group from the source they chose for it, laid over the
+        # fingerprint; its dress rides on the Make turn below, as a recipe's does
+        mine = dna.style_of(style.get("dna"), getattr(pr, "id", None), PREFS)
         # a saved recipe (recipes.py) also brings its dress and the creator's lines
         recipe = recipes.get(style.get("vibe")) if str(style.get("vibe") or "").startswith(recipes.PREFIX) else None
-        phrasing = list(dict.fromkeys(recipes.phrasing(recipe) + habits.phrases()))
+        phrasing = list(dict.fromkeys(recipes.phrasing(recipe) + (mine["phrasing"] if mine else []) + habits.phrases()))
         try:
             prof = (json.loads(defaults.SETTINGS.read_text()).get("profile") or {}).get("value")
         except (OSError, ValueError):
             prof = None
         taste = make.taste_text(prof, PREFS.for_model())
         caption_style = {k: remembered[f"caption_{k}"] for k in ("template", "enter") if remembered.get(f"caption_{k}")}
+        # what she said about this footage (director.py): it outranks the measurements
+        d_state = director.state_of(pr)
+        d_shots = director.shots_of(clips, cut_now)
+        d_scenes = director.scenes(clips, cut_now, found, d_shots)
+        told = director.effects(d_state, d_scenes, d_shots, ai=bool(req and req.ai_ok is not None and oai.enabled()))
+        told["lift"] = director.HIGHLIGHT_LIFT
 
     def on_done(job: make.Job) -> None:
         with LOCK:
@@ -1691,7 +2635,29 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
                     musiclib.STATE["tracks"].append(t)
                 musiclib.use(t.id)
             ops_ = list(job.result["ops"])
-            if caption_style:
+            if not (job.result.get("ai") or {}).get("chapters") and ops_ and isinstance(ops_[0].get("snapshot"), dict):
+                # parts go by the names the Director gave their scenes (AI chapters name their own)
+                ops_[0] = {**ops_[0], "snapshot": copy.deepcopy(ops_[0]["snapshot"])}
+                scenes.name_parts(ops_[0]["snapshot"], d_scenes)
+            kept_names: list[str] = []
+            if bd.locked(SESSION.board):
+                try:
+                    ops_, kept_names = scenes.carry(SESSION.board, ops_, CATALOG["cat"])
+                except scenes.CantKeep as e:
+                    # said plainly, and nothing changes: no turn is added
+                    job.stage, job.error = "error", f"Couldn't make it again: {e}. Nothing was changed."
+                    return
+            made_n = len(ops_)
+            if mine:
+                # their style, on the board those ops make: what it asks not to have added taken out, then its
+                # captions, transitions, effect and borrowed grade put on; same turn, same Undo
+                own_, worn, why_not = dna.dress(mine, ops_, lambda o: bd.applied(SESSION.board, o, CATALOG["cat"], SESSION.proposals),
+                                                CATALOG["cat"], style.get("format") == "wide")
+                job.result["ops"], ops_ = own_, own_ + worn
+                made_n = len(own_)       # what her style put on is extra to the cut itself, like a recipe's dress
+                job.result["reply"] += (" In your style." if mine["id"] == dna.CURRENT else f" In your style ({mine['name']}).") \
+                    + "".join(" " + w for w in why_not)
+            elif caption_style:
                 ops_.append({"op": "overlay_style", **caption_style, "source": "defaults"})   # as last time
             if recipe:
                 # its caption style, its transition and its effect, on the board those ops make; same turn, same Undo
@@ -1706,17 +2672,29 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
                 due = habits.used([h["id"] for h in acted])
                 for h in due:
                     habits.mark_offered(h["id"])
+            # what the talk changed, said plainly; a line of hers the cut has no room for isn't claimed
+            on_board = {e["id"].split(":")[0] for bt in job.result["ops"][0]["snapshot"]["beats"] for e in bt["shots"] if e.get("id")}
+            heard = [x for x in told["said"] if not x.startswith("“")] + [
+                f"“{line}” is on screen." for line in dict.fromkeys(told["lines"].values())
+                if any(c in on_board for c, l in told["lines"].items() if l == line)]
+            kept_said = ""
+            if kept_names:
+                kept_said = (" Kept " + overlays.what_list([f"“{n_}”" for n_ in kept_names]) + " as you locked "
+                             + ("it" if len(kept_names) == 1 else "them") + " and cut the rest around "
+                             + ("it." if len(kept_names) == 1 else "them."))
             made_turn = SESSION.add({"kind": "direct", "text": MAKE_TEXT, "ops": ops_,
-                                     "reply": job.result["reply"] + (" " + said if said else "")},
+                                     "reply": job.result["reply"] + kept_said + (" " + said if said else "")
+                                              + (" From what you told me: " + " ".join(heard) if heard else "")},
                                     CATALOG["cat"], _make_proposals)
             # the songs to swap between (songs.py), and what a remake on another one needs
             _songs_set(mx, job.result.get("remake"), made_turn.id, style.get("look"), style.get("format", "tall"),
-                       extra=ops_[len(job.result["ops"]):])
+                       extra=ops_[made_n:])
             # "which do you like better?" (prefer.py): the versions the taste model weighed
             pick_ = job.result.get("taste_pick") or {}
             PREFER["deck"] = (prefer.Deck(job.result["deck"], pick_, made_turn.id, getattr(PROJECT["p"], "id", None),
-                                          extra=ops_[len(job.result["ops"]):])
-                              if job.result.get("deck") and len(pick_.get("specs") or []) > 1 else None)
+                                          extra=ops_[made_n:])
+                              # a version one change apart is a whole new cut: not offered around a locked scene
+                              if job.result.get("deck") and len(pick_.get("specs") or []) > 1 and not kept_names else None)
             if job.result.get("check"):
                 _check_landed(job.result["check"], PROJECT["p"], "make")     # its fixes undo on their own
             if style.get("format", "tall") != "short" and not job.result["fp"].get("refs_used") and SESSION.board:
@@ -1729,7 +2707,17 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
                                     CATALOG["cat"], _make_proposals)
                 except Exception as e:  # noqa: BLE001 -- a nudge that fails leaves the cut as made
                     job.result.setdefault("notes", []).append(f"no nudge: {e}")
-            _from_profile(True, about)      # its own Undo, like the check
+            if not mine:                    # a chosen style already says how the video starts
+                _from_profile(True, about)      # its own Undo, like the check
+            if told["voices"] and SESSION.board:
+                # her own recordings, only the ones she approved, as a turn she can undo on its own
+                v_ops, placed, missed = _director_voices(d_state, d_scenes)
+                if v_ops:
+                    SESSION.add({"kind": "direct", "text": VOICES_TEXT, "ops": v_ops,
+                                 "reply": (f"{len(placed)} of your answers play in your own voice, each where its scene starts, "
+                                           "with the music lowered under it. You approved each one; Undo takes them out."
+                                           + (f" {len(missed)} couldn't be placed: that scene isn't in this cut." if missed else ""))},
+                                CATALOG["cat"], _make_proposals)
             pr_ = PROJECT["p"]
             if pr_ is not None and pr_.brief:
                 # the chips read the brief: after Make it must describe the cut, not the guess
@@ -1744,6 +2732,11 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
                 PROJECT["p"].events.append({"kind": "make", "at": time.time(), "music": bool(mx),
                                             "seconds": round(job.result["plan"].duration, 1),
                                             "ai": job.result.get("ai"),
+                                            # the talk behind this cut, to compare guided against unguided (the brief, 19)
+                                            "director": {"mode": d_state["mode"], "facts": len(d_state["facts"]),
+                                                         "skipped": len(d_state["skipped"]), "story": bool(d_state["story"]),
+                                                         "highlight": bool(told["boost"]), "left_out": len(told["skip"]),
+                                                         "lines": len(set(told["lines"].values())), "voices": len(told["voices"])},
                                             "elapsed": round(time.time() - job.started, 1)})
         _save()
 
@@ -1753,7 +2746,8 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
     # the AI plans this edit only when it is switched on and the creator went
     # ahead having seen what it would cost (/api/make/estimate); a chosen vibe
     # sets the cut itself, so it never spends then
-    use_ai = bool(req and req.ai_ok is not None and oai.enabled() and not vibe_fp)
+    use_ai = bool(req and req.ai_ok is not None and oai.enabled() and not vibe_fp
+                  and not (mine and mine["shape"].get("refs_used")))
 
     def check_made(ops_: list[dict], period: float | None) -> dict:
         # the finished cut as it will land, worked out on a copy of the log (the price shown covered this look)
@@ -1761,16 +2755,23 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
             trial = bd.Session()
             trial.turns = copy.deepcopy(SESSION.turns)
             trial._next = SESSION._next
-            trial.add({"kind": "direct", "text": MAKE_TEXT, "ops": copy.deepcopy(ops_)}, CATALOG["cat"], _make_proposals)
+            ops_c = copy.deepcopy(ops_)
+            try:
+                ops_c, _kept = scenes.carry(SESSION.board, ops_c, CATALOG["cat"])    # as it will land, locked scenes in
+            except scenes.CantKeep:
+                pass
+            trial.add({"kind": "direct", "text": MAKE_TEXT, "ops": ops_c}, CATALOG["cat"], _make_proposals)
             board_, cat_, clips_ = trial.board, CATALOG["cat"], dict(CLIPS)
         return _check(board_, cat_, clips_, style.get("format", "tall"), float(style.get("seconds") or 60.0), period)
 
     job = make.start(clips, cut_now, style.get("format", "tall"), style.get("pace", "balanced"),
-                     style.get("look"), about, float(style.get("seconds") or 60.0), own, None, None, on_done,
+                     style.get("look"), about,
+                     max(scenes.MIN_REMAKE_S, float(style.get("seconds") or 60.0) - held["seconds"]), own, None, None, on_done,
                      want_music=want_music, register=register, vibe=vibe_fp, taste=taste,
-                     bias=h_bias, found=found, phrasing=phrasing,
+                     bias=h_bias, found=found, phrasing=phrasing, told=told,
                      use_ai=use_ai, check=check_made if use_ai else None,
-                     want_sfx=remembered.get("sfx", "on") != "off")
+                     want_sfx=remembered.get("sfx", "on") != "off" and not (mine and mine["sfx"] is False),
+                     shape=dna.shape_for(mine))
     return job.public()
 
 
@@ -2510,25 +3511,249 @@ def api_brief_questions(req: QuestionsReq) -> dict:
 # --------------------------------------------------------------------------
 
 class VoiceoverReq(BaseModel):
-    text: str
+    text: str | None = None      # the subtitles (.srt / .vtt) or the script itself
+    path: str | None = None      # a recording on this Mac (from /api/voiceover/upload or a picked file)
+    locale: str | None = None    # en-US / zh-CN; else read from the brief (subtitles.locale_for)
+
+
+VOICE_NAME = "Your voiceover"
+
+
+@app.post("/api/voiceover/upload")
+async def api_voiceover_upload(request: Request) -> dict:
+    """Raw-body upload of the creator's recording (any audio or video file
+    ffmpeg reads sound from). Kept under the cache so the strip plays after
+    a restart."""
+    name = Path(unquote(request.headers.get("x-relpath", ""))).name or "voiceover"
+    if Path(name).suffix.lower() not in voiceover.AUDIO_EXT:
+        raise HTTPException(400, "a recording: .m4a, .mp3, .wav, .aiff, .caf, .mp4 or .mov")
+    d = UPLOADS / "voiceover" / uuid.uuid4().hex[:8]
+    d.mkdir(parents=True, exist_ok=True)
+    dest = d / name
+    with open(dest, "wb") as fh:
+        async for chunk in request.stream():
+            fh.write(chunk)
+    dur = voiceover.duration_of(str(dest))
+    if dur <= 0:
+        dest.unlink(missing_ok=True)
+        raise HTTPException(400, f"{name} has no sound in it")
+    return {"path": str(dest), "duration": round(dur, 3), "name": name}
+
+
+def _hear_voiceover(path: str, locale: str) -> dict:
+    """A recording -> timed lines, by the Mac's own recogniser (speech.py).
+    Nothing leaves the Mac. Outside LOCK: it can take a while."""
+    if not os.path.isfile(path):
+        raise HTTPException(400, "that recording isn't on this Mac")
+    dur = voiceover.duration_of(path)
+    if dur <= 0:
+        raise HTTPException(400, f"{Path(path).name} has no sound in it")
+    rec = {"id": "vo" + hashlib.sha1(f"{os.path.realpath(path)}|{os.path.getsize(path)}".encode()).hexdigest()[:10],
+           "name": Path(path).name, "path": path, "duration": dur}
+    try:
+        rows = speech.transcribe(rec, locale)
+    except speech.SpeechError as e:
+        raise HTTPException(409, str(e)) from e
+    script = voiceover.from_transcript(rows, dur, path, Path(path).name)
+    if not script["lines"]:
+        raise HTTPException(409, f"Nothing was heard in {Path(path).name}. Is it the right file, and the right language?")
+    return script
+
+
+def _voiceover_snapshot(opt: dict, cur: dict | None, span: tuple[float, float] | None) -> dict:
+    """The board the voice proposal gives, keeping the creator's own work on
+    the lines a new take didn't touch: a part that already followed the same
+    line (an empty space filled from Media, a trim) keeps its shots."""
+    snap = bd.board_from_option(opt)
+    if not cur or cur.get("option") != "voice":
+        return snap
+    mine = {bt.get("line"): bt for bt in cur.get("beats", []) if bt.get("line")}
+    t = 0.0
+    for bt in snap["beats"]:
+        d = sum(bd.seq_dur(e) for e in bt["shots"])
+        a, z = t, t + d
+        t = z
+        old = mine.get(bt.get("line"))
+        if old is None:
+            continue
+        if span is not None and not (z <= span[0] + 1e-6 or a >= span[1] - 1e-6):
+            continue   # the new take re-cuts this stretch
+        if all(bd.is_gap(e) for e in old["shots"]):
+            continue   # nothing of theirs to keep
+        bt["shots"] = copy.deepcopy(old["shots"])
+        bt["id"] = old["id"]
+    return snap
+
+
+def _voiceover_turn(script: dict, how: str, span: tuple[float, float] | None = None,
+                    new_strip_only: list[dict] | None = None) -> tuple[bd.Turn, dict]:
+    """The voiceover lands as one undoable turn of ops on the working board,
+    never a regenerated one (under LOCK). With lines: the voice proposal is
+    chosen (each line holds the screen for as long as it's said; a line
+    nothing filmed shows stays an empty space), the look, caption style and
+    music the edit had stay, the narration goes on its own sound strip(s)
+    under the picture (music ducks under them), and the words go on as
+    subtitles, the doubted ones marked. Without lines (a take nothing could
+    be heard in): only the strip, on the board as it is. -> (turn, what
+    the reply can say)."""
+    before = SESSION.board or {}
+    cur = {k: v for k, v in (_direction() or {"text": ""}).items() if k != "voiceover"}
+    direction = {**cur, "voiceover": script}
+    ops: list[dict] = []
+    opt = None
+    if script.get("lines"):
+        opt = next((o for o in _make_proposals(direction)["options"] if o["key"] == "voice"), None)
+        if opt is None:
+            raise HTTPException(409, "Nothing usable was cut yet, so there's nothing to follow the voice with.")
+        ops.append({"op": "choose_option", "option": "voice", "snapshot": _voiceover_snapshot(opt, before, span)})
+        if before.get("look"):
+            ops.append({"op": "set_look", "look": before["look"]})   # the look stays
+        if before.get("overlay_style"):
+            ops.append({"op": "overlay_style", **before["overlay_style"], "source": "voiceover"})
+        if (before.get("music") or {}).get("track"):
+            m = {k: v for k, v in before["music"].items() if k != "duck"}   # the old ducks were the old cut's
+            ops.append({"op": "set_music", **m})
+        ops += voiceover.strip_ops(script)
+        caps, doubted = voiceover.caption_ops(script)
+        ops += caps
+    else:
+        if not before:
+            raise HTTPException(409, "Choose a story first.")
+        ops += new_strip_only or voiceover.strip_ops(script)
+        doubted = 0
+    n, gaps = len(script.get("lines") or []), (opt or {}).get("gaps") or []
+    empty = len({g["line"] for g in gaps})
+    info = {"lines": n, "empty": empty, "doubted": doubted, "matched": n - empty}
+    t = SESSION.add({"kind": "direct", "text": how, "ops": ops, "direction": direction}, CATALOG["cat"], _make_proposals)
+    return t, info
+
+
+def _voiceover_reply(script: dict, info: dict) -> str:
+    n, empty, doubted = info["lines"], info["empty"], info["doubted"]
+    how = {"measured": "timed from your recording", "estimated": "timed from your subtitles",
+           "text_only": "timed from the words"}[script["timing"]]
+    if script.get("recorded"):
+        how = "recorded over the picture"
+    reply = f"Your voiceover sets the time: {n} line{'s' * (n != 1)}, {how}. "
+    reply += (f"{n - empty} matched to footage; {empty} left as empty space{'s' * (empty != 1)} on the timeline — "
+              "drag a clip from Media onto each." if empty else "Every line found footage.")
+    if script.get("takes") or script["source"] == "recording":
+        reply += " Your voice plays on its own strip under the picture; music sits under it."
+    if doubted:
+        reply += f" {doubted} word{'s' * (doubted != 1)} weren't heard clearly — check them under Captions."
+    return reply
+
+
+def _voiceover_event(t: bd.Turn, script: dict, info: dict, **more) -> None:
+    pr = PROJECT["p"]
+    if pr is not None:
+        pr.events.append({"kind": "voiceover", "at": time.time(), "turn": t.id, "source": script["source"],
+                          "timing": script["timing"], "lines": info["lines"], "gaps": info["empty"],
+                          "doubted": info["doubted"], "skipped": list(t.skipped), **more})
 
 
 @app.post("/api/voiceover")
 def api_voiceover(req: VoiceoverReq) -> dict:
-    """Subtitles or a script -> a fourth proposal that follows it. Recorded
-    as a turn, so Undo takes it away again."""
+    """The creator's own narration becomes the spine of the edit: a recording
+    (heard on this Mac; elsewhere it says so and a subtitle file or the
+    script still works) or the words, as one undoable turn (_voiceover_turn).
+    No model writes or picks. A new one replaces the takes recorded in the
+    app, as it replaces any voiceover before it."""
     if not CLIPS:
         raise HTTPException(400, "drop some clips in first")
     if WORKFLOW.state not in ("story", "styling"):
         raise HTTPException(409, "Look over what was cut first — approve it, then we’ll build the story.")
-    script = voiceover.parse(req.text)
-    if not script["lines"]:
-        raise HTTPException(400, "no lines found — paste subtitles (.srt) or the script itself")
+    if req.path:
+        loc = req.locale or subtitles.locale_for((_direction() or {}).get("text", ""))
+        if loc not in speech.LOCALES:
+            raise HTTPException(422, "the language is en-US or zh-CN")
+        script = _hear_voiceover(req.path, loc)
+    elif req.text and req.text.strip():
+        script = voiceover.parse(req.text)
+        if not script["lines"]:
+            raise HTTPException(400, "no lines found — paste subtitles (.srt) or the script itself")
+    else:
+        raise HTTPException(400, "bring a recording, the subtitles or the script")
     with LOCK:
-        cur = {k: v for k, v in (_direction() or {"text": ""}).items() if k != "voiceover"}
-        what = "from subtitles" if script["timing"] == "estimated" else "timed from the words"
-        SESSION.add({"kind": "direct", "text": f"Voiceover: {len(script['lines'])} lines, {what}",
-                     "ops": [], "direction": {**cur, "voiceover": script}}, CATALOG["cat"], _make_proposals)
+        how = {"measured": "timed from your recording", "estimated": "from your subtitles",
+               "text_only": "timed from the words"}[script["timing"]]
+        t, info = _voiceover_turn(script, f"Voiceover: {len(script['lines'])} lines, {how}")
+        t.reply = _voiceover_reply(script, info)
+        _voiceover_event(t, script, info)
+        return _session()
+
+
+TAKE_EXT = {"audio/webm": ".webm", "video/webm": ".webm", "audio/ogg": ".ogg", "audio/mp4": ".m4a",
+            "audio/aac": ".aac", "audio/wav": ".wav", "audio/x-wav": ".wav", "audio/mpeg": ".mp3"}
+MIN_TAKE_S = 0.4
+
+
+@app.post("/api/voiceover/record")
+async def api_voiceover_record(request: Request) -> dict:
+    """One hold of the record button (Voiceover.tsx): the take the browser
+    recorded, spoken over the picture from edit second `x-at`. The original
+    is kept in the project's own folder and converted to the 16 kHz wav the
+    recogniser reads; then the same path as a dropped recording: heard on
+    this Mac, the lines through voiceover.py, the take on a sound strip at
+    the second it was recorded from, subtitles as heard captions, one
+    undoable turn. A take over an earlier one replaces that stretch. Where
+    there's no recogniser the take is still placed and the reply says so."""
+    if PROJECT["p"] is None:
+        raise HTTPException(409, "open a video first")
+    if WORKFLOW.state not in ("story", "styling"):
+        raise HTTPException(409, "Look over what was cut first — approve it, then we’ll build the story.")
+    try:
+        at = max(0.0, float(request.headers.get("x-at") or 0.0))
+    except ValueError as e:
+        raise HTTPException(400, "x-at is the second the take started at") from e
+    mime = (request.headers.get("x-type") or request.headers.get("content-type") or "").split(";")[0].strip().lower()
+    ext = TAKE_EXT.get(mime) or (Path(unquote(request.headers.get("x-relpath", ""))).suffix.lower() or ".webm")
+    loc = request.headers.get("x-locale") or subtitles.locale_for((_direction() or {}).get("text", ""))
+    if loc not in speech.LOCALES:
+        raise HTTPException(422, "the language is en-US or zh-CN")
+    pr = PROJECT["p"]
+    folder = pj.folder(pr.id) / "voiceover"
+    folder.mkdir(parents=True, exist_ok=True)
+    n = sum(1 for e in pr.events if e.get("kind") == "voiceover" and e.get("how") == "recorded") + 1
+    raw = folder / f"take-{n:03d}-{uuid.uuid4().hex[:6]}{ext}"
+    with open(raw, "wb") as fh:
+        async for chunk in request.stream():
+            fh.write(chunk)
+    wav = raw.with_suffix(".wav")
+    p = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(raw), "-vn", "-ac", "1", "-ar", str(speech.SR),
+                        "-c:a", "pcm_s16le", str(wav)], capture_output=True, text=True)
+    dur = voiceover.duration_of(str(wav)) if p.returncode == 0 else 0.0
+    if dur < MIN_TAKE_S:
+        raw.unlink(missing_ok=True)
+        wav.unlink(missing_ok=True)
+        raise HTTPException(400, "That take was too short to use — hold the button while you talk.")
+    rec = {"id": "vo" + hashlib.sha1(str(wav).encode()).hexdigest()[:10], "name": raw.name, "path": str(wav), "duration": dur}
+    rows, why = [], None
+    try:
+        rows = await asyncio.get_running_loop().run_in_executor(None, speech.transcribe, rec, loc)
+    except speech.SpeechError as e:
+        why = str(e)
+    with LOCK:
+        cur = (_direction() or {}).get("voiceover") or {}
+        takes = list(cur.get("takes") or []) if cur.get("recorded") else []
+        new = voiceover.take(n, rows, at, dur, str(wav), str(raw))
+        takes = voiceover.merge_takes(takes, new)
+        script = voiceover.script_of_takes(takes)
+        text = f"Take {n}: {voiceover._mmss(at)}, {dur:.1f}s" + ("" if rows else " (not heard)")
+        strip_only = voiceover.strip_ops(script) if not takes[:-1] else [
+            o for o in voiceover.strip_ops(script) if o["at"] == new["at"] and o["path"] == new["path"]]
+        t, info = _voiceover_turn(script, text, span=(at, at + dur), new_strip_only=strip_only)
+        where = f"at {voiceover._mmss(at)}"
+        if rows:
+            heard = len(new["lines"])
+            t.reply = (f"Take {n} recorded {where}, {dur:.1f} s: {heard} line{'s' * (heard != 1)} heard. "
+                       + _voiceover_reply(script, info))
+        else:
+            t.reply = (f"Take {n} is under the picture {where}, {dur:.1f} s. "
+                       + (why if why and "macOS" in why else "Nothing was heard in it.")
+                       + " Type its lines under Add a voiceover… and the picture will follow them.")
+        _voiceover_event(t, script, info, how="recorded", take=n, at_s=round(at, 3), seconds=round(dur, 3),
+                         heard=bool(rows), why=why)
         return _session()
 
 
@@ -2687,12 +3912,21 @@ def _caption_ctx(o: dict) -> dict:
 class OpsReq(BaseModel):
     ops: list[dict]
     label: str
+    over_lock: bool = False     # the creator's yes to changing a scene they locked
 
 
 @app.post("/api/ops")
 def api_ops(req: OpsReq) -> dict:
     """Direct manipulation (Apply, timeline drag/delete) -- same log, same undo."""
     with LOCK:
+        if bd.locked(SESSION.board):
+            if req.over_lock:
+                req.ops = [{**o, "over_lock": True} for o in req.ops]
+            else:
+                # a hand edit inside a locked scene asks first: nothing lands, the scene is named
+                hit = scenes.in_the_way(SESSION.board, copy.deepcopy(req.ops), CATALOG["cat"], SESSION.proposals)
+                if hit:
+                    return {**_session(), "locked_ask": hit}
         before = {o["id"]: o for o in overlays.resolve(SESSION.board)} if SESSION.board else {}
         SESSION.add({"kind": "direct", "text": req.label, "ops": req.ops},
                     CATALOG["cat"], _make_proposals)
@@ -2712,6 +3946,34 @@ def api_ops(req: OpsReq) -> dict:
             _from_profile(False)
             _bed_start()
         return _session()
+
+
+class RangeReq(BaseModel):
+    range: list[float]            # [from, to] in edit seconds
+    version: str | None = None    # session.version.rev the stretch was dragged on
+    # what to set between its two ends: any of stretch.FIELDS (speed, gain, mute, effect,
+    # effect_amount, brightness, contrast, saturation, reverse, mirror, stabilize), `remove`, `caption`
+    change: dict
+    label: str | None = None
+
+
+@app.post("/api/range")
+def api_range(req: RangeReq) -> dict:
+    """A change on a stretch of the edit from the app's own controls (Speed,
+    an effect, colour, a caption, Delete): cut at its two ends, change only
+    what is between, one undoable turn. No model. The same composing the chat
+    uses (stretch.py), so a stretch means the same seconds either way."""
+    with LOCK:
+        over = _stretch_of(req.range, req.version)
+        try:
+            ops = stretch.ops(SESSION.board, CATALOG["cat"], SESSION.proposals, over["a"], over["b"], req.change)
+        except timeline.RangeError as e:
+            raise HTTPException(409, str(e)) from e
+        was = SESSION.board
+        turn = SESSION.add({"kind": "direct", "text": (req.label or f"You changed {stretch.name(over)}")[:160], "ops": ops},
+                           CATALOG["cat"], _make_proposals)
+        turn.reply = " ".join(stretch.reach(was, SESSION.board, over["a"], over["b"]))
+        return {**_session(), "stretch": stretch.after(was, SESSION.board, over["a"], over["b"])}
 
 
 @app.post("/api/voice")
@@ -3040,6 +4302,9 @@ def api_export(req: ExportReq) -> dict:
             # Named after what the video says it is: its title, else the story.
             title = next((o["text"] for o in SESSION.board.get("overlays", []) if o["kind"] == "title"), None) \
                 or SESSION.board.get("name", "")
+            pr = PROJECT["p"]
+            if pr is not None and not versions.is_original(pr):
+                title += " · " + versions.name_of(pr)      # two versions' files side by side in one folder
             if req.frame:
                 title += " · " + ("vertical" if req.frame == "tall" else "wide")
             job = export.create(looks.camera(tl["items"], SESSION.board), dict(CLIPS), title or SESSION.board.get("name", ""),
@@ -3114,6 +4379,10 @@ def api_export_status(jid: str) -> dict:
                            "overlays": pub["overlays"], "bytes": os.path.getsize(pub["path"]) if pub["path"] and os.path.isfile(pub["path"]) else None,
                            # for launchlog.py: how it was made and what it cost
                            "elapsed": pub["elapsed"], "style": pub.get("style"), "alt": pub.get("alt", False),
+                           # which version of the video this file is (versions.py), so what was posted
+                           # and how it did can be tied to the edit that made it
+                           "project": pr.id, "family": versions.family_of(pr), "version": versions.name_of(pr),
+                           "rev": _version()["rev"],
                            "turns": len(live), "undone": sum(t.undone for t in SESSION.turns),
                            "chat_turns": sum(1 for t in live if t.kind == "chat" and t.ops),
                            "default_path": not any(t.kind == "chat" and t.ops for t in live)})
@@ -3246,7 +4515,10 @@ def api_export_share(jid: str) -> dict:
         raise HTTPException(404, "not finished")
     w, h = (job.size or {}).get("w", 0), (job.size or {}).get("h", 0)
     rec = _export_rec(jid)
-    return {"shape": share.shape(w, h), "seconds": round(job.total, 2), "platforms": share.targets(w, h, job.total),
+    platforms = share.targets(w, h, job.total)
+    if job.music and (_music_public() or {}).get("yt_only"):
+        platforms = share.youtube_only(platforms)
+    return {"shape": share.shape(w, h), "seconds": round(job.total, 2), "platforms": platforms,
             "mac": sys.platform == "darwin",
             # words to post with it (postcopy.py) and the licence's credit, kept apart
             "post": _post_words(job), "credit": _credit(job),
@@ -3628,7 +4900,9 @@ def api_music_options() -> dict:
                 "why": SONGS.get("why"), "rebuilds": _made_untouched() and not _vlog_board(),
                 "sfx": len((SESSION.board.get("music") or {}).get("sfx") or []),
                 "sounds": sfxpack_public(), "trend": SONGS.get("trend"),
-                "can_link": bool(trend.ytdlp())}
+                "can_link": bool(trend.ytdlp()),
+                # a song dropped in from YouTube's Audio Library (ytlib.py)
+                "library": ytlib.public()}
 
 
 def sfxpack_public() -> list[dict]:
@@ -3646,7 +4920,8 @@ def _swap_ops(mx: dict, guide: bool = False) -> tuple[list[dict], str]:
     cur = dict(b.get("music") or {})
     fmt = _fmt_now()
     rk = SONGS.get("remake")
-    if rk and _made_untouched() and not _vlog_board() and mx.get("drop") is not None:
+    # with a scene locked the video is never made again for a song: the cuts outside it move onto the beat
+    if rk and _made_untouched() and not bd.locked(b) and not _vlog_board() and mx.get("drop") is not None:
         from . import tastepick
         made = tastepick.build(rk.get("chosen") or [{"name": "today"}], rk["raw"], rk["clips"], rk["fp"], mx, fmt,
                                rk["look"], rk["about"], rk["talking"], rk.get("lines"))
@@ -3714,6 +4989,78 @@ def api_music_swap(req: SwapReq) -> dict:
             PROJECT["p"].events.append({"kind": "song_swap", "at": time.time(), "to": t.id,
                                         "from": before.id if before else None, "rank": SONGS["list"].index(mx),
                                         "of": len(SONGS["list"]), "remade": how.startswith("made")})
+        return _session()
+
+
+@app.post("/api/music/library")
+async def api_music_library(request: Request) -> dict:
+    """A song the creator downloaded from YouTube's Audio Library, dropped
+    in (ytlib.py): kept under the cache with the licence they named, read
+    like any track, and put under the video as one undoable turn -- the
+    cuts onto its beat when it has one and is long enough, else as it is.
+    Headers: x-relpath (the file's name), x-title, x-creator, x-licence
+    (standard | cc-by). Nothing is fetched from YouTube."""
+    name = Path(unquote(request.headers.get("x-relpath", ""))).name or "song.mp3"
+    title = unquote(request.headers.get("x-title", "")).strip()
+    creator = unquote(request.headers.get("x-creator", "")).strip()
+    licence = request.headers.get("x-licence", "standard").strip().lower()
+    if not title:
+        title, guess = ytlib.parse_name(name)
+        creator = creator or guess
+    data = await request.body()
+    try:
+        path, rec = ytlib.save(data, name, title, creator, licence)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    loop = asyncio.get_running_loop()
+    try:
+        t = await loop.run_in_executor(None, mu.analyse, str(path))
+    except Exception as e:  # noqa: BLE001 -- not a sound file ffmpeg can read
+        raise HTTPException(400, f"Couldn't read that file as a song: {str(e)[:120]}") from e
+    ytlib.dress(t, rec)
+    with LOCK:
+        b = SESSION.board
+        if not b:
+            raise HTTPException(409, "Choose a story first.")
+        if not any(x.id == t.id for x in musiclib.STATE["tracks"]):
+            musiclib.STATE["tracks"].append(t)
+        pr = PROJECT["p"]
+        pace = ((pr.brief or {}).get("style") or {}).get("pace") if pr else None
+        need_s = timeline.build(b, CLIPS, None)["total"]
+        fp = bed.fingerprint(copy.deepcopy(b), CATALOG["cat"], pace)
+        ranked = remix.rank_from([t], fp, need_s + 4.0, fp["hook_s"], 1)
+        before = _track()
+        cur = dict(b.get("music") or {})
+        if ranked:
+            mx = ranked[0]
+            ops, how = _swap_ops(mx)
+        else:
+            # too short for the edit, or no steady beat: under the video as it is, from its start
+            mx = {"track": t, "in": 0.0, "drop": None, "bpm": float(t.bpm or 0), "period": 60.0 / float(t.bpm) if t.bpm else 0.0,
+                  "score": 0.0, "credit": _credit_line(rec)}
+            op = {"op": "set_music", **{k: v for k, v in cur.items() if k in bd.MUSIC_KEYS and k != "guide"},
+                  "track": t.id, "in": 0.0}
+            if "gain" not in op:
+                op.update(gain=bed.MUSIC_GAIN, original=1.0, fade_out=bed.FADE_OUT_S, level=True, sfx=[])
+            ops, how = [op], ("it's shorter than the video, so it plays from its start and ends before the video does"
+                              if t.duration < need_s + 8 else "no steady beat was found, so the cuts stay where they are")
+        mx["credit"] = _credit_line(rec)
+        musiclib.use(t.id)
+        SONGS["list"] = [mx] + [x for x in SONGS["list"] if x["track"].id != t.id]
+        SONGS["project"] = getattr(pr, "id", None)
+        where = "YouTube's Audio Library"
+        reply = f"Now playing {t.title}, from {where}: {how}."
+        reply += (" Its licence covers YouTube only; the Share box says so for TikTok and Instagram."
+                  if rec.get("yt_only") else " A Creative Commons song: its credit line is added to the words you post with.")
+        if before:
+            reply += f" Undo brings back {before.title}."
+        SESSION.add({"kind": "direct", "text": SONG_TEXT + t.title, "ops": ops, "reply": reply}, CATALOG["cat"], _make_proposals)
+        if ops and ops[0].get("op") == "choose_option":
+            PREFER["deck"] = None
+        if pr is not None:
+            pr.events.append({"kind": "song_swap", "at": time.time(), "to": t.id, "from": before.id if before else None,
+                              "rank": 0, "of": 1, "remade": how.startswith("made"), "how": "library",
+                              "licence": licence})
         return _session()
 
 
@@ -4153,6 +5500,16 @@ def api_sample(clip_id: str, i: int) -> FileResponse:
 from . import polish_api  # noqa: E402
 
 app.include_router(polish_api.router)
+
+# your style: what VibeCut knows about the creator, as traits to say yes or no to (dna.py)
+from . import dna_api  # noqa: E402
+
+app.include_router(dna_api.router)
+
+# versions of a video: branch, compare, bring a scene across (versions.py, versions_api.py)
+from . import versions, versions_api  # noqa: E402
+
+app.include_router(versions_api.router)
 
 DIST = Path(__file__).resolve().parent.parent / "frontend" / "dist"
 

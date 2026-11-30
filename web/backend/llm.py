@@ -18,6 +18,7 @@ import os
 from pathlib import Path
 
 from . import board as bd
+from . import effects as fx
 from . import oai
 from . import overlays as ov
 from . import storyboard as sb
@@ -151,12 +152,24 @@ The look (vibe) of the words on screen, for the whole video — font, colours an
 How the sound crosses a cut. Between parts the place's sound already carries a beat past the cut; inside a part the sound cuts with the picture.
 - set_join {shot, sound}: the cut *after* that shot. sound is carry_out (the sound runs on under the next shot — "let the sound flow into the next part", "don't let it cut off"), carry_in (the next shot's sound starts early — "hear the next place before we see it"), cut (hard — "a clean break"), or default (back to the automatic choice).
 
+A stretch of time. When the state has SELECTED STRETCH, the creator dragged those seconds on the timeline and the message is about exactly them: a few seconds that may start in the middle of one shot and end in the middle of another. Change them with `stretch` (below the ops in your answer), never with an op on the whole shot or beat they sit in: VibeCut cuts at the stretch's two ends itself and changes only what is between, so the seconds outside keep playing as they were.
+- stretch: every field says "leave it" unless the user asked: speed -1, volume -1, sound keep, effect keep, strength -1, colour keep, reverse keep, remove false, caption "".
+  - speed: 0.25 (slow motion) to 4 (fast); 1 is as filmed. "Slow this down" is 0.5, "speed it up" 2. A slower stretch lasts longer, so everything after it starts later; VibeCut tells the creator that, you don't need to.
+  - volume: 0 to 2, 1 = as filmed, for the footage's own sound in the stretch. sound: mute or unmute.
+  - effect: none (take it off), or one of the video effects by its id; strength 0.25 to 2 (1 = normal).
+  - colour: set, with brightness, contrast and saturation each -100 to 100 (0 = as filmed; a number you aren't changing: 999), or as_filmed to put all three back. "Brighter" is brightness 25; "black and white" is saturation -100.
+  - reverse: on (plays backwards) or off.
+  - remove: true takes the stretch out of the video; nothing else is set with it.
+  - caption: words to show for as long as the stretch lasts (written as any caption is, see add_overlay); "" = none.
+  Whole-video things (set_look, caption_style) and whole-shot ops still work with a stretch selected, but only when the user clearly asks for more than the stretch; say so in `reply`. When no stretch is selected, leave every field of `stretch` at "leave it".
+
 ## How to decide
 - One user request → the smallest set of operations that does it. "Make the opening punchier and cut the market section" is exactly two operations: set_pace on the first beat, drop_beat on the market beat. Do not also reorder, retitle or tidy anything else.
 - If the target is ambiguous (two beats could be "the market", or none looks like it), don't guess: ask one short question and return no operations.
 - If the user describes the video itself rather than an edit (e.g. the first message, "it's a trip to Tokyo"), set `direction`: the themes to lean into, mapped to labels that exist in FOOTAGE. VibeCut then rebuilds the three proposals — this never touches the working storyboard.
 - If that description is too vague to know what to lean into, and the footage has clearly different threads (e.g. lots of food and lots of people), ask exactly one question offering two or three concrete choices grounded in the footage ("Is this more about the food or the people you were with?"), put those choices in `choices`, and set nothing else. Don't ask when the footage only supports one reading or the user already said.
-- If the request, or part of it, needs something these operations can't do, do the part you can and say in `reply`, in one short sentence, what's left and where in VibeCut it's done. Where things are: video effects (shake, glow, VHS, zoom…) are under Effects on the right after clicking a shot, and transitions there after clicking the dot between two shots; speed, turning, mirroring, cropping and trimming are under Edit after clicking a shot; a different song, or the music on or off, is Music in the left rail (or Audio on the right with nothing clicked); a shot's own sound is Audio after clicking the shot. New or generated footage isn't possible at all. Never pretend to have done something.
+- If the request, or part of it, needs something these operations can't do, do the part you can and say in `reply`, in one short sentence, what's left and where in VibeCut it's done. Where things are: video effects (shake, glow, VHS, zoom…) are under Effects on the right after clicking a shot, and transitions there after clicking the dot between two shots; speed, turning, mirroring, cropping and trimming are under Edit after clicking a shot (speed, sound, an effect and colour can be changed here once a stretch is selected: hold Shift and drag along the top of the timeline); a different song, or the music on or off, is Music in the left rail (or Audio on the right with nothing clicked); a shot's own sound is Audio after clicking the shot. New or generated footage isn't possible at all. Never pretend to have done something.
+- A beat marked LOCKED is one the creator finished and locked: never change its shots, their order or length, its title, its words, or where it sits. If the request is about a locked beat, return no operation for it and say in `reply` that the scene is locked and that Scenes (above the timeline) unlocks it. A request about the whole video still applies to every beat that isn't locked. (An operation on a locked beat is refused anyway and shown as skipped.)
 - Never ask more than one question at a time. Never ask when the request is clear.
 - `reply` is one short sentence saying what you did (or empty if you asked a question). No lists, no restating the whole storyboard."""
 
@@ -201,11 +214,28 @@ PLACEMENT_SCHEMA = _obj({
 # with them, so placing them all on one point would stack them.
 ALL_OF = {"all_captions": "caption", "all_titles": "heading"}
 
+# What the chat may change on a selected stretch of time (stretch.py). One per
+# answer and never null: every field has a "leave it" value instead, because
+# the schema below already has as many nullable fields as Claude takes.
+STRETCH_SCHEMA = _obj({
+    "speed": _NUM, "volume": _NUM,
+    "sound": {"type": "string", "enum": ["keep", "mute", "unmute"]},
+    "effect": {"type": "string", "enum": ["keep", "none", *fx.KINDS]},
+    "strength": _NUM,
+    "colour": {"type": "string", "enum": ["keep", "set", "as_filmed"]},
+    "brightness": _NUM, "contrast": _NUM, "saturation": _NUM,
+    "reverse": {"type": "string", "enum": ["keep", "on", "off"]},
+    "remove": {"type": "boolean"},
+    "caption": {"type": "string"},
+})
+STRETCH_KEEP = {"speed": -1, "volume": -1, "sound": "keep", "effect": "keep", "strength": -1, "colour": "keep",
+                "brightness": 999, "contrast": 999, "saturation": 999, "reverse": "keep", "remove": False, "caption": ""}
+
 
 SCHEMA = {
     "type": "object",
     "additionalProperties": False,
-    "required": ["reply", "question", "choices", "direction", "ops"],
+    "required": ["reply", "question", "choices", "direction", "ops", "stretch"],
     "properties": {
         "reply": {"type": "string"},
         "question": _nullable({"type": "string"}),
@@ -220,6 +250,7 @@ SCHEMA = {
                            "description": "Label identifiers from FOOTAGE that count as a match"},
             },
         }),
+        "stretch": STRETCH_SCHEMA,
         "ops": {
             "type": "array",
             "items": {
@@ -333,9 +364,11 @@ def render_state(cat: bd.Catalog, session: bd.Session, rules: str = "") -> str:
     if b:
         total = sum(s["end"] - s["start"] for bt in b["beats"] for s in bt["shots"])
         out.append(f"STORYBOARD (from '{b['name']}', {_mmss(total)} total):")
+        held = set(bd.locked(b))
         for i, bt in enumerate(b["beats"]):
             d = sum(s["end"] - s["start"] for s in bt["shots"])
-            out.append(f"beat {bt['id']} #{i + 1} \"{bt['title']}\" — {len(bt['shots'])} shots, {_mmss(d)}")
+            out.append(f"beat {bt['id']} #{i + 1} \"{bt['title']}\" — {len(bt['shots'])} shots, {_mmss(d)}"
+                       + (" — LOCKED by the creator" if bt["id"] in held else ""))
             for s in bt["shots"]:
                 if bd.is_gap(s):
                     out.append(f"  {bd.key(s)} (gap, {s['end'] - s['start']:.1f}s of black)")
@@ -458,8 +491,48 @@ def ask(prepared: dict, image_b64: str | None = None, who: str | None = None) ->
 UNUSED = ("option", "amount")     # fields that say "unused" instead of null (SCHEMA)
 
 
+def stretch_change(ask: object) -> dict:
+    """The model's `stretch` answer as a change stretch.ops takes (the shot
+    fixes' own names and scales); {} when every field says leave it. What is
+    out of range is clamped by the board, as a slider would."""
+    c = _lowered(ask)
+
+    def num(k: str) -> float | None:
+        v = c.get(k)
+        return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+    out: dict = {}
+    if c.get("remove") is True:
+        return {"remove": True}
+    if (num("speed") or 0) > 0:
+        out["speed"] = num("speed")
+    if num("volume") is not None and num("volume") >= 0:
+        out["gain"] = num("volume")
+    if c.get("sound") in ("mute", "unmute"):
+        out["mute"] = c["sound"] == "mute"
+    if c.get("effect") == "none":
+        out["effect"] = None
+    elif c.get("effect") in fx.KINDS:
+        out["effect"] = c["effect"]
+    if (num("strength") or 0) > 0:
+        out["effect_amount"] = num("strength")
+    if c.get("colour") == "as_filmed":
+        out.update(brightness=0.0, contrast=0.0, saturation=0.0)
+    elif c.get("colour") == "set":
+        # the tab's sliders run -100..100; 12 read as 12, never as 1200%
+        out.update({k: max(-1.0, min(1.0, num(k) / 100.0)) for k in ("brightness", "contrast", "saturation")
+                    if num(k) is not None and abs(num(k)) <= 100})
+    if c.get("reverse") in ("on", "off"):
+        out["reverse"] = c["reverse"] == "on"
+    words = ask.get("caption") if isinstance(ask, dict) else None     # as written: case is the writer's
+    if isinstance(words, str) and words.strip():
+        out["caption"] = words.strip()
+    return out
+
+
 def _tidy(out: dict) -> dict:
     out.setdefault("choices", [])
+    out["stretch"] = stretch_change(out.get("stretch"))
     out["ops"] = [_overlay_op(op) for op in out.get("ops") or [] if isinstance(op, dict)]
     for op in out["ops"]:
         for k in UNUSED:
