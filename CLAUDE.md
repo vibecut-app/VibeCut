@@ -1013,7 +1013,129 @@ The promise to a user is therefore *not* "this will be beautiful." It is
     live in `$VIBECUT_CACHE/preferences.json`.
   - **Voiceover mode** (`web/backend/voiceover.py`): opt-in fourth proposal
     from the creator's SRT or script. See the amended non-goal below.
+    **Reachable and complete since 2026-10-26** (the Audio tab with nothing
+    clicked, "Add a voiceover…", also under the name menu; `Voiceover.tsx`):
+    a recording (any sound or video file) is uploaded to the cache
+    (`/api/voiceover/upload`) and heard on this Mac (`speech.transcribe`,
+    nothing leaves it; `voiceover.from_transcript`: one line per sentence,
+    split again at a pause ≥ `LINE_PAUSE_S` 0.8 s, timing `measured`), or
+    the subtitles / script are pasted as before. `POST /api/voiceover {path |
+    text, locale}` lands one undoable turn of ops on the working board, never
+    a regenerated one: `choose_option voice` (each part exactly as long as
+    its line), the look, caption style and music the edit had, the recording
+    on its own sound strip (`board.add_audio`, `role: voice`, name "Your
+    voiceover"; `audiomix._place` reads the file, `strips_of` carries it)
+    with the music ducked under it wherever it plays (`audiomix.render`
+    adds `[at, end, bed.TALK_DUCK]` to the bed's ducks; preview and export
+    alike), and the narration's words as captions anchored to the edit at
+    the voice's seconds (`voiceover.caption_ops`: heard lines broken by
+    `subtitles.lines`, marked `heard` with the `unsure` words; a file's or
+    script's lines shown as written). A line nothing filmed shows stays an
+    **empty space** on the timeline carrying the line's words, listed under
+    Audio › Voiceover; a clip dragged from Media onto it is `board.fill_gap`
+    (the shot's window of the gap's length around its best moment, so the
+    line stays as long; a shorter shot leaves the rest empty). Not a Mac:
+    the dialog says hearing needs macOS 26 and still takes subtitles or a
+    script. No model writes or picks anything. Every number (the pause, the
+    caption tail, the duck) is a prior; the recogniser's line breaks are
+    not yet judged against a creator's real narration.
+    `tests/test_voiceover_app.py` (a `say`-made narration through the API,
+    export audio checked against it; needs macOS for the hearing part),
+    `design/eval/2026-10-26-voiceover.png`.
+    **Hold to record** (the user, 2026-10-26: "press hold and do a voice
+    over"; `HoldToRecord` in `Voiceover.tsx`, in the Audio tab with nothing
+    clicked and at the top of the dialog): press and hold (or hold R, taken
+    in the capture phase so the timeline's keys never see it) = the picture
+    plays from the playhead with its own sound at `transport.QUIET` 0.2
+    (`setQuiet`), the mic is live with a level meter, `MediaRecorder`
+    records; release = both stop and the take goes as one file to
+    `POST /api/voiceover/record` (headers `x-at` = the playhead second,
+    `x-type`, `x-locale`). The original is kept in the project's own folder
+    (`projects.folder(pid)/voiceover/take-NNN.*`), converted with ffmpeg to
+    the 16 kHz wav the recogniser reads, heard on this Mac, and lands by the
+    same path as a dropped recording: `voiceover.take` (lines in edit time),
+    `merge_takes` (a take over an earlier one replaces that stretch: the
+    older strip is trimmed to the pieces before and after, ≥ `MIN_PIECE_S`
+    0.3 s, its lines under the new take dropped), `script_of_takes` (the
+    takes together are the script, `recorded`, timing `measured`: the one
+    case the picture is locked to the voice, and the proposal's note says
+    so; SRT stays `estimated`, a script `text_only`), one strip per take
+    piece at its second (`strip_ops`, `add_audio` with a `start` / `end`
+    window), subtitles as heard captions, one undoable turn
+    (`app._voiceover_turn`; `_voiceover_snapshot` keeps the creator's own
+    shots on the lines the new take didn't cover). Each take is a
+    `voiceover` event (`how: recorded`, `at_s`, `seconds`, `heard`). The
+    mic refused: said under the button, the drop / script way stays. No
+    recogniser: the take still goes under the picture, the reply says
+    macOS and offers typing the lines; a take under `MIN_TAKE_S` 0.4 s is
+    refused. `tests/test_voiceover_record.py` (a `say`-made take posted as
+    held from 3.0 s: strip at 3.0, lines heard, export audio carries it
+    from 3.0 and not from 0, a second take trims the first, Undo, no
+    recogniser). `MediaRecorder` can't be driven headless and the Browser
+    pane blocks the mic, so the walk-through posted the take to the
+    endpoint and shows the refusal line under the button
+    (`design/eval/2026-10-26-voiceover-record.jpg`, `…-take.png`); the
+    recording itself is not yet tried by hand. Priors: QUIET, MIN_PIECE_S,
+    MIN_TAKE_S.
 
+- **The Director** (`web/backend/director.py`, `/api/director…`,
+  `Director.tsx`; the user's brief of 2026-11-30, "AI Story Director":
+  audit against the repo, the gaps and the plan in
+  `design/specs/story-director.md`; this is its first slice). A talk about
+  the footage before it is cut, between Footage's "Looks good" and the two
+  picks (`App.startQuestions` opens it until `session.director.done`; the
+  name menu's "Talk it through…" reopens it, and on a made video ends in
+  "Make it again with this"). Three ways on: **talk it through**, **tell
+  the story** (her own words about the whole video), **surprise me** (as
+  before, no questions). **Scenes** are `brief.spots` stops with a name
+  (`director.scenes`: daylog's phrase, else the place, else the part of
+  day; id `sc<first clip id>`). **Questions** (`asks`, ≤ `ASK_MAX` 4, one
+  per scene, the ending last): the strongest moment (worth.py), a laugh
+  (sound.json), something filmed once, the most footage, the last thing
+  filmed; each shows `PREVIEW_S` 6 s of the clip on a loop, says why it is
+  asked, offers suggested answers (`CHIPS`), a box and hold to talk, and
+  can be skipped. **Facts** (`Project.director`: story, facts, skipped,
+  audio): her words as given, the scene, its clips, the seconds shown; a
+  tap sets `means` (`highlight` / `leave_out` / `ending`), free words are
+  read by a short word table (`read_means`) and marked `read: "rules"`,
+  shown as "I took that as …" with "Not what I meant"; a guess is never
+  stored as something she said. **Effects** (`director.effects` →
+  `make.start(told=)`; the talk outranks the measurements): a highlight
+  adds `HIGHLIGHT_W` 0.3 to its shots (`select.choose(boost=, lift=)`: they
+  win their session, the session's quota is lifted by `HIGHLIGHT_LIFT`,
+  the hook comes from them, the pick's why says "you said"); `leave_out`
+  adds the scene's clips to this Make's rejected set only (they stay in
+  Media); a line that passes `story.line_of` goes on screen at that scene
+  as typed, before caption memory (`make.plain_lines(told=)`, and it
+  stands over a writer's line); a quiet ending holds the last shot
+  `QUIET_END_S` and takes its line off; labels her story names get
+  `MENTION_W`; with AI agreed, all of it rides on the planner's prompt as
+  her words (`context`). The taste pick is skipped when she named the
+  highlight or the ending (a version that opens elsewhere would undo it).
+  The Make reply ends "From what you told me: …" and claims a line only
+  if it is on the board; the `make` event carries the talk (`director`),
+  for guided against unguided. **Her voice needs her yes**: hold to talk
+  → `POST /api/director/voice` keeps the take under
+  `projects.folder(pid)/director/`, hears it on this Mac and hands back
+  words to confirm (not an answer yet; no recogniser → 409 "type it
+  instead", the take not kept); a confirmed spoken fact has `audio.use`
+  false; only `POST /api/director/facts/{id} {use_voice}` sets it; after
+  Make the approved ones land as one turn "Your voice, from our talk"
+  (`_director_voices`: `add_audio` voice strips where each scene starts,
+  heard captions, music ducked), undoable alone; forgetting a fact deletes
+  its recording, `DELETE /api/director` everything. `session.version`
+  (`app._version`: the turn log's ids and which are undone) names the
+  state a talk or an answer was about. `HoldToRecord` took `send`, `label`
+  and `hotkey` props for this. No model asks or reads anything here; a
+  model-run conversation is the plan's next step for it. Not tried: the
+  microphone in a real browser (the Browser pane blocks it; the endpoint
+  was fed a `say`-made file), her words reaching a live planner. An
+  approved recording isn't fitted to its scene's length. Her lines from
+  the talk don't yet enter caption memory. Every number is a prior.
+  `tests/test_director.py` (each effect against the same Make with no
+  talk; consent with a spoken answer); walked through in the app
+  (`design/eval/2026-11-30-director-*.jpg`). `tests/test_story.py` had one
+  failing check before this work ("the look lands as its own turn").
 - **Launch log** (`web/backend/launchlog.py`, `/api/exports/{n}/verdict`,
   the question in `Export.tsx`; launch checklist, 2026-10-11): the one
   workflow is drop → two picks → watch → export; completion = an export
@@ -1050,6 +1172,46 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   soon as the pace is read and the chip shows done/total. Openverse's
   commercial slice is thin: one-word moods only (phrases return 0).
   Not yet judged on real footage.
+  **The free pipe delivers** (2026-10-26, the user: "right now there is no
+  music … how can we fetch those from tiktok and youtube capcut"; the
+  platforms' libraries can't be fetched, research/01 §5, so the free pipe
+  was made to deliver instead). Four pieces, `tests/test_music_pipe.py`:
+  (1) **ccMixter** (`cutgrammar/ccmixter.py`) is a second catalogue beside
+  Openverse: its free query API (`/api/query?f=json&tags=…&lic=open`, no
+  key), only CC BY / BY-SA finished tracks (`ccud` "media", not samples)
+  40–420 s, instrumentals first, occasion songs and nsfw out, the licence
+  record in Openverse's shape so `ov.credit` / `songs.tags_of` read it;
+  search cached a week, a failed search never cached as empty; downloads
+  under `music/ccmixter/`. `bed.online(pace)` pools both catalogues (a
+  failing one contributes nothing), `bed.candidates` reads it, `ONLINE`
+  reads "the free catalogues". (2) `bed.prefetch(pace)` now warms the
+  shoot's pace first and then the other two in the same thread
+  (`others=True`), so a Tempo change or a Make at another pace finds its
+  tracks waiting; `bed.warming()`. (3) **The song pack renders on first
+  run**: `songpack.warm()` from `lifespan` (gated on `VIBECUT_BED`) renders
+  and measures all 24 in a background thread (~3 s a song here), one run
+  at a time; `songpack.ready()` counts them. Before, the pack was rendered
+  the first time the catalogues failed, inside the bed's job. (4) **A song
+  from YouTube's Audio Library** (`web/backend/ytlib.py`, `POST
+  /api/music/library`, `LibraryDrop` in `SongPicker.tsx`): the Music panel
+  has "Open the library ↗" (youtube.com/audiolibrary, a new tab) and a
+  drop target; the file's name is read as "Title - Artist" (editable), the
+  creator says which licence the library's Licence column showed —
+  **Free to use** = YouTube's standard licence, which covers YouTube only:
+  the song goes under the video, `session.music.yt_only`, the Music panel
+  says so in amber and the Share box's TikTok / Instagram buttons say it
+  (`share.youtube_only`); **Creative Commons** = CC BY 4.0, usable
+  anywhere, the credit line YouTube asks for written (`ytlib.credit`,
+  through `app._credit_line`, which now picks the catalogue's own form).
+  Kept under `music/ytlib/` with a licence sidecar (`musiclib._cached`
+  finds it after a restart); put under the video as one undoable "Song:"
+  turn by `_swap_ops` when it has a beat and is long enough, else from
+  its start with the cuts left alone, and the reply says which; a
+  `song_swap` event with `how: library` and the licence. Nothing is
+  fetched from YouTube by VibeCut. Walked through on the scratch cache
+  (`design/eval/2026-10-26-music-library.png`). On this Mac the Openverse
+  cache already held ~60 tracks, so a silent Make there is not an empty
+  cache; check the bed's `why` on the session before blaming the sources.
   **Songs to swap, transition sounds, a trending sound** (2026-10-24, the
   user: trending vlog audio and transition sounds, a song that fits their
   style, a few suggestions to switch between). `remix.rank_from` keeps the

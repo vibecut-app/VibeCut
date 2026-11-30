@@ -69,6 +69,8 @@ export function Inspector(p: {
   onCaptionPlace: (place: OverlayPlace | null, label: string) => void
   looks: { id: string | null; all: LookInfo[] } | null
   music: ReactNode
+  /** the voiceover the edit follows, and the way to add one (Voiceover.tsx) */
+  voiceover?: ReactNode
   /** Length, tempo, frame, smoother cuts: the whole video's own controls */
   video: ReactNode
   /** the Graphic animations tab (Graphics.tsx) */
@@ -288,11 +290,13 @@ export function Inspector(p: {
             <div className="pt-1"><Chip danger onClick={p.onStripDelete}><Icon name="trash" size={17} /> Delete this recording</Chip></div>
           </Section>
         ) : p.strip ? (
-          <Section title={`Sound of shot ${p.strip.n ?? ''}`}>
-            <Hint>It sits on its own strip under the picture. Drag the strip on the timeline to move it.</Hint>
+          <Section title={p.strip.name ?? `Sound of shot ${p.strip.n ?? ''}`}>
+            <Hint>{p.strip.role === 'voice'
+              ? 'Your recording, as it is, on its own strip under the picture; the music sits under it. Drag the strip on the timeline to move it.'
+              : 'It sits on its own strip under the picture. Drag the strip on the timeline to move it.'}</Hint>
             <SoundLines gain={p.strip.gain} mute={p.strip.mute} fadeIn={p.strip.fade_in ?? 0} fadeOut={p.strip.fade_out ?? 0}
-                        onFix={(x, what) => p.onStrip(x, `You ${what} on the sound of shot ${p.strip!.n ?? ''}`)} />
-            <div className="pt-1"><Chip danger onClick={p.onStripDelete}><Icon name="trash" size={17} /> Delete this sound</Chip></div>
+                        onFix={(x, what) => p.onStrip(x, `You ${what} on ${p.strip!.name ? p.strip!.name.toLowerCase() : `the sound of shot ${p.strip!.n ?? ''}`}`)} />
+            <div className="pt-1"><Chip danger onClick={p.onStripDelete}><Icon name="trash" size={17} /> {p.strip.role === 'voice' ? 'Take the voiceover off' : 'Delete this sound'}</Chip></div>
           </Section>
         ) : shot ? (
           <Section title={`Sound of shot ${shot.n}`}>
@@ -304,7 +308,10 @@ export function Inspector(p: {
                 <div className="pt-1"><Chip onClick={p.onExtract}>Take the sound off</Chip></div>
               </>}
           </Section>
-        ) : <Section title="Music">{p.music}{!p.saveWhy.song && save('song', 'song')}<Hint>Click a shot on the timeline to change its own sound.</Hint></Section>)}
+        ) : <>
+          <Section title="Music">{p.music}{!p.saveWhy.song && save('song', 'song')}<Hint>Click a shot on the timeline to change its own sound.</Hint></Section>
+          {p.voiceover && <Section title="Voiceover">{p.voiceover}</Section>}
+        </>)}
 
         {p.tab === 'graphics' && p.graphics}
 

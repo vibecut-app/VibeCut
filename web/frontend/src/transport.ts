@@ -37,6 +37,9 @@ const EPS = 0.5 / 30
 // Same as the export's (backend audiomix.MUSIC_GAIN): the preview must not
 // sound louder than the file. Only used when the mixed track can't play.
 export const MUSIC_GAIN = 0.35
+// while a voiceover is being recorded the edit's own sound plays this low, so
+// the creator hears the picture without it leaking into the microphone
+export const QUIET = 0.2
 
 export class Transport {
   video: HTMLVideoElement | null = null
@@ -66,6 +69,17 @@ export class Transport {
   private seekQueued: number | null = null
   private seeking = false
   private lastDrift = 0
+  private quiet = false
+
+  /** The edit's own sound low (recording a voiceover over it) or back up. */
+  setQuiet(q: boolean) {
+    this.quiet = q
+    const f = q ? QUIET : 1
+    if (this.mix) this.mix.volume = f
+    if (this.audio) this.audio.volume = f * MUSIC_GAIN
+    if (this.video) this.video.volume = f
+    if (this.back) this.back.volume = f
+  }
 
   /** The player's two pictures and its veil (Player.tsx). */
   attach(primary: HTMLVideoElement | null, back: HTMLVideoElement | null, veil: HTMLDivElement | null) {
@@ -337,11 +351,12 @@ export class Transport {
       return null
     }
     const useMix = rate === 1 && this.mixUsable()
-    if (this.video) this.video.muted = useMix
+    const f = this.quiet ? QUIET : 1
+    if (this.video) { this.video.muted = useMix; this.video.volume = f }
     if (this.back) this.back.muted = true   // the waiting (or leaving) picture never speaks
-    if (useMix) { this.audio?.pause(); return this.mix }
+    if (useMix) { this.audio?.pause(); this.mix!.volume = f; return this.mix }
     this.mix?.pause()
-    if (this.audio) this.audio.volume = MUSIC_GAIN
+    if (this.audio) this.audio.volume = f * MUSIC_GAIN
     return this.audio
   }
 
