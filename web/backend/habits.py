@@ -123,10 +123,14 @@ def derive(projects: list) -> list[dict]:
     seen_kept: dict[str, set] = {}
     music_off: set = set()
     phrases: list[str] = []
+    from . import dna
+    since = dna.forgot_at()      # "Delete everything VibeCut has learnt": earlier videos stop being evidence
     for p in projects:
         name = getattr(p, "name", None) or (p.get("name") if isinstance(p, dict) else "") or "?"
         events = getattr(p, "events", None) or (p.get("events") if isinstance(p, dict) else []) or []
         for e in events:
+            if since and float(e.get("at") or 0.0) <= since:
+                continue
             if e.get("kind") == "scene_verdict" and e.get("word") in ("cut", "longer"):
                 # one word per scene after watching (vlog.py step 8): cut = removed, longer = held
                 for l in e.get("labels", [])[:TOP_LABELS]:
@@ -176,7 +180,8 @@ def active(habits: list[dict] | None = None) -> list[dict]:
 
 def bias(habits: list[dict] | None = None) -> dict[str, float]:
     """Label -> weight for the moment picker, from the habits that are on."""
-    return {h["label"]: float(h["weight"]) for h in active(habits) if h.get("label")}
+    from . import dna            # how strongly each acts is the creator's to turn up or down (dna.py)
+    return {h["label"]: float(h["weight"]) * dna.strength_of("habit:" + h["id"]) for h in active(habits) if h.get("label")}
 
 
 def music_default(habits: list[dict] | None = None) -> bool | None:

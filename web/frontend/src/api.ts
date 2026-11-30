@@ -21,6 +21,15 @@ export type DirectorAsk = {
   state: 'open' | 'answered' | 'skipped'; fact: string | null
   follow: string | null     // with AI: one more thing it asked about her answer, waiting for her
 }
+// Every scene as something to look at and talk about (director.moments): the talk's own questions and any scene
+// she picks herself, with what it is for in the video and who said so
+export type DirectorMoment = DirectorAsk & {
+  n: number; seconds: number; labels: string[]; clips: number
+  recommended: boolean                 // one of the few the talk would ask about by itself
+  emphasis: 'highlight' | 'leave_out' | 'quiet' | 'say' | null
+  purpose: string; by: 'you' | 'read' | 'vibecut'   // confirmed by her / read from her free words / only suggested from the footage
+  said: string; line: string; voice: boolean; share: number
+}
 export type DirectorVoice = { seconds: number; use: boolean; audio: string }
 export type DirectorFact = {
   id: string; ask: string | null; scene: string; title: string; time: string; text: string; chip: string | null
@@ -33,7 +42,7 @@ export type DirectorFact = {
 export type DirectorData = {
   opening: string; mode: 'tell' | 'talk' | 'surprise' | null; done: boolean
   scenes: { id: string; n: number; title: string; place: string | null; time: string; seconds: number; labels: string[]; thumb: string; clips: number }[]
-  asks: DirectorAsk[]; facts: DirectorFact[]
+  asks: DirectorAsk[]; moments: DirectorMoment[]; facts: DirectorFact[]
   story: { text: string; said: 'typed' | 'spoken'; voice: DirectorVoice | null } | null
   will: string[]          // what Make will do with it, in plain words
   can_hear: boolean; ai: boolean; made: boolean
@@ -98,7 +107,8 @@ export type ChatEstimate = { on: boolean; provider: ChatProvider; model: string 
 // A chat answer: the session, or (after Stop) the session unchanged and what the dropped answer cost.
 export type ChatResult = Session & { stopped?: boolean; stop_cost?: number | null }
 
-export type ProjectList = { projects: ProjectMeta[]; open: string | null; capabilities: Capabilities }
+export type ProjectList = { projects: ProjectMeta[]; open: string | null; capabilities: Capabilities
+  filling?: number }   // older videos whose picture and length are being filled in
 export type Opened = { project: ProjectMeta; session: Session }
 
 export type AIState = { available: boolean; on: boolean; model: string }
@@ -110,6 +120,27 @@ export type Recipe = {
   id: string; name: string; kind: 'recipe'; line: string; words: string[]
   dress: { format: string | null; look: string | null; music: boolean }
   from: string | null; saved_at: number
+}
+// Your style (backend dna.py): what VibeCut knows about the creator, one trait at a time
+export type StyleTrait = {
+  id: string; group: string; kind: string; text: string; status: 'seen_once' | 'tentative' | 'yours'
+  acts: 'itself' | 'chosen'     // already at work until refused / does nothing until said yes to
+  source: { kind: string; key: string; name: string; line: string; evidence?: string[] }
+  strengths: number[] | null; strength: number | null; swatch: string[] | null; frame: string | null
+  approved: boolean; refused: boolean; in_use: boolean; instead: string | null; scope: 'always' | 'video' | null; fixed: boolean
+}
+export type StyleLimits = { words: 'none' | 'few' | null; plain: boolean }
+export type NamedStyle = {
+  id: string; name: string; line: string; traits: number; kind: 'current' | 'named'
+  dress: { look: string | null; music: boolean | null }; limits: StyleLimits; groups: Record<string, string[]>
+}
+export type StylePage = {
+  groups: { id: string; name: string; traits: StyleTrait[] }[]
+  refused: { id: string; group: string | null; text: string; line: string; back: boolean }[]
+  status_names: Record<string, string>; styles: NamedStyle[]; in_use: number; can_save: boolean; limits: StyleLimits
+  learnt: { reels: number; vibes: number; habits: number; phrases: number; captions: number; lines: number; songs: number; picks: number
+            answers: number; kept: { recipes: number; styles: number; rules: number } }
+  project: string | null; video: string | null
 }
 export type RecipeDraft = { name: string; words: string[]; names: string[] }
 export type VibeJob = { id: string; stage: 'learning' | 'done' | 'error'; lines: string[]; error: string | null; done: number; total: number; vibe: string | null; elapsed: number }
@@ -172,6 +203,8 @@ export const api = {
   projects: () => j<ProjectList>(fetch('/api/projects')),
   createProject: (name: string) => j<Opened>(post('/api/projects', { name })),
   openProject: (id: string) => j<Opened>(post(`/api/projects/${id}/open`, {})),
+  // its exported video, ready for the Share box (opens the project)
+  shareProject: (id: string) => j<ExportJob>(post(`/api/projects/${id}/share`, {})),
   closeProject: () => j<{ projects: ProjectMeta[]; open: null }>(post('/api/projects/close', {})),
   renameProject: (id: string, name: string) =>
     j<{ project: ProjectMeta }>(fetch(`/api/projects/${id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name }) })),
@@ -225,6 +258,8 @@ export const api = {
   directorFollow: (ask: string, text: string) => j<DirectorData>(post('/api/director/follow', { ask, text })),
   // ask: the question answered; null = the story of the whole video. audio: a recording just read back and confirmed
   directorAnswer: (req: { ask: string | null; text?: string; chip?: string | null; audio?: string | null }) => j<DirectorData>(post('/api/director/answer', req)),
+  directorScene: (scene: string, req: { emphasis?: 'highlight' | 'leave_out' | 'quiet' | 'say' | 'usual'; line?: string }) =>
+    j<DirectorData>(post(`/api/director/scenes/${scene}`, req)),
   directorSkip: (ask: string) => j<DirectorData>(post('/api/director/skip', { ask })),
   directorFact: (id: string, req: { text?: string; means?: Record<string, unknown>; use_voice?: boolean; line?: string }) => j<DirectorData>(post(`/api/director/facts/${id}`, req)),
   directorDrop: (id: string) => j<DirectorData>(fetch(`/api/director/facts/${id}`, { method: 'DELETE' })),
@@ -243,7 +278,17 @@ export const api = {
   deleteRecipe: (id: string) => j<{ recipes: Recipe[] }>(fetch(`/api/recipes/${encodeURIComponent(id)}`, { method: 'DELETE' })),
   profileGet: () => j<{ profile: Record<string, unknown> | null; at: number | null; cloud: { on: boolean } }>(fetch('/api/profile')),
   profilePut: (profile: Record<string, unknown>) => j<{ profile: Record<string, unknown>; at: number }>(post('/api/profile', { profile })),
-  make: (picks: { format: string; look: string; music?: boolean; vibe?: string | null; ai_ok?: number | null }) => j<MakeJob>(post('/api/make', picks)),
+  make: (picks: { format: string; look: string; music?: boolean; vibe?: string | null; dna?: string | null; ai_ok?: number | null }) => j<MakeJob>(post('/api/make', picks)),
+  // Your style (dna.py)
+  style: () => j<StylePage>(fetch('/api/dna')),
+  styleTrait: (body: { id: string; verdict?: 'approved' | 'rejected' | 'clear'; scope?: 'always' | 'video'; strength?: number }) =>
+    j<StylePage>(post('/api/dna/trait', body)),
+  styleSave: (name: string) => j<StylePage & { saved: string; replaced: boolean }>(post('/api/dna/styles', { name })),
+  styleRename: (id: string, name: string) =>
+    j<StylePage>(fetch(`/api/dna/styles/${encodeURIComponent(id)}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name }) })),
+  styleDelete: (id: string) => j<StylePage>(fetch(`/api/dna/styles/${encodeURIComponent(id)}`, { method: 'DELETE' })),
+  styleReset: () => j<StylePage & { reset: number }>(post('/api/dna/reset', {})),
+  styleForget: () => j<StylePage>(post('/api/dna/forget', { sure: true })),
   ai: () => j<AIState>(fetch('/api/ai')),
   setAI: (on: boolean) => j<AIState>(post('/api/ai', { on })),
   makeEstimate: () => j<AIEstimate>(fetch('/api/make/estimate')),
@@ -272,6 +317,13 @@ export const api = {
   suggestions: () => j<{ suggestions: string[]; source: string }>(fetch('/api/brief/suggestions')),
   questions: (message: string) => j<{ questions: StyleQuestion[]; tailored: boolean }>(post('/api/brief/questions', { message })),
   ops: (ops: Record<string, unknown>[], label: string) => j<Session>(post('/api/ops', { ops, label })),
+  /** a voiceover take from the Record button: on its own strip where recording started, one undoable turn */
+  recordVoice: (take: Blob, at: number) => {
+    inFlight++
+    savers.forEach((f) => f())
+    return j<Session>(fetch(`/api/voice?at=${at.toFixed(3)}`, { method: 'POST', headers: { 'content-type': take.type || 'audio/webm' }, body: take })
+      .finally(() => { inFlight--; savers.forEach((f) => f()) }))
+  },
   length: () => j<LengthSlider & { current: number }>(fetch('/api/length')),
   setLength: (seconds: number) => j<Session & { length_note: string }>(post('/api/length', { seconds })),
   smooth: (order: boolean, nudge: boolean) => j<Session>(post('/api/smooth', { order, nudge })),
@@ -326,6 +378,8 @@ export const api = {
     j<YouTubePost>(post(`/api/export/${id}/youtube`, req)),
   youtubePostStatus: (pid: string) => j<YouTubePost>(fetch(`/api/youtube/posts/${pid}`)),
   youtubePostStop: (pid: string) => j<YouTubePost>(post(`/api/youtube/posts/${pid}/stop`, {})),
+  // where the creator posts (the profile's "Where you share"): it sets the default frame (brief.frame_for)
+  postTo: (platforms: string[]) => j<{ post_to: string[]; format: string | null; why: string | null }>(post('/api/post-to', { platforms })),
   captionVoice: () => j<CaptionVoice>(fetch('/api/captions/voice')),
   captionLine: (text: string, remove = false) => j<CaptionVoice>(post('/api/captions/lines', { text, remove })),
   captionRule: (id: string, on: boolean) => j<CaptionVoice>(post(`/api/captions/rules/${encodeURIComponent(id)}`, { on })),

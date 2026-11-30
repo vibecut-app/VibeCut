@@ -38,7 +38,13 @@ export type ProjectMeta = {
   clips: number; duration: number | null; cover: string | null
   stage: 'footage' | 'brief' | 'cut' | 'story' | 'exported'
   edits: number; exports: number; board: { name: string; parts: number } | null; last_export: ExportRecord | null
+  // the made video before it's exported: its first shot and its length
+  poster?: string | null; seconds?: number | null
+  // the exported video Home shows and shares (backend recent.py); null when none is left on disk
+  video?: RecentVideo | null
 }
+export type RecentVideo = { n: number; file: string; seconds: number | null; size: { w: number; h: number } | null
+  at: number | null; alt: boolean; poster: string }
 export type ExportRecord = { job: string; file: string; path: string; at: number; seconds: number; size: { w: number; h: number }
   music: boolean; overlays: number; bytes: number | null
   // launch tracking (backend/launchlog.py): the one question after an export, and what it cost
@@ -140,11 +146,13 @@ export type TimelineData = { fps: number; total: number; items: SeqItem[]; targe
   frame?: { w: number; h: number }
   // Sound taken off shots onto its own strips (backend board.extract_audio): where each
   // sits in the edit, its level, and which shots now play silent.
-  audio?: { strips: SoundStrip[]; off: string[] } }
+  audio?: { strips: SoundStrip[]; off: string[]; voice?: SoundStrip[] } }
+/** a shot's sound taken off onto its own strip, or (voice) a take recorded with the Record button */
 export type SoundStrip = { id: string; at: number; dur: number; gain: number; mute: boolean
-  // taken off a shot (clip_id, shot, n), or the creator's own file (name; role 'voice' = the music ducks under it)
-  clip_id: string | null; shot: string | null; src_start: number; n: number | null; fade_in: number; fade_out: number
-  name?: string | null; role?: string | null }
+  // taken off a shot (clip_id, shot, n), the creator's own file (name; role 'voice' = the music ducks under it),
+  // or (voice) a take recorded with the Record button
+  clip_id?: string | null; shot?: string | null; src_start?: number; n: number | null; fade_in: number; fade_out: number
+  voice?: boolean; name?: string | null; role?: string | null }
 
 // Words on screen. Anchored to the edit, its end, a part or a shot; the
 // server resolves each to sequence time (start/end) for drawing.

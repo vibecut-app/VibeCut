@@ -24,7 +24,8 @@ import type { OverlayEdit } from './components/OverlayCanvas'
 import { Menu, SwapPicker, type MenuItem } from './components/Menus'
 import { Music } from './components/Music'
 import { SongPicker } from './components/SongPicker'
-import { Director } from './components/Director'
+import { StoryStudio } from './components/StoryStudio'
+import { YourStyle } from './components/YourStyle'
 import { Review } from './components/Review'
 import { MatchClips, ToneDefs } from './components/MatchClips'
 import { moodsOf, tonesOf } from './toneView'
@@ -36,6 +37,7 @@ import { Shelf } from './components/Shelf'
 import { SmoothButton, Story, type PlayItem, type Selection } from './components/Story'
 import { CutNotes } from './components/CutNotes'
 import { Timeline, type Marks } from './components/Timeline'
+import { TONES, toneOf } from './tone'
 import { Inspector, Slider, type InspectorTab, type JoinPick } from './components/Inspector'
 import { PreviewBar, type FrameChoice } from './components/PreviewBar'
 import { Handle, useLayout } from './components/Split'
@@ -78,14 +80,16 @@ const shortDate = (iso: string | null | undefined) => {
 const r3 = (x: number) => Math.round(x * 1000) / 1000
 // a shot's own settings (backend board.SHOT_FX) and their defaults, for Copy / Paste settings
 const FX_PLAIN = { speed: 1, gain: 1, mute: false, rotate: 0, fill: false, mirror: false, fade_in: 0, fade_out: 0,
-  punch: 0, effect: null, effect_amount: 1, reverse: false } as const
+  punch: 0, effect: null, effect_amount: 1, reverse: false, brightness: 0, contrast: 0, saturation: 0, stabilize: 0 } as const
 const FX_KEYS = Object.keys(FX_PLAIN) as (keyof typeof FX_PLAIN)[]
 // anything off its default is worth saving to My resources (the effect's strength alone isn't)
 const SHOT_SETTINGS = FX_KEYS.filter((k) => k !== 'effect_amount').map((k) => [k, FX_PLAIN[k]] as const)
-const SEEN_FX = ['rotate', 'fill', 'mirror', 'effect', 'effect_amount']   // what a held frame can take
+const SEEN_FX = ['rotate', 'fill', 'mirror', 'effect', 'effect_amount', 'brightness', 'contrast', 'saturation']   // what a held frame can take
 const pick = (o: Record<string, unknown>, keys: string[]) => Object.fromEntries(Object.entries(o).filter(([k]) => keys.includes(k)))
 
 type Queue = { source: string; items: PlayItem[]; index: number }
+/** a voiceover being recorded: the microphone, its recorder once the countdown ends, what it heard */
+type Take = { stream: MediaStream; recorder: MediaRecorder | null; chunks: Blob[]; timer: number }
 
 function useNarrow(px = 1100): boolean {
   const [n, setN] = useState(() => window.innerWidth < px)
@@ -101,6 +105,7 @@ function useNarrow(px = 1100): boolean {
 // One project's workspace. The stage in the middle (Footage · Brief ·
 // Rough cut · Story) is derived from the project's state, never set by
 // hand; the stepper only lets you look back at an earlier one.
+
 export default function App({ id, view }: { id: string; view: 'story' | 'frames' }) {
   const level = view
   const setLevel = (k: 'story' | 'frames') => go({ kind: 'project', id, view: k })
@@ -194,7 +199,8 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
     transport.attach(videoRef.current, backRef.current, veilRef.current)
     return () => { live = false; transport.stop() }
   }, [id])
-  useEffect(() => { transport.setItems(tl.items, tl.total) }, [tl])
+  // the new edit carries what an Adjust slider was showing by hand
+  useEffect(() => { transport.setItems(tl.items, tl.total); transport.setToneLive(null, null) }, [tl])
   // Music by default is picked in the background (online it can take a
   // minute); poll until it lands as a turn, then offer Undo for it.
   const bedStage = session?.bed?.stage
@@ -448,6 +454,10 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
   // the footage before the two picks. Once it is done (or "Surprise me" was
   // picked) the picks open straight away; the name menu reopens the talk.
   const [directing, setDirecting] = useState(false)
+  // The studio's modes (the redesign of 2026-11-30): Story (StoryStudio, the talk and the story proposal), Style
+  // (YourStyle), Edit (the editor) and Review (the made video, watched). One workspace, one project state: Story and
+  // Style lie over the editor, which stays as it was underneath, so switching loses nothing.
+  const [styling, setStyling] = useState(false)
   // Watch and tell me (Review.tsx; the brief's Live Director, its part that needs no live model):
   // the video plays, notes are taken about what is on screen, the queue is applied at the end
   const [reviewing, setReviewing] = useState(false)
@@ -463,8 +473,9 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
   }
   const startQuestions = () => {
     if (asking || autoBrief.current || setup || directing || frontDoor.current || remixing) return
-    if (!session?.director?.done) { setDirecting(true); return }
-    openSetup()
+    transport.stop()
+    setStyling(false)
+    setDirecting(true)       // the Story workspace: the talk, the proposal, and Make from there
   }
   // Make my video (2026-10-17): the one pipeline runs as a job; the dialog
   // shows where it is; when it lands the edit opens in Frames and plays.
@@ -495,23 +506,28 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
     api.makeEstimate().then((e) => live && setEstimate(e), (e) => live && note((e as Error).message))
     return () => { live = false }
   }, [!!setup, ai?.on]) // eslint-disable-line react-hooks/exhaustive-deps
-  const makeIt = async (format: string, look: string, music: boolean = true, vibe: string | null = null, aiCost: number | null = null) => {
+  const makeIt = async (format: string, look: string, music: boolean = true, vibe: string | null = null, aiCost: number | null = null, dna: string | null = null,
+                        tell?: (job: MakeJob) => void) => {
     if (autoBrief.current) return
     autoBrief.current = true
     setSetup((x) => x && { ...x, busy: true })
     try {
       // the price the button showed goes with it; without one the rules make the edit, free
-      let job = await api.make({ format, look, music, vibe, ai_ok: aiCost })
+      let job = await api.make({ format, look, music, vibe, dna, ai_ok: aiCost })
       setSetup((x) => x && { ...x, progress: job })
+      tell?.(job)
       while (job.stage !== 'done' && job.stage !== 'error') {
         await new Promise((r) => window.setTimeout(r, 700))
         job = await api.makeStatus(job.id)
         setSetup((x) => x && { ...x, progress: job })
+        tell?.(job)
       }
       if (job.stage === 'error') throw new Error(job.error ?? 'Making the video failed')
       playOnLand.current = true
       setSession(await api.session())
       setSetup(null)
+      setDirecting(false)      // made: on to Review, where the video plays
+      setStyling(false)
       setWatching(true)
       setLevel('frames')
     } catch (e) {
@@ -791,6 +807,73 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
     setSegment({ key: shotId + uid(), clipId, start, end, autoplay: true })
   }
   const timelineOwns = () => { stopQueue(); setSegment(null) }
+
+  // ---- voiceover: Record, 3-2-1, the video plays without its sound while
+  // you talk, Stop (or the end of the video) puts the take on its own strip
+  // where you started, as one undoable turn (sarah, 2026-10-27: "build
+  // voiceover"; the CapCut / iMovie convention). ----
+  const [rec, setRec] = useState<{ from: number; count: number; live: boolean } | null>(null)
+  const recRef = useRef<Take | null>(null)
+  const stopRecording = () => {
+    const r = recRef.current
+    if (!r) return
+    window.clearInterval(r.timer)
+    transport.stop()
+    transport.silent = false
+    if (r.recorder && r.recorder.state !== 'inactive') { r.recorder.stop(); return }   // its onstop saves the take
+    r.stream.getTracks().forEach((x) => x.stop())   // stopped during the countdown: nothing was recorded
+    recRef.current = null
+    setRec(null)
+  }
+  const startRecording = async () => {
+    if (recRef.current) return
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      note('This browser can’t record from a microphone. Open VibeCut in Chrome to record your voice.')
+      return
+    }
+    let stream: MediaStream
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
+    } catch {
+      note('VibeCut can’t hear your microphone. Allow it for this page in Chrome (the icon at the right of the address bar), then press Record again.')
+      return
+    }
+    timelineOwns()
+    transport.stop()
+    if (phStore.get() >= tl.total - 0.05) transport.seek(0)
+    const from = phStore.get()
+    const r: Take = { stream, recorder: null, chunks: [], timer: 0 }
+    recRef.current = r
+    let n = 3
+    setRec({ from, count: n, live: false })
+    r.timer = window.setInterval(() => {
+      n -= 1
+      if (n > 0) { setRec({ from, count: n, live: false }); return }
+      window.clearInterval(r.timer)
+      const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find((t) => MediaRecorder.isTypeSupported(t))
+      const mr = new MediaRecorder(stream, type ? { mimeType: type } : undefined)
+      r.recorder = mr
+      mr.ondataavailable = (e) => { if (e.data.size) r.chunks.push(e.data) }
+      mr.onstop = async () => {
+        stream.getTracks().forEach((x) => x.stop())
+        recRef.current = null
+        setRec({ from, count: 0, live: false })
+        try {
+          const s = await api.recordVoice(new Blob(r.chunks, { type: mr.mimeType || 'audio/webm' }), from)
+          setSession(s)
+          offerUndo(s)
+        } catch (e) { note((e as Error).message) } finally { setRec(null) }
+      }
+      mr.start(250)
+      transport.silent = true
+      snapStore.set(null)
+      transport.play(1)
+      setRec({ from, count: 0, live: true })
+    }, 1000)
+  }
+  // the video ran out, or something else stopped it: the take ends there
+  useEffect(() => { if (rec?.live && !tr.playing) stopRecording() }, [rec?.live, tr.playing]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { const r = recRef.current; if (r) { window.clearInterval(r.timer); r.stream.getTracks().forEach((x) => x.stop()); transport.silent = false } }, [])
   // A click on the timeline while a clip from Media plays: back to the video
   // at that frame, playing (sarah, 2026-10-20). Without a clip up it only seeks.
   const backToVideo = () => {
@@ -928,6 +1011,8 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
       if (e.key === 'Alt') setAlt(true)
       const tag = (e.target as HTMLElement).tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA') return
+      // while a voiceover records, Space or Escape stops it (and keeps the take)
+      if (recRef.current && (e.code === 'Space' || e.key === 'Escape')) { e.preventDefault(); stopRecording(); return }
       if (shown !== 'story') return
       if (level !== 'frames' && !((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z')) return
       const t = phStore.get()
@@ -1385,7 +1470,9 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
       </Button>
     </div>
   ) : null
-  const selStrip = selAudio ? tl.audio?.strips.find((x) => x.id === selAudio) ?? null : null
+  const selStrip = selAudio ? [...tl.audio?.strips ?? [], ...tl.audio?.voice ?? []].find((x) => x.id === selAudio) ?? null : null
+  const stripName = (a: { voice?: boolean; n: number | null; name?: string | null; role?: string | null }) =>
+    a.voice ? 'your voice' : a.role === 'voice' ? 'the voiceover' : a.name ? a.name.toLowerCase() : `the sound of shot ${a.n ?? ''}`
   const allJoins = session?.mix?.joins ?? []
   const pickedJoin = selJoin ? allJoins.find((j) => j.after === selJoin) : undefined
   const joinAt = (j: (typeof allJoins)[number]): JoinPick => {
@@ -1404,6 +1491,8 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
     && (x.effect_amount ?? 1) === (shotItems[0].effect_amount ?? 1))
   const allEffect = { effect: same ? shotItems[0].effect ?? null : null, amount: same ? shotItems[0].effect_amount ?? 1 : 1,
                       thumb: shotThumb(shotItems[0]) }
+  // ...and the Adjust tab every shot's colour, if they all share one
+  const sameTone = shotItems.every((x) => TONES.every(([f]) => (x[f] ?? 0) === (shotItems[0][f] ?? 0)))
   // what can be saved to My resources right now (the tabs' Save buttons and the folder's): null = ready
   const st = ovData.style
   const shotSel = selItem?.kind === 'shot' ? selItem : null
@@ -1425,7 +1514,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
       : shotSel ? `Shot ${shotSel.n} has no effect yet: pick one in the Effects tab, then save it` : 'Click a shot and pick an effect first (Effects tab), then save it',
     shot: !shotSel ? 'Click a shot on the timeline first'
       : SHOT_SETTINGS.some(([k, plain]) => shotSel[k] != null && shotSel[k] !== plain) ? null
-        : `Shot ${shotSel.n} is as filmed: change its speed, turn, crop, effect or sound first, then save it`,
+        : `Shot ${shotSel.n} is as filmed: change its speed, turn, crop, colour, effect or sound first, then save it`,
     song: session?.music ? null : 'There’s no music under this video',
     graphic: artSel ? null : art.length ? 'Click a graphic animation on the picture or the timeline first'
       : 'Put a graphic animation on your video first (Graphic animations tab), then save it',
@@ -1494,12 +1583,18 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                onCloseGap={() => { if (!selItem) return; run([{ op: 'drop_shot', shot: selItem.key }], 'You closed up an empty space'); setSelected(null) }}
                onExtract={() => selItem && run([{ op: 'extract_audio', shot: selItem.key }], `You took the sound off shot ${selItem.n}`)}
                onStrip={(patch, label) => selStrip && run([{ op: 'edit_audio', audio: selStrip.id, ...patch }], label)}
-               onStripDelete={() => { if (!selStrip) return; run([{ op: 'drop_audio', audio: selStrip.id }], selStrip.role === 'voice' ? 'You took the voiceover off' : `You deleted the sound of shot ${selStrip.n ?? ''}`); setSelAudio(null) }}
-               onCaptions={setCaptions} onCaptionPick={(id) => setSelOverlay(id)}
+                onStripDelete={() => { if (!selStrip) return; run([{ op: 'drop_audio', audio: selStrip.id }], `You deleted ${stripName(selStrip)}`); setSelAudio(null) }}
+                onCaptions={setCaptions} onCaptionPick={(id) => setSelOverlay(id)}
                onCaptionStyle={(patch, label) => run([{ op: 'overlay_style', ...patch }], label)}
                onJoin={(op, label) => run([{ op: 'set_transition', ...(op.all || !pickedJoin ? {} : { shot: pickedJoin.after }), ...op }], label)}
                onLook={(id, name) => run([{ op: 'set_look', look: id }], `The video now has the ${name} look`)}
                allEffect={allEffect}
+               tone={{ values: toneOf(shotSel ?? (sameTone ? shotItems[0] : undefined) ?? {}), mixed: !shotSel && !sameTone }}
+               onTone={async (patch, all, label) => {
+                 const keys = all ? shotItems.map((x) => x.key) : shotSel ? [shotSel.key] : []
+                 if (keys.length && !(await run(keys.map((k) => ({ op: 'set_shot', shot: k, ...patch })), label))) transport.setToneLive(null, null)
+               }}
+               onToneLive={(patch, all) => transport.setToneLive(all || !shotSel ? null : [shotSel.key], patch)}
                onSave={saveResource} saveWhy={saveWhy} graphics={graphicsTab}
                onEffect={(patch, all, label) => {
                  const keys = all ? tl.items.filter((x) => x.kind === 'shot').map((x) => x.key) : selItem ? [selItem.key] : []
@@ -1602,6 +1697,15 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
 
   const storyStage = shown === 'story' && !talkOpen
   const framesView = storyStage && level === 'frames'
+  const mode: Mode = directing ? 'story' : styling ? 'style' : storyStage ? (framesView && watching ? 'review' : 'edit') : 'footage'
+  const goMode = (m: Mode) => {
+    transport.stop()
+    setMenu(null)
+    setDirecting(m === 'story')
+    setStyling(m === 'style')
+    if (m === 'footage') showStep('footage')
+    if (m === 'edit' || m === 'review') { setPeek(null); setLevel('frames'); setWatching(m === 'review') }
+  }
   const cols = framesView ? 'grid-cols-[minmax(0,1fr)]'
     : storyStage ? (narrow ? 'grid-cols-[minmax(0,1fr)]' : 'grid-cols-[320px_minmax(0,1fr)_420px]')
       : narrow || screen === 'footage' ? 'grid-cols-[minmax(0,1fr)]' : 'grid-cols-[minmax(0,1fr)_400px]'
@@ -1609,8 +1713,6 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
   return (
     <>
     <ToneDefs tones={tonesOf(tl.items)} moods={moodsOf(tl.items)} />
-    {directing && <Director locale={voLocale} note={note} onClose={() => { setDirecting(false); refresh().catch(() => {}) }}
-                            onDone={() => { setDirecting(false); refresh().catch(() => {}); openSetup() }} />}
     {setup && <Setup data={setup.data} busy={setup.busy} progress={setup.progress} onDone={makeIt} onCancel={() => { if (!setup.busy) setSetup(null) }}
                      told={session?.director?.facts ? session.director.facts + (session.director.story ? 1 : 0) : session?.director?.story ? 1 : 0}
                      ai={ai} estimate={estimate} onAI={toggleAI}
@@ -1641,10 +1743,11 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                 { label: 'Look at your footage again', hint: 'Every clip, kept and left out', disabled: !framesView, onClick: () => showStep('footage') },
                 { label: 'Make my video again…', hint: 'The two picks (and AI, if on), then a fresh edit; Undo brings this one back', disabled: !clips.length || !session?.board, onClick: () => { transport.stop(); startQuestions() } },
                 { label: 'Save as my recipe…', hint: 'Cut and dress your next video like this one', disabled: !session?.board, onClick: () => setSavingRecipe(true) },
+                { label: 'Your style…', hint: 'What VibeCut knows about your videos: say yes or no to each', onClick: () => goMode('style') },
                 { label: 'Other stories…', hint: 'The same clips told another way', disabled: !session?.proposals || !session?.board || shown !== 'story', onClick: () => { transport.stop(); setOthersOpen(true); setLevel('story') } },
                 { label: 'Feel like a video you love…', hint: 'Its pace, cuts and colour, never its frames', disabled: !clips.length || shown !== 'story', onClick: () => { transport.stop(); setMenu(null); setReferencing(true) } },
                 { label: 'Talking to camera…', hint: caps.speech ? 'Transcribe on this Mac, cut pauses and retakes' : 'Needs macOS 26 with the Xcode command-line tools', disabled: !caps.speech || !clips.length, onClick: openTalk },
-                { label: 'Talk it through…', hint: session?.director?.facts || session?.director?.story ? 'What you told me about this footage, and what it changes' : 'Tell me what happened, or let me ask about a few moments', disabled: !clips.length, onClick: () => setDirecting(true) },
+                { label: 'Talk it through…', hint: session?.director?.facts || session?.director?.story ? 'What you told me about this footage, and what it changes' : 'Tell me what happened, or let me ask about a few moments', disabled: !clips.length, onClick: () => goMode('story') },
                 { label: 'Add a voiceover…', hint: caps.speech ? 'Your narration sets the time, heard on this Mac' : 'Subtitles or a script; hearing a recording needs macOS 26', disabled: !session?.board, onClick: openVoiceover },
                 { label: 'Build a short from reference reels…', hint: caps.links ? 'Their pace and length, your clips, free music' : 'Links need yt-dlp; files work', disabled: !clips.length, onClick: openRemix },
                 { label: 'All your videos', onClick: () => go({ kind: 'projects' }) },
@@ -1656,7 +1759,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
         {importing && <span className="hidden truncate font-serif text-[15px] text-accent md:inline" title={importing.text}>reading clips…</span>}
 
         <div className="flex-1" />
-        {!framesView && <Stepper current={shown} derived={stage} done={done} onGo={showStep} compact={narrow} />}
+        <ModeNav mode={mode} can={{ footage: true, story: clips.length > 0, style: true, edit: !!session?.board, review: !!session?.board }} onGo={goMode} compact={narrow} />
         <div className="flex-1" />
 
         {narrow && storyStage && !framesView && <Button size="sm" onClick={() => setChatOpen((o) => !o)} aria-pressed={chatOpen}>Chat</Button>}
@@ -1682,6 +1785,13 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
       </header>
 
       <div className={cx('relative grid min-h-0', cols)}>
+        {directing && (
+          <div className="absolute inset-0 z-40 bg-ink">
+            <StoryStudio locale={voLocale} ai={ai} made={!!session?.board} note={note} onMore={openSetup}
+                         onMake={(p, tell) => makeIt(p.format, p.look, p.music, p.vibe, null, p.style, tell)} />
+          </div>
+        )}
+        {styling && <div className="absolute inset-0 z-40 bg-ink"><YourStyle embedded onClose={() => setStyling(false)} /></div>}
         {storyStage && !framesView && (narrow ? (chatOpen && (
           <div className="absolute inset-y-0 left-0 z-30 w-[min(360px,90vw)] shadow-2xl shadow-black/60" onKeyDown={(e) => { if (e.key === 'Escape') setChatOpen(false) }}>{chat}</div>
         )) : chat)}
@@ -1774,8 +1884,16 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                 ? <Handle axis="x" size={layout.side} onSize={(v, save) => setSize('side', v, save)}
                           max={() => window.innerWidth - layout.inspector - 560} label="Drag to make the left panel wider or narrower" />
                 : <div className="w-2 shrink-0" />}
-              <div ref={stageRef} className="flex min-h-0 min-w-[280px] flex-1 flex-col overflow-hidden rounded-2xl bg-[#121212]">
+              <div ref={stageRef} className="relative flex min-h-0 min-w-[280px] flex-1 flex-col overflow-hidden rounded-2xl bg-[#121212]">
                 {player(true)}
+                {rec && rec.count > 0 && (
+                  <div className="pointer-events-none absolute inset-0 z-30 grid place-items-center bg-black/35" aria-live="assertive">
+                    <div className="text-center text-white">
+                      <div className="font-serif text-[96px] leading-none">{rec.count}</div>
+                      <div className="mt-2 font-serif text-[18px]">Talk when it starts</div>
+                    </div>
+                  </div>
+                )}
               </div>
               <Handle axis="x" size={layout.inspector} grow={-1} onSize={(v, save) => setSize('inspector', v, save)}
                       max={() => window.innerWidth - (side && !narrow ? layout.side : 0) - 480} label="Drag to make the right panel wider or narrower" />
@@ -1803,6 +1921,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                         }}
                         onReorder={reorder} onInsertShot={insertShot} onFillGap={fillGap} onClear={clear} onHelp={() => setHelp(true)}
                         onSplit={cut} onDelete={() => deleteSelection(false)} onTap={backToVideo}
+                        onRecord={rec ? stopRecording : () => { void startRecording() }} recording={rec}
                         overlays={ovData.items} graphics={art} selectedOverlay={selOverlay}
                         onSelectOverlay={(id) => (isArt(id) ? selectArt(id) : selectOverlay(id))}
                         onOverlayEdit={(id, patch) => {
@@ -1817,8 +1936,8 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                         music={session?.music ?? null}
                         onSelectMusic={() => { setSelected(null); setSelAudio(null); setSelJoin(null); setInsTab('audio') }}
                         onAudioMove={(id, at) => {
-                          const a = tl.audio?.strips.find((x) => x.id === id)
-                          run([{ op: 'edit_audio', audio: id, at }], `You moved ${a?.name ? a.name.toLowerCase() : `the sound of shot ${a?.n ?? ''}`} to ${clock(at)}`)
+                          const a = [...tl.audio?.strips ?? [], ...tl.audio?.voice ?? []].find((x) => x.id === id)
+                          run([{ op: 'edit_audio', audio: id, at }], `You moved ${a ? stripName(a) : 'the sound'} to ${clock(at)}`)
                         }} />
             </div>
             {undoable && <UndoToast text={undoable.text} lift={layout.timeline + 28} onUndo={() => { toggle(undoable.turn); setUndoable(null) }} />}
@@ -1890,27 +2009,28 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
 // Footage · Edit (sarah 2026-10-07: the style questions, the rough trim and the
 // story choice all run on their own). The current one is lit; passed ones
 // can be looked at again; the ones ahead say what will happen there.
-function Stepper({ current, derived, done, onGo, compact }: {
-  current: Stage; derived: Stage; done: Stage[]; onGo: (s: Stage) => void; compact: boolean
-}) {
+type Mode = 'footage' | 'story' | 'style' | 'edit' | 'review'
+const MODES: { id: Mode; label: string; hint: string }[] = [
+  { id: 'footage', label: 'Footage', hint: 'Every clip, kept and left out' },
+  { id: 'story', label: 'Story', hint: 'Look through the footage together, say what happened, see the story take shape' },
+  { id: 'style', label: 'Style', hint: 'What your videos look and sound like: say yes or no to each thing' },
+  { id: 'edit', label: 'Edit', hint: 'Every shot, caption, cut and sound' },
+  { id: 'review', label: 'Review', hint: 'Watch the video and say what should change' },
+]
+
+/** The studio's four modes, with the footage they are all made from in front: one workspace, switched in place. */
+function ModeNav({ mode, can, onGo, compact }: { mode: Mode; can: Record<Mode, boolean>; onGo: (m: Mode) => void; compact: boolean }) {
   return (
-    <nav aria-label="Steps" className="flex items-center rounded-lg border border-line bg-panel p-0.5">
-      {STAGES.filter((s) => s.id === 'footage' || s.id === 'story').map((s, i) => {
-        const passed = done.includes(s.id) && s.id !== derived
-        const can = done.includes(s.id)
-        // the style and trim steps run on their own now: they count as Footage
-        const cur = s.id === (current === 'story' ? 'story' : 'footage')
-        return (
-          <button key={s.id} type="button" disabled={!can} onClick={() => onGo(s.id)} aria-current={cur ? 'step' : undefined}
-                  title={s.hint}
-                  className={cx('flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[12px] disabled:cursor-default',
-                    cur ? 'bg-zinc-700 text-zinc-100' : can ? 'text-zinc-300 hover:bg-raised' : 'text-zinc-600')}>
-            <span className={cx('grid size-4 place-items-center rounded-full text-[9px] font-semibold',
-              cur ? 'bg-accent text-accent-ink' : passed ? 'bg-emerald-400/20 text-emerald-300' : 'bg-zinc-800 text-zinc-500')}>{passed ? '✓' : i + 1}</span>
-            {(!compact || cur) && <span>{s.label}</span>}
-          </button>
-        )
-      })}
+    <nav aria-label="Studio" className="flex items-center gap-0.5 rounded-xl bg-panel p-1">
+      {MODES.map((m) => (
+        <button key={m.id} type="button" disabled={!can[m.id]} onClick={() => onGo(m.id)} aria-current={mode === m.id ? 'page' : undefined}
+                title={can[m.id] ? m.hint : m.id === 'story' ? 'Add clips first' : 'Make your video first'}
+                className={cx('rounded-lg px-3 py-1.5 text-[13px] font-medium transition-colors disabled:cursor-default',
+                  mode === m.id ? 'bg-raised text-zinc-100' : can[m.id] ? 'text-zinc-400 hover:text-zinc-100' : 'text-zinc-600',
+                  compact && mode !== m.id && m.id === 'footage' && 'hidden', m.id === 'footage' && 'mr-1')}>
+          {m.label}
+        </button>
+      ))}
     </nav>
   )
 }

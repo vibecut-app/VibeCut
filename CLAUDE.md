@@ -1,5 +1,8 @@
 # VibeCut — working notes for Claude
 
+Start with @CLAUDE.team.md: how the team works, the security and money
+rules, sarah's Mac and where things stand. This file is the product's notes.
+
 Read this before touching anything. It carries the decisions that are
 already made, so they don't get relitigated every session.
 
@@ -82,6 +85,18 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   "as simple as possible"): "Good morning / afternoon / evening, <profile first name>!", then
   "Start with your clips", "Drag clips / folder here", Add clips + Add folder (a
   browser picker can't take both; a phone version only needs Add clips).
+  Under the box, **Your recent videos** (sarah, 2026-10-27; `web/backend/
+  recent.py`, `tests/test_recent.py`): every video as its own picture, a frame
+  of its export (the chosen cover's moment, else the hook's middle noted on
+  the export's record as `poster_t`, 640 px JPEG cached under `posters/`),
+  else the edit's first shot (`snapshot.poster`), else its first clip; its
+  length; Open, and Share once an export's file is still where it was saved.
+  Share opens the project (the words, credit and cover are read from it) and
+  takes the export up again from its record when the job is gone after a
+  restart (`recent.revive`), then shows the video and the same Share box.
+  Videos saved before this get their first shot and length filled once in
+  the background from their own log (`projects.refresh_snapshot`, keeps
+  `updated`); a picture that won't load falls back to the next one.
   Footage has no preview panel: an opened stack is a vertical column on its own side (Kept left, Left out right), the other stack shrinks opposite as the drop target; a clicked clip plays in place with a "Move to …" button (no double-click). See `web/README.md`.
   **The edit screen** (sarah, 2026-10-16: "change the layout to this
   reference photo", same colours; `App.tsx` frames view, `Inspector.tsx`,
@@ -127,6 +142,111 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   sides of the before/after are drawn in CSS because every real screenshot
   shows the creator's face. The app's home (`#/`) stays bare; the page is
   linked only from the profile page ("About VibeCut"). Copy keeps to "no amateur tells", never "beautiful".
+- **The studio** (the user's redesign brief of 2026-11-30, "Immersive AI
+  Creative Studio": the talk "feels like a sequential questionnaire
+  presented through modal dialogs"). A project is one workspace with four
+  modes in the top bar where the Footage · Edit stepper was (`ModeNav` in
+  `App.tsx`: Footage, then **Story · Style · Edit · Review**). Story and Style
+  lie over the editor, which stays mounted underneath, so switching loses
+  nothing; Edit is the editor, Review the Watch screen ("Watch and tell me",
+  `Review.tsx`). **Story** (`StoryStudio.tsx`, replaces `Director.tsx`, which
+  is gone): the footage plays large (the clip of the moment, looping the
+  seconds in question until she scrubs away; play, replay, scrub, sound),
+  every scene of the day sits in a strip underneath to pick in any order
+  (the talk's own few questions are only "Suggested next"), and the
+  conversation stays beside it, rebuilt from the Director's own state so
+  leaving and coming back loses nothing. Any scene can be talked about:
+  `director.ask_for` gives a scene the talk wouldn't ask after a plain
+  question (`any:<scene>`), answered and read exactly as the others.
+  **Voice first, and honest**: one large tap-to-talk control with real
+  states (ready, allow the microphone, listening with a level meter drawn
+  from her own microphone, hearing, heard, microphone off, typing only);
+  what was heard comes back as words to check before it is sent. There is no
+  live model and none is pretended. **The story so far** replaces the
+  "Here's what I heard" dialog: scene cards with the real thumbnails, what
+  each is for and who said so (`director.moments`: `by` = `you` / `read`
+  from her free words until she confirms / `vibecut` = only suggested from
+  the footage), about how long each gets (`share`, the picker's square-root
+  quota, a highlight doubled, a left-out scene none), her line on screen,
+  and the picks Make uses (frame, look, In your style, Cut it like, music;
+  the sound and caption words from `app._direction_words` on the setup
+  data). Her hand on a scene is `POST /api/director/scenes/{id} {emphasis,
+  line}` (`director.mark`: kept as hers, `read: you`). **Make the first cut**
+  is in the workspace at any time and runs with no dialog between; the two
+  picks dialog (`Setup.tsx`) stays as "More choices" and is where an edit
+  planned by AI shows its price, so with the AI switch on the button opens
+  it. What costs or leaves the computer is one click away under the
+  composer, not in the way. **The palette**: `.studio` on `<html>`
+  (`index.html`, `index.css`): canvas #161619, raised #222228, text #F5F3FA,
+  secondary #B1B0B9, accent #C7B5FF, and the system sans for the interface
+  (`--font-serif` points at it). This reverses the recorded "Bright UI,
+  serif buttons"; it is one class, and taking it off brings the paper theme
+  back untouched. `tests/test_studio.py`;
+  `design/eval/2026-11-30-studio-*.jpg` (synthetic clips). Not built from
+  the brief, each said in `design/specs/story-director.md` part three: a
+  conversation that adapts (needs a model; decision 5), real-time voice
+  (decision 8), reordering / renaming / replacing footage in the proposal
+  (the lockable Scenes storyboard is on `claude/lucid-chaplygin-c76e13`),
+  the Style mode's reference frames and previews on her own footage, a
+  redesigned Review, a narrow layout. Not tried on real footage or with a
+  real microphone (the Browser pane blocks it).
+- **Your style** (the brief's "Creative DNA", `design/specs/story-director.md`
+  plan item 3; 2026-11-30; `web/backend/dna.py`, `dna_api.py`, `/api/dna`,
+  `YourStyle.tsx`, route `#/style`, reached from the profile page's card and
+  the name menu's "Your style…"). One page of *traits*: what VibeCut knows
+  about how the creator's videos look and sound, each a plain line with where
+  it came from, in the brief's groups: colour, rhythm, words, motion, sound,
+  story. Nothing is copied: `dna.gather` reads the stores that act (a learnt
+  reel's `style`, the library's vibes, recipes, `defaults`, `habits`, the
+  confirmed rules, the caption voice, the song taste) and `dna.json` keeps only
+  the creator's answers and the named styles. **Status** says how well a
+  thing is known, never how good it is: *Seen once* (one reel), *Not sure yet*
+  (a set of reels, or a pick made once), *Yours* (saved, confirmed, repeated,
+  or said yes to for good). Two kinds: what already **acts by itself** (a
+  habit, the caption voice, the song taste, a remembered pick) until refused,
+  and what a reel / recipe / vibe could **supply**, which does nothing until
+  a yes. Answers: yes, no, "for this video" or always (supplied traits only),
+  a little less or more where the thing underneath has such a knob
+  (`STRENGTHS` 0.5 / 1 / 1.5: a label habit's nudge via `habits.bias`, the
+  song taste's lean in `songs.lean_for`, a recipe's effect amount, a reel's
+  grade subtle / full). A no on something that acts by itself goes through
+  to its own switch (`habits.switch`, `captionmem.switch`, the pick cleared,
+  the rule revoked), so there is one truth; a refused trait leaves the list,
+  is listed under "What you said no to" (Bring back), and
+  `dna.allowed(defaults.get())` keeps a refused pick from being offered "as
+  last time" even after Make writes it down again. **Mixing**: one supplier
+  per kind (`SLOT`), the latest yes wins and the loser says what is used
+  instead; `style_of` → `compose` gives `shape` (laid over the fingerprint by
+  `make.start(shape=)`: pace, opening, words, music, ending, each from its
+  own source; `refs_used` only when a pace was supplied) and `dress` (the
+  Make turn's ops: caption style, a transition for every cut, an effect, and
+  **one** `apply_style` op carrying one reel's fitted grade and another's
+  transitions, since the board has one `style` slot). **Named styles**
+  (`save_style`: what is in use and Yours, as a snapshot, so it means the
+  same after its reel is forgotten; rename, delete) are picked in the two
+  picks under "In your style" (above "Cut it like"; `style.dna`,
+  `BriefAutoReq.dna`, remembered as `defaults` `dna`); "What you've said yes
+  to" is the unnamed one (`current`), offered once something was chosen. A
+  chosen style replaces the caption default and the "From your profile" turn
+  on that Make. **Restraint** (`limits`, `restrain`, `adds`): a words trait
+  under `NO_WORDS` 0.05 = no words, under `FEW_WORDS` 0.2 = the title alone
+  (`fp["titles_only"]`); motion traits that are all plain cuts = `plain`
+  (`fp["plain"]`: make.ops skips the ramp, the pushes and the flash, no
+  transition sounds; the apply_style op carries a cut policy over the look's
+  joins and `still`, which `looks.camera` honours). `adds(board)` counts what
+  was added, so the claim is checked: the same Make went from 2 words, 4
+  moves, 1 transition and 3 sounds to none. **Reset** takes back the answers;
+  **Delete everything VibeCut has learnt** removes the reels, vibes, habits,
+  caption voice, song taste, picks and answers, keeps what was saved by hand
+  (recipes, named styles, My resources, confirmed rules), and sets
+  `forgot_at` so `habits.derive` no longer counts earlier videos. Mirrored as
+  kind `dna` (migration 0003; `absorb` on start). No model, nothing
+  generated, and a reel's font is never a trait. `tests/test_dna.py`;
+  `design/eval/2026-11-30-your-style-{page,pick}.jpg` (synthetic clips).
+  Known: a later beat snap from the Music switch replaces the board's one
+  `style` slot, a borrowed grade included (as it does after Borrow a
+  feeling); approving a reel's "hard cuts only" makes the whole style plain;
+  the thresholds are priors; not tried on real footage or real learnt reels.
 - Chat editing rule: a turn applies operations to the working storyboard
   (`web/backend/board.py`), never regenerates it. The LLM only emits ops;
   the diff is computed, not reported by the model. Keep it that way.
@@ -450,6 +570,50 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   samples, no Vision (not a Mac) or a shot filled by hand (the preview
   shows it centred) → the middle, and the note says how many were kept on
   people. Only the other-frame version aims; preview has no crop to match.
+  **And a Make fills too** (2026-10-26, the user after the side-by-side
+  against two 16:9 travel vlogs: a wide Make of her 41 vertical clips was
+  68% black side bars, theirs 0–3%): `make.fill_ops` gives every shot filmed
+  the other way to the frame `set_shot {fill, aim}` on the Make turn
+  (before the hook's split; tastepick's versions too), the point from the
+  same `aim.aim`; nobody found → fill, the middle. `aim` is a shot field
+  (`board.SHOT_FX`, dropped when the shot is turned or mirrored by hand,
+  never saved into My resources), so the export's `_fit` cuts it and the
+  preview draws the same window (`aimView.aimPosition` → CSS
+  object-position; checked in the app: 63.7% down, as the export). On her
+  day: 26 of 26 shots filled, 12 aimed at people, bars 68% → 0%. A wide
+  window shows ~⅓ of a vertical picture's height, so close selfies lose the
+  top of the head. `tests/test_fill_aim.py`, `aimView.test.ts`.
+  **Never a face cut** (2026-10-26, the user: "if it's wide it will cut the
+  face out, which is not what we want"): `aim.cuts_face` checks the whole
+  head, not just its centre — the main faces' boxes grown by `HAIR` 0.4 of
+  their height above and `CHIN` 0.15 below, inside the window export._fit
+  cuts, on ≥ `CUT_SHARE` of the shot's samples with a face (`CUT_TOL`
+  0.04). Where it would cut, Make sets `set_shot {backdrop: "blur"}`
+  instead of fill: the whole picture over a blurred, darkened copy of
+  itself covering the frame (export: `split` → small `gblur` →
+  `colorchannelmixer`, `BACKDROP_SCALE / SIGMA / DIM`; the player: a small
+  `canvas[data-backdrop]` behind the video drawn each paint with the same
+  numbers, `aimView.drawBackdrop`; a test checks the two sets agree). A
+  version in the other frame leaves it alone. On her day: 23 filled, 8
+  over their blur, none cut. Priors.
+  **A teaser opening** (`make.teaser`, 2026-10-26, the user after the
+  side-by-side: both references open on a reason to keep watching, Seoul
+  on a "preview" of later moments; ours opened on "A day in my life" over
+  the first shot): a vlog (tall / wide, no copied reel) with ≥ `TEASE_MIN`
+  3 later stops opens on one glimpse from each of up to `TEASE_N` 5,
+  spread over the day — the stop's strongest moment that isn't someone
+  talking, in the day's order, never the first stop — then the hook with
+  the title (now `at` the teaser's end) and the music's drop at the
+  teaser's end (`make.opening_s`, `board.opening_s`: the bed's
+  fingerprint, the song swap and tastepick's refit all use it). A glimpse
+  uses seconds of its shot the body doesn't show when there's
+  `TEASE_ROOM_S` 0.6 to spare (`Pick.room`), else the middle of the body's;
+  `vlog.phrase` makes each a whole number of beats inside that room. On the
+  board it is its own first part, `board.TEASER_BEAT` "Coming up", entries
+  keyed `{id}~t{n}` and marked `teaser`, which `brief.repeat_ops` never
+  drops or keeps against; tastepick's other opening never picks a shot the
+  teaser shows (`_runner_up`). AI chapters plan their own opening. On her
+  day: 5 glimpses × 1.26 s, title at 6.3 s. `tests/test_teaser.py`. Priors.
   On six real vertical clips cut wide, every aimed crop kept the face where
   the middle showed a neck. Numbers are priors. `tests/test_aim.py`
   (a person left / right of centre centred, the middle crop as control,
@@ -731,6 +895,23 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   (`caption_ops` takes a look id, and dresses the video even with no
   captions). `tests/test_format.py`. `StyleQuestions.tsx` stays only for
   the chat's first message.
+  **Where you post sets the frame** (2026-10-27, the user: "ask where I
+  post once and remember it, so the default frame matches"; the
+  side-by-side of 2026-10-26 had her upright day offered a 60 s Short while
+  the vlogs she wanted were 15-minute YouTube videos). Until it's known the
+  popup asks "Where will you post it?" — YouTube / TikTok, Reels or Shorts /
+  Both — one tap, `POST /api/post-to {platforms}` (the profile's "Where you
+  share" names, `brief.PLATFORMS`), kept as `defaults` `post_to` and written
+  into the browser's profile too. `brief.frame_for`: any YouTube → wide
+  (with the others, the vertical is the Share box's one click); TikTok /
+  Instagram only → a short with little footage, else a vertical vlog; the
+  answer sets the remembered frame at once (said beside "Which frame?":
+  "as you post on YouTube"); a pick made in the popup still wins next time.
+  The profile page's pills save the same answer (and clear the remembered
+  frame, so the next setup works it out). The profile page's own answers
+  (`/api/post-to`, `/api/captions/voice|lines|rules`) work with no video
+  open (`_PROFILE_ONLY`; caption memory's profile card was refused without
+  one before); the Captions switch still needs one. `tests/test_post_to.py`.
 - **Style questions** (`web/backend/brief.py`, `StyleQuestions.tsx`,
   `web/frontend/src/brief.ts`): straight after Footage's "Looks good" (no
   "What's this video about?" box since 2026-10-06, sarah; the description is
@@ -1351,6 +1532,23 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   Deleting leaves the shot silent; a cut through a silenced shot keeps both
   pieces silent. Preview and export hear it through the same mixer.
   `tests/test_extract_audio.py`.
+- **Voiceover** (sarah, 2026-10-27: "build voiceover"; `web/backend/mic.py`,
+  `/api/voice`, `board.add_voice`, the timeline's Record button, `App.tsx`
+  `startRecording`). CapCut / iMovie's convention whole: Record (next to
+  Split / Delete) → 3-2-1 over the preview → the edit plays from the playhead
+  without its sound (`transport.silent`, iMovie's "Mute project") while the
+  browser records the mic (echo cancel, noise suppression) → Stop, Space,
+  Escape or the end of the video puts the take on its own orange strip in a
+  Voice row of the Audio lane where recording started, one undoable turn.
+  The take is saved once as 48 kHz WAV under `$VIBECUT_CACHE/voice/`; the
+  board keeps its id, place and level (`sound.voice`), and it is moved,
+  levelled (0–200%), faded, muted and deleted like an extracted strip
+  (`edit_audio` / `drop_audio`). The mixer (preview and export alike) places
+  it and ducks the music to `VOICE_DUCK` 0.3 where the voice is heard
+  (`mic.speaking`: a level gate, pauses under 0.6 s bridged), back up in the
+  pauses. Nothing is transcribed and nothing leaves the computer; this is not
+  the script-led voiceover proposal (`voiceover.py`). Not from chat. Priors.
+  `tests/test_mic.py`.
 - **Shot bar** (`ShotBar.tsx`; `board.set_shot`, fields `speed` / `gain` /
   `mute` / `rotate` / `fill` / `mirror` / `fade_in` / `fade_out` on the
   entry, kept through a cut except the fade on the cut side; sarah,
@@ -1385,6 +1583,32 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   `set_music volume` (1 = as placed, ≤2) folded into the gain by
   `export.music_spec`; with `level` the loudnorm still levels the whole
   mix, so on a short it mostly moves the balance.
+- **Colour adjust and Stabilise** (sarah, 2026-10-27: "build colori adjust
+  and stabilize"; `tests/test_adjust.py`, `tone.test.ts`). Both are
+  `set_shot` fields, kept through a cut and by Copy / Paste settings.
+  **Adjust tab**: Brightness / Contrast / Saturation sliders, -100..100
+  (`brightness` / `contrast` / `saturation`, -1..1 on the entry), on the
+  clicked shot, else every shot; Use for every shot, Back to as filmed; the
+  picture follows the hand while a slider is held (`transport.setToneLive`),
+  one turn when let go; the look stays below. They are the browser's own
+  CSS filters (`tone.ts` in `transport.paint`, also on the held-frame
+  canvas) and export copies the same sums in ffmpeg (`tone.chain`: lutrgb
+  then CSS saturate's matrix in colorchannelmixer, before fades and the
+  look's LUT), within 1 of 255 on known colours. Ends (`BRIGHT` 0.4,
+  `CONTRAST` 0.5, `SATURATE` 1; -100 = black and white) are priors. A held
+  frame keeps the colour. **Stabilise** (Edit tab slider, Off..100%,
+  `stabilize` 0..1): `stable.py` runs vidstabdetect + vidstabtransform
+  (optzoom: cropped just enough to hide the moving edges) over the span
+  with `PAD` 1.5 s either side (a dissolve's handles), strength = how much
+  of the camera's path is smoothed (`SMOOTH_S` 0.25–1.5 s, priors), for
+  the player (`/api/steady`, 540p, made on first ask, so the shot waits a
+  moment the first time) and export (output size); backwards = the steady
+  span reversed. Hardware decode on the Mac. Not on a held frame. An ffmpeg
+  without vid.stab (Homebrew's slim one) gets the same in numpy: phase
+  correlation for the picture's shift, the path smoothed, each frame's
+  window moved against it (`MAX_ZOOM` 1.2), sideways / up-down only, no
+  tilt. On a synthetic shaky pan: 4.7 px of shake → 0.7 / 0.4 (vid.stab,
+  30% / 100%), 0.6 / 0.3 (numpy), the pan kept. Not yet judged on her footage.
 - **My resources** (`web/backend/resources.py`, `/api/resources`,
   `Resources.tsx`; sarah, 2026-10-19: "a resources folder so i can save my
   own animations or templates forever", on the left rail, in the profile,

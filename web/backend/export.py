@@ -47,7 +47,7 @@ from pathlib import Path
 
 from cutgrammar import media
 
-from . import aim, audiomix, effects, indexer
+from . import aim, audiomix, effects, indexer, tone
 from . import timeline as tlm
 
 FPS = tlm.FPS
@@ -228,7 +228,9 @@ def cover_mismatched(items: list[dict], clips: dict[str, dict], size: dict) -> l
             w, h = h, w
         # `refit`: filled for this version, so its crop is aimed (aim_refits),
         # unlike a shot filled by hand, which keeps the middle the preview shows
-        out.append({**it, "fill": True, "refit": True, "shown": [w, h]} if w and h and (h > w) != tall and not it.get("fill") else it)
+        # a shot already over its blur (Make's face check) keeps its whole picture in the version too
+        out.append({**it, "fill": True, "refit": True, "shown": [w, h]}
+                   if w and h and (h > w) != tall and not it.get("fill") and not it.get("backdrop") else it)
     return out
 
 
@@ -415,8 +417,14 @@ def _ff(args: list[str], job: Job, total_s: float | None = None, base: float = 0
         raise RuntimeError((err or "").strip().splitlines()[-1] if err and err.strip() else "ffmpeg failed")
 
 
+BACKDROP_SCALE = 8      # the blur behind a whole picture is drawn this many times smaller...
+BACKDROP_SIGMA = 10     # ...blurred this much at that size (the preview's canvas does the same: aimView.BACKDROP)
+BACKDROP_DIM = 0.8      # ...and darkened, so the picture in front reads first [priors]
+
+
 def _fit(size: dict, style: dict | None = None, fades: str = "", fill: bool = False,
-         at: list[float] | None = None, tone: dict | None = None, mood: dict | None = None) -> str:
+         at: list[float] | None = None, adjust: str = "", backdrop: str | None = None,
+         matched: dict | None = None, mood: dict | None = None) -> str:
     w, h = size["w"], size["h"]
     look = (style or {}).get("look")
     # The grade goes on the picture before padding, so bars stay black, and
@@ -433,11 +441,21 @@ def _fit(size: dict, style: dict | None = None, fades: str = "", fill: bool = Fa
                  f":'clip({at[1]:.4f}*ih-{h * aim.HEAD_AT:.1f},0,ih-{h})'")
     fit = (f"scale={w}:{h}:force_original_aspect_ratio=increase:flags=bicubic,{crop}" if fill
            else f"scale={w}:{h}:force_original_aspect_ratio=decrease:flags=bicubic")
-    # a shot matched to its scene (match.py): evened out first, graded after,
-    # as a colourist would; the player draws the same transfer
-    # ...then the part's own lean of the look (moods.py), then the look itself
+    if backdrop == "blur" and not fill:
+        # the whole picture in front of a blurred, darkened copy of itself that covers the frame
+        sw, sh = max(2, w // BACKDROP_SCALE // 2 * 2), max(2, h // BACKDROP_SCALE // 2 * 2)
+        fit = (f"split[bdbg][bdfg];[bdbg]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},"
+               f"scale={sw}:{sh},gblur=sigma={BACKDROP_SIGMA},"
+               f"colorchannelmixer=rr={BACKDROP_DIM}:gg={BACKDROP_DIM}:bb={BACKDROP_DIM},scale={w}:{h}:flags=bicubic[bdb];"
+               f"[bdfg]{fit}[bdf];[bdb][bdf]overlay=(W-w)/2:(H-h)/2")
+    # The shot's own Brightness / Contrast / Saturation (tone.py) come before
+    # any fade, so a dip still reaches black, and before the look's grade,
+    # which then colours the evened-out shot like its neighbours.
+    # Around them: a shot matched to its scene (match.py) is evened out first, as a
+    # colourist would, and the part's own lean of the look (moods.py) comes last,
+    # just before the look itself. The player draws the same three in the same order.
     from . import match, moods
-    chain = (f"{fit},{match.ffmpeg(tone)}{moods.ffmpeg(mood)}{fades}{grade}"
+    chain = (f"{fit},{match.ffmpeg(matched)}{adjust}{moods.ffmpeg(mood)}{fades}{grade}"
              f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:black,setsar=1,fps={FPS}")
     bar = _bar(size, style)
     if bar:
@@ -556,15 +574,26 @@ def _shot(job: Job, it: dict, out: Path, tr: dict | None = None) -> None:
     # whole span. Reverse: the span played backwards, made once by
     # reverse.py at the export's size (the preview plays a small one from
     # the same function). Neither has handles (_room); the sound is the mix's.
+    # Stabilise: the span held steady by stable.py, with footage past both
+    # ends for a dissolve's handles; backwards, that steady span reversed.
     head = ""
+    steady = float(it.get("stabilize") or 0)
     if it.get("freeze"):
         src = ["-ss", f"{it['src_start']:.4f}", "-t", "1", "-i", c["path"]]
         head, speed = "trim=end_frame=1,setpts=PTS-STARTPTS,", 1.0
     elif it.get("reverse"):
-        from . import reverse
-        rev = reverse.reversed_span(c["path"], float(it["src_start"]), float(it["src_end"]),
-                                    max(size["w"], size["h"]))
+        from . import reverse, stable
+        a, b = float(it["src_start"]), float(it["src_end"])
+        rev = (stable.steady_reversed(c["path"], a, b, steady, max(size["w"], size["h"])) if steady else
+               reverse.reversed_span(c["path"], a, b, max(size["w"], size["h"])))
         src = ["-ss", "0", "-t", f"{d * speed + 0.5:.4f}", "-i", str(rev)]
+        info = {**info, "audio": False}
+    elif steady:
+        from . import stable
+        f0, held = stable.steady_span(c["path"], float(it["src_start"]), float(it["src_end"]), steady,
+                                      max(size["w"], size["h"]))
+        src = ["-ss", f"{max(0.0, it['src_start'] - tr['head'] / FPS - f0):.4f}", "-t", f"{d * speed + 0.5:.4f}",
+               "-i", str(held)]
         info = {**info, "audio": False}
     # the shot menu's fixes: a quarter turn, then its speed (frames retimed;
     # its sound comes from the mix, stretched there)
@@ -600,7 +629,9 @@ def _shot(job: Job, it: dict, out: Path, tr: dict | None = None) -> None:
     # A span that runs to the very end of its file can decode a frame or two
     # short; hold the last frame so every shot is exactly its frame count.
     args = [*src, "-map", "0:v:0", *amap, "-vf",
-            head + turn + retime + _fit(size, job.style, vfade, bool(it.get("fill")), it.get("aim"), it.get("tone"), it.get("mood"))
+            head + turn + retime + _fit(size, job.style, vfade, bool(it.get("fill")), it.get("aim"),
+                                        adjust=tone.chain(it), backdrop=it.get("backdrop"),
+                                        matched=it.get("tone"), mood=it.get("mood"))
             + effects.chain(it.get("effect"), float(it.get("effect_amount") or 1.0), size, tr["head"] / FPS, it["frames"], FPS)
             + punch
             + f",tpad=stop_mode=clone:stop_duration={d + 1 if it.get('freeze') else 1:.4f}", *common]

@@ -54,9 +54,12 @@ OVERLAY_OPS = ("add_overlay", "edit_overlay", "drop_overlay", "overlay_style")
 # A shot's own sound taken off onto its own strip under the picture (the
 # "extract audio" every editor has): then it can be moved, made louder or
 # quieter, muted or deleted on its own. From the timeline, never chat.
+# A voiceover (mic.py): the creator's own voice recorded over the playing
+# edit, on its own strip like the extracted ones, changed and deleted the same
+# way (edit_audio / drop_audio). From the Record button, never chat.
 # add_audio: a sound file of the creator's own (their voiceover) on a strip of
 # its own; `role: "voice"` makes the music duck under it (audiomix).
-SOUND_OPS = ("extract_audio", "edit_audio", "drop_audio", "add_audio")
+SOUND_OPS = ("extract_audio", "edit_audio", "drop_audio", "add_voice", "add_audio")
 OPS = OPS + SOUND_OPS
 # An empty space (a voiceover line nothing matched) filled by hand from
 # Media: the shot takes the gap's seconds, so the voice's timing holds.
@@ -82,12 +85,18 @@ FREEZE_S = 3.0        # a freeze frame's length when none is asked for (CapCut's
 FREEZE_MAX = 30.0
 SPEEDS = (0.25, 4.0)           # the slowest and fastest a shot may play
 SHOT_FX = ("speed", "gain", "mute", "rotate", "fill", "mirror", "fade_in", "fade_out",
-           "punch", "effect", "effect_amount", "reverse")
+           "punch", "effect", "effect_amount", "reverse", "aim", "backdrop",
+           # the Adjust tab's three sliders (tone.py) and Stabilise (stable.py)
+           "brightness", "contrast", "saturation", "stabilize")
+# backdrop: "blur" = the whole picture over a blurred, enlarged copy of itself, where filling the frame
+# would cut a face off (Make, aim.cuts_face); no bars, nothing cut. None = bars, as before.
+# aim: where a filled shot's crop centres, [x, y] as shares of its turned picture (aim.py); None = the middle.
+# Set by Make for shots filmed the other way to the frame, so the crop keeps the people (preview and export alike).
 PUNCH_MAX = 0.25     # a push into (or out of) the frame over the shot, as a share of its size
 # effect: one of effects.KINDS (Shake, Glitch, VHS...), picked in the Effects tab
-FX_PLAIN = {"speed": 1.0, "gain": 1.0, "mute": False, "rotate": 0, "fill": False, "mirror": False,
+FX_PLAIN = {"aim": None, "backdrop": None, "speed": 1.0, "gain": 1.0, "mute": False, "rotate": 0, "fill": False, "mirror": False,
             "fade_in": 0.0, "fade_out": 0.0, "punch": 0.0, "effect": None, "effect_amount": 1.0,
-            "reverse": False}
+            "reverse": False, "brightness": 0.0, "contrast": 0.0, "saturation": 0.0, "stabilize": 0.0}
 FADE_MAX = 5.0   # a shot's own sound fading in or out, seconds
 # tone: a shot's brightness and colour cast brought toward the rest of its scene
 # (match.py): {"p", "r", "b"}, set only by "Match my clips" on her yes, or taken
@@ -103,6 +112,18 @@ FRAME = 1 / 30  # sequence frame; the smallest piece a cut or trim may leave
 # same duration arithmetic, nothing to show.
 def key(e: dict) -> str:
     return e.get("key") or e["id"]
+
+
+TEASER_BEAT = "rt"   # a made vlog's "Coming up" part (make.teaser); its entries carry `teaser: True`
+
+
+def opening_s(board: dict) -> float | None:
+    """Where a made video's opening ends -- the music's drop goes there: a
+    teaser part, else the first shot. None on an empty board."""
+    beats = board.get("beats") or []
+    if beats and beats[0].get("id") == TEASER_BEAT:
+        return sum(seq_dur(e) for e in beats[0]["shots"])
+    return next((seq_dur(e) for bt in beats for e in bt["shots"] if not e.get("gap")), None)
 
 
 def seq_dur(e: dict) -> float:
@@ -317,6 +338,17 @@ def _shot_fx(b: dict, op: dict) -> None:
         e["fill"] = bool(op["fill"])
     if "mirror" in op:
         e["mirror"] = bool(op["mirror"])
+    if "backdrop" in op:
+        if op["backdrop"] not in (None, "blur"):
+            raise OpError("a shot's backdrop is blur, or none")
+        e["backdrop"] = op["backdrop"]
+    if "aim" in op:
+        a = op["aim"]
+        if a is not None and not (isinstance(a, (list, tuple)) and len(a) == 2):
+            raise OpError("aim is a point [x, y] in the picture, or nothing")
+        e["aim"] = None if a is None else [round(min(1.0, max(0.0, float(v))), 4) for v in a]
+    elif ("rotate" in op or "mirror" in op) and e.get("aim"):
+        e["aim"] = None   # the point was found on the picture as it was turned; turned again, it's wrong
     for f in ("fade_in", "fade_out"):
         if f in op:
             e[f] = round(max(0.0, min(FADE_MAX, float(op[f]))), 2)
@@ -337,6 +369,15 @@ def _shot_fx(b: dict, op: dict) -> None:
         if is_freeze(e) and op["reverse"]:
             raise OpError("a held frame looks the same backwards")
         e["reverse"] = bool(op["reverse"])
+    for f in ("brightness", "contrast", "saturation"):
+        if f in op:
+            from . import tone
+            e[f] = tone.clamp(op[f])
+    if "stabilize" in op:
+        from . import stable
+        if is_freeze(e) and op["stabilize"]:
+            raise OpError("a held frame doesn't move, so there's nothing to steady")
+        e["stabilize"] = stable.clamp(op["stabilize"])
     for f, plain in FX_PLAIN.items():
         if f in e and e[f] == plain:
             del e[f]
@@ -345,7 +386,7 @@ def _shot_fx(b: dict, op: dict) -> None:
 def _freeze(b: dict, op: dict) -> None:
     """Hold the frame at source time `at` of a shot for `dur` seconds, cut in
     where it plays (CapCut's Freeze). The held frame keeps the shot's turn,
-    mirror and fill, plays no sound, and is a shot of its own after that."""
+    mirror, fill and colour, plays no sound, and is a shot of its own after that."""
     beat, i = _where(b, op.get("shot"))
     e = beat["shots"][i]
     if is_gap(e):
@@ -360,7 +401,7 @@ def _freeze(b: dict, op: dict) -> None:
     dur = max(FRAME, min(FREEZE_MAX, float(op.get("dur") or FREEZE_S)))
     hold = {"key": op.get("key") or _fresh_key(b, f"{e['id']}#{int(round(at * 1000))}"), "id": e["id"],
             "start": round(at, 3), "end": round(at + dur, 3), "freeze": True,
-            **{f: e[f] for f in ("rotate", "fill", "mirror") if f in e}}
+            **{f: e[f] for f in ("rotate", "fill", "mirror", "brightness", "contrast", "saturation") if f in e}}
     op["key"], op["dur"] = hold["key"], round(dur, 3)
     if off < FRAME / 2:
         pos = i                               # at the moment it starts playing: before it
@@ -370,6 +411,11 @@ def _freeze(b: dict, op: dict) -> None:
         _split(b, key(e), at)
         pos = i + 1
     beat["shots"].insert(pos, hold)
+
+
+def _tone_line(f: str, y: float) -> str:
+    from . import tone
+    return tone.describe(f, y)
 
 
 def _effect_name(k) -> str:
@@ -383,6 +429,19 @@ def _sound_op(b: dict, op: dict, kind: str, new_id) -> None:
     place in the edit (sequence seconds), like an unlinked audio clip: it
     stays where it was put when shots before it change."""
     snd = b.setdefault("sound", {"off": [], "strips": []})
+    if kind == "add_voice":
+        # the board keeps the recording's name only; mic.path_of finds the file
+        f = str(op.get("voice") or "")
+        if not (8 <= len(f) <= 32 and all(ch in "0123456789abcdef" for ch in f)):
+            raise OpError("no such recording")
+        dur = float(op.get("dur") or 0.0)
+        if dur <= 0:
+            raise OpError("the recording is empty")
+        sid = op.get("id") or new_id()
+        op["id"] = sid
+        snd.setdefault("voice", []).append({"id": sid, "file": f, "at": round(max(0.0, float(op.get("at") or 0.0)), 3),
+                                            "dur": round(dur, 3), "gain": 1.0, "mute": False})
+        return
     if kind == "add_audio":
         # The creator's own recording (a voiceover) on its own strip, from
         # the file: not cut out of any shot, so nothing goes silent.
@@ -427,12 +486,13 @@ def _sound_op(b: dict, op: dict, kind: str, new_id) -> None:
                 strip[f] = e[f]
         snd["strips"].append(strip)
         return
-    strip = next((x for x in snd["strips"] if x["id"] == op.get("audio")), None)
+    voice = snd.get("voice") or []
+    strip = next((x for x in snd["strips"] + voice if x["id"] == op.get("audio")), None)
     if strip is None:
         raise OpError(f"no sound strip {op.get('audio')!r}")
     if kind == "drop_audio":
         # Like any editor: deleting the strip leaves the shot silent. Undo brings it back.
-        snd["strips"].remove(strip)
+        (voice if strip in voice else snd["strips"]).remove(strip)
         return
     if "gain" in op:
         strip["gain"] = round(max(0.0, min(AUDIO_GAIN_MAX, float(op["gain"]))), 3)
@@ -1088,6 +1148,8 @@ def _describe_sound(a: dict | None, b: dict | None) -> list[dict]:
                         "mute": lambda: "Muted a shot" if y else "Unmuted a shot",
                         "rotate": lambda: f"Turned a shot to {y}°",
                         "fill": lambda: "Shot fills the frame (edges cropped)" if y else "Shot shows its whole picture",
+                        "aim": lambda: "Shot's crop follows the people in it" if y else "Shot's crop back to the middle",
+                        "backdrop": lambda: "Shot shows its whole picture over a blur of itself" if y else "Shot's blur behind it taken away",
                         "mirror": lambda: "Mirrored a shot" if y else "Shot no longer mirrored",
                         "fade_in": lambda: f"Shot's sound fades in over {y:g}s" if y else "Shot's sound starts without a fade",
                         "fade_out": lambda: f"Shot's sound fades out over {y:g}s" if y else "Shot's sound ends without a fade",
@@ -1096,6 +1158,10 @@ def _describe_sound(a: dict | None, b: dict | None) -> list[dict]:
                         # Make's motion on the beat; a describe without it raised on "Make my video again"
                         "punch": lambda: ("Shot pushes in" if y > 0 else "Shot pulls out") if y else "Shot holds still",
                         "reverse": lambda: "Shot plays backwards" if y else "Shot plays forwards again",
+                        "brightness": lambda: _tone_line(f, y),
+                        "contrast": lambda: _tone_line(f, y),
+                        "saturation": lambda: _tone_line(f, y),
+                        "stabilize": lambda: f"Shot held steady ({round(y * 100)}%)" if y else "Shot no longer steadied",
                         }[f]()
                 lines.append({"kind": "sound" if f in ("gain", "mute", "fade_in", "fade_out") else "trimmed", "beat": bt["id"],
                               "shot": key(s), "text": text})
@@ -1130,6 +1196,24 @@ def _describe_sound(a: dict | None, b: dict | None) -> list[dict]:
                               if y.get(f) else f"Sound strip no longer fades {word}"})
         if x["at"] != y["at"]:
             lines.append({"kind": "sound", "text": f"Moved a sound strip {'later' if y['at'] > x['at'] else 'earlier'} by {abs(y['at'] - x['at']):.2f}s"})
+    va = {x["id"]: x for x in (a.get("sound") or {}).get("voice", [])}
+    vb = {x["id"]: x for x in (b.get("sound") or {}).get("voice", [])}
+    for i in vb.keys() - va.keys():
+        lines.append({"kind": "sound", "text": f"Recorded {vb[i]['dur']:.1f}s of your voice at {int(vb[i]['at'] // 60)}:{int(vb[i]['at'] % 60):02d}"})
+    for i in va.keys() - vb.keys():
+        lines.append({"kind": "sound", "text": "Deleted a recording of your voice"})
+    for i in va.keys() & vb.keys():
+        x, y = va[i], vb[i]
+        if x["mute"] != y["mute"]:
+            lines.append({"kind": "sound", "text": "Muted your voice" if y["mute"] else "Unmuted your voice"})
+        if x["gain"] != y["gain"]:
+            lines.append({"kind": "sound", "text": f"Your voice's volume {round(x['gain'] * 100)}% → {round(y['gain'] * 100)}%"})
+        for f, word in (("fade_in", "in"), ("fade_out", "out")):
+            if x.get(f, 0) != y.get(f, 0):
+                lines.append({"kind": "sound", "text": f"Your voice fades {word} over {y.get(f, 0):g}s"
+                              if y.get(f) else f"Your voice no longer fades {word}"})
+        if x["at"] != y["at"]:
+            lines.append({"kind": "sound", "text": f"Moved your voice {'later' if y['at'] > x['at'] else 'earlier'} by {abs(y['at'] - x['at']):.2f}s"})
     if (a.get("music") or None) != (b.get("music") or None):
         m, m0 = b.get("music") or {}, a.get("music") or {}
         only_volume = {k: v for k, v in m.items() if k != "volume"} == {k: v for k, v in m0.items() if k != "volume"}

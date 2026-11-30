@@ -5,11 +5,13 @@
 // instead of the whole app.
 import { useSyncExternalStore } from 'react'
 import { fromMedia, locate, mediaEnd, mediaUrl, toMedia, toSource, type SeqItem } from './sequence'
+import { aimPosition, drawBackdrop } from './aimView'
 import type { Target } from './snap'
 import { hideStill, settleStill, swapSource } from './hold'
 import { blendLook, dissolveAfter, mixAt, preloadAt, veilAt, type Pic, type TransMap } from './joinView'
 import { effectAt, noise, tuneSvg, NO_FX, type FxLook } from './effectView'
 import { moodCss, toneCss } from './toneView'
+import { toneFilter, type Tone } from './tone'
 
 export function createStore<T>(initial: T) {
   let v = initial
@@ -222,6 +224,14 @@ export class Transport {
     if (this.back) this.back.muted = true
   }
 
+  // While an Adjust slider is held, the values under the hand, drawn before
+  // they are sent: on the shots in `keys`, or every shot (null).
+  private toneLive: { keys: Set<string> | null; tone: Tone } | null = null
+  setToneLive(keys: string[] | null, tone: Tone | null) {
+    this.toneLive = tone ? { keys: keys && new Set(keys), tone } : null
+    this.paint(phStore.get())
+  }
+
   /** Which picture is on top, how see-through, and the dip veil, at t. */
   private paint(t: number) {
     const v = this.video, b = this.back
@@ -244,25 +254,42 @@ export class Transport {
       tuneSvg(fx)
       return fx
     }
+    // each shot's own Brightness / Contrast / Saturation (tone.ts), as export grades it
+    const toneOf = (it: SeqItem | undefined): string => {
+      if (!it || it.kind !== 'shot' || this.lent) return ''
+      const live = this.toneLive
+      return toneFilter(live && (!live.keys || live.keys.has(it.key)) ? live.tone : it)
+    }
     let topFx = NO_FX
-    const put = (el: HTMLVideoElement, z: string, p: Pic | null, opacity: number, fx: FxLook) => {
+    const put = (el: HTMLVideoElement, z: string, p: Pic | null, opacity: number, fx: FxLook, tone: string) => {
       el.style.zIndex = z
       el.style.opacity = String(p ? p.opacity : opacity)
       el.style.translate = p?.translate ?? ''
       el.style.scale = p?.scale ?? ''
-      // a shot matched to its scene first (toneView; the export evens out before the look too), then the join, then its effect
+      // in the export's order: a shot matched to its scene (toneView), her own colour sliders (tone),
+      // the part's lean of the look (toneView); the join's own filter and the shot's effect around them
       const it = this.lent ? undefined : shown(el)
-      el.style.filter = [toneCss(it?.kind === 'shot' ? it.tone : null), moodCss(it?.kind === 'shot' ? it.mood : null),
-        p?.filter ?? '', fx.filter].join(' ').trim()
+      el.style.filter = [toneCss(it?.kind === 'shot' ? it.tone : null), p?.filter ?? '', tone,
+        moodCss(it?.kind === 'shot' ? it.mood : null), fx.filter].join(' ').trim()
       el.style.transform = [fx.transform, el.dataset.dress ?? ''].join(' ').trim()
     }
     for (const el of [v, b]) {
       if (!el) continue
-      if (el === top) { topFx = fxOf(el); put(el, '2', look?.in ?? null, 1, topFx) }
-      else if (el === under) put(el, '1', look?.out ?? null, 1, fxOf(el))
-      else put(el, '0', null, 0, NO_FX)
+      if (el === top) { topFx = fxOf(el); put(el, '2', look?.in ?? null, 1, topFx, toneOf(shown(el))) }
+      else if (el === under) put(el, '1', look?.out ?? null, 1, fxOf(el), toneOf(shown(el)))
+      else put(el, '0', null, 0, NO_FX, '')
     }
     const stage = this.veil?.parentElement
+    // the frame held over the picture while a jump loads is the shot at the playhead
+    const still = stage?.querySelector<HTMLCanvasElement>('canvas[data-hold]')
+    if (still) still.style.filter = toneOf(this.items[k0])
+    // a whole picture over a blur of itself (board backdrop): the blur, drawn from the picture on top
+    const backdrop = (stage ?? top?.parentElement)?.querySelector<HTMLCanvasElement>('canvas[data-backdrop]')
+    if (backdrop) {
+      const it = top ? shown(top) : undefined
+      const on = !!top && !this.lent && it?.kind === 'shot' && it.backdrop === 'blur' && drawBackdrop(backdrop, top)
+      backdrop.style.visibility = on ? 'visible' : 'hidden'
+    }
     const tint = stage?.querySelector<HTMLDivElement>('[data-fx-tint]')
     const grain = stage?.querySelector<HTMLDivElement>('[data-fx-grain]')
     if (tint) tint.style.background = topFx.tint
@@ -316,7 +343,18 @@ export class Transport {
   }
 
   /** The bed that follows the playhead: the mix if it plays, else the plain music. */
+  // While a voiceover records, the edit plays without its sound, so the
+  // microphone hears only the voice (iMovie's "Mute project").
+  silent = false
+
   private bed(rate: number): HTMLAudioElement | null {
+    if (this.silent) {
+      if (this.video) this.video.muted = true
+      if (this.back) this.back.muted = true
+      this.mix?.pause()
+      this.audio?.pause()
+      return null
+    }
     const useMix = rate === 1 && this.mixUsable()
     const f = this.quiet ? QUIET : 1
     if (this.video) { this.video.muted = useMix; this.video.volume = f }
@@ -467,10 +505,12 @@ export const transport = new Transport()
 /** The other half of a cut, straight after: the same file runs on, no seek. */
 function seamless(it: SeqItem, nx: SeqItem): boolean {
   return it.kind === 'shot' && nx.kind === 'shot' && nx.clip_id === it.clip_id
-    && !it.reverse && !nx.reverse && !it.freeze && !nx.freeze
+    && !it.reverse && !nx.reverse && !it.freeze && !nx.freeze && !it.stabilize && !nx.stabilize
     && Math.abs(nx.src_start - it.src_end) < 0.02 && (nx.speed ?? 1) === (it.speed ?? 1)
     && (nx.rotate ?? 0) === (it.rotate ?? 0) && !!nx.fill === !!it.fill
+    && JSON.stringify(nx.aim ?? null) === JSON.stringify(it.aim ?? null)
 }
+
 
 /** The shot menu's turn and fill on the picture, as export draws them
  *  (export._fit): the whole turned picture inside the frame, or covering it. */
@@ -480,6 +520,9 @@ export function dress(el: HTMLVideoElement | null, it: SeqItem | null | undefine
   const fill = it?.kind === 'shot' && !!it.fill
   const flip = it?.kind === 'shot' && it.mirror ? ' scaleX(-1)' : ''   // export mirrors before turning
   let transform = flip.trim(), fit = fill ? 'cover' : ''
+  // a filled shot Make aimed at its people (board aim): the same crop the export cuts
+  let position = fill && !r && it?.kind === 'shot'
+    ? aimPosition(it.aim, el.clientWidth, el.clientHeight, el.videoWidth, el.videoHeight) : ''
   if (r) {
     fit = 'contain'
     const W = el.clientWidth || 1, H = el.clientHeight || 1
@@ -498,6 +541,7 @@ export function dress(el: HTMLVideoElement | null, it: SeqItem | null | undefine
     x.dataset.dress = transform   // paint() puts the shot's effect in front of it
     x.style.transform = transform
     x.style.objectFit = fit
+    x.style.objectPosition = position
     if (push) {
       x.style.setProperty('--push-from', String(push > 0 ? 1 : 1 - push))
       x.style.setProperty('--push-to', String(push > 0 ? 1 + push : 1))

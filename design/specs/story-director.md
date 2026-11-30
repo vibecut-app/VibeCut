@@ -49,8 +49,8 @@ app. Nothing is restructured for this brief; it fits what is there.
 | 4 | Scene grouping | Has | `brief.spots` (a place, twenty minutes), `vlog.scenes` | scenes had no names a person would use; `director.scenes` gives them one |
 | 5.1 | Learn a style from references | Has | file or link (yt-dlp), `style.learn`: pace, arc, joins, look, words on screen, opening, ending, music feel | mood boards, screenshots and typography references are not read |
 | 5.2 | Aesthetic features | Part | colour, rhythm, text band / hold / caps, beat sync, ending | font identity (by rule: recognising a font is not a licence to draw it), illustration and sticker style |
-| 5.3 | An editable Creative DNA profile | Part | recipes ("Cut it like"), vibes, the profile page's habits, caption voice and defaults | **no one page that shows it all as traits to approve, reject, turn up or down; no named profiles ("my Sunday vlog")** |
-| 5.4 | Apply it everywhere | Part | a recipe dresses a Make (frame, look, captions, joins, effect, music) | no "knows when not to add" check beyond each feature being opt-in |
+| 5.3 | An editable Creative DNA profile | **Built 2026-11-30** | Your style (`dna.py`, `#/style`): every store as traits to approve, refuse, turn up or down, for a video or for good; named styles | section 5b |
+| 5.4 | Apply it everywhere | Part | a recipe or a named style dresses a Make; `dna.restrain` / `adds` is the "knows when not to add" check | applied at Make only: chat edits and hand edits don't consult it |
 | 6 | A director who asks about the story | **Built today**: rules, and with AI at an agreed price | — | the model picks no moments and opens no topics of its own; not yet run live |
 | 7 | Video-assisted conversation | **Built today** | — | see section 5 |
 | 7.4 | Conversation mapped to scenes, clips, seconds; said vs inferred kept apart | **Built today** | — | — |
@@ -65,7 +65,7 @@ app. Nothing is restructured for this brief; it fits what is there.
 | 11.2 | Targeted, undoable, comparable | Has | ops only, one turn each, undo / redo, diff per turn | no side-by-side before / after player |
 | 12 | Proactive suggestions | Part | Check my cut, the AI's own check, "From what you did" | not offered unprompted at the moment they apply |
 | 13 | Workspace | Has | Media, preview, timeline, inspector, AI Edit, voiceover | a Creative DNA panel; the storyboard as a first-class view |
-| 14 | Memory that the creator controls | Has | four layers, each visible with a switch | named profiles |
+| 14 | Memory that the creator controls | Has | four layers, each visible with a switch; one page over all of them, with Reset and Delete everything | — |
 | 15 | Versioned state, validated ops | Has | above | — |
 | 16 | Privacy, consent, authorship | Has | local-first, nothing generated, price before spend | consent for conversational audio is new today |
 | 19 | Metrics | Part | `launchlog`: completion, verdict, cost, shares | guided vs unguided is recordable from today (`make` event carries the talk) |
@@ -109,7 +109,7 @@ In order. Each is one slice that ends in something a creator can use.
    request carries the shots under it with their source seconds, the
    captions, strips and scene, and the project's version. `timeline.py`
    gets the mapping, `ChatReq` the range, the ops stay the ops.
-3. **Creative DNA, one page.** Everything already learnt (a reference's
+3. **Creative DNA, one page** — built 2026-11-30, section 5b. Everything already learnt (a reference's
    traits, recipes, habits, caption voice, defaults, music taste) as traits
    with approve / reject / more / less, each naming its evidence; save a
    set under a name; pick one at Make. Mostly a view over stores that
@@ -207,6 +207,65 @@ walked through from the opening line to a made video
   ending's hold) is a prior.
 - `tests/test_story.py` has one failing check that predates this work
   ("the look lands as its own turn after the video").
+
+## 5b. What was built on 2026-11-30, second slice: Your style
+
+Plan item 3 (the brief's section 5). `web/backend/dna.py`, `dna_api.py`,
+`YourStyle.tsx` (`#/style`), `tests/test_dna.py`. The UI says "Your style";
+"Creative DNA" is the brief's word and stays out of the app.
+
+- **One list of traits, read from the stores that act.** A learnt reel's
+  traits, the library's vibes, recipes, the remembered picks, habits, the
+  confirmed rules, the caption voice and the song taste, each as one plain
+  line with where it came from, in the brief's groups (colour, rhythm,
+  words, motion, sound, story). Nothing is copied out of a store; only the
+  creator's answers and the named styles are new data.
+- **How well a thing is known is said.** Seen once (one reel), Not sure yet
+  (a set of reels, a pick made once), Yours (saved, confirmed, repeated, or
+  said yes to for good). What a reel showed is not applied until a yes.
+- **Answers.** Yes, no, a little less or more (only where there is such a
+  knob), this video or always. A no goes through to the thing's own switch
+  and is not offered again; it stays listed under what was refused.
+- **Mixing.** The colours from one reel, the pace from a recipe, the
+  transitions from another reel: one supplier per kind, composed into one
+  fingerprint overlay and one borrowed-style op on the Make turn.
+- **Named styles**, picked in the two picks beside "Cut it like", applied
+  in the Make turn (one Undo), kept as a snapshot.
+- **Restraint.** A style of no words and plain cuts has nothing added to
+  it; `dna.adds` counts what a board has had added, and the test compares
+  the same Make with and without the style.
+- **Reset** and **Delete everything VibeCut has learnt**, both on the page.
+
+**Verified**: `tests/test_dna.py` (every claim against a control, unit and
+through the API with synthetic clips); the page, the pick and a Make in a
+named style walked through in the app on a scratch cache
+(`design/eval/2026-11-30-your-style-page.jpg`, `-pick.jpg`); Delete
+everything pressed there.
+
+**Not verified, not built**
+
+- Not tried on real footage, on reels really learnt from links, or on the
+  creator's own cache (the walk-through's reels are fixtures written in the
+  shape `style.learn` gives).
+- The Supabase mirror of kind `dna` is tested through `absorb` with
+  stand-in rows only; migration 0003 has not been run against a database.
+- A style is consulted at Make. A chat edit, a hand edit, the Music
+  switch's beat snap and "Which do you like better?" don't ask it; the beat
+  snap replaces the board's one borrowed-style slot, grade included.
+- A reel's picture: a reel has a colour swatch and no frame (nothing of a
+  reel is kept but numbers); a recipe shows a frame of its video only once
+  that video was exported.
+- The profile page still has its own "What VibeCut has learned about you"
+  and "Your caption voice" sections; they and this page read the same
+  stores, so they agree, but the page is now the fuller of the two.
+- Left out on purpose (open decisions, section 3): identifying a reel's
+  typeface, mood boards and screenshots as references, generated graphics.
+- Every number (`NO_WORDS`, `FEW_WORDS`, the three strengths, "all motion
+  traits plain means nothing is added") is a prior.
+- `tests/test_restyle.py` has one failing check that predates this work
+  and is on `main` too ("the export is exactly as long as the timeline");
+  `tests/test_director.py` reads the board straight after a Make without
+  waiting for the turn to land and fails now and then.
 
 ---
 
@@ -418,3 +477,59 @@ the lean by what the formula says. Walked through in the app
 app never picks a mood itself. The look's own colour still shows only in
 the exported file, so in the player a lean is seen against the footage as
 filmed. The chat can't set a mood. The step sizes are first guesses.
+
+---
+
+# Part three: the studio (the redesign brief, 2026-11-30)
+
+The user's third brief the same day: "VibeCut UI/UX Redesign — Immersive AI
+Creative Studio". The talk about the footage "feels like a sequential
+questionnaire presented through modal dialogs"; it should be a persistent,
+video-first workspace, with four modes over one project.
+
+## 12. What was built
+
+- **Four modes, one workspace** (Story · Style · Edit · Review, with Footage
+  in front), in the top bar. Story and Style lie over the editor, which
+  stays as it was underneath.
+- **Story** (`StoryStudio.tsx`; `Director.tsx` is gone): large footage,
+  a persistent conversation, a strip of every scene to pick freely, voice
+  as the first way in with real states, and the first cut from the
+  workspace at any time with no dialog in between.
+- **The story so far**: scene cards made of her footage, each with what it
+  is for, who said so (her / read from her words / only suggested), about
+  how long it gets, and her line on screen; editable by hand
+  (`/api/director/scenes/{id}`) or by talking. It replaces the "Here's what
+  I heard" dialog.
+- **Any scene can be talked about**, not only the few the talk picks.
+- **The studio palette and a sans interface face**, as one class.
+
+**Verified**: `tests/test_studio.py` (each claim against a control, and a
+Make that follows a hand-marked proposal); the four modes, the talk, the
+proposal and a first cut walked through in the app on a scratch cache with
+synthetic clips (`design/eval/2026-11-30-studio-*.jpg`).
+
+## 13. What the brief asks for that is not here, and why
+
+| Brief | State | Why |
+| --- | --- | --- |
+| A director that adapts its questions and follows up freely (2) | Part | the questions come from measurements; with AI agreed it reads an answer and may ask one more thing. A free conversation is decision 5 (a paid model per turn) |
+| Real-time talk while watching (3) | No | decision 8: a live model, frames and microphone streamed off the computer. Tap to talk, heard here, read back as words, is what exists; nothing live is pretended |
+| Reorder, rename, replace footage, pick clips in the proposal (5) | Part | purpose, leave out, the line and preview are there. Make cuts the day in order and has no input for another order; the lockable Scenes storyboard (after Make) is on `claude/lucid-chaplygin-c76e13`, not merged here |
+| Typography and illustration suggestions (4) | Part | the caption style that will be used is said; illustrations would be generated (decision 2 / 6) |
+| Style mode: reference frames, font, caption and motion previews, before / after on her footage (7) | Part | Your style as built (swatches, traits, mixing, named styles); a reel keeps numbers only, so it has no frames; previews on her own footage are not built |
+| Review: markers, an edit queue, before / after (8) | Part | Review is the Watch screen with "Watch and tell me" as built in part two; not redesigned |
+| Edit: time-range selection (6) | Elsewhere | `claude/objective-morse-a3f16e`, not merged here |
+| A narrow / phone layout for Story (9) | No | two columns, desktop first |
+| Inter or Geist (9) | Part | the system sans is used: bundling a face means installing or downloading one, which wants a yes |
+
+## 14. Decisions this crosses
+
+10. **The palette and the type.** `CLAUDE.team.md` records "Bright UI" and
+    the heading serif for buttons and hints as sarah's. The brief asks for
+    a dark studio and a sans interface. It is done as one class on `<html>`
+    so either can stand; which one ships is the owner's call.
+11. **Which branch is the product.** The four modes sit over pieces that
+    live on different branches (Scenes, time-range selection, versions,
+    the rendered-file check). They need merging into one before the modes
+    can show them.

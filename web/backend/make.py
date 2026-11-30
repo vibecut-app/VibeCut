@@ -334,7 +334,7 @@ def music(clips: dict[str, dict], plan: sel.Plan, fp: dict, pace: str, own: list
     source = "given"
     if pool is None:
         pool, source = bed.candidates(pace, own, progress)
-    hook_s = sum(p.duration for p in plan.hook) or fp["hook_s"]
+    hook_s = opening_s(plan, fp)
     # the top few, best first (songs.py): the first goes under the video, the
     # rest are the Music panel's swaps; the look and the creator's past picks lean it
     from . import songs
@@ -344,7 +344,7 @@ def music(clips: dict[str, dict], plan: sel.Plan, fp: dict, pace: str, own: list
         mx["others"] = ranked[1:]
         fit_beat(plan, clips, fp, fmt, mx["period"], talking)
         hold_ending(clips, plan, mx["period"], end_beats(fp, mx["period"]))
-        hook_s = sum(p.duration for p in plan.hook) or hook_s
+        hook_s = opening_s(plan, fp)
         mx["in"] = round(max(0.0, mx["drop"] - hook_s), 3)
     return mx, source
 
@@ -396,14 +396,129 @@ def words(plan: sel.Plan, about: str, taste: str = "", ask=None, fp: dict | None
             for i, g in enumerate(got)]
 
 
+# A teaser (2026-10-26, the side-by-side against two travel vlogs: both open
+# on a reason to keep watching -- Seoul on a "preview" of later moments,
+# Tokyo on why she went -- while ours opened on "A day in my life" over the
+# first shot). Rule-based: one glimpse from each of up to TEASE_N later
+# stops, its strongest moment that isn't someone talking (a word cut short
+# reads as a mistake), in the day's order, before the hook; the title and
+# the music's drop come in after it. A glimpse uses seconds of its shot
+# outside the ones the body shows where the shot was filmed long enough,
+# else the middle of them (a preview shows what's coming). [priors]
+TEASE_N = 5          # glimpses at most
+TEASE_MIN = 3        # fewer later stops than this: no teaser (two glimpses aren't a preview)
+TEASE_S = 1.0        # a glimpse's length before the beat fit (about two beats)
+TEASE_ROOM_S = 0.6   # the least a side of the shot must have spare to give a glimpse its own seconds
+
+
+def teaser(plan: sel.Plan, fmt: str, fp: dict, talking: set[str] | None = None) -> int:
+    """Put a teaser on a vlog's plan (`plan.teaser`); returns how many
+    glimpses. A short already opens on its hook and the drop; a copied reel
+    opens the way the reel does."""
+    plan.teaser = []
+    if not is_vlog(fmt, fp) or not plan.hook:
+        return 0
+    talking = talking or set()
+    later = []
+    for si, sess in enumerate(plan.sessions):
+        if si == 0:
+            continue                       # the first stop plays straight after the title
+        quiet = [p for p in sess if p.shot.id not in talking]
+        if quiet:
+            later.append((si, max(quiet, key=lambda p: (float(getattr(p.shot, "worth", None) or 0.0), p.score))))
+    if len(later) < TEASE_MIN:
+        return 0
+    if len(later) > TEASE_N:               # spread across the day, not its first hours
+        step = (len(later) - 1) / (TEASE_N - 1)
+        later = [later[round(i * step)] for i in range(TEASE_N)]
+    for si, p in later:
+        lo, hi = float(p.shot.start), float(p.shot.end)
+        before, after = p.start - lo, hi - p.end
+        if max(before, after) >= TEASE_ROOM_S:
+            room = (lo, p.start) if before >= after else (p.end, hi)
+        else:
+            room = (p.start, p.end)
+        mid = (room[0] + room[1]) / 2
+        a = max(room[0], min(mid - TEASE_S / 2, room[1] - TEASE_S))
+        plan.teaser.append(sel.Pick(p.shot, "teaser", round(a, 3), round(min(room[1], a + TEASE_S), 3), p.score,
+                                    "a glimpse of what's coming", si, room=room))
+    plan.notes.append(f"Opens on {len(plan.teaser)} glimpses of what's coming, then the title.")
+    return len(plan.teaser)
+
+
+def opening_s(plan: sel.Plan, fp: dict | None = None) -> float:
+    """Where the opening ends -- the music's drop goes there: after a
+    teaser, else after the hook."""
+    if plan.teaser:
+        return sum(p.duration for p in plan.teaser)
+    return sum(p.duration for p in plan.hook) or float((fp or {}).get("hook_s") or 0.0)
+
+
+def fill_ops(plan: sel.Plan, clips: dict[str, dict] | None, fmt: str) -> list[dict]:
+    """Shots filmed the other way to the frame fill it, the crop kept on the
+    people in them (aim.py), as `set_shot {fill, aim}` -- board state, so the
+    preview draws the crop the export renders. The side-by-side of 2026-10-26:
+    a wide Make of her 41 vertical clips showed every shot as a strip between
+    black bars, two thirds of the picture empty, against two filled 16:9
+    vlogs; the crop that follows people already existed, but only for the
+    one-click other-frame version. A shot with nobody found in it keeps the
+    middle (no `aim`)."""
+    if not clips:
+        return []
+    from . import aim as am, export
+    size = export.frame_size([], clips, fmt)
+    W, H = size["w"], size["h"]
+    tall = H > W
+    todo = []
+    for p in plan.picks:
+        c = clips.get(p.shot.clip_id)
+        if not c:
+            continue
+        w, h = c.get("width") or 0, c.get("height") or 0
+        if not (w and h):
+            try:
+                d = export._display(c["path"])
+                w, h = d["w"], d["h"]
+            except Exception:  # noqa: BLE001 -- a size we can't read is left as it is
+                continue
+        if (h > w) != tall:
+            todo.append((p, c, w, h))
+    if not todo:
+        return []
+    found = am.boxes(list({c["id"]: c for _, c, _, _ in todo}.values()))
+    keys = {id(p): remix.teaser_key(p, i) for i, p in enumerate(plan.teaser)}   # a teaser glimpse has its own entry
+    out, seen = [], set()
+    for p, c, w, h in todo:
+        k_ = keys.get(id(p), p.shot.id)
+        if k_ in seen:
+            continue
+        seen.add(k_)
+        k = max(W / w, H / h)
+        faces = found.get(c["id"])
+        win = (W / (k * w), H / (k * h))
+        it = {"src_start": p.start, "src_end": p.end}
+        at = am.aim(it, c, faces, win) if faces else None
+        if am.cuts_face(it, c, faces, win, at):
+            # filling would cut a head off (a close selfie is taller than the window): the whole
+            # picture instead, over a blur of itself -- no bars, no one cut
+            out.append({"op": "set_shot", "shot": k_, "backdrop": "blur"})
+            continue
+        op = {"op": "set_shot", "shot": k_, "fill": True}
+        if at:
+            op["aim"] = list(at)
+        out.append(op)
+    return out
+
+
 def ops(plan: sel.Plan, fp: dict, mx: dict | None, fmt: str, look: str | None, about: str,
         talking: set[str], name: str = "Your video", lines: list[str] | None = None,
-        chapters: list[dict] | None = None) -> list[dict]:
+        chapters: list[dict] | None = None, clips: dict[str, dict] | None = None) -> list[dict]:
     """Everything the turn applies: the board, the bed, the look, the words.
     `chapters` (story.py): the plan's chapters, which then carry the words --
     a designed title and a plain line under it each -- instead of a clock
     time per stop."""
-    ramp = ramp_hook(plan, mx, fmt)
+    plain = bool(fp.get("plain"))     # a style that asks for plain cuts (dna.py): nothing below moves the picture
+    ramp = None if plain else ramp_hook(plan, mx, fmt)
     board = remix.board_of(plan, fp, name)
     board["option"] = "made"
     board["structure"] = (f"Made from your clips, cut like {fp['like']} — " if fp.get("like")
@@ -412,6 +527,8 @@ def ops(plan: sel.Plan, fp: dict, mx: dict | None, fmt: str, look: str | None, a
     if chapters:
         board["structure"] = f"Told in {len(chapters)} chapters, each a setup, its steps and a payoff — " + remix.describe(fp)
     out: list[dict] = [{"op": "choose_option", "option": "made", "snapshot": board}]
+    # before the hook's split, so both halves of it keep the crop
+    out.extend(fill_ops(plan, clips, fmt))
     if mx:
         lv = LEVELS.get(fmt, LEVELS["tall"])
         m = {"op": "set_music", "track": mx["track"].id, "in": mx["in"], "gain": lv["gain"], "original": lv["original"],
@@ -428,14 +545,15 @@ def ops(plan: sel.Plan, fp: dict, mx: dict | None, fmt: str, look: str | None, a
         out.extend(vlog.carries(plan))                       # the place's sound runs on under the next shot
     if look:
         out.append({"op": "set_look", "look": look})
-    out.extend(punches(plan, mx, not is_vlog(fmt, fp)))
+    if not plain:
+        out.extend(punches(plan, mx, not is_vlog(fmt, fp)))
     if ramp:
         hook_key, cut_at, second = ramp
         out.append({"op": "split", "shot": hook_key, "at": cut_at})
         out.append({"op": "set_shot", "shot": second, "speed": RAMP_SPEED})
         if look in FLASH_LOOKS:
             out.append({"op": "set_transition", "shot": second, "kind": "flash", "dur": FLASH_S})
-    elif look in FLASH_LOOKS and plan.hook and mx and not is_vlog(fmt, fp):
+    elif look in FLASH_LOOKS and plan.hook and mx and not is_vlog(fmt, fp) and not plain:
         out.append({"op": "set_transition", "shot": plan.hook[-1].shot.id, "kind": "flash", "dur": FLASH_S})
     if chapters:
         return out + story.heading_ops(plan, chapters)    # beat-anchored, so the ramp moves nothing
@@ -463,8 +581,8 @@ def ops(plan: sel.Plan, fp: dict, mx: dict | None, fmt: str, look: str | None, a
     for c in remix.captions(plan, title, None, hold_s=hold, with_title=with_title, phrases=lines, clock=False):
         if c["kind"] == "title":
             out.append({"op": "add_overlay", "kind": "title", "text": c["text"], "sub": c.get("sub", ""),
-                        "anchor": {"to": "edit"}, "at": 0.0, "dur": round(c["end"] - c["start"], 2), "anim": "rise"})
-        elif c["kind"] == "scene":
+                        "anchor": {"to": "edit"}, "at": round(c["start"], 2), "dur": round(c["end"] - c["start"], 2), "anim": "rise"})
+        elif c["kind"] == "scene" and not fp.get("titles_only"):     # a style of few words (dna.py): the title alone
             # a vlog's words sit low, as in the good vlogs (12% of their words' time at the top, house.py)
             sub, _, text = c["text"].rpartition(PLACE_SEP)
             op_ = {"op": "add_overlay", "kind": "part", "text": text or sub, "pos": "bottom-left" if is_vlog(fmt, fp) else "top",
@@ -592,7 +710,8 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
           own: list[mu.Track] | None, styles: list[dict] | None, judge, on_done, want_music: bool = True,
           register=None, vibe: dict | None = None, taste: str = "", words_ask=None,
           bias: dict | None = None, found: dict | None = None, phrasing: list[str] | None = None,
-          use_ai: bool = False, check=None, want_sfx: bool = True, told: dict | None = None) -> Job:
+          use_ai: bool = False, check=None, want_sfx: bool = True, told: dict | None = None,
+          shape: dict | None = None) -> Job:
     """Run the pipeline in a thread; `on_done(job)` puts the ops on the session.
     Everything the thread needs is copied in now, so later edits can't move it.
     `register(job)` is called before the thread starts: a fast job (no music,
@@ -602,7 +721,10 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
     their own, so they undo on their own. `told`: what the creator said in
     this video's talk, as director.effects gives it -- the highlight's
     boost, the clips to leave out, her lines, a quiet ending, and her words
-    for the story planner. The talk outranks the measurements."""
+    for the story planner. The talk outranks the measurements. `shape`: the
+    creator's own style (dna.py) laid over the fingerprint, group by group --
+    the pace from one source, the words from another; `plain` in it means no
+    motion is added (no ramp, push, flash or transition sound)."""
     told = told or {}
     if told.get("skip"):
         # left out for this video only: the clips stay in Media, to be moved back in
@@ -624,8 +746,10 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
         try:
             job.stage = "choosing"
             fp = fingerprint(fmt, pace, seconds, styles, vibe)
+            if shape:
+                fp = {**fp, **shape}
             plan, chapters, ai = None, None, None
-            if use_ai and oai.enabled() and not styles and not vibe:
+            if use_ai and oai.enabled() and not styles and not vibe and not fp.get("refs_used"):
                 # the story editor (story.py): only with the AI switch on and this edit's cost agreed;
                 # references or a chosen vibe set the cut themselves
                 job.line = "Planning the story…"
@@ -643,6 +767,7 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
             if plan is None:
                 plan = moments(clips, cut, fp, judge, taste, bias, fmt, talking, told.get("boost"),
                                told.get("lift", 1.0))
+                teaser(plan, fmt, fp, talking)   # a vlog opens on glimpses of what's coming (AI chapters plan their own)
             if not plan.picks:
                 raise ValueError("none of the clips had a moment worth keeping — add more footage")
             if not chapters and not is_vlog(fmt, fp):
@@ -680,7 +805,7 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
             if plain_now and told.get("quiet_end"):
                 plain_now[-1] = ""
             wrote = bool(lines) and lines != plain_now
-            made = ops(plan, fp, mx, fmt, look, about, talking, lines=lines, chapters=chapters)
+            made = ops(plan, fp, mx, fmt, look, about, talking, lines=lines, chapters=chapters, clips=clips)
             picked = deck = None
             if raw is not None:
                 job.line = "Weighing a few cuts…"
@@ -695,7 +820,7 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
                     picked = {"error": str(e)[:160]}
                 job.line = ""
             chose = tastepick.sentence(picked) if raw is not None else ""
-            sounds = with_sounds(made, clips, mx, fmt, fp) if want_sfx else []
+            sounds = with_sounds(made, clips, mx, fmt, fp) if want_sfx and not fp.get("plain") else []
             remake.update(lines=lines, chosen=[c for c in ((picked or {}).get("chosen") or []) if c.get("name") != "today"],
                           clips=clips)
             job.result = {"ops": made, "music": mx, "fp": fp, "plan": plan, "taste": taste, "written": wrote,
