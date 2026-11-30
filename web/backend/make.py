@@ -468,8 +468,9 @@ def fill_ops(plan: sel.Plan, clips: dict[str, dict] | None, fmt: str) -> list[di
     a wide Make of her 41 vertical clips showed every shot as a strip between
     black bars, two thirds of the picture empty, against two filled 16:9
     vlogs; the crop that follows people already existed, but only for the
-    one-click other-frame version. A shot with nobody found in it keeps the
-    middle (no `aim`)."""
+    one-click other-frame version. A shot with no face is aimed at someone
+    seen from behind, else at its detail (aim.place); only a shot with
+    nothing to choose between keeps the middle (no `aim`)."""
     if not clips:
         return []
     from . import aim as am, export
@@ -493,6 +494,7 @@ def fill_ops(plan: sel.Plan, clips: dict[str, dict] | None, fmt: str) -> list[di
     if not todo:
         return []
     found = am.boxes(list({c["id"]: c for _, c, _, _ in todo}.values()))
+    people = am.bodies(list({c["id"]: c for _, c, _, _ in todo}.values()))
     keys = {id(p): remix.teaser_key(p, i) for i, p in enumerate(plan.teaser)}   # a teaser glimpse has its own entry
     out, seen = [], set()
     for p, c, w, h in todo:
@@ -504,7 +506,7 @@ def fill_ops(plan: sel.Plan, clips: dict[str, dict] | None, fmt: str) -> list[di
         faces = found.get(c["id"])
         win = (W / (k * w), H / (k * h))
         it = {"src_start": p.start, "src_end": p.end}
-        at = am.aim(it, c, faces, win) if faces else None
+        at = am.place(it, c, faces, people.get(c["id"]), win)
         if am.cuts_face(it, c, faces, win, at):
             # filling would cut a head off (a close selfie is taller than the window): the whole
             # picture instead, over a blur of itself -- no bars, no one cut
