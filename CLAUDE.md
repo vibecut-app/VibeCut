@@ -755,6 +755,42 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   it landed. What it can't do, it says where in the app it's done. The schema
   is at Claude's limit of 16 nullable fields: `option` / `amount` say
   "unused" instead. `tests/test_chat_captions.py`. Not yet run live.
+- **A stretch of time** (Story Director brief §11, plan P0 item 2,
+  2026-11-30; `timeline.under`, `web/backend/stretch.py`, `/api/range`,
+  `ChatReq.range` + `version`). Hold Shift and drag along the timeline's
+  ruler (or mark I and O): the stretch is a band through every lane, the
+  chat's chip reads "Editing 0:12–0:18 · <scene>", and what is said or
+  picked changes exactly those seconds, never the shot or part around them
+  guessed. `timeline.under(board, a, b)` is the mapping: each shot piece
+  with its board key, clip and the source seconds it shows there (speed and
+  backwards counted; a held frame is one frame), the scenes, captions,
+  graphics, sound strips and music under it, and the cuts that would
+  isolate it; an end within half a frame of a cut is on the cut, an empty
+  space is taken whole. **No new board op**: `stretch.ops` composes `split`
+  at both ends (the later cut first, both naming the shot as it is), then
+  `set_shot` on the pieces between (`stretch.FIELDS`: speed, sound, effect,
+  colour, reverse, mirror, stabilise), `drop_range` to cut it out,
+  `add_overlay` for words over it; one turn, one Undo. The chat model
+  answers with one `stretch` object beside its ops (never null: every field
+  has a "leave it" value, because the schema is at Claude's limit of
+  nullable fields; `llm.stretch_change`), ignored when no stretch was sent.
+  `stretch.reach` says, from the boards before and after and never from the
+  model's word, what reached outside: everything after starts later or
+  earlier, the music and sound strips didn't move, a shot outside changed,
+  the look is one for the whole video. A stretch names seconds of one state
+  of the edit: sent with another `session.version.rev`, or answered after
+  the edit moved on, it is refused in a plain sentence and nothing changes
+  (the answer's cost is still counted). The app lets a dragged stretch go
+  when the edit changes under it, and keeps it (at its new length) after
+  its own change. Without AI the stretch still selects: the Edit tab shows
+  "These seconds" (Speed, Mute, Cut out), Effects / Adjust / "Add a caption
+  over …" act on it through `/api/range`, and the chat says where the box
+  is that describing a change needs AI. Escape, "Whole video" or a plain
+  click on the ruler lets a dragged stretch go (marks set with I / O stay
+  while the playhead is moved). `tests/test_time_range.py` (stand-in model
+  replies); walked through in the app with no key
+  (`design/eval/2026-11-30-time-range-*.jpg`). Not run against a live
+  model; the Shift-drag was driven by scripted pointer events, not by hand.
 - **The AI checks its own edit** (`web/backend/selfcheck.py`, `/api/check`,
   `/api/check/estimate`, `/api/check/sheet/{name}`; sarah, 2026-10-18: "lets
   do AI checks own edit"). The story editor sees one frame per moment and

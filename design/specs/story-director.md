@@ -61,7 +61,7 @@ app. Nothing is restructured for this brief; it fits what is there.
 | 9 | Scene storyboard, drag and drop | Part | the Story level (parts and shots), reorder, retitle, move between parts | **no scene lock**, no narrative-purpose line per scene, the level is behind "Other stories" |
 | 9.3 | Chronological or director's order | Has | time / place / subject stories; hook-first Make; AI chapters with a key | — |
 | 10 | Automatic first cut | Has | Make: picks, order, music, beat, captions, look, joins, hook, ending | — |
-| 11 | Edit by talking, at four levels | Part | whole video, a shot, the paused moment (`moment.py`) | **no time-range selection**: a stretch across shots can't be named |
+| 11 | Edit by talking, at four levels | Has (section 6) | whole video, a shot, the paused moment (`moment.py`), a stretch of time (`stretch.py`) | the stretch path has not met a live model |
 | 11.2 | Targeted, undoable, comparable | Has | ops only, one turn each, undo / redo, diff per turn | no side-by-side before / after player |
 | 12 | Proactive suggestions | Part | Check my cut, the AI's own check, "From what you did" | not offered unprompted at the moment they apply |
 | 13 | Workspace | Has | Media, preview, timeline, inspector, AI Edit, voiceover | a Creative DNA panel; the storyboard as a first-class view |
@@ -104,11 +104,12 @@ In order. Each is one slice that ends in something a creator can use.
 **P0, the brief's core**
 
 1. **The Director's talk** — built, section 5.
-2. **Select a stretch of time, then say what to change.** Drag a range on
-   the timeline; the chat's chip reads "0:12–0:18 · dance rehearsal"; the
-   request carries the shots under it with their source seconds, the
-   captions, strips and scene, and the project's version. `timeline.py`
-   gets the mapping, `ChatReq` the range, the ops stay the ops.
+2. **Select a stretch of time, then say what to change** — built, section 6.
+   Drag a range on the timeline; the chat's chip reads "Editing 0:12–0:18 ·
+   dance rehearsal"; the request carries the shots under it with their
+   source seconds, the captions, strips and scene, and the project's
+   version. `timeline.py` has the mapping, `ChatReq` the range, the ops
+   stay the ops.
 3. **Creative DNA, one page.** Everything already learnt (a reference's
    traits, recipes, habits, caption voice, defaults, music taste) as traits
    with approve / reject / more / less, each naming its evidence; save a
@@ -186,3 +187,70 @@ walked through from the opening line to a made video
   ending's hold) is a prior.
 - `tests/test_story.py` has one failing check that predates this work
   ("the look lands as its own turn after the video").
+
+## 6. The time-range level (plan item 2), built 2026-11-30
+
+**A stretch of time** (`timeline.under`, `web/backend/stretch.py`,
+`/api/range`, `ChatReq.range` + `version`; `Timeline.tsx`, `Chat.tsx`,
+`Inspector.tsx`; `tests/test_time_range.py`).
+
+- **Selecting.** Hold Shift and drag along the timeline's ruler, or mark I
+  and O. The stretch is a band through every lane; the chat's chip reads
+  "Editing 0:12–0:18 · <scene>" (two scenes: "Morning to Evening"). Escape,
+  "Whole video" or a plain click on the ruler lets it go. A paused playhead
+  with no stretch is as before (the shot chip, Chat on pause).
+- **The mapping.** `timeline.under(board, a, b)` returns each shot piece
+  under the stretch with its board key, clip id and the source seconds it
+  shows there, the scenes, the captions and graphics on screen, the sound
+  strips and recorded voice sounding, the music and which seconds of the
+  song, and whether the stretch cuts through a shot (with the cuts that
+  would isolate it). Speed and backwards are counted; a held frame is one
+  frame; an empty space is taken whole.
+- **The change.** No op was added to the board. A change on a stretch is
+  `split` at both ends, then `set_shot` on the pieces between (speed, sound,
+  an effect, colour, reverse), or `drop_range`, or `add_overlay` over it:
+  one turn, one Undo. The chat model answers with one `stretch` object
+  beside its ops; its other ops are validated as before.
+- **What reached outside is said**, read off the boards before and after:
+  everything after starts later or earlier, the music and sound strips
+  stayed where they were, a shot outside the stretch changed, the look is
+  one for the whole video.
+- **The version.** A stretch names seconds of one state of the edit
+  (`session.version.rev`). Sent against another, or answered after the edit
+  moved on while the model thought, it is refused in a plain sentence and
+  nothing changes.
+- **Without a model** the stretch still selects, and Speed, Mute, Cut out,
+  an effect, colour and "Add a caption over 0:12–0:18" act on it from the
+  tabs on the right. The chat says, where its box is, that describing a
+  change needs AI and what works without it.
+
+**Verified**: the mapping inside one shot, across three, across an empty
+space, with ends on cuts, after a speed change and on a backwards shot, each
+against a control; a chat turn with a stand-in reply that slows only the
+stretch (every other shot keeps its source seconds and speed, one Undo
+restores the board, the same reply with no stretch changes nothing); both
+stale-version refusals; the no-model controls through `/api/range`. Walked
+through in the app with no key: select, the chip, Speed on the stretch, the
+note with its Undo, Effects on the stretch, Escape, a click, Undo
+(`design/eval/2026-11-30-time-range-selected.jpg`, `-speed.jpg`).
+
+**Not verified, not built**
+
+- No live model has answered a stretch: whether Claude and the course
+  model fill `stretch` reliably, and whether Claude's structured outputs
+  accept the larger schema, is untested (no key on this Mac).
+- The Shift-drag was driven by scripted pointer events with Shift set; the
+  browser tool cannot hold Shift during a drag. Nobody has done it by hand,
+  and there is no touch way to select a stretch (I and O need a keyboard).
+- A sped-up stretch does not re-snap later cuts to the beat or move sound
+  strips; it says so and leaves them. Volume on a stretch is chat-only
+  (Mute is in the tab); fades, a transition at the stretch's ends, a turn
+  or a crop on a stretch are not offered.
+- The Adjust sliders on a stretch start from 0 and have no live preview
+  while held (a shot's do); the Effects tiles don't show which effect the
+  stretch already has.
+- What changed outside is judged on the picture, the look, the caption
+  style and the music; a caption edited outside the stretch by the model's
+  other ops is not called out.
+- The chat's STORYBOARD text still sums source seconds, so it is off for a
+  shot not at 1× (as before this work).

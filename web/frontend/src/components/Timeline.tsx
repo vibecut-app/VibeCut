@@ -20,7 +20,9 @@ export const TICK: Record<TargetType, string> = {
 }
 const TICK_H: Record<TargetType, number> = { shot: 14, silence: 9, motion: 7, beat: 6, word: 8 }
 const MARK_CLS = { added: 'bg-emerald-400', moved: 'bg-amber-300', trimmed: 'bg-sky-400' } as const
-export type Marks = { in: number | null; out: number | null }
+// A stretch of the edit: marked with I and O, or dragged along the ruler with Shift held (`drag`: then a
+// plain click on the ruler lets it go; marks set by key stay while the playhead is moved between them).
+export type Marks = { in: number | null; out: number | null; drag?: boolean }
 
 const LANE_ROW = 20
 const SOUND_H = 26   // a row of the Audio lane: sound taken off shots, the music
@@ -53,9 +55,11 @@ function growOf(it: SeqItem, ed: { edge: 'in' | 'out'; to: number }): number {
 export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, onReorder,
   onInsertShot, onFillGap, onClear, onHelp, overlays = [], graphics = [], selectedOverlay = null, onSelectOverlay, onOverlayEdit, onExport, onTrimEdge,
   selectedAudio = null, onSelectAudio, onAudioMove, joins = [], selectedJoin = null, onSelectJoin,
-  music = null, onSelectMusic, onSplit, onDelete, onTap, onRecord, recording = null, height = 290 }: {
+  music = null, onSelectMusic, onSplit, onDelete, onTap, onRecord, recording = null, height = 290, onMarks }: {
   tl: TimelineData
   marks: Marks
+  /** a stretch dragged along the ruler with Shift held (or let go): what AI Edit and the tabs on the right then change */
+  onMarks?: (m: Marks) => void
   marksOf: Record<string, 'added' | 'moved' | 'trimmed' | undefined>
   selected: string | null
 
@@ -110,6 +114,9 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
   const [tc, setTc] = useState<string | null>(null)   // timecode being typed
   const [tcBad, setTcBad] = useState(false)
   const scrubbing = useRef(false)
+  // a stretch being dragged out on the ruler: where the drag started and where it is now
+  // (kept here, not read back from `marks`: the pointer can be let go before the next render)
+  const ranging = useRef<{ from: number; to: number } | null>(null)
   // A shot's end being dragged: where it would land, in source seconds.
   const [edge, setEdge] = useState<{ key: string; edge: 'in' | 'out'; to: number } | null>(null)
   const edging = useRef<{ x: number; base: number; pps: number } | null>(null)
@@ -532,8 +539,8 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
         {flash && <span className="min-w-0 truncate text-[11px] text-accent">{flash}</span>}
         {(marks.in != null || marks.out != null) && (
           <span className="shrink-0 text-[11px] tabular-nums text-zinc-300">
-            Marked {marks.in != null ? clock(marks.in) : '…'} → {marks.out != null ? clock(marks.out) : '…'}
-            {marks.in != null && marks.out != null && marks.out > marks.in ? ` (${(marks.out - marks.in).toFixed(2)}s)` : ''}
+            {marks.in != null && marks.out != null && marks.out > marks.in ? 'Selected' : 'Marked'} {marks.in != null ? clock(marks.in) : '…'} → {marks.out != null ? clock(marks.out) : '…'}
+            {marks.in != null && marks.out != null && marks.out > marks.in ? ` (${(marks.out - marks.in).toFixed(2)}s) · Esc lets it go` : ''}
           </span>
         )}
         <span className={`flex shrink-0 items-center gap-1.5 text-[11px] ${alt ? 'text-amber-200' : 'text-muted'}`}
@@ -602,14 +609,34 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
             {/* ruler: every snap target, click or drag to scrub */}
             <div
               className="absolute inset-x-0 top-0 h-7 cursor-ew-resize border-b border-line bg-ink/60"
+              title="Click or drag to move the playhead. Hold Shift and drag to select a stretch of time."
               onPointerDown={(e) => {
                 scrubbing.current = true
                 e.currentTarget.setPointerCapture(e.pointerId)
                 if (tr.playing) transport.stop()
+                // Shift: a stretch starts here; without it, a dragged stretch is let go (marks set with I / O stay)
+                const at = e.shiftKey && onMarks ? overlayTime(e.clientX, e.altKey) : null
+                ranging.current = at == null ? null : { from: at, to: at }
+                if (at == null && marks.drag) onMarks?.({ in: null, out: null })
                 scrubTo(e.clientX, e.altKey)
               }}
-              onPointerMove={(e) => { if (scrubbing.current) scrubTo(e.clientX, e.altKey) }}
-              onPointerUp={() => { if (scrubbing.current) { scrubbing.current = false; onTap?.() } }}
+              onPointerMove={(e) => {
+                if (!scrubbing.current) return
+                scrubTo(e.clientX, e.altKey)
+                const r = ranging.current
+                if (r == null) return
+                r.to = Math.max(0, Math.min(tl.total, overlayTime(e.clientX, e.altKey)))
+                onMarks?.({ in: Math.min(r.from, r.to), out: Math.max(r.from, r.to), drag: true })
+              }}
+              onPointerUp={() => {
+                if (!scrubbing.current) return
+                scrubbing.current = false
+                // too short to be a stretch (a Shift-click): nothing is selected
+                const r = ranging.current
+                if (r != null && Math.abs(r.to - r.from) <= 2 / tl.fps) onMarks?.({ in: null, out: null })
+                ranging.current = null
+                onTap?.()
+              }}
             >
               <svg className="absolute inset-0 h-full" width={geo.end + 2 * PAD}>
                 {inX != null && outX != null && outX > inX && (
@@ -635,6 +662,11 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
               </svg>
             </div>
 
+            {/* the selected stretch, through every lane: what's said in AI Edit, or picked on the right, changes these seconds */}
+            {inX != null && outX != null && outX > inX && (
+              <div data-stretch className="pointer-events-none absolute bottom-0 top-7 z-10 border-x-2 border-[#5aa7d6] bg-[#5aa7d6]/15"
+                   style={{ left: inX, width: outX - inX }} />
+            )}
             {/* the Captions and Audio lanes' bands */}
             <div className="pointer-events-none absolute inset-x-0 rounded-md bg-violet-900/40" style={{ bottom: capBottom, height: capH }} />
             <div className="pointer-events-none absolute inset-x-0 rounded-md bg-raised/70" style={{ bottom: audioBottom, height: audioH }} />
