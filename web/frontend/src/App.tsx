@@ -25,6 +25,7 @@ import { Menu, SwapPicker, type MenuItem } from './components/Menus'
 import { Music } from './components/Music'
 import { SongPicker } from './components/SongPicker'
 import { Director } from './components/Director'
+import { Review } from './components/Review'
 import type { ClassifyReq } from './components/Remember'
 import { Resources, type SaveWhy } from './components/Resources'
 import { ProfileAsk, type Picks as ProfilePicks } from './components/ProfileAsk'
@@ -449,6 +450,15 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
   // the footage before the two picks. Once it is done (or "Surprise me" was
   // picked) the picks open straight away; the name menu reopens the talk.
   const [directing, setDirecting] = useState(false)
+  // Watch and tell me (Review.tsx; the brief's Live Director, its part that needs no live model):
+  // the video plays, notes are taken about what is on screen, the queue is applied at the end
+  const [reviewing, setReviewing] = useState(false)
+  const startReview = () => {
+    timelineOwns(); snapStore.set(null)
+    if (tl.total && phStore.get() > tl.total - 1) transport.seek(0)
+    setReviewing(true)
+    transport.play(1)
+  }
   const openSetup = () => {
     setSetup({ data: null, busy: false })
     api.setup().then((d) => setSetup((x) => x && { ...x, data: d }), (e) => { note((e as Error).message); setSetup(null) })
@@ -1757,7 +1767,17 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
             <div ref={stageRef} className="mt-3 flex min-h-0 w-full max-w-[1100px] flex-1 flex-col overflow-hidden rounded-2xl bg-[#121212]">
               {player(true)}
             </div>
-            <div className="mt-3 flex w-full max-w-[1100px] flex-wrap items-center justify-center gap-2">
+            {reviewing && (
+              <Review locale={voLocale} note={note} getTime={() => phStore.get()} onQuiet={(q) => transport.setQuiet(q)}
+                      onSeek={(t) => { timelineOwns(); snapStore.set(null); transport.seek(t); transport.play(1) }}
+                      onChanged={async () => { setSession(await api.session()) }}
+                      onClose={() => { setReviewing(false); transport.setQuiet(false); refresh().catch(() => {}) }} />
+            )}
+            <div className={cx('mt-3 w-full max-w-[1100px] flex-wrap items-center justify-center gap-2', reviewing ? 'hidden' : 'flex')}>
+              <Button variant="secondary" size="md" onClick={startReview}
+                      title="The video plays; you say or type what should change as you watch. Nothing changes until you say so.">
+                {session?.review?.queued ? `Watch and tell me · ${session.review.queued} note${session.review.queued === 1 ? '' : 's'} waiting` : 'Watch and tell me'}
+              </Button>
               <button type="button" disabled={session?.bed?.stage === 'looking'}
                       title={session?.music ? 'Take the music out' : 'Find a track that fits and put the cuts on its beat'}
                       onClick={async () => { try { const r = await api.bed(!session?.music); setSession(r); if (session?.music) offerUndo(r) } catch (e) { note((e as Error).message) } }}

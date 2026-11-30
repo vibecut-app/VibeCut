@@ -295,6 +295,8 @@ export type Session = {
     takes: number; recorded: boolean; unheard: number } | null
   // the talk about the footage before it is cut (backend director.py): how far it got
   director?: { mode: 'tell' | 'talk' | 'surprise' | null; done: boolean; facts: number; story: boolean; voices: number } | null
+  // the review pass (backend review.py): whether one is open and how many notes wait in it
+  review?: { open: boolean; queued: number } | null
   // which state of the project this is: the turn log's ids and which are undone
   version?: { turn: number; turns: number; rev: string }
   overlays: Overlays

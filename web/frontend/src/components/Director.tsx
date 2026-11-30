@@ -8,9 +8,13 @@ import { HoldToRecord } from './Voiceover'
 // moments are shown and asked about, each skippable, and what she says
 // changes the cut: the highlight opens it, a scene she names is left out,
 // a short line goes on screen as typed. Her spoken answers stay private
-// unless she ticks one to be heard in the video.
+// unless she ticks one to be heard in the video. With the AI switch on the
+// talk can be read by AI: the price is on the button before it starts, and
+// only her words go, as text.
 
 type Step = 'open' | 'tell' | 'talk' | 'heard'
+
+const cents = (d: number) => d < 0.01 ? 'under 1¢' : d < 1 ? `${Math.round(d * 100)}¢` : `$${d.toFixed(2)}`
 
 const TAG: Record<string, string> = { highlight: 'the highlight', leave_out: 'left out', quiet: 'a quiet ending', say: 'you’ll say something' }
 const tagsOf = (f: DirectorFact) => [
@@ -31,6 +35,9 @@ export function Director({ locale, onDone, onClose, note }: {
   const [text, setText] = useState('')
   const [chip, setChip] = useState<string | null>(null)
   const [audio, setAudio] = useState<string | null>(null)   // a recording just heard, waiting to be confirmed
+  const [more, setMore] = useState('')            // her answer to the one more thing AI asked
+  const [withAI, setWithAI] = useState(false)     // this talk read by AI, at the price shown
+  const [info, setInfo] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const video = useRef<HTMLVideoElement>(null)
@@ -39,6 +46,7 @@ export function Director({ locale, onDone, onClose, note }: {
   useEffect(() => {
     api.director().then((r) => {
       setD(r)
+      setWithAI(!!r.talk_ai)
       if (r.facts.length || r.story) setStep('heard')
     }, (e) => { note((e as Error).message); onClose() })
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
@@ -52,14 +60,19 @@ export function Director({ locale, onDone, onClose, note }: {
     setText(f?.text ?? '')
     setChip(f?.chip ?? null)
     setAudio(null)
+    setMore('')
     setError(null)
+    setInfo(null)
   }, [step, at, ask?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const run = async (f: () => Promise<DirectorData>): Promise<DirectorData | null> => {
     setBusy(true)
     setError(null)
-    try { const r = await f(); setD(r); return r } catch (e) { setError((e as Error).message); return null } finally { setBusy(false) }
+    try { const r = await f(); setD(r); setInfo(r.note ?? null); return r } catch (e) { setError((e as Error).message); return null } finally { setBusy(false) }
   }
+  // AI reads this talk: she agreed a price and there is some of it left
+  const reading = !!d?.talk_ai?.agreed && !!d.talk_ai.left
+  const onward = () => { if (d && at + 1 < d.asks.length) setAt(at + 1); else setStep('heard') }
 
   const finish = async () => {
     await run(() => api.directorMode({ done: true }))
@@ -68,6 +81,11 @@ export function Director({ locale, onDone, onClose, note }: {
 
   const next = async () => {
     if (!d || !ask) return
+    if (ask.follow) {
+      // the one more thing AI asked: her answer joins what she said; an empty box passes on it
+      if (await run(() => api.directorFollow(ask.id, more.trim()))) { setMore(''); onward() }
+      return
+    }
     const said = text.trim()
     const before = d.facts.find((x) => x.id === ask.fact)
     const same = before && before.text === said && (before.chip ?? null) === chip && !audio
@@ -75,16 +93,16 @@ export function Director({ locale, onDone, onClose, note }: {
       const r = said || chip ? await run(() => api.directorAnswer({ ask: ask.id, text: said, chip, audio }))
         : await run(() => api.directorSkip(ask.id))
       if (!r) return
+      setAudio(null)
+      if (r.asks.find((a) => a.id === ask.id)?.follow) return     // AI asked one more thing: stay with this moment
     }
-    if (at + 1 < d.asks.length) setAt(at + 1)
-    else setStep('heard')
+    onward()
   }
 
   const skip = async () => {
     if (!d || !ask) return
-    if (!(await run(() => api.directorSkip(ask.id)))) return
-    if (at + 1 < d.asks.length) setAt(at + 1)
-    else setStep('heard')
+    if (!(await run(() => (ask.follow ? api.directorFollow(ask.id, '') : api.directorSkip(ask.id))))) return
+    onward()
   }
 
   const talk = (blob: Blob) => api.directorVoice(blob, locale).then((r) => { setText(r.text); setAudio(r.audio); setError(null) })
@@ -123,7 +141,8 @@ export function Director({ locale, onDone, onClose, note }: {
             <button key={k} type="button" disabled={off || busy}
                     onClick={async () => {
                       if (k === 'surprise') { await run(() => api.directorMode({ mode: 'surprise', done: true })); onDone(); return }
-                      await run(() => api.directorMode({ mode: k as 'talk' | 'tell' }))
+                      // the price on the card goes with the choice: her yes to at most that much
+                      await run(() => api.directorMode({ mode: k as 'talk' | 'tell', ai_ok: withAI && d.talk_ai ? (k === 'tell' ? d.talk_ai.per * 2 : d.talk_ai.most) : null }))
                       if (k === 'tell') setText(d.story?.text ?? '')
                       setAt(0)
                       setStep(k as Step)
@@ -132,11 +151,28 @@ export function Director({ locale, onDone, onClose, note }: {
                       k === 'talk' ? 'border-accent bg-raised' : 'border-line hover:border-zinc-500')}>
               <div className="font-serif text-[16px] text-zinc-100">{title}</div>
               <div className="mt-1 text-[12px] leading-snug text-zinc-400">{line}</div>
+              {withAI && d.talk_ai && k !== 'surprise' && !off && (
+                <div className="mt-1.5 text-[12px] text-zinc-200">
+                  With AI · {k === 'tell' ? `about ${cents(d.talk_ai.per)}` : `about ${cents(d.talk_ai.per)} an answer, ${cents(d.talk_ai.most)} at most`}
+                </div>
+              )}
             </button>
           ))}
         </div>
-        <p className="mt-3 text-[11px] text-muted">
-          Nothing you say here leaves this computer{d.ai ? ' unless AI plans the edit, and then only as text' : ''}. A spoken answer is never in the video unless you tick it.
+        {d.talk_ai ? (
+          <label className="mt-3 flex items-start gap-2 rounded-xl border border-line px-3 py-2.5 text-[12px] leading-snug text-zinc-300">
+            <input type="checkbox" className="mt-0.5" checked={withAI} onChange={(e) => setWithAI(e.target.checked)} />
+            <span>
+              <b className="font-medium text-zinc-100">Let AI read what I say.</b> It works out what your answers mean for the cut and may ask one more thing about each.
+              Your words go to {d.talk_ai.model} as text; no picture and no recording does. Nothing is spent until you pick a card.
+              {!withAI && ' Unticked: a short list of words reads your answers, free.'}
+            </span>
+          </label>
+        ) : (
+          <p className="mt-3 text-[11px] text-muted">AI is off, so a short list of words reads your answers, free. The AI switch is at the top of the window.</p>
+        )}
+        <p className="mt-2 text-[11px] text-muted">
+          {withAI && d.talk_ai ? 'Apart from that, nothing' : 'Nothing'} you say here leaves this computer. A spoken answer is never in the video unless you tick it.
         </p>
         {error && <p className="mt-2 text-[12px] text-rose-300">{error}</p>}
       </Dialog>
@@ -150,7 +186,7 @@ export function Director({ locale, onDone, onClose, note }: {
                 <Button variant="ghost" onClick={() => setStep(d.facts.length || d.story ? 'heard' : 'open')} disabled={busy}>Back</Button>
                 <Button variant="primary" disabled={busy}
                         onClick={async () => { if (await run(() => api.directorAnswer({ ask: null, text: text.trim(), audio }))) { setAudio(null); setStep('heard') } }}>
-                  {text.trim() ? 'That’s the story' : 'Nothing to add'}
+                  {busy && reading && text.trim() ? 'Reading…' : text.trim() ? 'That’s the story' : 'Nothing to add'}
                 </Button>
               </>}>
         <textarea ref={box} autoFocus value={text} onChange={(e) => { setText(e.target.value); if (!e.target.value.trim()) setAudio(null) }} rows={5}
@@ -171,10 +207,26 @@ export function Director({ locale, onDone, onClose, note }: {
               footer={<>
                 <Button variant="ghost" className="mr-auto" onClick={skip} disabled={busy}>Skip this one</Button>
                 <Button variant="ghost" disabled={busy} onClick={() => (at > 0 ? setAt(at - 1) : setStep('open'))}>Back</Button>
-                <Button variant="primary" onClick={next} disabled={busy}>{at + 1 < d.asks.length ? 'Next' : 'Done'}</Button>
+                <Button variant="primary" onClick={next} disabled={busy}>
+                  {busy && reading && (text.trim() || more.trim()) ? 'Reading…' : at + 1 < d.asks.length ? 'Next' : 'Done'}
+                </Button>
               </>}>
         <div className="grid gap-4 sm:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
           <Moment key={ask.id} ask={ask} video={video} />
+          {ask.follow ? (
+            <div className="min-w-0">
+              <p className="text-[12px] text-muted">{ask.question}</p>
+              <p className="mt-1 font-serif text-[15px] leading-snug text-zinc-300">“{text.trim()}”</p>
+              <p className="mt-3 flex items-baseline gap-2 font-serif text-[19px] leading-snug text-zinc-100">
+                <span>{ask.follow}</span>
+                <span className="shrink-0 rounded-full border border-line px-1.5 py-px font-sans text-[10px] uppercase tracking-wider text-muted" title="This question was written by AI from what you said">AI</span>
+              </p>
+              <textarea autoFocus value={more} onChange={(e) => setMore(e.target.value)} rows={3}
+                        placeholder="In your words. Or leave it empty and go on."
+                        className={cx(inputCls, 'mt-3 resize-none font-serif text-[15px] leading-snug')} />
+              {error && <p className="mt-2 text-[12px] text-amber-200">{error}</p>}
+            </div>
+          ) : (
           <div className="min-w-0">
             <p className="font-serif text-[19px] leading-snug text-zinc-100">{ask.question}</p>
             <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="Suggested answers">
@@ -195,7 +247,13 @@ export function Director({ locale, onDone, onClose, note }: {
             {!text.trim() && ask.hints.length > 1 && <p className="mt-2 text-[12px] text-muted">Not sure what to say? {ask.hints[1]} Or skip it.</p>}
             {error && <p className="mt-2 text-[12px] text-amber-200">{error}</p>}
           </div>
+          )}
         </div>
+        {(info || d.talk_ai?.agreed) && (
+          <p className="mt-3 text-[11px] text-muted">
+            {info ?? `AI is reading this talk: ${cents(d.talk_ai!.spent)} so far of the ${cents(d.talk_ai!.ok ?? 0)} you agreed. A tap alone is never sent.`}
+          </p>
+        )}
       </Dialog>
     )
   }
@@ -236,10 +294,23 @@ export function Director({ locale, onDone, onClose, note }: {
                         className="ml-auto text-[12px] text-muted hover:text-rose-300">Forget</button>
               </div>
               {f.text ? <p className="mt-1 font-serif text-[16px] leading-snug text-zinc-100">“{f.text}”</p>
+                : f.kind === 'story' ? <p className="mt-1 font-serif text-[15px] text-zinc-300">From the story you told.</p>
                 : <p className="mt-1 font-serif text-[15px] text-zinc-300">You tapped an answer; no words.</p>}
-              {f.read === 'rules' && tagsOf(f).length > 0 && (
+              {f.more.map((m) => (
+                <p key={m.q} className="mt-1 font-serif text-[15px] leading-snug text-zinc-200">
+                  <span className="font-sans text-[11px] text-muted">{m.q} </span>“{m.text}”
+                </p>
+              ))}
+              {f.line && f.line !== f.text && !f.means.leave_out && !f.voice?.use && (
                 <p className="mt-1 text-[12px] text-zinc-400">
-                  I took that as {tagsOf(f).join(' and ')}.{' '}
+                  For the screen, AI picked your words “{f.line}”.{' '}
+                  <button type="button" className="underline hover:text-zinc-200" disabled={busy}
+                          onClick={() => run(() => api.directorFact(f.id, { line: '' }))}>Don’t use them</button>
+                </p>
+              )}
+              {(f.read === 'rules' || f.read === 'ai') && tagsOf(f).length > 0 && (
+                <p className="mt-1 text-[12px] text-zinc-400">
+                  {f.read === 'ai' ? 'AI took' : 'I took'} that as {tagsOf(f).join(' and ')}.{' '}
                   <button type="button" className="underline hover:text-zinc-200" disabled={busy}
                           onClick={() => run(() => api.directorFact(f.id, { means: {} }))}>Not what I meant</button>
                 </p>
@@ -262,6 +333,9 @@ export function Director({ locale, onDone, onClose, note }: {
               {d.will.map((w) => <li key={w}>{w}</li>)}
             </ul>
           </Notice>
+        )}
+        {(info || (d.talk_ai?.agreed && d.talk_ai.spent > 0)) && (
+          <p className="mt-2 text-[11px] text-muted">{info ?? `AI read this talk for ${cents(d.talk_ai!.spent)} of the ${cents(d.talk_ai!.ok ?? 0)} you agreed.`}</p>
         )}
         {error && <p className="mt-2 text-[12px] text-rose-300">{error}</p>}
     </Dialog>

@@ -19,12 +19,16 @@ export type DirectorAsk = {
   question: string; why: string; hints: string[]; chips: { id: string; label: string }[]
   shot: string; clip: string; t0: number; t1: number; thumb: string; video: string
   state: 'open' | 'answered' | 'skipped'; fact: string | null
+  follow: string | null     // with AI: one more thing it asked about her answer, waiting for her
 }
 export type DirectorVoice = { seconds: number; use: boolean; audio: string }
 export type DirectorFact = {
   id: string; ask: string | null; scene: string; title: string; time: string; text: string; chip: string | null
   said: 'typed' | 'spoken' | 'chip'; means: { highlight?: boolean; leave_out?: boolean; ending?: 'quiet' | 'say' }
-  read: 'chip' | 'rules' | 'you' | null; voice: DirectorVoice | null
+  read: 'chip' | 'rules' | 'ai' | 'you' | null; voice: DirectorVoice | null
+  kind: string | null       // 'story': found by AI in the story she told, not asked about
+  line: string              // with AI: the words of hers it picked for the screen
+  more: { q: string; text: string }[]   // what it asked next, and what she said
 }
 export type DirectorData = {
   opening: string; mode: 'tell' | 'talk' | 'surprise' | null; done: boolean
@@ -33,6 +37,25 @@ export type DirectorData = {
   story: { text: string; said: 'typed' | 'spoken'; voice: DirectorVoice | null } | null
   will: string[]          // what Make will do with it, in plain words
   can_hear: boolean; ai: boolean; made: boolean
+  // with the AI switch on: what a talk read by AI costs (dollars an answer, and at most), and where an agreed one stands
+  talk_ai: { per: number; most: number; calls: number; model: string; agreed: boolean; ok: number | null; spent: number; left: boolean } | null
+  note?: string | null    // why AI didn't read the last answer (used up, switched off, unreachable)
+}
+
+// The review pass (backend review.py): notes taken while the video plays, each tied to its shot
+export type ReviewNote = {
+  id: string; text: string; said: 'typed' | 'spoken'; t0: number; label: string; scope: 'shot' | 'scene' | 'video'; why: string
+  unsure: 'previous' | null; state: 'queued' | 'applied' | 'skipped' | 'kept' | 'failed'; turn: number | null; reply: string; reason: string
+  at: number | null       // where its shot is in the edit now (null once dealt with, or when its shot is gone)
+  at0: number             // where what it is about began, when it was noted
+  gone: boolean; by: 'rules' | 'ai' | null
+}
+export type ReviewData = {
+  review: { id: string; rev: string; notes: ReviewNote[]; queued: number
+            job: { state: 'running' | 'done'; done: number; total: number; spent: number } | null } | null
+  // what applying the queue would cost: `free` notes a rule does, `ai` notes read by the chat's model (dollars, low to high)
+  price: { provider: string | null; model?: string; ai: number; free: number; usd: [number, number]; per: [number, number] }
+  can_hear: boolean; heard?: string
 }
 
 export type MomentInfo = { header: string; key: string; llm: boolean; provider: ChatProvider
@@ -171,12 +194,28 @@ export const api = {
   chatEstimate: (t?: number | null) => j<ChatEstimate>(fetch(t == null ? '/api/chat/estimate' : `/api/chat/estimate?t=${t.toFixed(3)}`)),
   autoBrief: (picks?: { format: string; look: string }) => j<Session>(post('/api/brief/auto', picks ?? {})),
   setup: () => j<SetupData>(fetch('/api/brief/setup')),
+  review: () => j<ReviewData>(fetch('/api/review')),
+  reviewStart: () => j<ReviewData>(post('/api/review/start', {})),
+  // t0: the edit second she began to type; the note is about what was on screen then
+  reviewNote: (req: { text: string; t0: number; t1?: number }) => j<ReviewData>(post('/api/review/note', req)),
+  reviewVoice: (take: Blob, t0: number, t1: number, locale: string) =>
+    j<ReviewData>(fetch('/api/review/voice', {
+      method: 'POST', body: take, headers: { 'x-type': take.type || 'audio/webm', 'x-locale': locale, 'x-t0': String(t0), 'x-t1': String(t1) },
+    })),
+  reviewEdit: (id: string, req: { text?: string; scope?: string }) => j<ReviewData>(post(`/api/review/notes/${id}`, req)),
+  reviewDrop: (id: string) => j<ReviewData>(fetch(`/api/review/notes/${id}`, { method: 'DELETE' })),
+  // ai_ok: the most the AI-read notes may cost, as the button showed; null = only what a rule can do
+  reviewApply: (ai_ok: number | null) => j<ReviewData>(post('/api/review/apply', { ai_ok })),
+  reviewDone: () => j<ReviewData>(post('/api/review/done', {})),
   director: () => j<DirectorData>(fetch('/api/director')),
-  directorMode: (req: { mode?: 'tell' | 'talk' | 'surprise'; done?: boolean }) => j<DirectorData>(post('/api/director/mode', req)),
+  // ai_ok: the most this talk may cost for AI to read it, as the price shown; left out = read by the rules, free
+  directorMode: (req: { mode?: 'tell' | 'talk' | 'surprise'; done?: boolean; ai_ok?: number | null }) => j<DirectorData>(post('/api/director/mode', req)),
+  // what she said to the one more thing AI asked ('' = passed on it)
+  directorFollow: (ask: string, text: string) => j<DirectorData>(post('/api/director/follow', { ask, text })),
   // ask: the question answered; null = the story of the whole video. audio: a recording just read back and confirmed
   directorAnswer: (req: { ask: string | null; text?: string; chip?: string | null; audio?: string | null }) => j<DirectorData>(post('/api/director/answer', req)),
   directorSkip: (ask: string) => j<DirectorData>(post('/api/director/skip', { ask })),
-  directorFact: (id: string, req: { text?: string; means?: Record<string, unknown>; use_voice?: boolean }) => j<DirectorData>(post(`/api/director/facts/${id}`, req)),
+  directorFact: (id: string, req: { text?: string; means?: Record<string, unknown>; use_voice?: boolean; line?: string }) => j<DirectorData>(post(`/api/director/facts/${id}`, req)),
   directorDrop: (id: string) => j<DirectorData>(fetch(`/api/director/facts/${id}`, { method: 'DELETE' })),
   directorForget: () => j<DirectorData>(fetch('/api/director', { method: 'DELETE' })),
   // a spoken answer: heard on this Mac and handed back as words to confirm; not an answer until confirmed

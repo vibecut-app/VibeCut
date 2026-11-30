@@ -1126,16 +1126,82 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   its recording, `DELETE /api/director` everything. `session.version`
   (`app._version`: the turn log's ids and which are undone) names the
   state a talk or an answer was about. `HoldToRecord` took `send`, `label`
-  and `hotkey` props for this. No model asks or reads anything here; a
-  model-run conversation is the plan's next step for it. Not tried: the
-  microphone in a real browser (the Browser pane blocks it; the endpoint
-  was fed a `say`-made file), her words reaching a live planner. An
+  and `hotkey` props for this. Without AI no model asks or reads anything.
+  **With AI, priced first** (the user, same day: "Yes, priced first"; the
+  course key through `oai.ask_json`, only when `oai.enabled()`): the
+  opening's cards carry the price (`director.price`: `AI_IN` / `AI_OUT`
+  900 tokens a reading ≈ 1¢ on the course model, `most` = every moment
+  answered and followed up plus the story) and a tick "Let AI read what I
+  say"; picking a card with it is her yes to at most that
+  (`/api/director/mode {ai_ok}` → `state.ai {ok, spent, calls}`; the
+  switch on is not a yes). Then an answer **in words** is read by the
+  model (`read_answer`, outside LOCK via `_director_read`; a tap alone is
+  never sent): what it means, a line for the screen, and at most one
+  follow-up per moment (`FOLLOW_MAX` 1; `/api/director/follow`, her reply
+  joins the fact's `more`, the model reads once more and is told not to
+  ask again). `check_reading` holds it: her tap outranks its reading; a
+  line survives only if it is word for word hers (`_within`) and passes
+  `story.line_of`; a follow-up is one question or none. Its reading is
+  `read: "ai"`, shown as "AI took that as …" / "AI picked your words …"
+  with "Not what I meant" / "Don't use them" (a meaning she sets is
+  `read: "you"` and nothing re-reads it). Told the whole story, the model
+  places it on scenes (`read_story` → `story_facts`, kind `story`:
+  replaced on a retelling, never over an answer she gave about that scene
+  herself, never a line on screen by itself). **Only text goes**: her
+  words and each scene's time, place and labels; no frame, no recording.
+  Every call is a `director` event with its cost (a failed one too) and
+  counts in `_ai_spent`; used up, switched off or unreachable → the
+  rules' reading stands and the reply's `note` says which. An unknown tap
+  id is refused (it was read as no tap). `tests/test_director_ai.py`
+  (stand-in replies: good, wrong and failed). Walked through against a
+  stand-in (`design/eval/director_ai_standin.py`, launch config
+  `backend-standin-ai`; `design/eval/2026-11-30-director-ai-*.jpg`).
+  **Not yet run against the live model**: what a real model asks and
+  reads is unjudged, and `AI_OUT` is a guess at its thinking. Not tried:
+  the microphone in a real browser (the Browser pane blocks it; the
+  endpoint was fed a `say`-made file), her words reaching a live planner. An
   approved recording isn't fitted to its scene's length. Her lines from
   the talk don't yet enter caption memory. Every number is a prior.
   `tests/test_director.py` (each effect against the same Make with no
   talk; consent with a spoken answer); walked through in the app
   (`design/eval/2026-11-30-director-*.jpg`). `tests/test_story.py` had one
   failing check before this work ("the look lands as its own turn").
+- **The review pass** (`web/backend/review.py`, `/api/review…`,
+  `Review.tsx`; the user's second brief of 2026-11-30, sections 21–31,
+  audited in part two of `design/specs/story-director.md`; this is the
+  part of its "Live Director Mode" that needs no live model). On the Watch
+  screen, **Watch and tell me**: the video plays and keeps playing while
+  she holds a button and says what should change, or types it. A note is
+  about what was on screen when she *began* (`t0`; typed: the first
+  keystroke), and her words can point it elsewhere (`review.resolve`:
+  "that last shot" = the one before, "the intro" = the opening, "the
+  ending", "this part" = the scene, "the whole thing"); begun within
+  `EARLY_S` 0.6 s of a cut it is marked unsure and offers the shot
+  before. A note holds on to its shot, not a second (`target`: board key,
+  shot id, source seconds; `locate` finds it by key, else the same footage
+  after a cut or trim, else says its shot is gone), and the pass records
+  the version it watched (`session.version.rev`). The queue
+  (`Project.review.pass.notes`) shows what each is about and why, free or
+  AI; she can retype, point elsewhere (`retarget`: shot / previous / next /
+  scene / video) or remove. `POST /api/review/apply {ai_ok}` runs as a job
+  in the video's order, each note its own undoable turn ("Review note:
+  …"): two changes are plain enough for a rule (`plain`: take this shot
+  out → `drop_shot`; take the words off here → `drop_overlay` of the line
+  that was up), everything else is one AI Edit message about its moment
+  (`_target` at the located shot, `review.message` says how wide she
+  meant it; `choose_option` never), sent only with the price she saw
+  (`_review_price`: notes × the chat's estimate; `ai_ok` is the most,
+  counted as it goes; a `chat` event `where: review`). No AI, not agreed,
+  used up or failed → the note stays a note and says which. A spoken note
+  (`/api/review/voice`, headers `x-t0` / `x-t1`) is heard on this Mac and
+  its recording and the recogniser's copy are deleted at once: never
+  narration. `POST /api/review/done` keeps the pass as counts (a `review`
+  event: notes, applied, kept, skipped, retargeted, unsure). Not built: a
+  streaming model that answers while she watches (the brief names Gemini
+  Live; a provider, key and frames leaving the Mac are her decisions),
+  previews of a change, echo cancellation. Not tried: the microphone in a
+  real browser; the AI path beyond stand-in answers. The rules read
+  English. `tests/test_review.py`; `design/eval/2026-11-30-review-*.jpg`.
 - **Launch log** (`web/backend/launchlog.py`, `/api/exports/{n}/verdict`,
   the question in `Export.tsx`; launch checklist, 2026-10-11): the one
   workflow is drop → two picks → watch → export; completion = an export
