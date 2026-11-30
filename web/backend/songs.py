@@ -100,6 +100,8 @@ def remember(chosen, offered: list) -> None:
 def lean_for(look: str | None, taste: dict | None = None):
     """lean(track) -> a small score bonus from the look and the past picks."""
     taste = taste if taste is not None else load()
+    from . import dna            # the creator's say over their song taste: refused = 0, else a little less or more
+    mine = 0.0 if dna.refused("music:taste") else dna.strength_of("music:taste")
     words = LOOK_WORDS.get(look or "", ())
     bpms = [p["bpm"] for p in taste["picks"] if p.get("bpm")]
     liked: dict[str, int] = {}
@@ -118,12 +120,12 @@ def lean_for(look: str | None, taste: dict | None = None):
             # half or double time is the same feel when picking by ear
             off = min(abs(np.log2(float(t.bpm) / mid)), abs(np.log2(2 * float(t.bpm) / mid)),
                       abs(np.log2(float(t.bpm) / (2 * mid))))
-            x += PICK_W / 2 * float(np.clip(1 - off / 0.3, 0, 1))
+            x += mine * PICK_W / 2 * float(np.clip(1 - off / 0.3, 0, 1))
         if top:
             hit = len(top & set(tags_of(t))) / len(top)
-            x += PICK_W / 2 * min(1.0, 2 * hit)
+            x += mine * PICK_W / 2 * min(1.0, 2 * hit)
         if taste["passed"].get(t.id, 0) >= PASS_AFTER:
-            x -= PASS_W
+            x -= mine * PASS_W
         return x
 
     return lean
@@ -136,7 +138,8 @@ def why(mx: dict, look: str | None, taste: dict | None = None) -> str:
     bits = [f"{round(mx['bpm'])} BPM"]
     if any(w in _words(t) for w in LOOK_WORDS.get(look or "", ())):
         bits.append(f"fits the {look.title()} look")
-    liked = {w for p in taste["picks"] for w in (p.get("tags") or [])}
+    from . import dna
+    liked = set() if dna.refused("music:taste") else {w for p in taste["picks"] for w in (p.get("tags") or [])}
     common = [w for w in tags_of(t) if w in liked][:2]
     if common:
         bits.append("like songs you picked (" + ", ".join(common) + ")")

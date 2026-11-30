@@ -4,6 +4,7 @@ import { fromDataTransfer, fromInput, handOff, handOffRefs, mergePicked, type Pi
 import { bytes, dur } from '../format'
 import { loadProfile } from '../profile'
 import { go } from '../router'
+import { families } from '../versionStore'
 import type { ExportJob, ProjectMeta } from '../types'
 import { ago, Button, Confirm, cx, Dialog, Field, inputCls, Notice, Wordmark } from '../ui'
 import { Btn, Label, Mark, NOISE, Ticks } from './Landing'
@@ -131,8 +132,10 @@ export function Projects() {
             <section className="mt-14" aria-labelledby="recent-title">
               <h2 id="recent-title"><Label n="01">Your recent videos</Label></h2>
               <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4">
-                {list.map((p) => <Card key={p.id} p={p} onOpen={() => open(p)} onShare={() => setSharing(p)}
-                                       onRename={() => setRename(p)} onDelete={() => setRemove(p)} />)}
+                {families(list).map(({ main: p, versions }) => (
+                  <Card key={p.family ?? p.id} p={p} versions={versions} onOpen={() => open(p)} onOpenVersion={open} onShare={() => setSharing(p)}
+                        onRename={() => setRename(p)} onDelete={() => setRemove(p)} />
+                ))}
               </div>
             </section>
           )}
@@ -143,9 +146,9 @@ export function Projects() {
       {sharing && <ShareVideo p={sharing} onClose={() => setSharing(null)} />}
       {rename && <RenameProject p={rename} onClose={() => setRename(null)} onDone={() => { setRename(null); load() }} />}
       {remove && (
-        <Confirm title={`Delete “${remove.name}”?`} action="Delete the project" danger onNo={() => setRemove(null)}
-                 text={<>Only the project is removed: its story, its edits and its history. Your clips and any exported files stay exactly where they are.</>}
-                 onYes={async () => { try { await api.deleteProject(remove.id); setRemove(null); load() } catch (e) { setError((e as Error).message); setRemove(null) } }} />
+        <Confirm title={`Delete “${remove.name}”?`} action={(remove.versions ?? 1) > 1 ? `Delete all ${remove.versions} versions` : 'Delete the project'} danger onNo={() => setRemove(null)}
+                 text={<>{(remove.versions ?? 1) > 1 ? `This video has ${remove.versions} versions, and all of them go: ` : 'Only the project is removed: '}its story, its edits and its history. Your clips and any exported files stay exactly where they are.{(remove.versions ?? 1) > 1 ? ' To remove one version only, open the video and use its versions list.' : ''}</>}
+                 onYes={async () => { try { await api.deleteProject(remove.id, true); setRemove(null); load() } catch (e) { setError((e as Error).message); setRemove(null) } }} />
       )}
     </div>
   )
@@ -155,9 +158,11 @@ export function Projects() {
 // fills the card (the clip's clearest frame at full size, or the cover the
 // creator chose to post with), with where it stands, its name and date over
 // it. Tapping the card opens it; Share sits on the picture once there's an
-// exported file to share.
-function Card({ p, onOpen, onShare, onRename, onDelete }: {
-  p: ProjectMeta; onOpen: () => void; onShare: () => void; onRename: () => void; onDelete: () => void
+// exported file to share. A video with versions (versions.py) shows the main
+// one, its versions as chips along the bottom.
+function Card({ p, versions, onOpen, onOpenVersion, onShare, onRename, onDelete }: {
+  p: ProjectMeta; versions: ProjectMeta[]; onOpen: () => void; onOpenVersion: (v: ProjectMeta) => void
+  onShare: () => void; onRename: () => void; onDelete: () => void
 }) {
   const [menu, setMenu] = useState(false)
   const v = p.video ?? null
@@ -170,6 +175,7 @@ function Card({ p, onOpen, onShare, onRename, onDelete }: {
   // "Exported" is already said above the name
   const line = v?.at ? ago(v.at)
     : p.clips ? `${p.clips} clip${p.clips === 1 ? '' : 's'} · ${ago(p.updated)}` : 'No clips yet'
+  const many = versions.length > 1
   const chip = 'rounded-full border border-white/35 bg-black/45 text-white backdrop-blur-sm transition-colors hover:bg-black/70'
   return (
     <article className="home-card group relative aspect-[9/16] overflow-hidden rounded-[14px] border border-white/10 bg-raised shadow-xl">
@@ -178,7 +184,7 @@ function Card({ p, onOpen, onShare, onRename, onDelete }: {
         {pic && <img src={pic} alt="" onError={() => setMiss((m) => m + 1)} className="absolute inset-0 size-full object-cover" />}
         <span aria-hidden className="absolute inset-x-0 top-0 h-1/5 bg-gradient-to-b from-black/45 to-transparent" />
         <span aria-hidden className="absolute inset-x-0 bottom-0 h-3/5 bg-gradient-to-t from-black/85 via-black/40 to-transparent" />
-        <span className="absolute inset-x-3 bottom-3 block">
+        <span className={cx('absolute inset-x-3 block', many ? 'bottom-12' : 'bottom-3')}>
           <span className="block truncate text-[11px] font-semibold uppercase tracking-[0.16em] text-white/90">
             {STAGE_WORDS[p.stage]}{seconds ? <span className="tabular-nums"> · {dur(seconds)}</span> : null}
           </span>
@@ -191,6 +197,18 @@ function Card({ p, onOpen, onShare, onRename, onDelete }: {
         <button type="button" aria-label="Rename or delete" title="Rename or delete" onClick={() => setMenu((m) => !m)}
                 className={cx(chip, 'grid size-7 place-items-center text-[15px] leading-none')}>⋯</button>
       </div>
+      {many && (
+        // its versions, inside the one card: the picture is the main one's
+        <div className="absolute inset-x-3 bottom-3 flex gap-1.5 overflow-x-auto" aria-label={`The ${versions.length} versions of ${p.name}`}>
+          {versions.map((x) => (
+            <button key={x.id} type="button" onClick={() => onOpenVersion(x)}
+                    title={`Open ${x.version ?? 'this version'}${x.seconds ? `, ${dur(x.seconds)}` : ''}${x.id === p.id ? ' (the main one, shown here)' : ''}`}
+                    className={cx(chip, 'max-w-[9rem] shrink-0 truncate px-2.5 py-0.5 font-serif text-[14px]', x.id === p.id && 'border-[#FFD93D]/80')}>
+              {x.version ?? 'Original'}
+            </button>
+          ))}
+        </div>
+      )}
       {menu && (
         <div className="absolute right-2.5 top-11 z-10 w-36 rounded-lg border border-line bg-panel p-1 shadow-xl" onMouseLeave={() => setMenu(false)}>
           <button type="button" onClick={() => { setMenu(false); onRename() }} className="block w-full rounded-md px-2.5 py-1.5 text-left font-serif text-[15px] text-zinc-100 hover:bg-raised">Rename</button>

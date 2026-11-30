@@ -10,6 +10,7 @@ import type { Target } from './snap'
 import { hideStill, settleStill, swapSource } from './hold'
 import { blendLook, dissolveAfter, mixAt, preloadAt, veilAt, type Pic, type TransMap } from './joinView'
 import { effectAt, noise, tuneSvg, NO_FX, type FxLook } from './effectView'
+import { moodCss, toneCss } from './toneView'
 import { toneFilter, type Tone } from './tone'
 
 export function createStore<T>(initial: T) {
@@ -37,6 +38,9 @@ const EPS = 0.5 / 30
 // Same as the export's (backend audiomix.MUSIC_GAIN): the preview must not
 // sound louder than the file. Only used when the mixed track can't play.
 export const MUSIC_GAIN = 0.35
+// while a voiceover is being recorded the edit's own sound plays this low, so
+// the creator hears the picture without it leaking into the microphone
+export const QUIET = 0.2
 
 export class Transport {
   video: HTMLVideoElement | null = null
@@ -66,6 +70,17 @@ export class Transport {
   private seekQueued: number | null = null
   private seeking = false
   private lastDrift = 0
+  private quiet = false
+
+  /** The edit's own sound low (recording a voiceover over it) or back up. */
+  setQuiet(q: boolean) {
+    this.quiet = q
+    const f = q ? QUIET : 1
+    if (this.mix) this.mix.volume = f
+    if (this.audio) this.audio.volume = f * MUSIC_GAIN
+    if (this.video) this.video.volume = f
+    if (this.back) this.back.volume = f
+  }
 
   /** The player's two pictures and its veil (Player.tsx). */
   attach(primary: HTMLVideoElement | null, back: HTMLVideoElement | null, veil: HTMLDivElement | null) {
@@ -259,7 +274,11 @@ export class Transport {
       // a blend's own scale (zoom through) times the shot's push at this moment
       const sc = (p?.scale ? Number(p.scale) : 1) * push
       el.style.scale = sc === 1 ? '' : String(+sc.toFixed(4))
-      el.style.filter = [p?.filter ?? '', tone, fx.filter].join(' ').trim()
+      // in the export's order: a shot matched to its scene (toneView), her own colour sliders (tone),
+      // the part's lean of the look (toneView); the join's own filter and the shot's effect around them
+      const it = this.lent ? undefined : shown(el)
+      el.style.filter = [toneCss(it?.kind === 'shot' ? it.tone : null), p?.filter ?? '', tone,
+        moodCss(it?.kind === 'shot' ? it.mood : null), fx.filter].join(' ').trim()
       el.style.transform = [fx.transform, el.dataset.dress ?? ''].join(' ').trim()
     }
     for (const el of [v, b]) {
@@ -349,11 +368,12 @@ export class Transport {
       return null
     }
     const useMix = rate === 1 && this.mixUsable()
-    if (this.video) this.video.muted = useMix
+    const f = this.quiet ? QUIET : 1
+    if (this.video) { this.video.muted = useMix; this.video.volume = f }
     if (this.back) this.back.muted = true   // the waiting (or leaving) picture never speaks
-    if (useMix) { this.audio?.pause(); return this.mix }
+    if (useMix) { this.audio?.pause(); this.mix!.volume = f; return this.mix }
     this.mix?.pause()
-    if (this.audio) this.audio.volume = MUSIC_GAIN
+    if (this.audio) this.audio.volume = f * MUSIC_GAIN
     return this.audio
   }
 

@@ -108,7 +108,7 @@
    dark palette still applies: light words on dark video. Anything drawn on
    a black box counts, so new badges get it without a class; full-screen
    backdrops (.fixed) don't, their dialogs sit on paper. */
-.on-video, [class*="bg-black"]:not(.fixed), [class*="from-black"] {
+.studio, .on-video, [class*="bg-black"]:not(.fixed), [class*="from-black"] {
   --color-ink: #0c0c0e;
   --color-panel: #141417;
   --color-raised: #1c1c20;
@@ -194,6 +194,34 @@
   --color-red-900: oklch(39.6% 0.141 25.723);
   --color-red-950: oklch(25.8% 0.092 26.042);
 }
+
+/* The studio (the redesign of 2026-11-30): a dark, quiet room where the
+   footage is the brightest thing. It is the dark scale above with its own
+   five colours and one sans face for the interface; expressive type stays
+   in what is drawn on the video. One class on <html> (index.html): take it
+   off and the paper theme above is back, untouched. */
+.studio {
+  --color-ink: #161619;
+  --color-panel: #1c1c21;
+  --color-raised: #222228;
+  --color-line: #2e2e36;
+  --color-muted: #b1b0b9;
+  --color-accent: #c7b5ff;
+  --color-accent-ink: #1b1530;
+  --color-zinc-100: #f5f3fa;
+  --color-zinc-200: #e6e4ee;
+  --color-zinc-300: #cfcdd8;
+  --color-zinc-400: #b1b0b9;
+  --font-serif: var(--font-sans);
+  color-scheme: dark;
+}
+.studio .on-video, .studio [class*="bg-black"]:not(.fixed), .studio [class*="from-black"] {
+  --color-accent: #c7b5ff;
+  --color-accent-ink: #1b1530;
+}
+.studio .fixed[class*="bg-black/"] { background-color: rgb(8 8 10 / .6); }
+.studio [class*="shadow-black/"] { --tw-shadow-color: rgb(0 0 0 / .5); }
+.studio ::-webkit-scrollbar-thumb { background: #3a3a44; border-radius: 6px; border: 2px solid transparent; background-clip: padding-box; }
 
 /* Dimming behind a dialog: a soft warm veil, not a black-out. */
 .fixed[class*="bg-black/"] { background-color: rgb(41 37 36 / .28); }
