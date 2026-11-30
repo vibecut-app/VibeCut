@@ -68,6 +68,11 @@ OPS = OPS + ("fill_gap",)
 # undo, anchored like captions. From the Graphic animations tab, never chat.
 GRAPHIC_OPS = ("add_graphic", "edit_graphic", "drop_graphic")
 OPS = OPS + GRAPHIC_OPS
+# A scene brought across from another version of the same video (versions.py):
+# the part as it stands there, its shots with their trims and settings, in
+# place of this edit's part of the same id (or as a new part). From the
+# versions panel, never chat.
+OPS = OPS + ("put_scene",)
 AUDIO_GAIN_MAX = 2.0   # 200%: louder than filmed, short of distorting most phone sound
 # The everyday shot fixes every editor has, on the shot itself: speed (slow
 # motion, fast forward), its own volume or mute, a quarter turn for a clip
@@ -523,6 +528,62 @@ def _fill_gap(b: dict, op: dict, cat: Catalog) -> None:
         beat["shots"].insert(i + 1, _gap(_fresh_key(b, g["key"]), left))
 
 
+def _put_scene(b: dict, op: dict, cat: Catalog, new_id) -> None:
+    """One part of another version's board, as it stands there. `scene` is
+    that part whole (title, line, its entries with their windows and
+    settings); `replace` names the part of this edit it takes the place of,
+    else it goes in at `index`. The same seconds never play twice: a shot
+    this edit shows elsewhere over seconds the scene brings is taken out
+    there (a "Coming up" glimpse is left, it is a preview by design). Only
+    the picture and its shots' settings come across; this edit's words,
+    look and music are its own."""
+    sc = op.get("scene")
+    if not isinstance(sc, dict) or not isinstance(sc.get("shots"), list) or not sc["shots"]:
+        raise OpError("that scene has no shots to bring")
+    entries = []
+    for e in sc["shots"]:
+        e = copy.deepcopy(e)
+        if not is_gap(e):
+            cat.get(e.get("id"))    # a clip this video doesn't have is an error, never a guess
+            if not float(e.get("end", 0)) - float(e.get("start", 0)) >= FRAME / 2:
+                raise OpError("that scene has a shot with no length")
+        entries.append(e)
+    old = after = None
+    if op.get("replace"):
+        old = _beat(b, op["replace"])
+        old["shots"] = []
+    else:
+        # the part it goes in front of, found before anything is taken out below
+        k = max(0, min(int(op.get("index", len(b["beats"]))), len(b["beats"])))
+        after = b["beats"][k] if k < len(b["beats"]) else None
+    brought = [e for e in entries if not is_gap(e) and not e.get("teaser")]
+    for bt in b["beats"]:
+        bt["shots"] = [x for x in bt["shots"] if is_gap(x) or x.get("teaser") or not any(
+            x["id"] == e["id"] and min(x["end"], e["end"]) - max(x["start"], e["start"]) > FRAME / 2 for e in brought)]
+    taken = _keys(b)
+    for e in entries:
+        k = key(e)
+        if k in taken:
+            n = 2
+            while f"{k}.{n}" in taken:
+                n += 1
+            e["key"] = k = f"{k}.{n}"
+        taken.add(k)
+    title = (sc.get("title") or "").strip() or "Scene"
+    if old is not None:
+        old.update({"title": title, "detail": sc.get("detail", ""), "shots": entries})
+        if sc.get("line"):
+            old["line"] = sc["line"]
+        else:
+            old.pop("line", None)
+        return
+    bid = sc.get("id") if sc.get("id") and sc["id"] not in {x["id"] for x in b["beats"]} else new_id()
+    part = {"id": bid, "title": title, "detail": sc.get("detail", ""), "shots": entries}
+    if sc.get("line"):
+        part["line"] = sc["line"]
+    b["beats"].insert(b["beats"].index(after) if after is not None else len(b["beats"]), part)
+
+
 def _prune(board: dict) -> None:
     board["beats"] = [b for b in board["beats"] if b["shots"]]
 
@@ -667,6 +728,12 @@ def apply(board: dict | None, op: dict, cat: Catalog, proposals: dict | None,
                 del b["music"]["volume"]
             else:
                 b["music"]["volume"] = v
+        return b, op
+
+    if kind == "put_scene":
+        _put_scene(b, op, cat, new_id)
+        _prune(b)
+        ov.prune(b)   # this edit's words on shots the scene replaced go with them
         return b, op
 
     if kind == "move_beat":
@@ -979,6 +1046,14 @@ def describe(d: dict, a: dict | None, b: dict | None, ops: list[dict] | None = N
     if d["replaced"] and b:
         lines.append({"kind": "replaced", "text": f"Started from “{b['name']}”"})
         return lines
+    # A scene from another version is one action, however many shots it swapped.
+    if ops and b is not None and all(o.get("op") == "put_scene" for o in ops):
+        for o in ops:
+            sc = o.get("scene") or {}
+            src = f" from {o['from']}" if o.get("from") else ""
+            lines.append({"kind": "swapped" if o.get("replace") else "added", "beat": o.get("replace") or sc.get("id"),
+                          "text": f"Brought “{sc.get('title') or 'a scene'}” over{src}"})
+        return lines + ov.describe(a, b)
     # A copy or a held frame shares its source shot, so the diff alone reads it as a cut.
     if ops and b is not None and all(o.get("op") in ("duplicate_shot", "freeze_frame") for o in ops):
         for o in ops:
