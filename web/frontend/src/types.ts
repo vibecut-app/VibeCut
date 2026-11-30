@@ -356,6 +356,23 @@ export type ExportJob = {
   style?: string | null; notes?: string[]; alt?: boolean   // a version in the other frame
 }
 
+/** What the browser tells the export it drew, so the finished file can be checked against it. */
+export type ShipTold = {
+  drawn?: { id: string; what: 'words' | 'art'; kind: string; text: string; start: number; end: number
+    box: number[] | null; speech?: boolean; placed?: boolean }[]
+  left?: { words?: number; art?: number; music?: boolean }
+  safe?: { l: number; t: number; r: number; b: number }
+}
+/** One thing the check of an exported file found (backend shipcheck.py). `whose`: the file's own fault
+ *  (exporting again may put it right) or the edit's (a note with what usually helps). */
+export type ShipNote = { t: number; at: string; kind: 'picture' | 'sound' | 'words' | 'missing'; check: string
+  verdict: 'warn' | 'bad'; title: string; lines: string[]; helps: string[]; whose: 'file' | 'edit' | 'unknown'
+  value: number | null; unit: string }
+export type ShipReport = { headline: string; verdict: 'ok' | 'warn' | 'bad'; notes: ShipNote[]
+  checked: { key: string; label: string }[]; unchecked: { key: string; label: string }[]; left: string[]
+  repair: { can: boolean; why: string | null }; again?: { fixed: boolean; line: string }; priors: string }
+export type ShipCheckState = { job: string; stage: 'checking' | 'done' | 'error'; report: ShipReport | null; error: string | null }
+
 // What edits teach -- only once the creator has sorted them.
 export type PrefClass = 'long_term' | 'project' | 'single_edit' | 'compliance_fix' | 'rejected'
 export type PrefCandidate = {

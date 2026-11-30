@@ -2051,6 +2051,58 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   gives one note at its cut with the built-in numbers, an evenly lit one
   none, moving the shot moves the note; captions; through the API, nothing
   changes).
+- **The check of the rendered file** (2026-11-30, the Story Director brief's
+  25.2; `cutgrammar/rendered.py`, `web/backend/shipcheck.py`,
+  `ShipCheck.tsx` in the Export dialog, `POST` / `GET
+  /api/export/{jid}/check`). Every other check reads the edit's plan; this
+  reads the file the export wrote, once: the picture through one pipe at 320
+  px on its long side, reduced as it streams to a few numbers and a 32×18
+  grey grid per frame (only the frames named in `keep` are held whole), the
+  sound through a second pipe in 10 ms and 1 ms windows with ffmpeg's R128
+  meter in the same pass. No rule goes back to the file. It is held against
+  what the export was meant to be: `shipcheck.keep` runs inside `export._run`
+  before the working folder goes (the transitions as rendered, the mix's
+  level over time, where the mix ran past full scale, the music against the
+  voice from `audiomix.render(stems=)`, a small premultiplied copy of each
+  caption frame it will look for), and the browser says what it drew
+  (`ExportStartReq.drawn` / `left` / `safe`: each caption's words, time and
+  box from `overlayDraw.settledBoxes`). **Picture**: black where the edit
+  has footage (gaps, fades and dips are the edit's; a hit is held against
+  the clip itself, so a shot that is black as filmed isn't one), a picture
+  that sticks while the clip moves (a still scene and slow motion aren't),
+  each plain cut on its frame (`rendered.cut_side`; two shots that look
+  alike are "not checked"), the size, the length (± `LENGTH_TOL` 2 frames).
+  **Sound**: the mix past full scale (exact, from the buffer) and cut-off
+  tops in the file (AAC hands a clipped top back as a plateau near 0.93, so
+  plateaus with a steep edge count, `rendered._plateaus`), silence where the
+  mix has sound, loudness against the mix and against -14 when levelling was
+  asked, the voice under `VOICE_MARGIN_DB` 6 over the music it ducks for
+  (measured in the mix: a file can't be pulled apart), a hole or a click at
+  a cut with sound on both sides. **Words**: each caption found in the file
+  (its solid pixels against the frame, with a nearby frame without it as
+  the control), past the frame's edge, in the apps' margin, too quick to
+  read (`overlays.read_time` against the schedule's own frames), two
+  sharing space. **Missing**: a caption with no frame, music that never
+  reached the mix, a strip that couldn't be read, and what the export
+  already said (a blend that became a cut). The report is a list in plain
+  words with the time and the numbers; a click plays that moment of the
+  saved file; what couldn't be checked is listed as not checked (an export
+  from an earlier sitting has no plan: only size, length and clipping are
+  judged, black frames are a question). It never changes the edit. A note
+  is the file's (`whose: file`) or the edit's; only a `bad` one of the
+  file's offers **Export it again**, a new file from the same edit, and the
+  second check says whether the fault is gone. Each check is a `ship_check`
+  event on the project (each note's check, time, value, verdict; what was
+  and wasn't checked). `tests/test_shipcheck.py` (one real export clean, then
+  a pair per rule: the file damaged or one thing wrong in the edit, found
+  at its second with the size built in), `tests/test_shipcheck_api.py`
+  (through the app). Every limit is a prior, uncalibrated; not yet run on
+  her footage. **What it found on its first real export**: a shot whose
+  trim starts in the second half of a frame of its clip (about half of all
+  trims at 30 fps), or on a frame whose time printed rounded up, was
+  rendered one frame short, so every later cut was a frame early and the
+  picture crept ahead of the sound. Fixed in `export._shot` (`_seek`, and
+  time starts at the first frame); `tests/test_export.py` pins it.
 - **Smoother cuts** (`web/backend/smooth.py`, P3-1/P3-2). Only when asked,
   one undoable turn: beam search over join roughness + filming-order
   penalty inside a part (move_shot), and window nudges ≤2 s onto movement,

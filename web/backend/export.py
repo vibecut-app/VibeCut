@@ -143,6 +143,10 @@ class Job:
     joins: dict | None = None
     # Sound taken off shots onto their own strips (audiomix.strips_of).
     sound: dict | None = None
+    # For the check of the finished file (shipcheck.py): what the browser
+    # drew, and what the render noted about itself before its folder went.
+    expect: dict | None = None
+    ship: dict | None = None
 
     @property
     def dir(self) -> Path:
@@ -565,6 +569,17 @@ def _room(it: dict, clips: dict[str, dict], side: str, n: int) -> bool:
     return it["src_end"] + need <= float(c.get("duration") or 0) - 1 / FPS
 
 
+SEEK_BACK = 0.0005   # s
+
+
+def _seek(t: float) -> str:
+    """Where to start reading a clip for a shot that begins at `t`. A hair
+    early: a start that sits exactly on a frame (56/30 = 1.86666...) would
+    otherwise print rounded up past it (1.8667), and the shot would begin on
+    the next frame."""
+    return f"{max(0.0, float(t) - SEEK_BACK):.4f}"
+
+
 def _shot(job: Job, it: dict, out: Path, tr: dict | None = None) -> None:
     tr = tr or {"head": 0, "tail": 0, "fade_in": None, "fade_out": None}
     n = it["frames"] + tr["head"] + tr["tail"]
@@ -580,7 +595,7 @@ def _shot(job: Job, it: dict, out: Path, tr: dict | None = None) -> None:
     c = job.clips[it["clip_id"]]
     info = _display(c["path"])
     speed = float(it.get("speed") or 1.0)
-    src = ["-ss", f"{it['src_start'] - tr['head'] / FPS:.4f}", "-t", f"{d * speed + 0.5:.4f}", "-i", c["path"]]
+    src = ["-ss", _seek(it["src_start"] - tr["head"] / FPS), "-t", f"{d * speed + 0.5:.4f}", "-i", c["path"]]
     # Freeze frame: the one frame at src_start, held (tpad below) for the
     # whole span. Reverse: the span played backwards, made once by
     # reverse.py at the export's size (the preview plays a small one from
@@ -603,14 +618,20 @@ def _shot(job: Job, it: dict, out: Path, tr: dict | None = None) -> None:
         from . import stable
         f0, held = stable.steady_span(c["path"], float(it["src_start"]), float(it["src_end"]), steady,
                                       max(size["w"], size["h"]))
-        src = ["-ss", f"{max(0.0, it['src_start'] - tr['head'] / FPS - f0):.4f}", "-t", f"{d * speed + 0.5:.4f}",
+        src = ["-ss", _seek(it["src_start"] - tr["head"] / FPS - f0), "-t", f"{d * speed + 0.5:.4f}",
                "-i", str(held)]
         info = {**info, "audio": False}
     # the shot menu's fixes: a quarter turn, then its speed (frames retimed;
     # its sound comes from the mix, stretched there)
     turn = ("hflip," if it.get("mirror") else "") + \
         {90: "transpose=1,", 180: "hflip,vflip,", 270: "transpose=2,"}.get(int(it.get("rotate") or 0), "")
-    retime = f"setpts=PTS/{speed:.6f}," if speed != 1 else ""
+    # The first frame after a seek carries how far past the seek point it is.
+    # Left there, a shot starting in the second half of a source frame has
+    # its first frame rounded into the *second* output slot, and the shot
+    # comes out one frame short: every later cut a frame early, the picture
+    # creeping ahead of the sound (found by shipcheck.py). So time starts at
+    # the first frame.
+    retime = f"setpts=(PTS-STARTPTS)/{speed:.6f}," if speed != 1 else "setpts=PTS-STARTPTS,"
     vfade, afade = "", ""
     if tr["fade_in"]:
         k, color = tr["fade_in"]
@@ -836,7 +857,8 @@ def _run(job: Job) -> None:
         music = music_spec(job.music, job.mix)
         buf, sound_notes = audiomix.render(job.items, job.clips,
                                            joins=audiomix.joins_for(job.items, job.joins),
-                                           transitions=plan, music=music, sound=job.sound)
+                                           transitions=plan, music=music, sound=job.sound,
+                                           stems=(stems := {}))
         job.notes += sound_notes
         wav = job.dir / "mix.wav"
         audiomix.write_wav(buf, wav, level=bool((music or {}).get("level")))
@@ -851,6 +873,10 @@ def _run(job: Job) -> None:
         shutil.move(str(tmp), dest)
         job.path = str(dest)
         job.progress = 1.0
+        # what this render was meant to be, kept small for the check of the
+        # file (shipcheck.py) while the mix and the caption frames still exist
+        from . import shipcheck
+        shipcheck.keep(job, plan, buf, wav, stems)
         job.stage = "done"
         shutil.rmtree(job.dir, ignore_errors=True)   # intermediates only; the export is in OUT_DIR
     except InterruptedError:
