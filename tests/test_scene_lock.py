@@ -22,6 +22,8 @@ On a four-part board (no files, no model):
 - a hand edit is named before it lands, and lands with the creator's yes;
 - a scene is cut in two at a shot and joined again, shots conserved and the
   words keeping their moment;
+- a line placed a hair before a cut belongs to the scene after it, so the
+  lock holds the right scene's words;
 - the cards say only what she said.
 
 Through the app, on eight real clips: the cards and the timeline describe
@@ -322,6 +324,23 @@ def on_board() -> None:
     check("a locked scene isn't split or joined by a machine", bool(t.skipped) and len(s.board["beats"]) == 4)
     t = s.add({"kind": "direct", "text": "split", "ops": [{"op": "split_beat", "shot": "market000001:2", "over_lock": True}]}, cat, mk)
     check("split by her own hand, both halves stay locked", not t.skipped and len(bd.locked(s.board)) == 2, json.dumps(bd.locked(s.board)))
+
+    print("a line written for a scene hangs off that scene")
+    # Make's lines arrive as times rounded to 0.01 s: "where the temple scene starts" can be a hair before the cut
+    s, cat = session()
+    s.add({"kind": "direct", "text": "words", "ops": [
+        {"op": "add_overlay", "kind": "part", "text": "temple time", "start": 84.0 - 0.004, "dur": 2.0},
+        {"op": "add_overlay", "kind": "part", "text": "mid market", "start": 60.0, "dur": 2.0}]}, cat, mk)
+    by = {o["text"]: o for o in s.board["overlays"]}
+    check("placed a hair before the cut, it starts with the scene after it",
+          by["temple time"]["anchor"] == {"to": "shot", "id": "temple000001:0"} and by["temple time"]["at"] == 0.0, json.dumps(by["temple time"]["anchor"]))
+    check("placed in the middle of a shot, it stays where it was put (control)",
+          by["mid market"]["anchor"] == {"to": "shot", "id": "market000001:2"} and by["mid market"]["at"] == 0.0, json.dumps(by["mid market"]))
+    s.add({"kind": "direct", "text": "lock", "ops": [{"op": "lock_scene", "beat": "t3", "on": True}]}, cat, mk)
+    t = s.add({"kind": "chat", "text": "no words", "ops": [{"op": "drop_overlay", "overlay": by["temple time"]["id"]},
+                                                         {"op": "drop_overlay", "overlay": by["mid market"]["id"]}]}, cat, mk)
+    left = [o["text"] for o in s.board.get("overlays") or []]
+    check("so locking that scene holds its own line, and the unlocked scene's line can go", left == ["temple time"] and len(t.skipped) == 1, json.dumps(left))
 
     print("the cards say only what she said")
     s, cat = locked_session()

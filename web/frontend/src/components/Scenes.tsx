@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import type { SceneCard, Storyboard } from '../types'
-import { clock } from '../sequence'
 import { phStore, useStore } from '../transport'
 import { cx } from '../ui'
 
@@ -12,6 +11,8 @@ import { cx } from '../ui'
 // merge_beats), so the two can't disagree and every change undoes.
 
 const MIME = 'application/x-vibecut-scene'
+// scenes are read in seconds, not frames: 0:07, 1:32
+const mmss = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`
 
 const Lock = ({ on, size = 15 }: { on: boolean; size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -45,7 +46,7 @@ export function Scenes({ board, height, onSeek, onRun }: {
   return (
     <section className="flex min-h-0 shrink-0 flex-col font-sans" style={{ height }} aria-label="Scenes">
       <header className="flex shrink-0 items-baseline gap-3 px-4 pb-1 pt-2.5 text-[12px] text-muted">
-        <span className="text-zinc-300">{cards.length} scene{cards.length === 1 ? '' : 's'} · {clock(total)}</span>
+        <span className="text-zinc-300">{cards.length} scene{cards.length === 1 ? '' : 's'} · {mmss(total)}</span>
         {locked > 0 && <span className="inline-flex items-center gap-1"><Lock on size={12} />{locked} locked: Make, chat and the sliders leave {locked === 1 ? 'it' : 'them'} as {locked === 1 ? 'it is' : 'they are'}</span>}
         {board.story && <span className="min-w-0 truncate" title={board.story}>You said: “{board.story}”</span>}
         <span className="ml-auto shrink-0">Click a scene to go there · drag to reorder · lock one when it’s right</span>
@@ -130,11 +131,11 @@ function Card({ c, n, now, naming, onName, onSeek, onRun }: {
         </button>
       </div>
 
-      <div className="flex items-center gap-1 text-[11px] tabular-nums text-muted">
-        <span>{clock(c.start)}</span><span aria-hidden>·</span>
+      <div className="flex items-center gap-1 whitespace-nowrap text-[11px] tabular-nums text-muted">
+        <span title="Where it starts in the video">{mmss(c.start)}</span><span aria-hidden>·</span>
         <span>{c.seconds < 10 ? c.seconds.toFixed(1) : Math.round(c.seconds)} s</span><span aria-hidden>·</span>
         <span>{shots.length} shot{shots.length === 1 ? '' : 's'}</span>
-        {c.time && <><span aria-hidden>·</span><span>filmed {c.time}</span></>}
+        {c.time && <span className="ml-auto" title="When it was filmed">{c.time}</span>}
       </div>
 
       <div className="flex items-center gap-0.5">

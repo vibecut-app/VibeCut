@@ -136,7 +136,11 @@ def cards(board: dict | None, cat, scs: list[dict] | None = None, facts: list[di
             s = cat.shots.get(e["id"]) if (cat is not None and e.get("id")) else None
             shots.append({"key": bd.key(e), "thumb": s.thumb if s else "", "seconds": round(bd.seq_dur(e), 2),
                           "gap": bd.is_gap(e)})
-        on_screen = [o for o in words if a - 1e-6 <= o["start"] < z - 1e-6 and (o.get("text") or "").strip()]
+        # a line that starts within two frames of the scene's end is the next scene's (a made
+        # video's lines were once pinned a frame early: overlays.CUT_SNAP)
+        last = n == len(board["beats"]) - 1
+        on_screen = [o for o in words if (o.get("text") or "").strip()
+                     and a - 2 * ov.FRAME - 1e-6 <= o["start"] < (z + 1e-6 if last else z - 2 * ov.FRAME - 1e-6)]
         voice = [s for s in strips if s["at"] < z - 1e-6 and
                  s["at"] + (float(s["end"]) - float(s["start"])) / float(s.get("speed") or 1.0) > a + 1e-6]
         out.append({
