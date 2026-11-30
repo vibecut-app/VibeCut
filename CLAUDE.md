@@ -1307,6 +1307,81 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   previews of a change, echo cancellation. Not tried: the microphone in a
   real browser; the AI path beyond stand-in answers. The rules read
   English. `tests/test_review.py`; `design/eval/2026-11-30-review-*.jpg`.
+- **Scenes: the storyboard as the shared workspace** (`web/backend/
+  scenes.py`, `board.SCENE_OPS`, `Scenes.tsx`; the Story Director plan's P0
+  item 4, 2026-11-30). A **Timeline · Scenes** switch sits above the
+  timeline in the editor; Scenes shows the same board as one card per part
+  (`session.storyboard`, read from the board on every request, never
+  stored): its name, where it starts, seconds, its shots' pictures, the
+  words on screen during it, "Your voice plays over this", and **what it
+  is for, only from the talk**: her words, and / or the answer she tapped
+  ("The highlight", "A quiet ending"); where she said nothing the card says
+  nothing. Click a card = the playhead goes there (a picture = that shot);
+  drag = `move_beat`; double-click the name = `retitle_beat`; the gap
+  between two pictures = `split_beat {shot}` (that shot starts a scene of
+  its own; the scene's own words stay with the first half); the line
+  between two cards = `merge_beats {beat}` (joined with the one after;
+  words that hung off the second keep their moment). **One name per
+  scene**: a rules Make gives its parts the Director's scene titles on its
+  own board (`scenes.name_parts` on the Make turn's snapshot; an opener
+  — Hook / Opening / Coming up — a part cut from two scenes, an hour-only
+  scene and AI chapters keep their own), so the card, the timeline's part
+  label, History and the chat's state text agree; a part named another way
+  is offered "Call it “…”" (one retitle), never renamed for her.
+  **The lock** (`lock_scene {beat, on}`, board state `locked`, undone like
+  any turn): enforced in `board.apply`, where every op lands, not per
+  feature. An op that would change a locked part's shots, their order,
+  trims or speed, its name, the words that hang off it (overlays anchored
+  to the part or its shots: text, sub, moment, length), its place among
+  the locked parts, or move it (`move_beat`) raises `LockError` and
+  changes nothing; the turn reports it once ("Skipped: that scene is
+  locked (“…” stays as you left it)"). What the lock does **not** hold:
+  the look, music, a shot's volume / effect / colour, caption style (dress,
+  not the scene). `over_lock: true` on an op is her own yes and is
+  recorded, so replay is exact; `/api/ops` asks first (`locked_ask`: the
+  scenes named, nothing landed, no turn) and the app shows "This scene is
+  locked — Change it anyway?"; it stays locked afterwards as she leaves it.
+  A `choose_option` refused for a lock takes the rest of its turn with it
+  (`Session.replay`, `board.applied`): no music or words of a video that
+  wasn't made. Features also plan around locks so the rest still changes:
+  `brief.length_ops` (never shortens, drops or adds into a locked part,
+  and says so), `brief.repeat_ops` (the repeat outside the lock goes),
+  `smooth.order_ops` / `nudge_ops`, `restyle.retime` (a locked part holds
+  like a voiceover line, so a new song's beat moves the cuts around it);
+  the chat model sees "LOCKED by the creator" on the part and is told to
+  leave it. A song swap never remakes the whole video while a part is
+  locked (it re-snaps), and the "which do you like better?" cards aren't
+  dealt after a Make that kept one. **Make it again** (`scenes.kept`,
+  `scenes.carry`): the new cut is made from the other clips (the locked
+  parts' clips join this Make's rejected set) and shorter by their
+  seconds (≥ `MIN_REMAKE_S` 8); `carry` puts the locked parts into the
+  new board exactly as they were with their words, graphics, joins, sound
+  taken off and her voice (a strip, or a take recorded over it) — her opening stays first, her ending
+  last, anything else where it falls in the day — renames a new part that
+  shares a locked part's id (`r2.2`), and moves the new cut's own times
+  (lines placed by time, music dips, transition sounds) later by the
+  locked parts before them; the reply says "Kept “…” as you locked it and
+  cut the rest around it." Can't (every clip is locked: 409 before the
+  job; a Make with no board of its own: the job errors) → said, nothing
+  changed. Also fixed: a new overlay placed by time within 1.5 frames
+  before a cut hangs off the shot after it (`overlays.CUT_SNAP`); Make's
+  lines arrive rounded to 0.01 s and were pinned to the last frame of the
+  scene before the one they were written for, so a lock (or a move) took
+  the wrong scene's words. Not done: the cuts after a carried scene were
+  fitted to the beat without it (on the beat only if the locked scene is
+  a whole number of beats); the other machine turns (`/api/pile`, the
+  Watch screen's cut / longer, the Captions switch, `/api/pace`, Other
+  stories, Remix, the talking-head cut) meet the lock at the board and
+  report the skip rather than asking; the Scenes view is in the editor,
+  not on the Watch screen; card dragging was not driven by hand in the
+  Browser pane (the op is tested); judged only on synthetic clips, where
+  the Director can name scenes only by the hour. `tests/test_scene_lock.py`
+  (each edit against an unlocked control), walked through in the app
+  (`design/eval/2026-11-30-scenes-*.jpg`). `tests/test_restyle.py` had one
+  failing check before this work ("the export is exactly as long as the
+  timeline"), and `tests/test_director.py`'s "undo takes her voice out"
+  fails on runs where the scene it picks gets an "unclear" question (that
+  kind has no "highlight" answer to tap).
 - **Launch log** (`web/backend/launchlog.py`, `/api/exports/{n}/verdict`,
   the question in `Export.tsx`; launch checklist, 2026-10-11): the one
   workflow is drop → two picks → watch → export; completion = an export

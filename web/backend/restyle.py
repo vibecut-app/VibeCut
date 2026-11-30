@@ -118,7 +118,11 @@ def retime(b: dict, cat, pace: dict | None, grid: dict | None, keep: set[str] | 
     Shots in `keep` (someone talking: a beat must not cut a sentence) hold
     their window; what follows them still moves onto the beat."""
     keep = keep or set()
-    entries = [(bt, e) for bt in b["beats"] if not bt.get("line")
+    # a scene the creator locked holds every window, like a voiceover line:
+    # the beat (or a borrowed pace) moves what is around it
+    have = {bt["id"] for bt in b["beats"]}
+    locked = {i for i in b.get("locked") or [] if i in have}
+    entries = [(bt, e) for bt in b["beats"] if not bt.get("line") and bt["id"] not in locked
                for e in bt["shots"] if not e.get("gap") and e["id"] not in keep]
     held = sum(1 for bt in b["beats"] if bt.get("line"))
     before = [e["end"] - e["start"] for _, e in entries]
@@ -140,7 +144,7 @@ def retime(b: dict, cat, pace: dict | None, grid: dict | None, keep: set[str] | 
         for bt in b["beats"]:
             for e in bt["shots"]:
                 d = e["end"] - e["start"]
-                if e.get("gap") or bt.get("line") or e["id"] in keep:
+                if e.get("gap") or bt.get("line") or bt["id"] in locked or e["id"] in keep:
                     t += d
                     continue
                 s = cat.get(e["id"])

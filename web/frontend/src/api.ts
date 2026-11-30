@@ -302,7 +302,8 @@ export const api = {
   guess: () => j<{ about: string }>(fetch('/api/brief/guess')),
   suggestions: () => j<{ suggestions: string[]; source: string }>(fetch('/api/brief/suggestions')),
   questions: (message: string) => j<{ questions: StyleQuestion[]; tailored: boolean }>(post('/api/brief/questions', { message })),
-  ops: (ops: Record<string, unknown>[], label: string) => j<Session>(post('/api/ops', { ops, label })),
+  // over_lock: the creator's yes to changing a scene they locked (asked first; see Session.locked_ask)
+  ops: (ops: Record<string, unknown>[], label: string, over_lock = false) => j<Session>(post('/api/ops', { ops, label, over_lock })),
   /** a voiceover take from the Record button: on its own strip where recording started, one undoable turn */
   recordVoice: (take: Blob, at: number) => {
     inFlight++
