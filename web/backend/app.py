@@ -39,6 +39,7 @@ from cutgrammar import music as mu
 from . import board as bd
 from . import projects as pj
 from . import shipcheck
+from . import techniques
 from . import templates as tpl
 from . import audiomix, bed, brief, captionmem, cloud, cutnotes, defaults, director, habits, make, match, recipes, review, sfx, songs, trend, vibes, vlog, ytlib, tempo, ink, moment, cut, export, looks, pitch, seams, selfcheck, smooth, sound, subtitles, places, indexer, llm, locate, musiclib, oai, overlays, reference, remix, share, covers, postcopy, speech, story, storyboard, talk, timeline, vision, voiceover, youtube
 from .preferences import PreferenceError, Preferences
@@ -5554,6 +5555,109 @@ def api_ref_apply(rid: str, req: RefApplyReq) -> dict:
         t = SESSION.add({"kind": "direct", "text": f"Borrow the feel of “{op['name']}”", "ops": [op]},
                         CATALOG["cat"], _make_proposals)
         if t.skipped:
+            SESSION.turns.remove(t)
+            SESSION.replay(CATALOG["cat"], _make_proposals)
+            raise HTTPException(400, t.skipped[0])
+        return _session()
+
+
+@app.get("/api/techniques")
+def api_techniques() -> dict:
+    """The technique library: what each is for, where editors use it, and
+    whether VibeCut can do it, comes close, or can't (techniques.py)."""
+    ctx = techniques.contexts()
+    return {"groups": techniques.GROUPS,
+            "techniques": [{**techniques.capability(t), "where": (ctx.get(t) or {}).get("words"),
+                            "seen_in": (ctx.get(t) or {}).get("share")} for t in techniques.LIBRARY]}
+
+
+def _ref_techniques(rid: str, only: list[str] | None = None) -> dict:
+    got = techniques.of_reel(rid)
+    if got["state"] != "read":
+        return {**got, "rows": [], "ops": []}
+    b = SESSION.board
+    if not b:
+        ctx = techniques.contexts()
+        rows = [{**techniques.capability(f["id"]), "note": f["note"], "n": f["n"], "at": f["at"][:12], "sure": f["sure"],
+                 "agree": f["agree"], "where": (ctx.get(f["id"]) or {}).get("words"), "yours": None, "places": [],
+                 "why": "Make a video first; then this shows where it would go in it.", "can_place": False} for f in got["found"]]
+        return {**got, "rows": rows, "ops": [], "has_story": False}
+    out = techniques.carry(got["found"], b, CLIPS, CATALOG["cat"], _want() or "wide", only)
+    return {**got, **out, "has_story": True}
+
+
+@app.get("/api/references/{rid}/techniques")
+def api_ref_techniques(rid: str) -> dict:
+    """How this reel is cut: the techniques read from it, each with where
+    it shows, whether VibeCut can do it, and where it would go in the open
+    edit. Free; nothing is applied."""
+    with LOCK:
+        try:
+            out = _ref_techniques(rid)
+        except ValueError as e:
+            raise HTTPException(404, str(e)) from e
+        out.pop("ops", None)
+        return out
+
+
+@app.post("/api/references/{rid}/techniques/read")
+def api_ref_techniques_read(rid: str) -> dict:
+    """Read a reel learnt before techniques were read (in the background)."""
+    try:
+        return techniques.start_reading(rid)
+    except ValueError as e:
+        raise HTTPException(409, str(e)) from e
+
+
+@app.get("/api/references/{rid}/video")
+def api_ref_video(rid: str) -> FileResponse:
+    """The reel itself, to play a moment of it beside what was read there.
+    Shown to its creator only; nothing of it ever goes into a video."""
+    try:
+        r = reference.load(rid)
+    except ValueError:
+        r = None
+    path = (r or {}).get("path")
+    if not path or not os.path.isfile(path):
+        raise HTTPException(404, "the reel's file isn't on this computer any more")
+    return FileResponse(path)
+
+
+class TechApplyReq(BaseModel):
+    ids: list[str]
+
+
+@app.post("/api/references/{rid}/techniques/apply")
+def api_ref_techniques_apply(rid: str, req: TechApplyReq) -> dict:
+    """Carry the picked techniques over to the open edit: one turn, one Undo.
+    The places are chosen from her own shots, never from the reel's."""
+    with LOCK:
+        if not SESSION.board:
+            raise HTTPException(409, "Make a video first — a technique is put on an edit.")
+        r = reference.load(rid)
+        if not r:
+            raise HTTPException(404, "no such reference")
+        unknown = [t for t in req.ids if t not in techniques.LIBRARY]
+        if unknown:
+            raise HTTPException(400, f"not a technique: {unknown[0]}")
+        out = _ref_techniques(rid, req.ids)
+        if out.get("state") != "read":
+            raise HTTPException(409, "This reel's cutting hasn't been read yet.")
+        if not out["ops"]:
+            why = next((x["why"] for x in out["rows"] if x["id"] in req.ids and x.get("why")), None)
+            if why is None:
+                # asked for by name, though the reel wasn't read as using it
+                lib = techniques.LIBRARY[req.ids[0]]
+                why = (f"VibeCut can't do this yet: it needs {lib['missing']}." if lib["does"] == techniques.CANNOT
+                       else "This reel wasn't read as using that, so there is nothing to carry over.")
+            raise HTTPException(409, why)
+        used = [x for x in out["rows"] if x["id"] in req.ids and x["can_place"]]
+        names = ", ".join(x["name"].lower() for x in used)
+        reply = "From “" + r["title"] + "”: " + "; ".join(
+            f"{x['name'].lower()} at {len(x['places'])} place{'s' * (len(x['places']) != 1)}" for x in used) + "."
+        t = SESSION.add({"kind": "direct", "text": f"Cut it like “{r['title']}”: {names}", "ops": out["ops"], "reply": reply},
+                        CATALOG["cat"], _make_proposals)
+        if t.skipped and len(t.skipped) >= len(out["ops"]):
             SESSION.turns.remove(t)
             SESSION.replay(CATALOG["cat"], _make_proposals)
             raise HTTPException(400, t.skipped[0])
