@@ -70,7 +70,8 @@ def _encoder(rate: str) -> list[str]:
 
 def path_for(src: str, a: float, b: float, strength: float, height: int) -> Path:
     st = Path(src).stat()
-    how = "vidstab" if has_vidstab() else "numpy"   # a newer ffmpeg makes them anew, the better way
+    # a newer ffmpeg makes them anew, the better way; numpy2: its files say their colour (_colour)
+    how = "vidstab" if has_vidstab() else "numpy2"
     k = hashlib.sha1(f"{src}|{st.st_size}|{st.st_mtime_ns}|{a:.3f}|{b:.3f}|{clamp(strength):.2f}|{height}|{how}"
                      .encode()).hexdigest()[:20]
     return DIR / f"{k}.mp4"
@@ -221,8 +222,32 @@ def _smooth(path: np.ndarray, frames_each_side: int) -> np.ndarray:
     return out
 
 
+_WRITES = ("bt709", "smpte170m", "bt470bg", "bt2020nc")   # matrices written as the clip's own; others as BT.709
+
+
+def _colour(src: str) -> tuple[str, str]:
+    """(said before decoding, said after encoding): the frames pass through
+    RGB here, so the steady file must be told to keep its clip's colour
+    description -- read by the clip's matrix and range (export.colour_of: an
+    untagged clip as the preview takes it), written back in the same, with
+    the clip's transfer and primaries, so an HLG clip held steady is still
+    HLG. Left to ffmpeg it came out untagged BT.601 at any size, which a
+    browser shows about 20 (of 255) off from 720 wide up."""
+    from . import export
+    c = export.colour_of(src)
+    if not c["space"]:
+        return "", "format=yuv420p"
+    space = c["space"] if c["space"] in _WRITES else "bt709"
+    tags = [f"colorspace={space}", f"range={c['range']}"]
+    if c["hdr"]:
+        tags += [f"color_trc={c['transfer']}", f"color_primaries={c['primaries'] or 'bt2020'}"]
+    return c["assume"], (f"format=yuv420p:color_spaces={space}:color_ranges={c['range']},"
+                         f"setparams={':'.join(tags)}")
+
+
 def _numpy_steady(src: str, inp: list[str], frames: int, strength: float, height: int, enc: list[str]) -> None:
-    pre = f"fps={FPS},trim=end_frame={frames},setpts=PTS-STARTPTS"
+    said, keep = _colour(src)
+    pre = f"{said}fps={FPS},trim=end_frame={frames},setpts=PTS-STARTPTS"
     W, H = _size(src, height)
     s = ANALYSE / max(W, H)
     aw, ah = max(16, round(W * s / 2) * 2), max(16, round(H * s / 2) * 2)
@@ -245,7 +270,7 @@ def _numpy_steady(src: str, inp: list[str], frames: int, strength: float, height
     cw, chh = max(2, round(W / zoom / 2) * 2), max(2, round(H / zoom / 2) * 2)
     out = subprocess.Popen(["ffmpeg", "-hide_banner", "-v", "error", "-y", "-nostdin", "-f", "rawvideo",
                             "-pix_fmt", "rgb24", "-s", f"{cw}x{chh}", "-r", str(FPS), "-i", "-",
-                            "-vf", f"scale={W}:{H}:flags=bicubic,unsharp=5:5:0.6:3:3:0.3,format=yuv420p", *enc],
+                            "-vf", f"scale={W}:{H}:flags=bicubic,{keep},unsharp=5:5:0.6:3:3:0.3", *enc],
                            stdin=subprocess.PIPE, stderr=subprocess.PIPE)
     try:
         for i, f in enumerate(_decode(inp, f"{pre},scale={W}:{H}", W, H, 3)):

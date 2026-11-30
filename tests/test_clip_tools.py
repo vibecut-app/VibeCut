@@ -65,8 +65,11 @@ def shot(cid: str) -> dict:
 
 
 def frame(path: Path, t: float) -> float:
+    # the luma as stored, which is what clip A's brightness is written in: left
+    # to ffmpeg's conversion to grey, the same stored 85 read 80 from an
+    # untagged file and 76 from one that says BT.709 (test_export_colour.py)
     p = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{t:.3f}", "-i", str(path), "-frames:v", "1",
-                        "-vf", "scale=32:18", "-f", "rawvideo", "-pix_fmt", "gray", "-"],
+                        "-vf", "extractplanes=y,scale=32:18", "-f", "rawvideo", "-pix_fmt", "gray", "-"],
                        capture_output=True, check=True)
     return float(np.frombuffer(p.stdout, np.uint8).mean())
 
