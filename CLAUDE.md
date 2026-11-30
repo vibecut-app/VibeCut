@@ -504,6 +504,32 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   alike, the note counts each. On six of her clips: the sunglasses close-up
   and the ginkgo walk from behind kept whole where the middle cut the face /
   head. Priors. `tests/test_aim_nobody.py`.
+  **Templates** (2026-11-30, sarah: "make this template 1 in template folder
+  in vibecut that is allowed to learn", after 26 hand-cut versions of her
+  London montage; `web/backend/templates.py`, `Templates.tsx` under "Or
+  follow a template" in the Make popup, `/api/templates`, CLI `python -m
+  web.backend.templates learn <video> --name … [--allowed]`). Not a vibe:
+  a template keeps one video's own timeline. `learn` reads every frame at
+  60 fps, 64×36 inside its black bars: cuts where the brightness histogram
+  jumps (`CUT_HIST` 0.35; movement inside a shot stayed ≤ 0.27 on Template
+  1), each moved onto the nearest hit of its song (spectral-flux onsets,
+  timed at the window's middle, within `SNAP_S` 0.08), and each stretch's
+  layout: `inset` (a picture lands while the sides keep the moving scene),
+  `page` (a picture on a plain light page), else `full`. Its song is kept
+  (`$VIBECUT_CACHE/templates/<id>/song.m4a`) only when the creator says it
+  may be used (`allowed`); never its frames. `templates/template-1.json`
+  ships the numbers of hers (35 shots in 14.3 s, 24 under 0.5 s, 2 inset,
+  2 page); its song arrives when its video is added once under the same
+  name. `fill`: held (≥ `HELD_S` 0.5 s) and framed slots take clips with
+  people (faces on ≥ `aim.MIN_SEEN` of samples), framed first then longest,
+  the rest go to the flashes; each pool in filming order; a clip comes back
+  only when there are more slots than clips, the longest first, ≥ `APART` 6
+  slots apart; an inset sits over the stretch before it, still playing on.
+  `render` (server-side like a Remix, not the board: the board's shortest
+  shot is ~0.7 s): each crop aimed by `aim.place`, insets `INSET_H` 0.86 of
+  the height right of centre (`INSET_X` 0.55), pages on 0xF4F1EC, the song
+  levelled to -14 LUFS; the file joins the project's exports (Home, Share).
+  Not editable in Frames yet. Priors from one template. `tests/test_templates.py`.
   **A teaser opening** (`make.teaser`, 2026-10-26, the user after the
   side-by-side: both references open on a reason to keep watching, Seoul
   on a "preview" of later moments; ours opened on "A day in my life" over
