@@ -1,5 +1,8 @@
 # VibeCut — working notes for Claude
 
+Start with @CLAUDE.team.md: how the team works, the security and money
+rules, sarah's Mac and where things stand. This file is the product's notes.
+
 Read this before touching anything. It carries the decisions that are
 already made, so they don't get relitigated every session.
 
@@ -82,6 +85,18 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   "as simple as possible"): "Good morning / afternoon / evening, <profile first name>!", then
   "Start with your clips", "Drag clips / folder here", Add clips + Add folder (a
   browser picker can't take both; a phone version only needs Add clips).
+  Under the box, **Your recent videos** (sarah, 2026-10-27; `web/backend/
+  recent.py`, `tests/test_recent.py`): every video as its own picture, a frame
+  of its export (the chosen cover's moment, else the hook's middle noted on
+  the export's record as `poster_t`, 640 px JPEG cached under `posters/`),
+  else the edit's first shot (`snapshot.poster`), else its first clip; its
+  length; Open, and Share once an export's file is still where it was saved.
+  Share opens the project (the words, credit and cover are read from it) and
+  takes the export up again from its record when the job is gone after a
+  restart (`recent.revive`), then shows the video and the same Share box.
+  Videos saved before this get their first shot and length filled once in
+  the background from their own log (`projects.refresh_snapshot`, keeps
+  `updated`); a picture that won't load falls back to the next one.
   Footage has no preview panel: an opened stack is a vertical column on its own side (Kept left, Left out right), the other stack shrinks opposite as the drop target; a clicked clip plays in place with a "Move to …" button (no double-click). See `web/README.md`.
   **The edit screen** (sarah, 2026-10-16: "change the layout to this
   reference photo", same colours; `App.tsx` frames view, `Inspector.tsx`,
@@ -450,6 +465,50 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   samples, no Vision (not a Mac) or a shot filled by hand (the preview
   shows it centred) → the middle, and the note says how many were kept on
   people. Only the other-frame version aims; preview has no crop to match.
+  **And a Make fills too** (2026-10-26, the user after the side-by-side
+  against two 16:9 travel vlogs: a wide Make of her 41 vertical clips was
+  68% black side bars, theirs 0–3%): `make.fill_ops` gives every shot filmed
+  the other way to the frame `set_shot {fill, aim}` on the Make turn
+  (before the hook's split; tastepick's versions too), the point from the
+  same `aim.aim`; nobody found → fill, the middle. `aim` is a shot field
+  (`board.SHOT_FX`, dropped when the shot is turned or mirrored by hand,
+  never saved into My resources), so the export's `_fit` cuts it and the
+  preview draws the same window (`aimView.aimPosition` → CSS
+  object-position; checked in the app: 63.7% down, as the export). On her
+  day: 26 of 26 shots filled, 12 aimed at people, bars 68% → 0%. A wide
+  window shows ~⅓ of a vertical picture's height, so close selfies lose the
+  top of the head. `tests/test_fill_aim.py`, `aimView.test.ts`.
+  **Never a face cut** (2026-10-26, the user: "if it's wide it will cut the
+  face out, which is not what we want"): `aim.cuts_face` checks the whole
+  head, not just its centre — the main faces' boxes grown by `HAIR` 0.4 of
+  their height above and `CHIN` 0.15 below, inside the window export._fit
+  cuts, on ≥ `CUT_SHARE` of the shot's samples with a face (`CUT_TOL`
+  0.04). Where it would cut, Make sets `set_shot {backdrop: "blur"}`
+  instead of fill: the whole picture over a blurred, darkened copy of
+  itself covering the frame (export: `split` → small `gblur` →
+  `colorchannelmixer`, `BACKDROP_SCALE / SIGMA / DIM`; the player: a small
+  `canvas[data-backdrop]` behind the video drawn each paint with the same
+  numbers, `aimView.drawBackdrop`; a test checks the two sets agree). A
+  version in the other frame leaves it alone. On her day: 23 filled, 8
+  over their blur, none cut. Priors.
+  **A teaser opening** (`make.teaser`, 2026-10-26, the user after the
+  side-by-side: both references open on a reason to keep watching, Seoul
+  on a "preview" of later moments; ours opened on "A day in my life" over
+  the first shot): a vlog (tall / wide, no copied reel) with ≥ `TEASE_MIN`
+  3 later stops opens on one glimpse from each of up to `TEASE_N` 5,
+  spread over the day — the stop's strongest moment that isn't someone
+  talking, in the day's order, never the first stop — then the hook with
+  the title (now `at` the teaser's end) and the music's drop at the
+  teaser's end (`make.opening_s`, `board.opening_s`: the bed's
+  fingerprint, the song swap and tastepick's refit all use it). A glimpse
+  uses seconds of its shot the body doesn't show when there's
+  `TEASE_ROOM_S` 0.6 to spare (`Pick.room`), else the middle of the body's;
+  `vlog.phrase` makes each a whole number of beats inside that room. On the
+  board it is its own first part, `board.TEASER_BEAT` "Coming up", entries
+  keyed `{id}~t{n}` and marked `teaser`, which `brief.repeat_ops` never
+  drops or keeps against; tastepick's other opening never picks a shot the
+  teaser shows (`_runner_up`). AI chapters plan their own opening. On her
+  day: 5 glimpses × 1.26 s, title at 6.3 s. `tests/test_teaser.py`. Priors.
   On six real vertical clips cut wide, every aimed crop kept the face where
   the middle showed a neck. Numbers are priors. `tests/test_aim.py`
   (a person left / right of centre centred, the middle crop as control,
@@ -731,6 +790,23 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   (`caption_ops` takes a look id, and dresses the video even with no
   captions). `tests/test_format.py`. `StyleQuestions.tsx` stays only for
   the chat's first message.
+  **Where you post sets the frame** (2026-10-27, the user: "ask where I
+  post once and remember it, so the default frame matches"; the
+  side-by-side of 2026-10-26 had her upright day offered a 60 s Short while
+  the vlogs she wanted were 15-minute YouTube videos). Until it's known the
+  popup asks "Where will you post it?" — YouTube / TikTok, Reels or Shorts /
+  Both — one tap, `POST /api/post-to {platforms}` (the profile's "Where you
+  share" names, `brief.PLATFORMS`), kept as `defaults` `post_to` and written
+  into the browser's profile too. `brief.frame_for`: any YouTube → wide
+  (with the others, the vertical is the Share box's one click); TikTok /
+  Instagram only → a short with little footage, else a vertical vlog; the
+  answer sets the remembered frame at once (said beside "Which frame?":
+  "as you post on YouTube"); a pick made in the popup still wins next time.
+  The profile page's pills save the same answer (and clear the remembered
+  frame, so the next setup works it out). The profile page's own answers
+  (`/api/post-to`, `/api/captions/voice|lines|rules`) work with no video
+  open (`_PROFILE_ONLY`; caption memory's profile card was refused without
+  one before); the Captions switch still needs one. `tests/test_post_to.py`.
 - **Style questions** (`web/backend/brief.py`, `StyleQuestions.tsx`,
   `web/frontend/src/brief.ts`): straight after Footage's "Looks good" (no
   "What's this video about?" box since 2026-10-06, sarah; the description is
@@ -1109,7 +1185,7 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   parts' clips join this Make's rejected set) and shorter by their
   seconds (≥ `MIN_REMAKE_S` 8); `carry` puts the locked parts into the
   new board exactly as they were with their words, graphics, joins, sound
-  taken off and her voice strips — her opening stays first, her ending
+  taken off and her voice (a strip, or a take recorded over it) — her opening stays first, her ending
   last, anything else where it falls in the day — renames a new part that
   shares a locked part's id (`r2.2`), and moves the new cut's own times
   (lines placed by time, music dips, transition sounds) later by the
@@ -1282,6 +1358,23 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   Deleting leaves the shot silent; a cut through a silenced shot keeps both
   pieces silent. Preview and export hear it through the same mixer.
   `tests/test_extract_audio.py`.
+- **Voiceover** (sarah, 2026-10-27: "build voiceover"; `web/backend/mic.py`,
+  `/api/voice`, `board.add_voice`, the timeline's Record button, `App.tsx`
+  `startRecording`). CapCut / iMovie's convention whole: Record (next to
+  Split / Delete) → 3-2-1 over the preview → the edit plays from the playhead
+  without its sound (`transport.silent`, iMovie's "Mute project") while the
+  browser records the mic (echo cancel, noise suppression) → Stop, Space,
+  Escape or the end of the video puts the take on its own orange strip in a
+  Voice row of the Audio lane where recording started, one undoable turn.
+  The take is saved once as 48 kHz WAV under `$VIBECUT_CACHE/voice/`; the
+  board keeps its id, place and level (`sound.voice`), and it is moved,
+  levelled (0–200%), faded, muted and deleted like an extracted strip
+  (`edit_audio` / `drop_audio`). The mixer (preview and export alike) places
+  it and ducks the music to `VOICE_DUCK` 0.3 where the voice is heard
+  (`mic.speaking`: a level gate, pauses under 0.6 s bridged), back up in the
+  pauses. Nothing is transcribed and nothing leaves the computer; this is not
+  the script-led voiceover proposal (`voiceover.py`). Not from chat. Priors.
+  `tests/test_mic.py`.
 - **Shot bar** (`ShotBar.tsx`; `board.set_shot`, fields `speed` / `gain` /
   `mute` / `rotate` / `fill` / `mirror` / `fade_in` / `fade_out` on the
   entry, kept through a cut except the fade on the cut side; sarah,
@@ -1316,6 +1409,32 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   `set_music volume` (1 = as placed, ≤2) folded into the gain by
   `export.music_spec`; with `level` the loudnorm still levels the whole
   mix, so on a short it mostly moves the balance.
+- **Colour adjust and Stabilise** (sarah, 2026-10-27: "build colori adjust
+  and stabilize"; `tests/test_adjust.py`, `tone.test.ts`). Both are
+  `set_shot` fields, kept through a cut and by Copy / Paste settings.
+  **Adjust tab**: Brightness / Contrast / Saturation sliders, -100..100
+  (`brightness` / `contrast` / `saturation`, -1..1 on the entry), on the
+  clicked shot, else every shot; Use for every shot, Back to as filmed; the
+  picture follows the hand while a slider is held (`transport.setToneLive`),
+  one turn when let go; the look stays below. They are the browser's own
+  CSS filters (`tone.ts` in `transport.paint`, also on the held-frame
+  canvas) and export copies the same sums in ffmpeg (`tone.chain`: lutrgb
+  then CSS saturate's matrix in colorchannelmixer, before fades and the
+  look's LUT), within 1 of 255 on known colours. Ends (`BRIGHT` 0.4,
+  `CONTRAST` 0.5, `SATURATE` 1; -100 = black and white) are priors. A held
+  frame keeps the colour. **Stabilise** (Edit tab slider, Off..100%,
+  `stabilize` 0..1): `stable.py` runs vidstabdetect + vidstabtransform
+  (optzoom: cropped just enough to hide the moving edges) over the span
+  with `PAD` 1.5 s either side (a dissolve's handles), strength = how much
+  of the camera's path is smoothed (`SMOOTH_S` 0.25–1.5 s, priors), for
+  the player (`/api/steady`, 540p, made on first ask, so the shot waits a
+  moment the first time) and export (output size); backwards = the steady
+  span reversed. Hardware decode on the Mac. Not on a held frame. An ffmpeg
+  without vid.stab (Homebrew's slim one) gets the same in numpy: phase
+  correlation for the picture's shift, the path smoothed, each frame's
+  window moved against it (`MAX_ZOOM` 1.2), sideways / up-down only, no
+  tilt. On a synthetic shaky pan: 4.7 px of shake → 0.7 / 0.4 (vid.stab,
+  30% / 100%), 0.6 / 0.3 (numpy), the pan kept. Not yet judged on her footage.
 - **My resources** (`web/backend/resources.py`, `/api/resources`,
   `Resources.tsx`; sarah, 2026-10-19: "a resources folder so i can save my
   own animations or templates forever", on the left rail, in the profile,

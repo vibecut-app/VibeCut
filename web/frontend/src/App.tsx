@@ -33,6 +33,7 @@ import { Scenes } from './components/Scenes'
 import { SmoothButton, Story, type PlayItem, type Selection } from './components/Story'
 import { CutNotes } from './components/CutNotes'
 import { Timeline, type Marks } from './components/Timeline'
+import { TONES, toneOf } from './tone'
 import { Inspector, Slider, type InspectorTab, type JoinPick } from './components/Inspector'
 import { PreviewBar, type FrameChoice } from './components/PreviewBar'
 import { Handle, useLayout } from './components/Split'
@@ -75,14 +76,16 @@ const shortDate = (iso: string | null | undefined) => {
 const r3 = (x: number) => Math.round(x * 1000) / 1000
 // a shot's own settings (backend board.SHOT_FX) and their defaults, for Copy / Paste settings
 const FX_PLAIN = { speed: 1, gain: 1, mute: false, rotate: 0, fill: false, mirror: false, fade_in: 0, fade_out: 0,
-  punch: 0, effect: null, effect_amount: 1, reverse: false } as const
+  punch: 0, effect: null, effect_amount: 1, reverse: false, brightness: 0, contrast: 0, saturation: 0, stabilize: 0 } as const
 const FX_KEYS = Object.keys(FX_PLAIN) as (keyof typeof FX_PLAIN)[]
 // anything off its default is worth saving to My resources (the effect's strength alone isn't)
 const SHOT_SETTINGS = FX_KEYS.filter((k) => k !== 'effect_amount').map((k) => [k, FX_PLAIN[k]] as const)
-const SEEN_FX = ['rotate', 'fill', 'mirror', 'effect', 'effect_amount']   // what a held frame can take
+const SEEN_FX = ['rotate', 'fill', 'mirror', 'effect', 'effect_amount', 'brightness', 'contrast', 'saturation']   // what a held frame can take
 const pick = (o: Record<string, unknown>, keys: string[]) => Object.fromEntries(Object.entries(o).filter(([k]) => keys.includes(k)))
 
 type Queue = { source: string; items: PlayItem[]; index: number }
+/** a voiceover being recorded: the microphone, its recorder once the countdown ends, what it heard */
+type Take = { stream: MediaStream; recorder: MediaRecorder | null; chunks: Blob[]; timer: number }
 
 function useNarrow(px = 1100): boolean {
   const [n, setN] = useState(() => window.innerWidth < px)
@@ -98,6 +101,7 @@ function useNarrow(px = 1100): boolean {
 // One project's workspace. The stage in the middle (Footage · Brief ·
 // Rough cut · Story) is derived from the project's state, never set by
 // hand; the stepper only lets you look back at an earlier one.
+
 export default function App({ id, view }: { id: string; view: 'story' | 'frames' }) {
   const level = view
   const setLevel = (k: 'story' | 'frames') => go({ kind: 'project', id, view: k })
@@ -191,7 +195,8 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
     transport.attach(videoRef.current, backRef.current, veilRef.current)
     return () => { live = false; transport.stop() }
   }, [id])
-  useEffect(() => { transport.setItems(tl.items, tl.total) }, [tl])
+  // the new edit carries what an Adjust slider was showing by hand
+  useEffect(() => { transport.setItems(tl.items, tl.total); transport.setToneLive(null, null) }, [tl])
   // Music by default is picked in the background (online it can take a
   // minute); poll until it lands as a turn, then offer Undo for it.
   const bedStage = session?.bed?.stage
@@ -784,6 +789,73 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
     setSegment({ key: shotId + uid(), clipId, start, end, autoplay: true })
   }
   const timelineOwns = () => { stopQueue(); setSegment(null) }
+
+  // ---- voiceover: Record, 3-2-1, the video plays without its sound while
+  // you talk, Stop (or the end of the video) puts the take on its own strip
+  // where you started, as one undoable turn (sarah, 2026-10-27: "build
+  // voiceover"; the CapCut / iMovie convention). ----
+  const [rec, setRec] = useState<{ from: number; count: number; live: boolean } | null>(null)
+  const recRef = useRef<Take | null>(null)
+  const stopRecording = () => {
+    const r = recRef.current
+    if (!r) return
+    window.clearInterval(r.timer)
+    transport.stop()
+    transport.silent = false
+    if (r.recorder && r.recorder.state !== 'inactive') { r.recorder.stop(); return }   // its onstop saves the take
+    r.stream.getTracks().forEach((x) => x.stop())   // stopped during the countdown: nothing was recorded
+    recRef.current = null
+    setRec(null)
+  }
+  const startRecording = async () => {
+    if (recRef.current) return
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      note('This browser can’t record from a microphone. Open VibeCut in Chrome to record your voice.')
+      return
+    }
+    let stream: MediaStream
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
+    } catch {
+      note('VibeCut can’t hear your microphone. Allow it for this page in Chrome (the icon at the right of the address bar), then press Record again.')
+      return
+    }
+    timelineOwns()
+    transport.stop()
+    if (phStore.get() >= tl.total - 0.05) transport.seek(0)
+    const from = phStore.get()
+    const r: Take = { stream, recorder: null, chunks: [], timer: 0 }
+    recRef.current = r
+    let n = 3
+    setRec({ from, count: n, live: false })
+    r.timer = window.setInterval(() => {
+      n -= 1
+      if (n > 0) { setRec({ from, count: n, live: false }); return }
+      window.clearInterval(r.timer)
+      const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find((t) => MediaRecorder.isTypeSupported(t))
+      const mr = new MediaRecorder(stream, type ? { mimeType: type } : undefined)
+      r.recorder = mr
+      mr.ondataavailable = (e) => { if (e.data.size) r.chunks.push(e.data) }
+      mr.onstop = async () => {
+        stream.getTracks().forEach((x) => x.stop())
+        recRef.current = null
+        setRec({ from, count: 0, live: false })
+        try {
+          const s = await api.recordVoice(new Blob(r.chunks, { type: mr.mimeType || 'audio/webm' }), from)
+          setSession(s)
+          offerUndo(s)
+        } catch (e) { note((e as Error).message) } finally { setRec(null) }
+      }
+      mr.start(250)
+      transport.silent = true
+      snapStore.set(null)
+      transport.play(1)
+      setRec({ from, count: 0, live: true })
+    }, 1000)
+  }
+  // the video ran out, or something else stopped it: the take ends there
+  useEffect(() => { if (rec?.live && !tr.playing) stopRecording() }, [rec?.live, tr.playing]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { const r = recRef.current; if (r) { window.clearInterval(r.timer); r.stream.getTracks().forEach((x) => x.stop()); transport.silent = false } }, [])
   // A click on the timeline while a clip from Media plays: back to the video
   // at that frame, playing (sarah, 2026-10-20). Without a clip up it only seeks.
   const backToVideo = () => {
@@ -921,6 +993,8 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
       if (e.key === 'Alt') setAlt(true)
       const tag = (e.target as HTMLElement).tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA') return
+      // while a voiceover records, Space or Escape stops it (and keeps the take)
+      if (recRef.current && (e.code === 'Space' || e.key === 'Escape')) { e.preventDefault(); stopRecording(); return }
       if (shown !== 'story') return
       if (level !== 'frames' && !((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z')) return
       const t = phStore.get()
@@ -1378,7 +1452,9 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
       </Button>
     </div>
   ) : null
-  const selStrip = selAudio ? tl.audio?.strips.find((x) => x.id === selAudio) ?? null : null
+  const selStrip = selAudio ? [...tl.audio?.strips ?? [], ...tl.audio?.voice ?? []].find((x) => x.id === selAudio) ?? null : null
+  const stripName = (a: { voice?: boolean; n: number | null; name?: string | null; role?: string | null }) =>
+    a.voice ? 'your voice' : a.role === 'voice' ? 'the voiceover' : a.name ? a.name.toLowerCase() : `the sound of shot ${a.n ?? ''}`
   const allJoins = session?.mix?.joins ?? []
   const pickedJoin = selJoin ? allJoins.find((j) => j.after === selJoin) : undefined
   const joinAt = (j: (typeof allJoins)[number]): JoinPick => {
@@ -1397,6 +1473,8 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
     && (x.effect_amount ?? 1) === (shotItems[0].effect_amount ?? 1))
   const allEffect = { effect: same ? shotItems[0].effect ?? null : null, amount: same ? shotItems[0].effect_amount ?? 1 : 1,
                       thumb: shotThumb(shotItems[0]) }
+  // ...and the Adjust tab every shot's colour, if they all share one
+  const sameTone = shotItems.every((x) => TONES.every(([f]) => (x[f] ?? 0) === (shotItems[0][f] ?? 0)))
   // what can be saved to My resources right now (the tabs' Save buttons and the folder's): null = ready
   const st = ovData.style
   const shotSel = selItem?.kind === 'shot' ? selItem : null
@@ -1418,7 +1496,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
       : shotSel ? `Shot ${shotSel.n} has no effect yet: pick one in the Effects tab, then save it` : 'Click a shot and pick an effect first (Effects tab), then save it',
     shot: !shotSel ? 'Click a shot on the timeline first'
       : SHOT_SETTINGS.some(([k, plain]) => shotSel[k] != null && shotSel[k] !== plain) ? null
-        : `Shot ${shotSel.n} is as filmed: change its speed, turn, crop, effect or sound first, then save it`,
+        : `Shot ${shotSel.n} is as filmed: change its speed, turn, crop, colour, effect or sound first, then save it`,
     song: session?.music ? null : 'There’s no music under this video',
     graphic: artSel ? null : art.length ? 'Click a graphic animation on the picture or the timeline first'
       : 'Put a graphic animation on your video first (Graphic animations tab), then save it',
@@ -1483,12 +1561,18 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                onCloseGap={() => { if (!selItem) return; run([{ op: 'drop_shot', shot: selItem.key }], 'You closed up an empty space'); setSelected(null) }}
                onExtract={() => selItem && run([{ op: 'extract_audio', shot: selItem.key }], `You took the sound off shot ${selItem.n}`)}
                onStrip={(patch, label) => selStrip && run([{ op: 'edit_audio', audio: selStrip.id, ...patch }], label)}
-               onStripDelete={() => { if (!selStrip) return; run([{ op: 'drop_audio', audio: selStrip.id }], selStrip.role === 'voice' ? 'You took the voiceover off' : `You deleted the sound of shot ${selStrip.n ?? ''}`); setSelAudio(null) }}
-               onCaptions={setCaptions} onCaptionPick={(id) => setSelOverlay(id)}
+                onStripDelete={() => { if (!selStrip) return; run([{ op: 'drop_audio', audio: selStrip.id }], `You deleted ${stripName(selStrip)}`); setSelAudio(null) }}
+                onCaptions={setCaptions} onCaptionPick={(id) => setSelOverlay(id)}
                onCaptionStyle={(patch, label) => run([{ op: 'overlay_style', ...patch }], label)}
                onJoin={(op, label) => run([{ op: 'set_transition', ...(op.all || !pickedJoin ? {} : { shot: pickedJoin.after }), ...op }], label)}
                onLook={(id, name) => run([{ op: 'set_look', look: id }], `The video now has the ${name} look`)}
                allEffect={allEffect}
+               tone={{ values: toneOf(shotSel ?? (sameTone ? shotItems[0] : undefined) ?? {}), mixed: !shotSel && !sameTone }}
+               onTone={async (patch, all, label) => {
+                 const keys = all ? shotItems.map((x) => x.key) : shotSel ? [shotSel.key] : []
+                 if (keys.length && !(await run(keys.map((k) => ({ op: 'set_shot', shot: k, ...patch })), label))) transport.setToneLive(null, null)
+               }}
+               onToneLive={(patch, all) => transport.setToneLive(all || !shotSel ? null : [shotSel.key], patch)}
                onSave={saveResource} saveWhy={saveWhy} graphics={graphicsTab}
                onEffect={(patch, all, label) => {
                  const keys = all ? tl.items.filter((x) => x.kind === 'shot').map((x) => x.key) : selItem ? [selItem.key] : []
@@ -1752,8 +1836,16 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                 ? <Handle axis="x" size={layout.side} onSize={(v, save) => setSize('side', v, save)}
                           max={() => window.innerWidth - layout.inspector - 560} label="Drag to make the left panel wider or narrower" />
                 : <div className="w-2 shrink-0" />}
-              <div ref={stageRef} className="flex min-h-0 min-w-[280px] flex-1 flex-col overflow-hidden rounded-2xl bg-[#121212]">
+              <div ref={stageRef} className="relative flex min-h-0 min-w-[280px] flex-1 flex-col overflow-hidden rounded-2xl bg-[#121212]">
                 {player(true)}
+                {rec && rec.count > 0 && (
+                  <div className="pointer-events-none absolute inset-0 z-30 grid place-items-center bg-black/35" aria-live="assertive">
+                    <div className="text-center text-white">
+                      <div className="font-serif text-[96px] leading-none">{rec.count}</div>
+                      <div className="mt-2 font-serif text-[18px]">Talk when it starts</div>
+                    </div>
+                  </div>
+                )}
               </div>
               <Handle axis="x" size={layout.inspector} grow={-1} onSize={(v, save) => setSize('inspector', v, save)}
                       max={() => window.innerWidth - (side && !narrow ? layout.side : 0) - 480} label="Drag to make the right panel wider or narrower" />
@@ -1799,6 +1891,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                         }}
                         onReorder={reorder} onInsertShot={insertShot} onFillGap={fillGap} onClear={clear} onHelp={() => setHelp(true)}
                         onSplit={cut} onDelete={() => deleteSelection(false)} onTap={backToVideo}
+                        onRecord={rec ? stopRecording : () => { void startRecording() }} recording={rec}
                         overlays={ovData.items} graphics={art} selectedOverlay={selOverlay}
                         onSelectOverlay={(id) => (isArt(id) ? selectArt(id) : selectOverlay(id))}
                         onOverlayEdit={(id, patch) => {
@@ -1813,8 +1906,8 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                         music={session?.music ?? null}
                         onSelectMusic={() => { setSelected(null); setSelAudio(null); setSelJoin(null); setInsTab('audio') }}
                         onAudioMove={(id, at) => {
-                          const a = tl.audio?.strips.find((x) => x.id === id)
-                          run([{ op: 'edit_audio', audio: id, at }], `You moved ${a?.name ? a.name.toLowerCase() : `the sound of shot ${a?.n ?? ''}`} to ${clock(at)}`)
+                          const a = [...tl.audio?.strips ?? [], ...tl.audio?.voice ?? []].find((x) => x.id === id)
+                          run([{ op: 'edit_audio', audio: id, at }], `You moved ${a ? stripName(a) : 'the sound'} to ${clock(at)}`)
                         }} />
             </div>
             {undoable && <UndoToast text={undoable.text} lift={layout.timeline + 28} onUndo={() => { toggle(undoable.turn); setUndoable(null) }} />}

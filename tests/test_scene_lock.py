@@ -265,6 +265,21 @@ def on_board() -> None:
     check("where the music dips and the transition sound follow: the dip splits around the locked scene",
           [[round(x, 2) for x in d] for d in m["duck"]] == [[2.0, 10.0, 0.3], [58.0, 60.0, 0.3]] and abs(m["sfx"][0]["at"] - 58.0) < 0.01,
           json.dumps([m["duck"], m["sfx"]]))
+    # a take she recorded over the locked scene, and a new video that opens on a teaser and then its hook
+    s4, cat4 = locked_session()
+    old = copy.deepcopy(s4.board)
+    old["sound"] = {"off": [], "strips": [], "voice": [{"id": "v1", "file": "0123456789abcdef", "at": 40.0, "dur": 3.0, "gain": 1.0, "mute": False},
+                                                       {"id": "v0", "file": "fedcba9876543210", "at": 5.0, "dur": 3.0, "gain": 1.0, "mute": False}]}
+    teased = copy.deepcopy(make_ops[:1])
+    teased[0]["snapshot"]["beats"].insert(0, {"id": "rt", "title": "Coming up", "detail": "", "shots": [
+        {"key": "dinner000001:2~t0", "id": "dinner000001:2", "start": 24.0, "end": 25.0, "teaser": True}]})
+    got, _ = scenes.carry(old, teased, cat4)
+    snap = got[0]["snapshot"]
+    check("what opens the new video (a teaser, then the hook) stays in front of the locked scene",
+          [b["id"] for b in snap["beats"]] == ["rt", "r0", "t2.2", "t2", "r2"], json.dumps([b["id"] for b in snap["beats"]]))
+    # teaser 1 + hook 4 + morning 6 = 11: the locked scene starts there; her take was 4 s into it (it started at 36)
+    check("a take recorded over the locked scene stays over it; one recorded elsewhere went with the old video",
+          [(v["id"], v["at"]) for v in snap["sound"]["voice"]] == [("v1", 15.0)], json.dumps(snap.get("sound")))
     s3, cat3 = session()
     same, none = scenes.carry(s3.board, copy.deepcopy(make_ops), cat3)
     check("with nothing locked the Make is untouched (control)", same == make_ops and none == [])
@@ -382,6 +397,9 @@ def on_board() -> None:
           and not by["t1"]["locked"] and (by["t2"]["start"], by["t2"]["end"]) == (36.0, 84.0))
     check("the line on screen during a scene is on its card, and only there", by["t4"]["lines"] == ["noodles first"] and by["t2"]["lines"] == [])
     check("her voice over a scene shows on that scene only", by["t2"]["voice"] and not by["t1"]["voice"] and not by["t3"]["voice"])
+    board["sound"] = {"off": [], "strips": [], "voice": [{"id": "v2", "file": "0123456789abcdef", "at": 100.0, "dur": 4.0, "gain": 1.0, "mute": False}]}
+    by = {c["id"]: c for c in scenes.cards(board, cat, scs, facts)}
+    check("so does a take recorded over the video", by["t3"]["voice"] and not by["t2"]["voice"] and not by["t4"]["voice"])
 
 
 def api() -> None:

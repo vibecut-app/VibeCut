@@ -120,7 +120,12 @@ def cards(board: dict | None, cat, scs: list[dict] | None = None, facts: list[di
     scs, facts = scs or [], facts or []
     lk = set(bd.locked(board))
     words = ov.resolve(board)
-    strips = [s for s in (board.get("sound") or {}).get("strips") or [] if s.get("role") == "voice" and not s.get("mute")]
+    snd = board.get("sound") or {}
+    # her voice, either way it got there: a file or a talk's answer on a strip (add_audio), or a take
+    # recorded over the video (add_voice, mic.py) -- (start, end) in the edit's seconds
+    spoken = [(float(s["at"]), float(s["at"]) + (float(s["end"]) - float(s["start"])) / float(s.get("speed") or 1.0))
+              for s in snd.get("strips") or [] if s.get("role") == "voice" and not s.get("mute")]
+    spoken += [(float(v["at"]), float(v["at"]) + float(v["dur"])) for v in snd.get("voice") or [] if not v.get("mute")]
     out: list[dict] = []
     t = 0.0
     for n, bt in enumerate(board["beats"]):
@@ -141,8 +146,7 @@ def cards(board: dict | None, cat, scs: list[dict] | None = None, facts: list[di
         last = n == len(board["beats"]) - 1
         on_screen = [o for o in words if (o.get("text") or "").strip()
                      and a - 2 * ov.FRAME - 1e-6 <= o["start"] < (z + 1e-6 if last else z - 2 * ov.FRAME - 1e-6)]
-        voice = [s for s in strips if s["at"] < z - 1e-6 and
-                 s["at"] + (float(s["end"]) - float(s["start"])) / float(s.get("speed") or 1.0) > a + 1e-6]
+        voice = [1 for v0, v1 in spoken if v0 < z - 1e-6 and v1 > a + 1e-6]
         out.append({
             "id": bt["id"], "n": n, "title": own, "suggest": sc["title"] if offer else None,
             "scene": sc["id"] if sc else None, "time": (sc or {}).get("time") or "", "place": (sc or {}).get("place"),
@@ -268,7 +272,12 @@ def carry(old: dict | None, ops: list[dict], cat) -> tuple[list[dict], list[str]
     # the ending, anything else where it falls in the day
     new = list(snap["beats"])
     keep_ids = {bt["id"] for bt in keep}
-    opener = new[0]["id"] if (new[0].get("title") in OPENERS and len(new) > 1) else None
+    # what opens the new video (a teaser, then the hook) stays in front of anything placed by the day's order
+    openers: set[str] = set()
+    for x in new[:-1]:
+        if x.get("title") not in OPENERS:
+            break
+        openers.add(x["id"])
     first_id, last_id = old["beats"][0]["id"], old["beats"][-1]["id"]
     order = list(new)
     floor = 0
@@ -282,7 +291,7 @@ def carry(old: dict | None, ops: list[dict], cat) -> tuple[list[dict], list[str]
             pos = len(order)
             for i in range(len(order)):
                 x = order[i]
-                if x["id"] in keep_ids or x["id"] == opener:
+                if x["id"] in keep_ids or x["id"] in openers:
                     continue
                 wx = _when(x, cat)
                 if w is not None and wx is not None and wx > w:
@@ -337,9 +346,16 @@ def carry(old: dict | None, ops: list[dict], cat) -> tuple[list[dict], list[str]
             if home is not None:
                 s2["at"] = round(start[home] + float(s["at"]) - old_start[home][0], 3)
             strips.append(s2)
-    if off or strips:
+    takes = []          # recorded over the video (add_voice): a take that starts over a locked scene stays over it
+    for v in snd.get("voice") or []:
+        home = next((i for i, (a, z) in old_start.items() if a - 1e-6 <= float(v["at"]) < z - 1e-6), None)
+        if home is not None:
+            takes.append({**copy.deepcopy(v), "at": round(start[home] + float(v["at"]) - old_start[home][0], 3)})
+    if off or strips or takes:
         cur = snap.get("sound") or {"off": [], "strips": []}
-        snap["sound"] = {"off": list(cur.get("off") or []) + off, "strips": list(cur.get("strips") or []) + strips}
+        snap["sound"] = {**cur, "off": list(cur.get("off") or []) + off, "strips": list(cur.get("strips") or []) + strips}
+        if takes:
+            snap["sound"]["voice"] = list(cur.get("voice") or []) + takes
     snap["beats"] = order
     snap["locked"] = [bt["id"] for bt in order if bt["id"] in lk]
 

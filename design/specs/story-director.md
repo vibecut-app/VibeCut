@@ -246,7 +246,10 @@ change it anyway?" question, Length and Make again around a lock
   volume, effect or colour can still change under it. That line is a
   first guess.
 - The Scenes view is in the editor, not on the Watch screen.
-- This branch is the Director branch plus this work; it does not contain
-  `origin/main`'s Voiceover (#58), colour / stabilise (#60) or recent
-  videos (#61). Merging the two conflicts in nine files, mostly two
-  different voiceover features, and is still to be done once.
+- The branch now holds `origin/main` too (Voiceover #58, colour /
+  stabilise #60, recent videos #61), through the one resolution of that
+  merge the Creative DNA session made (commit 12f2924: both voiceovers
+  kept). On the merged code a take recorded over the video shows on its
+  scene's card and rides with a locked scene through a new Make, and a
+  teaser and hook stay in front of a carried scene; a Make with a teaser
+  around a locked scene was run by the test, not looked at in the app.
