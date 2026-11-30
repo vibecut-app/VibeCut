@@ -34,8 +34,9 @@ const POST_TO: { label: string; platforms: string[] }[] = [
   { label: 'Both', platforms: ['TikTok', 'Instagram', 'YouTube'] },
 ]
 
-export function Setup({ data, busy, progress, onDone, onCancel, ai, estimate, onAI, onReload }: {
+export function Setup({ data, busy, progress, onDone, onCancel, ai, estimate, onAI, onReload, told = 0 }: {
   data: SetupData | null
+  told?: number   // things said in the talk before this (Director.tsx): the cut follows them
   ai?: AIState | null; estimate?: AIEstimate | null   // the AI switch, and what this edit would cost with it on
   onAI?: (on: boolean) => void
   busy: boolean
@@ -117,7 +118,7 @@ export function Setup({ data, busy, progress, onDone, onCancel, ai, estimate, on
   const say = (s: number) => s < 60 ? `${s} s` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 
   return (
-    <Dialog title="Two picks, then your video" sub={data ? `From the clips: ${data.about}. Length, pace and captions are read from the footage; change any of it in Frames.` : 'Reading your clips…'}
+    <Dialog title="Two picks, then your video" sub={data ? `From the clips: ${data.about}. ${told ? `The cut follows the ${told === 1 ? 'one thing' : `${told} things`} you told me. ` : ''}Length, pace and captions are read from the footage; change any of it in Frames.` : 'Reading your clips…'}
             onClose={onCancel} busy={busy} width={560}
             footer={<>
               {busy && progress && (

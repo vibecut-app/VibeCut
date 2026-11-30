@@ -51,7 +51,7 @@ function growOf(it: SeqItem, ed: { edge: 'in' | 'out'; to: number }): number {
 }
 
 export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, onReorder,
-  onInsertShot, onClear, onHelp, overlays = [], graphics = [], selectedOverlay = null, onSelectOverlay, onOverlayEdit, onExport, onTrimEdge,
+  onInsertShot, onFillGap, onClear, onHelp, overlays = [], graphics = [], selectedOverlay = null, onSelectOverlay, onOverlayEdit, onExport, onTrimEdge,
   selectedAudio = null, onSelectAudio, onAudioMove, joins = [], selectedJoin = null, onSelectJoin,
   music = null, onSelectMusic, onSplit, onDelete, onTap, onRecord, recording = null, height = 290 }: {
   tl: TimelineData
@@ -64,6 +64,8 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
   onSelect: (key: string | null, anchor: DOMRect | null) => void
   onReorder: (key: string, toIndex: number) => void
   onInsertShot: (shotId: string, at: number) => void
+  /** a shot from Media dropped onto an empty space: it takes the gap's seconds (board.fill_gap) */
+  onFillGap?: (shotId: string, gapKey: string) => void
   onClear: () => void
   onHelp: () => void
   overlays?: Overlay[]
@@ -355,6 +357,15 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
     for (let k = 0; k < items.length; k++) if (x < geo.left[k] + geo.w[k] / 2) return k
     return items.length
   }
+  // the empty space under the pointer, if any (a drop fills it rather than inserting beside it)
+  const gapAt = (clientX: number): string | null => {
+    const el = track.current!
+    const x = clientX - el.getBoundingClientRect().left + el.scrollLeft - PAD
+    for (let k = 0; k < items.length; k++) {
+      if (items[k].kind === 'gap' && x >= geo.left[k] && x <= geo.left[k] + geo.w[k]) return items[k].key
+    }
+    return null
+  }
   const accepts = (e: React.DragEvent) =>
     e.dataTransfer.types.includes(TL_MIME) || e.dataTransfer.types.includes(SHOT_MIME)
 
@@ -576,7 +587,9 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
           setDropAt(null)
           const moving = e.dataTransfer.getData(TL_MIME)
           const shot = e.dataTransfer.getData(SHOT_MIME)
+          const gap = shot && onFillGap ? gapAt(e.clientX) : null
           if (moving) onReorder(moving, at)
+          else if (shot && gap) onFillGap!(shot, gap)
           else if (shot) onInsertShot(shot, at)
         }}
       >
@@ -763,9 +776,15 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
                     backgroundImage: thumb ? `url(${thumb})` : undefined,
                     backgroundSize: 'auto 100%', backgroundRepeat: 'repeat-x', backgroundPosition: 'center',
                   }}
-                  title={it.kind === 'gap' ? `${(it.seq_end - it.seq_start).toFixed(2)}s gap` : `Shot ${it.n} · ${(it.seq_end - it.seq_start).toFixed(2)}s`}
+                  title={it.kind === 'gap'
+                    ? `Empty space · ${(it.seq_end - it.seq_start).toFixed(2)}s${it.beat_title ? ` — “${it.beat_title}”` : ''}\nNothing you filmed shows this. Drag a clip from Media onto it.`
+                    : `Shot ${it.n} · ${(it.seq_end - it.seq_start).toFixed(2)}s`}
                 >
                   {mark && <div className={`absolute inset-x-0 top-0 h-1 ${MARK_CLS[mark]}`} />}
+                  {it.kind === 'gap' && it.beat_title && (
+                    // the voiceover line this space is for, so the creator knows what to fill it with
+                    <div className="pointer-events-none absolute inset-x-1.5 top-1 truncate text-stone-600" style={{ fontSize: chipText - 2 }}>“{it.beat_title}”</div>
+                  )}
                   {handle('in')}
                   {handle('out')}
                   {ed && <div className="pointer-events-none absolute left-1/2 top-1 -translate-x-1/2 rounded bg-black/80 px-1.5 text-[12px] tabular-nums text-zinc-100">{((it.src_end - it.src_start + grow) / sp).toFixed(1)}s</div>}
@@ -802,7 +821,7 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
               const at = m ? m.at : a.at
               const x = xAt(Math.min(at, tl.total))
               const w = Math.max(28, Math.min(still.end + PAD, xAt(Math.min(at + a.dur, tl.total))) - x)
-              const label = a.voice ? `Your voice${voice.length > 1 ? ` ${a.n}` : ''} · ${a.dur.toFixed(1)}s` : `Sound of shot ${a.n ?? ''}`.trim()
+              const label = a.voice ? `Your voice${voice.length > 1 ? ` ${a.n}` : ''} · ${a.dur.toFixed(1)}s` : a.name ?? `Sound of shot ${a.n ?? ''}`.trim()
               return (
                 <div key={a.id}
                      title={`${label} · ${a.mute ? 'muted' : `${Math.round(a.gain * 100)}%`}\nClick to change its volume and fades. Drag to move it (it sticks to cuts; hold ⌥ for exact).`}
@@ -828,7 +847,7 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
                        selectedAudio === a.id ? 'ring-2 ring-accent' : ''} ${m?.moved ? 'opacity-80' : ''}`}
                      style={{ left: x, width: w, bottom: a.voice ? voiceBottom : stripBottom, height: soundH, fontSize: chipText,
                        backgroundImage: a.mute ? undefined : 'repeating-linear-gradient(90deg, rgba(255,255,255,.18) 0 2px, transparent 2px 5px)' }}>
-                  <span className="shrink-0">{a.mute ? '🔇' : a.voice ? <Icon name="mic" size={Math.round(chipText * 1.2)} /> : '♪'}</span>
+                  <span className="shrink-0">{a.mute ? '🔇' : a.voice || a.role === 'voice' ? <Icon name="mic" size={Math.round(chipText * 1.2)} /> : '♪'}</span>
                   <span className="truncate">{label}{a.mute ? ' · muted' : a.gain !== 1 ? ` · ${Math.round(a.gain * 100)}%` : ''}</span>
                 </div>
               )

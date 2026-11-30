@@ -78,7 +78,7 @@ export type Option = {
   same_order_as_time: number | null
   beats: Beat[]
   // the voiceover proposal only
-  timing?: 'estimated' | 'text_only'
+  timing?: 'measured' | 'estimated' | 'text_only'
   gaps?: { line: number; text: string; at: number; dur: number; reason: string }[]
 }
 export type Proposals = {
@@ -145,7 +145,10 @@ export type TimelineData = { fps: number; total: number; items: SeqItem[]; targe
   audio?: { strips: SoundStrip[]; off: string[]; voice?: SoundStrip[] } }
 /** a shot's sound taken off onto its own strip, or (voice) a take recorded with the Record button */
 export type SoundStrip = { id: string; at: number; dur: number; gain: number; mute: boolean
-  clip_id?: string; shot?: string; src_start?: number; n: number | null; fade_in: number; fade_out: number; voice?: boolean }
+  // taken off a shot (clip_id, shot, n), the creator's own file (name; role 'voice' = the music ducks under it),
+  // or a take recorded over the video (voice)
+  clip_id?: string | null; shot?: string | null; src_start?: number; n: number | null; fade_in: number; fade_out: number
+  name?: string | null; role?: string | null; voice?: boolean }
 
 // Words on screen. Anchored to the edit, its end, a part or a shot; the
 // server resolves each to sequence time (start/end) for drawing.
@@ -233,6 +236,7 @@ export type MusicTrack = {
   // a trending sound read as a guide (trend.py): plays here, never exported; add it in the app from start_at
   guide?: boolean; start_at?: number | null
   sfx?: number   // transition sounds on the bed (sfx.py)
+  yt_only?: boolean   // a YouTube Audio Library song on its standard licence: YouTube only (ytlib.py)
 }
 // My resources: a caption look, animation, transition, effect, shot settings
 // or song the creator saved off a video to use again (web/backend/resources.py)
@@ -282,7 +286,17 @@ export type Session = {
   llm: boolean
   ai_spent?: number       // dollars AI has cost on this video (chat answers + AI-planned Makes)
   preferences: Preferences
-  voiceover: { source: string; timing: 'estimated' | 'text_only'; lines: number; total: number } | null
+  // The voiceover the edit follows (backend voiceover.py): where its timing came from, the
+  // lines nothing filmed shows (gaps), its sound strip and how many empty spaces are left now.
+  voiceover: { source: string; timing: 'measured' | 'estimated' | 'text_only'; lines: number; total: number
+    name: string | null; following: boolean; gaps: { line: number; text: string; at: number; dur: number; reason: string }[]
+    strip: string | null; empty_now: number
+    // recorded in the app, hold by hold: how many takes, and how many nothing could be heard in
+    takes: number; recorded: boolean; unheard: number } | null
+  // the talk about the footage before it is cut (backend director.py): how far it got
+  director?: { mode: 'tell' | 'talk' | 'surprise' | null; done: boolean; facts: number; story: boolean; voices: number } | null
+  // which state of the project this is: the turn log's ids and which are undone
+  version?: { turn: number; turns: number; rev: string }
   overlays: Overlays
   graphics?: Graphics
   project: ProjectMeta | null

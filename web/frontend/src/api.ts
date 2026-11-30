@@ -8,6 +8,31 @@ export type TrendJob = { id: string; stage: 'fetching' | 'reading' | 'done' | 'e
 export type SongOptions = {
   status: 'none' | 'looking' | 'ready'; songs: Song[]; why: string | null; rebuilds: boolean; sfx: number
   sounds: { id: string; title: string; dur: number }[]; trend: TrendJob | null; can_link: boolean
+  // a song dropped in from YouTube's Audio Library (ytlib.py): where it is, how many so far
+  library?: { url: string; tracks: number }
+}
+export type LibraryLicence = 'standard' | 'cc-by'
+
+// The Director (backend director.py): a talk about the footage before it is cut
+export type DirectorAsk = {
+  id: string; kind: 'highlight' | 'laugh' | 'unclear' | 'about' | 'ending'; scene: string; title: string; time: string; place: string | null
+  question: string; why: string; hints: string[]; chips: { id: string; label: string }[]
+  shot: string; clip: string; t0: number; t1: number; thumb: string; video: string
+  state: 'open' | 'answered' | 'skipped'; fact: string | null
+}
+export type DirectorVoice = { seconds: number; use: boolean; audio: string }
+export type DirectorFact = {
+  id: string; ask: string | null; scene: string; title: string; time: string; text: string; chip: string | null
+  said: 'typed' | 'spoken' | 'chip'; means: { highlight?: boolean; leave_out?: boolean; ending?: 'quiet' | 'say' }
+  read: 'chip' | 'rules' | 'you' | null; voice: DirectorVoice | null
+}
+export type DirectorData = {
+  opening: string; mode: 'tell' | 'talk' | 'surprise' | null; done: boolean
+  scenes: { id: string; n: number; title: string; place: string | null; time: string; seconds: number; labels: string[]; thumb: string; clips: number }[]
+  asks: DirectorAsk[]; facts: DirectorFact[]
+  story: { text: string; said: 'typed' | 'spoken'; voice: DirectorVoice | null } | null
+  will: string[]          // what Make will do with it, in plain words
+  can_hear: boolean; ai: boolean; made: boolean
 }
 
 export type MomentInfo = { header: string; key: string; llm: boolean; provider: ChatProvider
@@ -146,6 +171,19 @@ export const api = {
   chatEstimate: (t?: number | null) => j<ChatEstimate>(fetch(t == null ? '/api/chat/estimate' : `/api/chat/estimate?t=${t.toFixed(3)}`)),
   autoBrief: (picks?: { format: string; look: string }) => j<Session>(post('/api/brief/auto', picks ?? {})),
   setup: () => j<SetupData>(fetch('/api/brief/setup')),
+  director: () => j<DirectorData>(fetch('/api/director')),
+  directorMode: (req: { mode?: 'tell' | 'talk' | 'surprise'; done?: boolean }) => j<DirectorData>(post('/api/director/mode', req)),
+  // ask: the question answered; null = the story of the whole video. audio: a recording just read back and confirmed
+  directorAnswer: (req: { ask: string | null; text?: string; chip?: string | null; audio?: string | null }) => j<DirectorData>(post('/api/director/answer', req)),
+  directorSkip: (ask: string) => j<DirectorData>(post('/api/director/skip', { ask })),
+  directorFact: (id: string, req: { text?: string; means?: Record<string, unknown>; use_voice?: boolean }) => j<DirectorData>(post(`/api/director/facts/${id}`, req)),
+  directorDrop: (id: string) => j<DirectorData>(fetch(`/api/director/facts/${id}`, { method: 'DELETE' })),
+  directorForget: () => j<DirectorData>(fetch('/api/director', { method: 'DELETE' })),
+  // a spoken answer: heard on this Mac and handed back as words to confirm; not an answer until confirmed
+  directorVoice: (take: Blob, locale: string) =>
+    j<{ audio: string; text: string; seconds: number }>(fetch('/api/director/voice', {
+      method: 'POST', body: take, headers: { 'x-type': take.type || 'audio/webm', 'x-locale': locale },
+    })),
   vibeStart: (req: { niche: string; name?: string; links: string[] }) => j<VibeJob>(post('/api/vibes', req)),
   vibeStatus: (id: string) => j<VibeJob>(fetch(`/api/vibes/jobs/${id}`)),
   recipeDraft: () => j<RecipeDraft>(fetch('/api/recipes/draft')),
@@ -172,6 +210,13 @@ export const api = {
   trend: (source: string) => j<TrendJob>(post('/api/music/trend', { source })),
   trendStatus: (id: string) => j<TrendJob & { session: Session | null }>(fetch(`/api/music/trend/${id}`)),
   musicVolume: (volume: number) => j<Session>(post('/api/music/volume', { volume })),   // 1 = as placed
+  // a song the creator downloaded from YouTube's Audio Library, with the licence the library showed
+  musicLibrary: (file: File, title: string, creator: string, licence: LibraryLicence) =>
+    j<Session>(fetch('/api/music/library', {
+      method: 'POST', body: file,
+      headers: { 'x-relpath': encodeURIComponent(file.name), 'x-title': encodeURIComponent(title),
+                 'x-creator': encodeURIComponent(creator), 'x-licence': licence },
+    })),
   pace: (pace: string) => j<Session>(post('/api/pace', { pace })),
   guess: () => j<{ about: string }>(fetch('/api/brief/guess')),
   suggestions: () => j<{ suggestions: string[]; source: string }>(fetch('/api/brief/suggestions')),
@@ -193,7 +238,18 @@ export const api = {
   momentChat: (t: number, message: string, history: { who: 'you' | 'ai'; text: string }[], ai_ok?: number | null) =>
     j<MomentAnswer>(post('/api/moment/chat', { t, message, history, ai_ok: ai_ok ?? null })),
   toggle: (turn: number) => j<Session>(post(`/api/turns/${turn}/toggle`, {})),
-  voiceover: (text: string) => j<Session>(post('/api/voiceover', { text })),
+  // a recording on this Mac (path, from voiceoverUpload), or the subtitles / script (text)
+  voiceover: (req: { text?: string; path?: string; locale?: string }) => j<Session>(post('/api/voiceover', req)),
+  // one hold of the record button: the take, from the playhead second it started at
+  voiceoverRecord: (take: Blob, at: number, locale: string) =>
+    j<Session>(fetch('/api/voiceover/record', {
+      method: 'POST', body: take,
+      headers: { 'x-at': String(at), 'x-type': take.type || 'audio/webm', 'x-locale': locale },
+    })),
+  voiceoverUpload: (file: File) =>
+    j<{ path: string; duration: number; name: string }>(fetch('/api/voiceover/upload', {
+      method: 'POST', body: file, headers: { 'x-relpath': encodeURIComponent(file.name) },
+    })),
   suggest: (req: { id: string; klass: PrefClass | 'rejected'; rule?: string; scope?: string; counter?: string }) => j<Session>(post('/api/preferences/suggest', req)),
   classify: (req: { turn: number; klass: PrefClass; rule?: string; scope?: string; counter?: string; reason?: string }) =>
     j<Session>(post('/api/preferences/classify', req)),
