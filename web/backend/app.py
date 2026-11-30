@@ -15,6 +15,7 @@ import secrets
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import uuid
@@ -37,7 +38,7 @@ from cutgrammar import music as mu
 
 from . import board as bd
 from . import projects as pj
-from . import audiomix, bed, brief, captionmem, cloud, cutnotes, defaults, director, habits, make, recipes, sfx, songs, trend, vibes, vlog, ytlib, tempo, ink, moment, cut, export, looks, pitch, seams, selfcheck, smooth, sound, subtitles, places, indexer, llm, locate, musiclib, oai, overlays, reference, remix, share, covers, postcopy, speech, story, storyboard, talk, timeline, vision, voiceover, youtube
+from . import audiomix, bed, brief, captionmem, cloud, cutnotes, defaults, director, habits, make, recipes, review, sfx, songs, trend, vibes, vlog, ytlib, tempo, ink, moment, cut, export, looks, pitch, seams, selfcheck, smooth, sound, subtitles, places, indexer, llm, locate, musiclib, oai, overlays, reference, remix, share, covers, postcopy, speech, story, storyboard, talk, timeline, vision, voiceover, youtube
 from .preferences import PreferenceError, Preferences
 from .workflow import GATE, Workflow, WorkflowError
 from . import dna, graphics, mic, resources, reverse, transitions
@@ -639,6 +640,7 @@ def _session() -> dict:
         "prefer": _prefer_public(),
         "voiceover": _voiceover_public(),
         "director": _director_brief(),
+        "review": _review_brief(),
         "version": _version(),
         "project": _meta(),
         "brief": PROJECT["p"].brief if PROJECT["p"] else None,
@@ -1299,13 +1301,13 @@ def _chat_spent(out: dict, where: str) -> float | None:
 
 
 def _ai_spent() -> float:
-    """Dollars AI has cost on this video: every chat answer, AI-planned Make
-    and check of the edit."""
+    """Dollars AI has cost on this video: every chat answer, AI-planned Make,
+    check of the edit and reading in the talk before it (director.py)."""
     pr = PROJECT["p"]
     if pr is None:
         return 0.0
     return round(sum(float(e.get("cost") or (e.get("ai") or {}).get("cost") or 0) for e in pr.events
-                     if e.get("kind") in ("chat", "make", "check")), 4)
+                     if e.get("kind") in ("chat", "make", "check", "director")), 4)     # a review note's answer is a "chat" event
 
 
 class QuestionsReq(BaseModel):
@@ -1729,19 +1731,66 @@ def api_director() -> dict:
 class DirectorModeReq(BaseModel):
     mode: str | None = None       # tell | talk | surprise
     done: bool | None = None
+    ai_ok: float | None = None    # with a mode: the most this talk may cost, as the price she saw; None = read by the rules, free
 
 
 @app.post("/api/director/mode")
 def api_director_mode(req: DirectorModeReq) -> dict:
+    """How she wants to go on. Choosing to talk or tell with `ai_ok` is her
+    yes to at most that much for AI to read this talk; without it (or with
+    the AI switch off) the rules read it, free."""
     with LOCK:
         st, _scs, _shots = _director_now()
         if req.mode is not None:
             if req.mode not in director.MODES:
                 raise HTTPException(422, "tell, talk or surprise")
             st["mode"] = req.mode
+            if req.mode != "surprise":
+                director.agree(st, req.ai_ok if (req.ai_ok is not None and oai.enabled()) else None)
         if req.done is not None:
             st["done"] = bool(req.done)
         return _director_public(st)
+
+
+def _director_event(pr, what: str, usage: dict | None, error: str | None = None) -> None:
+    """One reading by the model, kept with the video: what it cost, even when it failed."""
+    pr.events.append({"kind": "director", "at": time.time(), "what": what, "cost": float((usage or {}).get("cost") or 0.0),
+                      "model": (usage or {}).get("model"), **({"error": error[:160]} if error else {})})
+
+
+def _director_read(pr, fid: str, ask_id: str) -> str | None:
+    """Have the model read one answer, outside LOCK (it can take seconds),
+    and put its checked reading on that answer if it is still the answer.
+    -> a line for her when the model couldn't be used, else None."""
+    with LOCK:
+        if PROJECT["p"] is not pr:
+            return None
+        st, scs, _shots = _director_now()
+        f = next((x for x in st["facts"] if x["id"] == fid), None)
+        q = next((a for a in director.asks(scs) if a["id"] == ask_id), None)
+        if f is None or q is None or not director.said_of(f) or st.get("ai") is None:
+            return None
+        if not director.can_spend(st, len(director.asks(scs))):
+            return ("AI is switched off now, so I read that by the usual rules." if not oai.enabled()
+                    else "The amount you agreed for AI in this talk is used up, so I read that by the usual rules.")
+        may_follow = len(f.get("more") or []) < director.FOLLOW_MAX and not f.get("follow")
+        snap, words = copy.deepcopy(st), director.said_of(f)
+    try:
+        reading, usage = director.read_answer(scs, q, copy.deepcopy(f), snap, may_follow)
+        err = None
+    except oai.OAIError as e:
+        reading, usage, err = None, getattr(e, "usage", None), str(e)
+    with LOCK:
+        if PROJECT["p"] is not pr:
+            return None
+        st = director.state_of(pr)
+        director.spent(st, usage)
+        _director_event(pr, "answer", usage, err)
+        f = next((x for x in st["facts"] if x["id"] == fid), None)
+        if reading and f is not None and director.said_of(f) == words:     # still what she said
+            director.apply_reading(f, reading)
+        pr.director = st
+        return f"AI couldn't read that ({err}), so I read it by the usual rules." if err else None
 
 
 class DirectorSayReq(BaseModel):
@@ -1754,19 +1803,81 @@ class DirectorSayReq(BaseModel):
 @app.post("/api/director/answer")
 def api_director_answer(req: DirectorSayReq) -> dict:
     """Her answer, as given: typed words, a tapped suggestion, or a
-    recording she has just read back and confirmed."""
+    recording she has just read back and confirmed. The rules read it at
+    once; when she agreed a price for AI in this talk and said something in
+    words, the model reads it too (its reading replaces the rules', never
+    her tap) and may ask one more thing. A tap alone is never sent."""
+    note = None
     with LOCK:
         st, scs, _shots = _director_now()
+        pr = PROJECT["p"]
         if req.audio and req.audio not in st["audio"]:
             raise HTTPException(404, "That recording is gone. Say it again.")
+        fid = None
         if req.ask is None:
             director.tell(st, req.text, req.audio)
+            if not st["story"]:
+                director.drop(st, [f["id"] for f in st["facts"] if f.get("kind") == "story"])
         else:
             try:
-                director.answer(st, _director_ask(scs, req.ask), req.text, req.chip, req.audio)
+                fid = director.answer(st, _director_ask(scs, req.ask), req.text, req.chip, req.audio)["id"]
             except ValueError as e:
                 raise HTTPException(422, str(e)) from e
-        return _director_public(st)
+        pr.director = st
+        told = (st.get("story") or {}).get("text") if req.ask is None else None
+        story_ai = bool(told) and st.get("ai") is not None and director.can_spend(st, len(director.asks(scs)))
+        if told and st.get("ai") is not None and not story_ai:
+            note = "The amount you agreed for AI in this talk is used up, so your story is kept as you told it."
+    if fid:
+        note = _director_read(pr, fid, req.ask)
+    elif story_ai:
+        try:
+            rows, usage, err = *director.read_story(scs, told), None
+        except oai.OAIError as e:
+            rows, usage, err = [], getattr(e, "usage", None), str(e)
+        with LOCK:
+            if PROJECT["p"] is pr:
+                st = director.state_of(pr)
+                director.spent(st, usage)
+                _director_event(pr, "story", usage, err)
+                if not err and (st.get("story") or {}).get("text") == told:
+                    director.story_facts(st, rows)
+                pr.director = st
+        note = f"AI couldn't read your story ({err}); it is kept as you told it." if err else None
+    with LOCK:
+        if PROJECT["p"] is not pr:
+            raise HTTPException(409, "Another video is open now.")
+        return {**_director_public(director.state_of(pr)), "note": note}
+
+
+class DirectorFollowReq(BaseModel):
+    ask: str
+    text: str = ""       # empty: she passed on the follow-up
+
+
+@app.post("/api/director/follow")
+def api_director_follow(req: DirectorFollowReq) -> dict:
+    """What she said to the one more thing the model asked (or that she
+    passed on it). Her words join her answer; the model reads the whole of
+    it once more, and asks nothing further."""
+    with LOCK:
+        st, scs, _shots = _director_now()
+        pr = PROJECT["p"]
+        q = _director_ask(scs, req.ask)
+        f = next((x for x in st["facts"] if x.get("ask") == q["id"]), None)
+        if f is None:
+            raise HTTPException(404, "That answer is gone.")
+        try:
+            said = director.follow_up(f, req.text)
+        except ValueError as e:
+            raise HTTPException(409, str(e)) from e
+        pr.director = st
+        fid = f["id"]
+    note = _director_read(pr, fid, req.ask) if said else None
+    with LOCK:
+        if PROJECT["p"] is not pr:
+            raise HTTPException(409, "Another video is open now.")
+        return {**_director_public(director.state_of(pr)), "note": note}
 
 
 class DirectorSkipReq(BaseModel):
@@ -1787,6 +1898,7 @@ def api_director_skip(req: DirectorSkipReq) -> dict:
 class DirectorFactReq(BaseModel):
     text: str | None = None
     means: dict | None = None     # {} clears what the rules read into her words
+    line: str | None = None       # "" = don't put the words AI picked on screen
     use_voice: bool | None = None  # her own recording in the finished video: only ever set by her
 
 
@@ -1801,7 +1913,9 @@ def api_director_fact(fid: str, req: DirectorFactReq) -> dict:
             f["text"] = " ".join(req.text.split())[:600]
         if req.means is not None:
             f["means"] = {k: v for k, v in req.means.items() if k in ("highlight", "leave_out", "ending") and v}
-            f["read"] = "you" if f["means"] else None
+            f["read"] = "you"      # her own word on it: a later reading (rules or AI) leaves it be
+        if req.line is not None:
+            f["line"] = director._within(req.line, director.said_of(f))     # only ever words of hers
         if req.use_voice is not None:
             if not f.get("audio"):
                 raise HTTPException(409, "That answer was typed, so there's no recording to use.")
@@ -1912,6 +2026,305 @@ def _director_voices(st: dict, scs: list) -> tuple[list[dict], list[str], list[s
         caps, _doubted = voiceover.caption_ops(script)
         ops_ = voiceover.strip_ops(script) + caps
     return ops_, placed, missed
+
+
+# --------------------------------------------------------------------------
+# the review pass: watch it once and say what should change (review.py)
+# --------------------------------------------------------------------------
+
+REVIEW_TEXT = "Review note: "
+
+
+def _review_brief() -> dict | None:
+    pr = PROJECT["p"]
+    if pr is None:
+        return None
+    cur = review.state_of(pr).get("pass")
+    return {"open": cur is not None, "queued": sum(1 for n in (cur or {}).get("notes", []) if n["state"] == "queued")}
+
+
+def _review_now() -> tuple[dict, list[dict]]:
+    pr = PROJECT["p"]
+    if pr is None:
+        raise HTTPException(409, "Open a project first.")
+    if not SESSION.board:
+        raise HTTPException(409, "There's no video to watch yet.")
+    return review.state_of(pr), timeline.layout(SESSION.board)
+
+
+def _review_price(st: dict, items: list[dict]) -> dict:
+    """What applying the queue would cost, before anything is sent: the
+    notes a rule can do are free; each of the others is one chat message
+    about its moment. Never calls a model."""
+    cur = st.get("pass") or {"notes": []}
+    live = [n for n in cur["notes"] if n["state"] == "queued" and review.locate(n["target"], items) is not None]
+    n_ai = sum(1 for n in live if review.needs(n) == "ai")
+    who = llm.chat_provider()
+    if not who or not n_ai:
+        return {"provider": who, "ai": n_ai, "free": len(live) - n_ai, "usd": [0.0, 0.0], "per": [0.0, 0.0]}
+    est = llm.estimate(_prompt_chars() + 900, True)
+    lo, hi = est["usd"]
+    return {"provider": who, "model": est["model"], "ai": n_ai, "free": len(live) - n_ai,
+            "usd": [round(lo * n_ai, 4), round(hi * n_ai, 4)], "per": [lo, hi]}
+
+
+def _review_public(st: dict, items: list[dict] | None = None) -> dict:
+    pr = PROJECT["p"]
+    pr.review = st
+    items = timeline.layout(SESSION.board) if items is None else items
+    return {"review": review.public(st, items), "price": _review_price(st, items),
+            "can_hear": _capabilities().get("speech", False), "version": _version()}
+
+
+@app.get("/api/review")
+def api_review() -> dict:
+    with LOCK:
+        st, items = _review_now()
+        return _review_public(st, items)
+
+
+@app.post("/api/review/start")
+def api_review_start() -> dict:
+    """Begin watching: notes are taken against this version of the edit.
+    A pass with notes still waiting is picked up again, not thrown away."""
+    with LOCK:
+        st, items = _review_now()
+        review.start(st, _version()["rev"])
+        return _review_public(st, items)
+
+
+class ReviewNoteReq(BaseModel):
+    text: str
+    t0: float                 # the edit second she began to type (or speak)
+    t1: float | None = None
+
+
+@app.post("/api/review/note")
+def api_review_note(req: ReviewNoteReq) -> dict:
+    """A typed note, about what was on screen when she started typing."""
+    with LOCK:
+        st, items = _review_now()
+        try:
+            review.add(st, req.text, req.t0, req.t1, items)
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from e
+        return _review_public(st, items)
+
+
+@app.post("/api/review/voice")
+async def api_review_voice(request: Request) -> dict:
+    """A spoken note (hold to talk while the video plays): heard on this
+    Mac and written down as a note about the second she began to speak
+    (`x-t0`). The recording is deleted as soon as it is heard, whatever
+    happens: what is said while reviewing is never narration and never in
+    the video. No recogniser here: said so, and she types instead."""
+    pr = PROJECT["p"]
+    if pr is None:
+        raise HTTPException(409, "Open a project first.")
+    try:
+        t0 = max(0.0, float(request.headers.get("x-t0") or 0.0))
+        t1 = float(request.headers.get("x-t1") or t0)
+    except ValueError as e:
+        raise HTTPException(400, "x-t0 is the second you began to speak") from e
+    mime = (request.headers.get("x-type") or request.headers.get("content-type") or "").split(";")[0].strip().lower()
+    ext = TAKE_EXT.get(mime) or ".webm"
+    loc = request.headers.get("x-locale") or "en-US"
+    if loc not in speech.LOCALES:
+        raise HTTPException(422, "the language is en-US or zh-CN")
+    tmp = Path(tempfile.mkdtemp(prefix="vibecut-review-"))
+    raw, wav = tmp / f"note{ext}", tmp / "note.wav"
+    rid = "rv" + uuid.uuid4().hex[:10]
+    try:
+        with open(raw, "wb") as fh:
+            async for chunk in request.stream():
+                fh.write(chunk)
+        p = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(raw), "-vn", "-ac", "1", "-ar", str(speech.SR),
+                            "-c:a", "pcm_s16le", str(wav)], capture_output=True, text=True)
+        dur = voiceover.duration_of(str(wav)) if p.returncode == 0 else 0.0
+        if dur < MIN_TAKE_S:
+            raise HTTPException(400, "That was too short to hear — hold the button while you talk.")
+        rec = {"id": rid, "name": raw.name, "path": str(wav), "duration": dur}
+        try:
+            rows = await asyncio.get_running_loop().run_in_executor(None, speech.transcribe, rec, loc)
+        except speech.SpeechError as e:
+            raise HTTPException(409, f"{e} Type your note instead.") from e
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+        shutil.rmtree(indexer.clip_dir(rid), ignore_errors=True)    # the recogniser's own copy of this take goes too
+    text = " ".join(r.get("text", "").strip() for r in rows).strip()
+    if not text:
+        raise HTTPException(409, "Nothing was heard in that. Say it again, or type it.")
+    with LOCK:
+        if PROJECT["p"] is not pr:
+            raise HTTPException(409, "Another video is open now.")
+        st, items = _review_now()
+        if st.get("pass") is None:
+            review.start(st, _version()["rev"])
+        review.add(st, text, t0, t1, items, said="spoken")
+        return {**_review_public(st, items), "heard": text}
+
+
+class ReviewEditReq(BaseModel):
+    text: str | None = None
+    scope: str | None = None      # shot | previous | next | scene | video: what it is about, as she corrects it
+
+
+def _review_note(st: dict, nid: str) -> dict:
+    n = next((x for x in (st.get("pass") or {}).get("notes", []) if x["id"] == nid), None)
+    if n is None:
+        raise HTTPException(404, "That note is gone.")
+    return n
+
+
+@app.post("/api/review/notes/{nid}")
+def api_review_edit(nid: str, req: ReviewEditReq) -> dict:
+    with LOCK:
+        st, items = _review_now()
+        n = _review_note(st, nid)
+        if n["state"] != "queued":
+            raise HTTPException(409, "That note was already dealt with.")
+        if req.text is not None:
+            text = " ".join(req.text.split())[:review.NOTE_CHARS]
+            if not text:
+                raise HTTPException(422, "A note needs words. Remove it instead.")
+            n["text"] = text
+        if req.scope is not None:
+            try:
+                review.retarget(n, req.scope, items)
+            except ValueError as e:
+                raise HTTPException(422, str(e)) from e
+        return _review_public(st, items)
+
+
+@app.delete("/api/review/notes/{nid}")
+def api_review_drop(nid: str) -> dict:
+    with LOCK:
+        st, items = _review_now()
+        _review_note(st, nid)
+        st["pass"]["notes"] = [x for x in st["pass"]["notes"] if x["id"] != nid]
+        return _review_public(st, items)
+
+
+class ReviewApplyReq(BaseModel):
+    ai_ok: float | None = None    # the most the queue's AI notes may cost, as the button showed; None = only what's free
+
+
+@app.post("/api/review/apply")
+def api_review_apply(req: ReviewApplyReq | None = None) -> dict:
+    """Apply the queue, in the video's order, each note as its own
+    undoable turn. A note finds its shot again by what it is (review.locate)
+    however the edit has moved under it; one whose shot is gone is skipped
+    and says so. Runs as a job: GET /api/review shows where it is."""
+    ai_ok = req.ai_ok if req else None
+    with LOCK:
+        st, items = _review_now()
+        cur = st.get("pass")
+        if cur is None or not any(n["state"] == "queued" for n in cur["notes"]):
+            raise HTTPException(409, "There are no notes waiting.")
+        if (cur.get("job") or {}).get("state") == "running":
+            return _review_public(st, items)
+        order = [n["id"] for n in sorted(cur["notes"], key=lambda n: n["t0"]) if n["state"] == "queued"]
+        cur["job"] = {"state": "running", "done": 0, "total": len(order), "spent": 0.0}
+        pr, sess = PROJECT["p"], SESSION
+        pr.review = st
+        out = _review_public(st, items)
+
+    def one(nid: str) -> None:
+        with LOCK:
+            if PROJECT["p"] is not pr or SESSION is not sess:
+                raise RuntimeError("another video was opened")
+            st = review.state_of(pr)
+            job = st["pass"]["job"]
+            n = next((x for x in st["pass"]["notes"] if x["id"] == nid), None)
+            if n is None or n["state"] != "queued":
+                return
+            items = timeline.layout(SESSION.board)
+            where = review.locate(n["target"], items)
+            if where is None:
+                n["state"], n["reason"] = "skipped", "Its shot isn't in the video any more."
+                return
+            got = review.plain(n, where, overlays.resolve(SESSION.board))
+            if got is not None:
+                ops, said = got
+                if ops:
+                    t = SESSION.add({"kind": "direct", "text": REVIEW_TEXT + n["text"][:80], "ops": ops, "reply": said},
+                                    CATALOG["cat"], _make_proposals)
+                    n["state"], n["turn"], n["reply"] = "applied", t.id, said
+                else:
+                    n["state"], n["reason"] = "skipped", said
+                return
+            who = llm.chat_provider()
+            if not who or ai_ok is None:
+                n["state"] = "kept"
+                n["reason"] = ("It needs AI to read it. It stays here as a note: click it to go to that moment."
+                               if not who else "Kept as a note: AI wasn't asked for this pass.")
+                return
+            per_hi = llm.estimate(_prompt_chars() + 900, True)["usd"][1]
+            if job["spent"] + per_hi > ai_ok + 1e-9:
+                n["state"], n["reason"] = "kept", "Kept as a note: the amount you agreed for this pass is used up."
+                return
+            mid = None if n["target"]["kind"] == "video" else (where["a"] + min(0.5, (where["b"] - where["a"]) / 2))
+            context, image = _target(mid)
+            asked = llm.prepare(review.message(n, where), CATALOG["cat"], SESSION, PREFS.for_model(), moment=context)
+        try:
+            ans = llm.ask(asked, image, who)
+        except llm.LLMError as e:
+            with LOCK:
+                paid = _chat_spent({"usage": e.usage or {}}, "review") or 0.0
+                job["spent"] = round(job["spent"] + paid, 4)
+                n["state"], n["reason"] = "failed", f"AI couldn't answer ({e}). It stays here as a note."
+            return
+        with LOCK:
+            cost = _chat_spent(ans, "review") or 0.0
+            job["spent"] = round(job["spent"] + cost, 4)
+            if PROJECT["p"] is not pr or SESSION is not sess:
+                raise RuntimeError("another video was opened")
+            if ans.get("error"):
+                n["state"], n["reason"] = "failed", str(ans["error"])
+                return
+            ops = [o for o in ans.get("ops", []) if o.get("op") != "choose_option"]     # a note about this edit never starts a new one
+            ops = llm.expand(ops, SESSION.board, CATALOG["cat"], SESSION.proposals)
+            if not ops:
+                n["state"] = "kept"
+                n["reply"] = ans.get("question") or ans.get("reply") or ""
+                n["reason"] = "AI changed nothing for this one. It stays here as a note."
+                return
+            t = SESSION.add({"kind": "chat", "text": REVIEW_TEXT + n["text"], "ops": ops, "reply": ans.get("reply", ""),
+                             "cost": cost}, CATALOG["cat"], _make_proposals)
+            n["state"], n["turn"], n["reply"] = "applied", t.id, ans.get("reply", "")
+
+    def run() -> None:
+        try:
+            for nid in order:
+                one(nid)
+                with LOCK:
+                    if PROJECT["p"] is pr:
+                        review.state_of(pr)["pass"]["job"]["done"] += 1
+                _save()
+        except RuntimeError:
+            pass
+        finally:
+            with LOCK:
+                if PROJECT["p"] is pr and (review.state_of(pr).get("pass") or {}).get("job"):
+                    review.state_of(pr)["pass"]["job"]["state"] = "done"
+            _save()
+
+    threading.Thread(target=run, daemon=True, name="review-apply").start()
+    return out
+
+
+@app.post("/api/review/done")
+def api_review_done() -> dict:
+    """Stop reviewing. What became of the notes is kept as counts with the
+    video (how many, applied, kept, how many she had to point elsewhere)."""
+    with LOCK:
+        st, items = _review_now()
+        row = review.finish(st)
+        pr = PROJECT["p"]
+        pr.review = st
+        if row and row["notes"]:
+            pr.events.append({"kind": "review", "at": time.time(), **{k: v for k, v in row.items() if k not in ("id", "at")}})
+        return _review_public(st, items)
 
 
 # --------------------------------------------------------------------------
