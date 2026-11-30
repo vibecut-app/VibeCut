@@ -544,6 +544,8 @@ def _sound_op(b: dict, op: dict, kind: str, new_id) -> None:
                  "gain": round(max(0.0, min(AUDIO_GAIN_MAX, float(op.get("gain", 1.0)))), 3), "mute": False}
         if op.get("role"):
             strip["role"] = str(op["role"])
+        if op.get("source") in ("upload", "take", "talk"):
+            strip["source"] = op["source"]     # which way this voice came in (narration.py)
         snd["strips"].append(strip)
         return
     if kind == "extract_audio":

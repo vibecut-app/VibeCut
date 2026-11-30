@@ -42,6 +42,7 @@ from . import audiomix, bed, brief, captionmem, cloud, cutnotes, defaults, direc
 from .preferences import PreferenceError, Preferences
 from .workflow import GATE, Workflow, WorkflowError
 from . import dna, graphics, mic, resources, reverse, transitions
+from . import narration
 from . import scenes
 from . import stretch
 
@@ -642,6 +643,8 @@ def _session() -> dict:
         "habits": MAKE.get("last_habits") or [],
         "prefer": _prefer_public(),
         "voiceover": _voiceover_public(),
+        # every voice on the video as one list, whichever way it came in (narration.py)
+        "narration": narration.assets(b),
         "director": _director_brief(),
         "review": _review_brief(),
         "storyboard": _storyboard(),
@@ -2013,7 +2016,13 @@ def api_director_fact_drop(fid: str) -> dict:
     with LOCK:
         st, _scs, _shots = _director_now()
         director.drop(st, [fid])
-        return _director_public(st)
+        out = _director_public(st)
+        # its approved copy goes with it, unless the video is still playing it: then it is said
+        still = narration.sweep(pj.folder(PROJECT["p"].id), st["facts"], SESSION.board) if PROJECT["p"] is not None else []
+        if still:
+            out["note"] = ("That answer is forgotten. Your voice from it is still on the video: delete its strip on the "
+                           "timeline (or undo “" + VOICES_TEXT + "”) to take it out.")
+        return out
 
 
 @app.delete("/api/director")
@@ -2021,7 +2030,12 @@ def api_director_forget() -> dict:
     """Everything she said about this video, gone, recordings included."""
     with LOCK:
         st, _scs, _shots = _director_now()
-        return _director_public(director.forget(st))
+        out = _director_public(director.forget(st))
+        still = narration.sweep(pj.folder(PROJECT["p"].id), [], SESSION.board) if PROJECT["p"] is not None else []
+        if still:
+            out["note"] = ("Everything you said is forgotten. Your voice is still on the video where you approved it: "
+                           "delete its strip on the timeline (or undo “" + VOICES_TEXT + "”) to take it out.")
+        return out
 
 
 @app.post("/api/director/voice")
@@ -2102,13 +2116,15 @@ def _director_voices(st: dict, scs: list) -> tuple[list[dict], list[str], list[s
         if it is None or not os.path.isfile(a.get("path", "")):
             missed.append(f["id"])
             continue
+        # the video plays an approved copy, never the private recording itself (narration.py)
+        mine = narration.keep(pj.folder(PROJECT["p"].id), a["path"], f["id"])
         takes.append(voiceover.take(len(takes) + 1, a.get("rows") or [], float(it["seq_start"]), float(a["seconds"]),
-                                    a["path"], a.get("raw")))
+                                    mine, None))
         placed.append(f["id"])
     if takes:
         script = voiceover.script_of_takes(takes)
         caps, _doubted = voiceover.caption_ops(script)
-        ops_ = voiceover.strip_ops(script) + caps
+        ops_ = voiceover.strip_ops(script, source="talk") + caps
     return ops_, placed, missed
 
 

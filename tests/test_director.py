@@ -282,15 +282,20 @@ def api() -> None:
                 start = next(it["seq_start"] for it in tl if it["kind"] == "shot" and it.get("clip_id") in hi_clips)
                 vt = next((t for t in backend.SESSION.turns if t.text == backend.VOICES_TEXT and not t.undone), None)
                 check("made with approval: her recording on its own strip where its scene starts, as its own turn",
-                      job.get("stage") == "done" and len(st) == 1 and abs(st[0]["at"] - start) < 0.01 and str(folder) in st[0]["path"] and vt is not None,
+                      job.get("stage") == "done" and len(st) == 1 and abs(st[0]["at"] - start) < 0.01 and vt is not None,
                       json.dumps([(x["at"], x["name"]) for x in st]))
+                kept_copy = pj.folder(pid) / "narration"
+                check("the video plays an approved copy in the project's narration folder: still no path on the board leads into the talk's own folder",
+                      st and Path(st[0]["path"]).parent == kept_copy and Path(st[0]["path"]).is_file() and st[0].get("source") == "talk"
+                      and str(folder) not in json.dumps(backend.SESSION.board), st[0]["path"] if st else "")
                 caps = [o for o in c.get("/api/session").json()["overlays"]["items"] if o.get("heard")]
                 check("with what she said as subtitles", any("hours" in (o.get("text") or "").lower() for o in caps), json.dumps([o.get("text") for o in caps]))
                 c.post(f"/api/turns/{vt.id}/toggle", json={})
                 check("undo takes her voice out and leaves the video", strips() == [] and board_clips()[0] in hi_clips)
                 wavs = [p for p in folder.iterdir() if p.suffix == ".wav"]
                 c.delete(f"/api/director/facts/{f_v['id']}")
-                check("forgetting the answer deletes the recording", wavs and not any(p.exists() for p in wavs))
+                check("forgetting the answer deletes the recording, and its approved copy now that the video doesn't play it",
+                      wavs and not any(p.exists() for p in wavs) and not any(kept_copy.iterdir()))
 
             print("it is kept with the project")
             before = c.get("/api/director").json()
