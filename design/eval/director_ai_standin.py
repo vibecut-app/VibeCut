@@ -19,7 +19,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-os.environ["OPENAI_API_KEY"] = "sk-standin-not-a-key"
+os.environ["OPENAI_API_KEY"] = "standin"      # only so the app sees "a key is set"; nothing is ever sent with it
 
 import uvicorn  # noqa: E402
 
