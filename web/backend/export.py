@@ -68,8 +68,98 @@ def _display(path: str) -> dict:
         if media._rotation(v) in (90, 270):
             w, h = h, w
         _probe_cache[path] = {"w": w, "h": h,
-                              "audio": any(s.get("codec_type") == "audio" for s in info["streams"])}
+                              "audio": any(s.get("codec_type") == "audio" for s in info["streams"]),
+                              "colour": {k: v.get(k) if v.get(k) in said else None for k, said in COLOUR.items()}}
     return _probe_cache[path]
+
+
+# --------------------------------------------------------------------------
+# one colour description
+# --------------------------------------------------------------------------
+# The join is a stream copy, so the export is one H.264 stream, and a stream
+# is meant to say once how its numbers are read: matrix, range, transfer,
+# primaries. Each shot used to carry whatever its own file said, so the
+# description changed at a cut whenever the footage disagreed -- an untagged
+# clip beside a tagged one, a gap (black comes untagged), a shot with a push
+# (zoompan drops the transfer and primaries). Players differ on what to do
+# with that (most keep the first description for the whole file), and ffmpeg
+# starts its filters over at that frame: media.load() read a 360-frame
+# export back as 479, and anything that re-reads an export would too.
+#
+# So an export is written in one description -- the one most of its frames
+# were filmed in -- and every segment says so. A shot filmed in another
+# matrix or range is converted into it. A shot that doesn't say is taken to
+# be in it already: its pixels are left as they were. HDR and SDR can't be
+# turned into each other here (this ffmpeg has no tone-mapper), so a shot on
+# the other side of that line is only labelled, and the export says how many.
+# Footage that says nothing at all exports exactly as it always did.
+
+# ffprobe's field -> the values setparams takes by the same name. Anything
+# else (and "unknown") counts as not said, so a rare tag can't fail a render.
+COLOUR = {
+    "color_space": ("bt709", "smpte170m", "bt470bg", "bt2020nc", "smpte240m", "fcc"),
+    "color_range": ("tv", "pc"),
+    "color_transfer": ("bt709", "smpte170m", "smpte240m", "iec61966-2-1", "bt2020-10", "bt2020-12",
+                       "smpte2084", "arib-std-b67"),
+    "color_primaries": ("bt709", "bt470bg", "smpte170m", "smpte240m", "bt2020", "smpte431", "smpte432"),
+}
+SETPARAMS = {"color_space": "colorspace", "color_range": "range",
+             "color_transfer": "color_trc", "color_primaries": "color_primaries"}
+MATRIX = {"bt709": "bt709", "smpte170m": "smpte170m", "bt470bg": "bt470", "bt2020nc": "bt2020",
+          "smpte240m": "smpte240m", "fcc": "fcc"}   # the matrix as scale names it, on old ffmpegs too
+# what an untagged HD file is read as; only for SDR footage that says nothing beside HDR shots
+SDR = {"color_space": "bt709", "color_range": "tv", "color_transfer": "bt709", "color_primaries": "bt709"}
+
+
+def colour_of(items: list[dict], clips: dict[str, dict]) -> tuple[dict, list[str]]:
+    """The description the export is written in ({} = the footage says
+    nothing, leave it alone) and a note for shots it can't be true of."""
+    seen = []
+    for it in items:
+        c = clips.get(it.get("clip_id") or "")
+        if it["kind"] != "shot" or not c:
+            continue
+        try:
+            seen.append((it["frames"], _display(c["path"])["colour"]))
+        except Exception:  # noqa: BLE001 -- a file that won't probe fails where it is rendered, with its name
+            pass
+
+    def hdr(said: dict) -> bool:
+        return said["color_transfer"] in media.HDR_TRANSFERS
+    in_hdr = 2 * sum(n for n, said in seen if hdr(said)) > sum(n for n, _ in seen)
+    weight: dict[tuple, int] = {}
+    for n, said in seen:
+        if hdr(said) == in_hdr and any(said.values()):
+            key = tuple(said[k] for k in COLOUR)
+            weight[key] = weight.get(key, 0) + n
+    odd = sum(1 for _, said in seen if hdr(said) != in_hdr)
+    notes = []
+    if odd:
+        one = odd == 1
+        notes.append(f"{odd} shot{'' if one else 's'} {'was' if one else 'were'} filmed in HDR and most of the video "
+                     f"wasn't: {'it' if one else 'they'} may look washed out" if not in_hdr else
+                     f"{odd} shot{'' if one else 's'} {'was' if one else 'were'}n't filmed in HDR and most of the video "
+                     f"was: {'it' if one else 'they'} may look too bright")
+    if not weight:
+        return (dict(SDR) if odd else {}), notes
+    return dict(zip(COLOUR, max(weight, key=lambda k: weight[k]))), notes
+
+
+def _colour(want: dict | None, said: dict | None = None) -> str:
+    """The end of a segment's filters: into the export's description (from
+    `said`, what the segment's source says of itself), and labelled with it."""
+    if not want:
+        return ""
+    said = said or {}
+    conv = []
+    a, b = said.get("color_space"), want.get("color_space")
+    if a and b and a != b:
+        conv.append(f"in_color_matrix={MATRIX[a]}:out_color_matrix={MATRIX[b]}")
+    a, b = said.get("color_range"), want.get("color_range")
+    if a and b and a != b:
+        conv.append(f"in_range={a}:out_range={b}")
+    tag = ":".join(f"{SETPARAMS[k]}={want.get(k) or 'unknown'}" for k in COLOUR)
+    return (f",scale={':'.join(conv)},format=yuv420p" if conv else "") + f",setparams={tag}"
 
 
 def frame_size(items: list[dict], clips: dict[str, dict], want: str | None = None) -> dict:
@@ -143,6 +233,8 @@ class Job:
     joins: dict | None = None
     # Sound taken off shots onto their own strips (audiomix.strips_of).
     sound: dict | None = None
+    # The one colour description the file is written in (colour_of, when the job runs).
+    colour: dict = field(default_factory=dict)
 
     @property
     def dir(self) -> Path:
@@ -563,7 +655,8 @@ def _shot(job: Job, it: dict, out: Path, tr: dict | None = None) -> None:
     if it["kind"] == "gap":
         _ff(["-f", "lavfi", "-i", f"color=black:s={size['w']}x{size['h']}:r={FPS}",
              "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
-             "-map", "0:v", "-map", "1:a", "-vf", "format=yuv420p", *common], job)
+             "-map", "0:v", "-map", "1:a", "-vf", "format=yuv420p" + _colour(job.colour, {"color_range": "tv"}),
+             *common], job)
         return
     c = job.clips[it["clip_id"]]
     info = _display(c["path"])
@@ -586,14 +679,14 @@ def _shot(job: Job, it: dict, out: Path, tr: dict | None = None) -> None:
         rev = (stable.steady_reversed(c["path"], a, b, steady, max(size["w"], size["h"])) if steady else
                reverse.reversed_span(c["path"], a, b, max(size["w"], size["h"])))
         src = ["-ss", "0", "-t", f"{d * speed + 0.5:.4f}", "-i", str(rev)]
-        info = {**info, "audio": False}
+        info = {**info, "audio": False, "colour": _display(str(rev))["colour"]}
     elif steady:
         from . import stable
         f0, held = stable.steady_span(c["path"], float(it["src_start"]), float(it["src_end"]), steady,
                                       max(size["w"], size["h"]))
         src = ["-ss", f"{max(0.0, it['src_start'] - tr['head'] / FPS - f0):.4f}", "-t", f"{d * speed + 0.5:.4f}",
                "-i", str(held)]
-        info = {**info, "audio": False}
+        info = {**info, "audio": False, "colour": _display(str(held))["colour"]}
     # the shot menu's fixes: a quarter turn, then its speed (frames retimed;
     # its sound comes from the mix, stretched there)
     turn = ("hflip," if it.get("mirror") else "") + \
@@ -632,7 +725,8 @@ def _shot(job: Job, it: dict, out: Path, tr: dict | None = None) -> None:
                                         adjust=tone.chain(it), backdrop=it.get("backdrop"), matched=it.get("tone"))
             + effects.chain(it.get("effect"), float(it.get("effect_amount") or 1.0), size, tr["head"] / FPS, it["frames"], FPS)
             + punch
-            + f",tpad=stop_mode=clone:stop_duration={d + 1 if it.get('freeze') else 1:.4f}", *common]
+            + f",tpad=stop_mode=clone:stop_duration={d + 1 if it.get('freeze') else 1:.4f}"
+            + _colour(job.colour, info.get("colour")), *common]
     hw = ["-hwaccel", "videotoolbox"] if sys.platform == "darwin" else []
     try:
         _ff(hw + args, job)
@@ -706,6 +800,11 @@ def _dissolve_runs(job: Job, segs: list[Path], plan: list[dict], seg_dir: Path) 
             w = max(2, int(job.size["w"] * SWIPE_BLUR))
             parts.append(f"{v}avgblur=sizeX={w}:sizeY=1:enable='between(t,{t0:.4f},{t1:.4f})'[b{i}]")
             v = f"[b{i}]"
+        # xfade blends unsubsampled pictures (4:4:4). An encoder that takes those (libx264, off the
+        # Mac) would write the run that way and the joined stream would change format at its ends,
+        # so the run goes back to the shots' own format, and says the export's colour description.
+        parts.append(f"{v}format=yuv420p{_colour(job.colour)}[c]")
+        v = "[c]"
         dest = seg_dir / f"run{k:04d}.mov"
         _ff([*args, "-filter_complex", ";".join(parts), "-map", v, "-map", a,
              "-frames:v", str(length), *_venc(True, job.size),
@@ -786,6 +885,8 @@ def _run(job: Job) -> None:
                 job.notes.append(refit)
         plan, said = plan_transitions(job.items, job.clips, job.style)
         job.notes += said
+        job.colour, said = colour_of(job.items, job.clips)
+        job.notes += said
         segs = []
         for k, it in enumerate(job.items):
             if job.cancel:
@@ -815,7 +916,8 @@ def _run(job: Job) -> None:
         filters, vmap, amap = [], "0:v", "0:a"
         if ov:
             args += ["-f", "concat", "-safe", "0", "-i", str(ov)]
-            filters.append("[1:v]format=rgba[ov];[0:v][ov]overlay=0:0:eof_action=pass:format=auto,format=yuv420p[v]")
+            filters.append("[1:v]format=rgba[ov];[0:v][ov]overlay=0:0:eof_action=pass:format=auto,format=yuv420p"
+                           f"{_colour(job.colour)}[v]")
             vmap = "[v]"
         # The sound is the same track the preview plays (audiomix): joins
         # carried or cut, micro-fades at every join, the music bed and its
