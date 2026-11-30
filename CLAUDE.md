@@ -1307,6 +1307,27 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   talk; consent with a spoken answer); walked through in the app
   (`design/eval/2026-11-30-director-*.jpg`). `tests/test_story.py` had one
   failing check before this work ("the look lands as its own turn").
+- **Where the 2026-11-30 branches meet** (merged here the same day, on
+  the user's "Yes, merge them": Your style and the studio workspace, the
+  lockable storyboard, time-range selection, versions of a video; each
+  carried main's PRs #58–#62 with it). Three ways to change a shot's
+  colour now sit side by side and are drawn in one order, in the export
+  (`export._fit`) and the player (`transport.paint`) alike: **matched to
+  its part** (`match.py`, entry `tone`) → **her own sliders** (main's
+  `tone.py`: `brightness` / `contrast` / `saturation`) → **the part's
+  lean** (`moods.py`) → the look's LUT. Mind the names: main's module is
+  `tone`, the match's board field is `tone`; in `_fit` the match arrives
+  as `matched=`. The Adjust tab shows them as Colour of every shot · Mood,
+  part by part · Match my clips · Look; a mood's light and punch overlap
+  the sliders (the mood adds warmth, the part level, and levels that add
+  up), which is hers to prune. **A lock holds the cut, not the colour**
+  (`board.LOCK_ENTRY`: shots, order, trims, words): a match, a mood and
+  the sliders still land on a locked scene; a review note that would cut
+  into one is refused by the board and the note says the scene is locked
+  (`api_review_apply` reads `turn.skipped`). The Director's dialog
+  (`Director.tsx`) is gone: the studio's Story workspace
+  (`StoryStudio.tsx`) is the same talk on the same endpoints, and the
+  Scenes cards read "what it is for" from the Director's facts.
 - **A mood per part** (`web/backend/moods.py`, op `set_mood`, `Mood.tsx`;
   the brief's sections 22.4–22.5, on the user's "Yes, per scene",
   2026-11-30). **Not a different look per scene**: the video keeps its one

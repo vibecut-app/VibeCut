@@ -232,6 +232,27 @@ def api() -> None:
                   ev["kind"] == "review" and (ev["notes"], ev["applied"], ev["kept"], ev["skipped"], ev["retargeted"]) == (4, 2, 1, 1, 1), json.dumps(ev))
             check("and closed", c.get("/api/session").json()["review"] == {"open": False, "queued": 0})
 
+            print("a scene she locked stays as she left it")
+            cur = shots(c)
+            held = cur[-1]
+            r = c.post("/api/ops", json={"ops": [{"op": "lock_scene", "beat": held["beat_id"], "on": True}], "label": "lock"})
+            check("the last scene is locked", r.status_code == 200 and held["beat_id"] in (r.json()["board"].get("locked") or []), r.text[:120])
+            c.post("/api/review/start")
+            c.post("/api/review/note", json={"text": "remove this shot", "t0": mid(held)})
+            d = c.post("/api/review/note", json={"text": "make this part warmer", "t0": mid(held)}).json()
+            c.post("/api/review/apply", json={})
+            d = settle(c)
+            by_text = {n["text"]: n for n in d["review"]["notes"]}
+            its_now = c.get("/api/session").json()["timeline"]["items"]
+            check("a note that would cut into it is refused by the board, and says the scene is locked",
+                  by_text["remove this shot"]["state"] == "skipped" and "locked" in by_text["remove this shot"]["reason"]
+                  and held["key"] in [it["key"] for it in its_now], by_text["remove this shot"]["reason"])
+            check("its colour is not what the lock holds: the lean lands",
+                  by_text["make this part warmer"]["state"] == "applied" and next(it for it in its_now if it["key"] == held["key"]).get("mood", {}).get("r", 1) > 1)
+            c.post("/api/review/done")
+            c.post("/api/ops", json={"ops": [{"op": "lock_scene", "beat": held["beat_id"], "on": False}], "label": "unlock"})
+            c.post("/api/ops", json={"ops": [{"op": "set_mood", "beat": held["beat_id"]}], "label": "as the look has it"})
+
             print("a lean said while watching")
             c.post("/api/review/start")
             cur = shots(c)

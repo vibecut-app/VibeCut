@@ -2459,7 +2459,12 @@ def api_review_apply(req: ReviewApplyReq | None = None) -> dict:
                 if ops:
                     t = SESSION.add({"kind": "direct", "text": REVIEW_TEXT + n["text"][:80], "ops": ops, "reply": said},
                                     CATALOG["cat"], _make_proposals)
-                    n["state"], n["turn"], n["reply"] = "applied", t.id, said
+                    if t.skipped and len(t.skipped) >= len(ops):
+                        # the board refused it (a scene she locked stays as she left it): said, not claimed
+                        n["state"], n["turn"] = "skipped", t.id
+                        n["reason"] = t.skipped[0][:1].upper() + t.skipped[0][1:] + "."
+                    else:
+                        n["state"], n["turn"], n["reply"] = "applied", t.id, said
                 else:
                     n["state"], n["reason"] = "skipped", said
                 return
@@ -2501,7 +2506,11 @@ def api_review_apply(req: ReviewApplyReq | None = None) -> dict:
                 return
             t = SESSION.add({"kind": "chat", "text": REVIEW_TEXT + n["text"], "ops": ops, "reply": ans.get("reply", ""),
                              "cost": cost}, CATALOG["cat"], _make_proposals)
-            n["state"], n["turn"], n["reply"] = "applied", t.id, ans.get("reply", "")
+            if t.skipped and len(t.skipped) >= len(ops):
+                n["state"], n["turn"] = "skipped", t.id
+                n["reason"] = t.skipped[0][:1].upper() + t.skipped[0][1:] + "."
+            else:
+                n["state"], n["turn"], n["reply"] = "applied", t.id, ans.get("reply", "")
 
     def run() -> None:
         try:
