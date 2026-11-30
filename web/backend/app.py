@@ -41,6 +41,7 @@ from . import audiomix, bed, brief, captionmem, cloud, cutnotes, defaults, direc
 from .preferences import PreferenceError, Preferences
 from .workflow import GATE, Workflow, WorkflowError
 from . import graphics, mic, resources, reverse, transitions
+from . import stretch
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
@@ -1271,6 +1272,31 @@ class ChatReq(BaseModel):
     t: float | None = None
     # The box's id for this message, so Stop can find it.
     rid: str | None = None
+    # A stretch of the edit dragged on the timeline, [from, to] in edit
+    # seconds: the message is about exactly those seconds. It names seconds
+    # of one state of the edit, so it comes with that state's `version`
+    # (session.version.rev) and is refused once the edit has moved on.
+    range: list[float] | None = None
+    version: str | None = None
+
+
+def _stretch_of(rng: list[float] | None, version: str | None) -> dict | None:
+    """The stretch a request is about, mapped onto the edit as it is (under
+    LOCK), or None when it's about no stretch. Refused, in a plain sentence,
+    when the edit isn't the one the stretch was dragged on: the same seconds
+    may hold a different picture now."""
+    if rng is None:
+        return None
+    if len(rng) != 2:
+        raise HTTPException(422, "a stretch is two times: where it starts and where it ends")
+    if not SESSION.board:
+        raise HTTPException(409, "There's no video to select a stretch of yet.")
+    if version != _version()["rev"]:
+        raise HTTPException(409, stretch.STALE)
+    try:
+        return timeline.under(SESSION.board, rng[0], rng[1])
+    except timeline.RangeError as e:
+        raise HTTPException(409, str(e)) from e
 
 
 def _chat_gate(ai_ok: float | None) -> str | None:
@@ -1335,11 +1361,20 @@ def api_chat(req: ChatReq) -> dict:
             who = None
         else:
             who = _chat_gate(req.ai_ok)
+        # a stretch dragged on the timeline: refused here if the edit moved on since
+        over = _stretch_of(req.range, req.version)
         if who:
-            context, image = _target(req.t)
+            context, image = _target(req.t if over is None else (over["a"] + over["b"]) / 2)
+            if over is not None:
+                context = stretch.describe(over, cat)     # the stretch, not the one shot under its middle
             asked, asked_on = llm.prepare(msg, cat, SESSION, PREFS.for_model(), moment=context), SESSION
         else:
             out = llm.interpret_offline(msg, cat, SESSION, PREFS.for_model())
+            if over is not None and out.get("error"):
+                # said where the box is: what still works on the stretch without AI
+                out["error"] = out["error"].replace(" Timeline edits and Undo still work.", "") + (
+                    f" The stretch {stretch.name(over)} is still selected: Speed, Effects, Colour and a caption "
+                    "on the right change just those seconds.")
     if who:
         rid = req.rid or ""
         try:
@@ -1361,6 +1396,13 @@ def api_chat(req: ChatReq) -> dict:
             return {**_session(), "stopped": True, "stop_cost": cost}
         if who and asked_on is not SESSION:
             raise HTTPException(409, "Another video was opened while the AI answered, so nothing was changed.")
+        if over is not None and req.version != _version()["rev"]:
+            # the edit moved on while it thought: its answer was about seconds that may hold something else now
+            if cost:
+                _save()
+            raise HTTPException(409, "Your edit changed while the AI was answering, so nothing was changed: the "
+                                     "stretch you selected may not be the same seconds any more. Select it again."
+                                     + (f" That answer cost {_cents(cost)}." if cost else ""))
         direction = out.get("direction")
         if direction is not None:
             direction = {**direction, "text": msg}
@@ -1373,18 +1415,33 @@ def api_chat(req: ChatReq) -> dict:
             if style:
                 direction["style"] = style
         ops = out.get("ops", [])
-        if req.t is not None:
+        if req.t is not None or over is not None:
             ops = [o for o in ops if o.get("op") != "choose_option"]   # about a moment of this edit, never a new one
         ops = llm.expand(ops, SESSION.board, CATALOG["cat"], SESSION.proposals)
-        SESSION.add({"kind": "chat", "text": msg, "ops": ops,
-                     "reply": out.get("reply", ""), "question": out.get("question"),
-                     "choices": out.get("choices", []) if out.get("question") else [],
-                     "direction": direction, "cost": cost}, CATALOG["cat"], _make_proposals)
+        said = out.get("reply", "")
+        if over is not None and out.get("stretch"):
+            # the change on the stretch itself: cuts at its two ends, then the ordinary ops on what is
+            # between (stretch.py). First, so the model's other ops find the shots by the ids it read.
+            try:
+                ops = stretch.ops(SESSION.board, cat, SESSION.proposals, over["a"], over["b"], out["stretch"]) + ops
+            except timeline.RangeError as e:
+                said = f"{said} {e}".strip()
+        was = SESSION.board
+        turn = SESSION.add({"kind": "chat", "text": msg, "ops": ops,
+                            "reply": said, "question": out.get("question"),
+                            "choices": out.get("choices", []) if out.get("question") else [],
+                            "direction": direction, "cost": cost}, CATALOG["cat"], _make_proposals)
+        if over is not None and ops:
+            # what it did outside the stretch, read off the boards, never off what the model says it did
+            turn.reply = " ".join([turn.reply, *stretch.reach(was, SESSION.board, over["a"], over["b"])]).strip()
         landed = (SESSION.board or {}).get("overlay_style") or {}
         for o in ops:   # a caption look asked for in words follows the creator too, once it is on the edit
             picks = {f"caption_{k}": o[k] for k in ("template", "enter") if k in o and landed.get(k, "-") == o[k]}
             if o.get("op") == "overlay_style" and SESSION.board is not None and picks:
                 defaults.note(**picks)
+        if over is not None:
+            # where that stretch is now (a new speed made it longer or shorter), for the band on the timeline
+            return {**_session(), "stretch": stretch.after(was, SESSION.board, over["a"], over["b"])}
         return _session()
 
 
@@ -3245,6 +3302,34 @@ def api_ops(req: OpsReq) -> dict:
             _from_profile(False)
             _bed_start()
         return _session()
+
+
+class RangeReq(BaseModel):
+    range: list[float]            # [from, to] in edit seconds
+    version: str | None = None    # session.version.rev the stretch was dragged on
+    # what to set between its two ends: any of stretch.FIELDS (speed, gain, mute, effect,
+    # effect_amount, brightness, contrast, saturation, reverse, mirror, stabilize), `remove`, `caption`
+    change: dict
+    label: str | None = None
+
+
+@app.post("/api/range")
+def api_range(req: RangeReq) -> dict:
+    """A change on a stretch of the edit from the app's own controls (Speed,
+    an effect, colour, a caption, Delete): cut at its two ends, change only
+    what is between, one undoable turn. No model. The same composing the chat
+    uses (stretch.py), so a stretch means the same seconds either way."""
+    with LOCK:
+        over = _stretch_of(req.range, req.version)
+        try:
+            ops = stretch.ops(SESSION.board, CATALOG["cat"], SESSION.proposals, over["a"], over["b"], req.change)
+        except timeline.RangeError as e:
+            raise HTTPException(409, str(e)) from e
+        was = SESSION.board
+        turn = SESSION.add({"kind": "direct", "text": (req.label or f"You changed {stretch.name(over)}")[:160], "ops": ops},
+                           CATALOG["cat"], _make_proposals)
+        turn.reply = " ".join(stretch.reach(was, SESSION.board, over["a"], over["b"]))
+        return {**_session(), "stretch": stretch.after(was, SESSION.board, over["a"], over["b"])}
 
 
 @app.post("/api/voice")
