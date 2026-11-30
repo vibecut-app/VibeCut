@@ -142,6 +142,54 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   sides of the before/after are drawn in CSS because every real screenshot
   shows the creator's face. The app's home (`#/`) stays bare; the page is
   linked only from the profile page ("About VibeCut"). Copy keeps to "no amateur tells", never "beautiful".
+- **The studio** (the user's redesign brief of 2026-11-30, "Immersive AI
+  Creative Studio": the talk "feels like a sequential questionnaire
+  presented through modal dialogs"). A project is one workspace with four
+  modes in the top bar where the Footage · Edit stepper was (`ModeNav` in
+  `App.tsx`: Footage, then **Story · Style · Edit · Review**). Story and Style
+  lie over the editor, which stays mounted underneath, so switching loses
+  nothing; Edit is the editor, Review the Watch screen ("Watch and tell me",
+  `Review.tsx`). **Story** (`StoryStudio.tsx`, replaces `Director.tsx`, which
+  is gone): the footage plays large (the clip of the moment, looping the
+  seconds in question until she scrubs away; play, replay, scrub, sound),
+  every scene of the day sits in a strip underneath to pick in any order
+  (the talk's own few questions are only "Suggested next"), and the
+  conversation stays beside it, rebuilt from the Director's own state so
+  leaving and coming back loses nothing. Any scene can be talked about:
+  `director.ask_for` gives a scene the talk wouldn't ask after a plain
+  question (`any:<scene>`), answered and read exactly as the others.
+  **Voice first, and honest**: one large tap-to-talk control with real
+  states (ready, allow the microphone, listening with a level meter drawn
+  from her own microphone, hearing, heard, microphone off, typing only);
+  what was heard comes back as words to check before it is sent. There is no
+  live model and none is pretended. **The story so far** replaces the
+  "Here's what I heard" dialog: scene cards with the real thumbnails, what
+  each is for and who said so (`director.moments`: `by` = `you` / `read`
+  from her free words until she confirms / `vibecut` = only suggested from
+  the footage), about how long each gets (`share`, the picker's square-root
+  quota, a highlight doubled, a left-out scene none), her line on screen,
+  and the picks Make uses (frame, look, In your style, Cut it like, music;
+  the sound and caption words from `app._direction_words` on the setup
+  data). Her hand on a scene is `POST /api/director/scenes/{id} {emphasis,
+  line}` (`director.mark`: kept as hers, `read: you`). **Make the first cut**
+  is in the workspace at any time and runs with no dialog between; the two
+  picks dialog (`Setup.tsx`) stays as "More choices" and is where an edit
+  planned by AI shows its price, so with the AI switch on the button opens
+  it. What costs or leaves the computer is one click away under the
+  composer, not in the way. **The palette**: `.studio` on `<html>`
+  (`index.html`, `index.css`): canvas #161619, raised #222228, text #F5F3FA,
+  secondary #B1B0B9, accent #C7B5FF, and the system sans for the interface
+  (`--font-serif` points at it). This reverses the recorded "Bright UI,
+  serif buttons"; it is one class, and taking it off brings the paper theme
+  back untouched. `tests/test_studio.py`;
+  `design/eval/2026-11-30-studio-*.jpg` (synthetic clips). Not built from
+  the brief, each said in `design/specs/story-director.md` part three: a
+  conversation that adapts (needs a model; decision 5), real-time voice
+  (decision 8), reordering / renaming / replacing footage in the proposal
+  (the lockable Scenes storyboard is on `claude/lucid-chaplygin-c76e13`),
+  the Style mode's reference frames and previews on her own footage, a
+  redesigned Review, a narrow layout. Not tried on real footage or with a
+  real microphone (the Browser pane blocks it).
 - **Your style** (the brief's "Creative DNA", `design/specs/story-director.md`
   plan item 3; 2026-11-30; `web/backend/dna.py`, `dna_api.py`, `/api/dna`,
   `YourStyle.tsx`, route `#/style`, reached from the profile page's card and

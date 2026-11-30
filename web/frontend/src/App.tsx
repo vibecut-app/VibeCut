@@ -24,7 +24,8 @@ import type { OverlayEdit } from './components/OverlayCanvas'
 import { Menu, SwapPicker, type MenuItem } from './components/Menus'
 import { Music } from './components/Music'
 import { SongPicker } from './components/SongPicker'
-import { Director } from './components/Director'
+import { StoryStudio } from './components/StoryStudio'
+import { YourStyle } from './components/YourStyle'
 import { Review } from './components/Review'
 import type { ClassifyReq } from './components/Remember'
 import { Resources, type SaveWhy } from './components/Resources'
@@ -450,6 +451,10 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
   // the footage before the two picks. Once it is done (or "Surprise me" was
   // picked) the picks open straight away; the name menu reopens the talk.
   const [directing, setDirecting] = useState(false)
+  // The studio's modes (the redesign of 2026-11-30): Story (StoryStudio, the talk and the story proposal), Style
+  // (YourStyle), Edit (the editor) and Review (the made video, watched). One workspace, one project state: Story and
+  // Style lie over the editor, which stays as it was underneath, so switching loses nothing.
+  const [styling, setStyling] = useState(false)
   // Watch and tell me (Review.tsx; the brief's Live Director, its part that needs no live model):
   // the video plays, notes are taken about what is on screen, the queue is applied at the end
   const [reviewing, setReviewing] = useState(false)
@@ -465,8 +470,9 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
   }
   const startQuestions = () => {
     if (asking || autoBrief.current || setup || directing || frontDoor.current || remixing) return
-    if (!session?.director?.done) { setDirecting(true); return }
-    openSetup()
+    transport.stop()
+    setStyling(false)
+    setDirecting(true)       // the Story workspace: the talk, the proposal, and Make from there
   }
   // Make my video (2026-10-17): the one pipeline runs as a job; the dialog
   // shows where it is; when it lands the edit opens in Frames and plays.
@@ -497,7 +503,8 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
     api.makeEstimate().then((e) => live && setEstimate(e), (e) => live && note((e as Error).message))
     return () => { live = false }
   }, [!!setup, ai?.on]) // eslint-disable-line react-hooks/exhaustive-deps
-  const makeIt = async (format: string, look: string, music: boolean = true, vibe: string | null = null, aiCost: number | null = null, dna: string | null = null) => {
+  const makeIt = async (format: string, look: string, music: boolean = true, vibe: string | null = null, aiCost: number | null = null, dna: string | null = null,
+                        tell?: (job: MakeJob) => void) => {
     if (autoBrief.current) return
     autoBrief.current = true
     setSetup((x) => x && { ...x, busy: true })
@@ -505,15 +512,19 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
       // the price the button showed goes with it; without one the rules make the edit, free
       let job = await api.make({ format, look, music, vibe, dna, ai_ok: aiCost })
       setSetup((x) => x && { ...x, progress: job })
+      tell?.(job)
       while (job.stage !== 'done' && job.stage !== 'error') {
         await new Promise((r) => window.setTimeout(r, 700))
         job = await api.makeStatus(job.id)
         setSetup((x) => x && { ...x, progress: job })
+        tell?.(job)
       }
       if (job.stage === 'error') throw new Error(job.error ?? 'Making the video failed')
       playOnLand.current = true
       setSession(await api.session())
       setSetup(null)
+      setDirecting(false)      // made: on to Review, where the video plays
+      setStyling(false)
       setWatching(true)
       setLevel('frames')
     } catch (e) {
@@ -1679,14 +1690,21 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
 
   const storyStage = shown === 'story' && !talkOpen
   const framesView = storyStage && level === 'frames'
+  const mode: Mode = directing ? 'story' : styling ? 'style' : storyStage ? (framesView && watching ? 'review' : 'edit') : 'footage'
+  const goMode = (m: Mode) => {
+    transport.stop()
+    setMenu(null)
+    setDirecting(m === 'story')
+    setStyling(m === 'style')
+    if (m === 'footage') showStep('footage')
+    if (m === 'edit' || m === 'review') { setPeek(null); setLevel('frames'); setWatching(m === 'review') }
+  }
   const cols = framesView ? 'grid-cols-[minmax(0,1fr)]'
     : storyStage ? (narrow ? 'grid-cols-[minmax(0,1fr)]' : 'grid-cols-[320px_minmax(0,1fr)_420px]')
       : narrow || screen === 'footage' ? 'grid-cols-[minmax(0,1fr)]' : 'grid-cols-[minmax(0,1fr)_400px]'
 
   return (
     <>
-    {directing && <Director locale={voLocale} note={note} onClose={() => { setDirecting(false); refresh().catch(() => {}) }}
-                            onDone={() => { setDirecting(false); refresh().catch(() => {}); openSetup() }} />}
     {setup && <Setup data={setup.data} busy={setup.busy} progress={setup.progress} onDone={makeIt} onCancel={() => { if (!setup.busy) setSetup(null) }}
                      told={session?.director?.facts ? session.director.facts + (session.director.story ? 1 : 0) : session?.director?.story ? 1 : 0}
                      ai={ai} estimate={estimate} onAI={toggleAI}
@@ -1717,11 +1735,11 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                 { label: 'Look at your footage again', hint: 'Every clip, kept and left out', disabled: !framesView, onClick: () => showStep('footage') },
                 { label: 'Make my video again…', hint: 'The two picks (and AI, if on), then a fresh edit; Undo brings this one back', disabled: !clips.length || !session?.board, onClick: () => { transport.stop(); startQuestions() } },
                 { label: 'Save as my recipe…', hint: 'Cut and dress your next video like this one', disabled: !session?.board, onClick: () => setSavingRecipe(true) },
-                { label: 'Your style…', hint: 'What VibeCut knows about your videos: say yes or no to each', onClick: () => { transport.stop(); go({ kind: 'style' }) } },
+                { label: 'Your style…', hint: 'What VibeCut knows about your videos: say yes or no to each', onClick: () => goMode('style') },
                 { label: 'Other stories…', hint: 'The same clips told another way', disabled: !session?.proposals || !session?.board || shown !== 'story', onClick: () => { transport.stop(); setOthersOpen(true); setLevel('story') } },
                 { label: 'Feel like a video you love…', hint: 'Its pace, cuts and colour, never its frames', disabled: !clips.length || shown !== 'story', onClick: () => { transport.stop(); setMenu(null); setReferencing(true) } },
                 { label: 'Talking to camera…', hint: caps.speech ? 'Transcribe on this Mac, cut pauses and retakes' : 'Needs macOS 26 with the Xcode command-line tools', disabled: !caps.speech || !clips.length, onClick: openTalk },
-                { label: 'Talk it through…', hint: session?.director?.facts || session?.director?.story ? 'What you told me about this footage, and what it changes' : 'Tell me what happened, or let me ask about a few moments', disabled: !clips.length, onClick: () => setDirecting(true) },
+                { label: 'Talk it through…', hint: session?.director?.facts || session?.director?.story ? 'What you told me about this footage, and what it changes' : 'Tell me what happened, or let me ask about a few moments', disabled: !clips.length, onClick: () => goMode('story') },
                 { label: 'Add a voiceover…', hint: caps.speech ? 'Your narration sets the time, heard on this Mac' : 'Subtitles or a script; hearing a recording needs macOS 26', disabled: !session?.board, onClick: openVoiceover },
                 { label: 'Build a short from reference reels…', hint: caps.links ? 'Their pace and length, your clips, free music' : 'Links need yt-dlp; files work', disabled: !clips.length, onClick: openRemix },
                 { label: 'All your videos', onClick: () => go({ kind: 'projects' }) },
@@ -1733,7 +1751,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
         {importing && <span className="hidden truncate font-serif text-[15px] text-accent md:inline" title={importing.text}>reading clips…</span>}
 
         <div className="flex-1" />
-        {!framesView && <Stepper current={shown} derived={stage} done={done} onGo={showStep} compact={narrow} />}
+        <ModeNav mode={mode} can={{ footage: true, story: clips.length > 0, style: true, edit: !!session?.board, review: !!session?.board }} onGo={goMode} compact={narrow} />
         <div className="flex-1" />
 
         {narrow && storyStage && !framesView && <Button size="sm" onClick={() => setChatOpen((o) => !o)} aria-pressed={chatOpen}>Chat</Button>}
@@ -1759,6 +1777,13 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
       </header>
 
       <div className={cx('relative grid min-h-0', cols)}>
+        {directing && (
+          <div className="absolute inset-0 z-40 bg-ink">
+            <StoryStudio locale={voLocale} ai={ai} made={!!session?.board} note={note} onMore={openSetup}
+                         onMake={(p, tell) => makeIt(p.format, p.look, p.music, p.vibe, null, p.style, tell)} />
+          </div>
+        )}
+        {styling && <div className="absolute inset-0 z-40 bg-ink"><YourStyle embedded onClose={() => setStyling(false)} /></div>}
         {storyStage && !framesView && (narrow ? (chatOpen && (
           <div className="absolute inset-y-0 left-0 z-30 w-[min(360px,90vw)] shadow-2xl shadow-black/60" onKeyDown={(e) => { if (e.key === 'Escape') setChatOpen(false) }}>{chat}</div>
         )) : chat)}
@@ -1976,27 +2001,28 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
 // Footage · Edit (sarah 2026-10-07: the style questions, the rough trim and the
 // story choice all run on their own). The current one is lit; passed ones
 // can be looked at again; the ones ahead say what will happen there.
-function Stepper({ current, derived, done, onGo, compact }: {
-  current: Stage; derived: Stage; done: Stage[]; onGo: (s: Stage) => void; compact: boolean
-}) {
+type Mode = 'footage' | 'story' | 'style' | 'edit' | 'review'
+const MODES: { id: Mode; label: string; hint: string }[] = [
+  { id: 'footage', label: 'Footage', hint: 'Every clip, kept and left out' },
+  { id: 'story', label: 'Story', hint: 'Look through the footage together, say what happened, see the story take shape' },
+  { id: 'style', label: 'Style', hint: 'What your videos look and sound like: say yes or no to each thing' },
+  { id: 'edit', label: 'Edit', hint: 'Every shot, caption, cut and sound' },
+  { id: 'review', label: 'Review', hint: 'Watch the video and say what should change' },
+]
+
+/** The studio's four modes, with the footage they are all made from in front: one workspace, switched in place. */
+function ModeNav({ mode, can, onGo, compact }: { mode: Mode; can: Record<Mode, boolean>; onGo: (m: Mode) => void; compact: boolean }) {
   return (
-    <nav aria-label="Steps" className="flex items-center rounded-lg border border-line bg-panel p-0.5">
-      {STAGES.filter((s) => s.id === 'footage' || s.id === 'story').map((s, i) => {
-        const passed = done.includes(s.id) && s.id !== derived
-        const can = done.includes(s.id)
-        // the style and trim steps run on their own now: they count as Footage
-        const cur = s.id === (current === 'story' ? 'story' : 'footage')
-        return (
-          <button key={s.id} type="button" disabled={!can} onClick={() => onGo(s.id)} aria-current={cur ? 'step' : undefined}
-                  title={s.hint}
-                  className={cx('flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[12px] disabled:cursor-default',
-                    cur ? 'bg-zinc-700 text-zinc-100' : can ? 'text-zinc-300 hover:bg-raised' : 'text-zinc-600')}>
-            <span className={cx('grid size-4 place-items-center rounded-full text-[9px] font-semibold',
-              cur ? 'bg-accent text-accent-ink' : passed ? 'bg-emerald-400/20 text-emerald-300' : 'bg-zinc-800 text-zinc-500')}>{passed ? '✓' : i + 1}</span>
-            {(!compact || cur) && <span>{s.label}</span>}
-          </button>
-        )
-      })}
+    <nav aria-label="Studio" className="flex items-center gap-0.5 rounded-xl bg-panel p-1">
+      {MODES.map((m) => (
+        <button key={m.id} type="button" disabled={!can[m.id]} onClick={() => onGo(m.id)} aria-current={mode === m.id ? 'page' : undefined}
+                title={can[m.id] ? m.hint : m.id === 'story' ? 'Add clips first' : 'Make your video first'}
+                className={cx('rounded-lg px-3 py-1.5 text-[13px] font-medium transition-colors disabled:cursor-default',
+                  mode === m.id ? 'bg-raised text-zinc-100' : can[m.id] ? 'text-zinc-400 hover:text-zinc-100' : 'text-zinc-600',
+                  compact && mode !== m.id && m.id === 'footage' && 'hidden', m.id === 'footage' && 'mr-1')}>
+          {m.label}
+        </button>
+      ))}
     </nav>
   )
 }

@@ -21,6 +21,15 @@ export type DirectorAsk = {
   state: 'open' | 'answered' | 'skipped'; fact: string | null
   follow: string | null     // with AI: one more thing it asked about her answer, waiting for her
 }
+// Every scene as something to look at and talk about (director.moments): the talk's own questions and any scene
+// she picks herself, with what it is for in the video and who said so
+export type DirectorMoment = DirectorAsk & {
+  n: number; seconds: number; labels: string[]; clips: number
+  recommended: boolean                 // one of the few the talk would ask about by itself
+  emphasis: 'highlight' | 'leave_out' | 'quiet' | 'say' | null
+  purpose: string; by: 'you' | 'read' | 'vibecut'   // confirmed by her / read from her free words / only suggested from the footage
+  said: string; line: string; voice: boolean; share: number
+}
 export type DirectorVoice = { seconds: number; use: boolean; audio: string }
 export type DirectorFact = {
   id: string; ask: string | null; scene: string; title: string; time: string; text: string; chip: string | null
@@ -33,7 +42,7 @@ export type DirectorFact = {
 export type DirectorData = {
   opening: string; mode: 'tell' | 'talk' | 'surprise' | null; done: boolean
   scenes: { id: string; n: number; title: string; place: string | null; time: string; seconds: number; labels: string[]; thumb: string; clips: number }[]
-  asks: DirectorAsk[]; facts: DirectorFact[]
+  asks: DirectorAsk[]; moments: DirectorMoment[]; facts: DirectorFact[]
   story: { text: string; said: 'typed' | 'spoken'; voice: DirectorVoice | null } | null
   will: string[]          // what Make will do with it, in plain words
   can_hear: boolean; ai: boolean; made: boolean
@@ -235,6 +244,8 @@ export const api = {
   directorFollow: (ask: string, text: string) => j<DirectorData>(post('/api/director/follow', { ask, text })),
   // ask: the question answered; null = the story of the whole video. audio: a recording just read back and confirmed
   directorAnswer: (req: { ask: string | null; text?: string; chip?: string | null; audio?: string | null }) => j<DirectorData>(post('/api/director/answer', req)),
+  directorScene: (scene: string, req: { emphasis?: 'highlight' | 'leave_out' | 'quiet' | 'say' | 'usual'; line?: string }) =>
+    j<DirectorData>(post(`/api/director/scenes/${scene}`, req)),
   directorSkip: (ask: string) => j<DirectorData>(post('/api/director/skip', { ask })),
   directorFact: (id: string, req: { text?: string; means?: Record<string, unknown>; use_voice?: boolean; line?: string }) => j<DirectorData>(post(`/api/director/facts/${id}`, req)),
   directorDrop: (id: string) => j<DirectorData>(fetch(`/api/director/facts/${id}`, { method: 'DELETE' })),

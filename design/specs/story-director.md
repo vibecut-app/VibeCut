@@ -407,3 +407,59 @@ is applied. The microphone in a real browser is untried (the Browser pane
 blocks it). With the video's sound playing, an open room may put some of
 it in a spoken note; push to talk and lowering the sound are the only
 guards. The AI path has only met stand-in answers. The rules read English.
+
+---
+
+# Part three: the studio (the redesign brief, 2026-11-30)
+
+The user's third brief the same day: "VibeCut UI/UX Redesign — Immersive AI
+Creative Studio". The talk about the footage "feels like a sequential
+questionnaire presented through modal dialogs"; it should be a persistent,
+video-first workspace, with four modes over one project.
+
+## 10. What was built
+
+- **Four modes, one workspace** (Story · Style · Edit · Review, with Footage
+  in front), in the top bar. Story and Style lie over the editor, which
+  stays as it was underneath.
+- **Story** (`StoryStudio.tsx`; `Director.tsx` is gone): large footage,
+  a persistent conversation, a strip of every scene to pick freely, voice
+  as the first way in with real states, and the first cut from the
+  workspace at any time with no dialog in between.
+- **The story so far**: scene cards made of her footage, each with what it
+  is for, who said so (her / read from her words / only suggested), about
+  how long it gets, and her line on screen; editable by hand
+  (`/api/director/scenes/{id}`) or by talking. It replaces the "Here's what
+  I heard" dialog.
+- **Any scene can be talked about**, not only the few the talk picks.
+- **The studio palette and a sans interface face**, as one class.
+
+**Verified**: `tests/test_studio.py` (each claim against a control, and a
+Make that follows a hand-marked proposal); the four modes, the talk, the
+proposal and a first cut walked through in the app on a scratch cache with
+synthetic clips (`design/eval/2026-11-30-studio-*.jpg`).
+
+## 11. What the brief asks for that is not here, and why
+
+| Brief | State | Why |
+| --- | --- | --- |
+| A director that adapts its questions and follows up freely (2) | Part | the questions come from measurements; with AI agreed it reads an answer and may ask one more thing. A free conversation is decision 5 (a paid model per turn) |
+| Real-time talk while watching (3) | No | decision 8: a live model, frames and microphone streamed off the computer. Tap to talk, heard here, read back as words, is what exists; nothing live is pretended |
+| Reorder, rename, replace footage, pick clips in the proposal (5) | Part | purpose, leave out, the line and preview are there. Make cuts the day in order and has no input for another order; the lockable Scenes storyboard (after Make) is on `claude/lucid-chaplygin-c76e13`, not merged here |
+| Typography and illustration suggestions (4) | Part | the caption style that will be used is said; illustrations would be generated (decision 2 / 6) |
+| Style mode: reference frames, font, caption and motion previews, before / after on her footage (7) | Part | Your style as built (swatches, traits, mixing, named styles); a reel keeps numbers only, so it has no frames; previews on her own footage are not built |
+| Review: markers, an edit queue, before / after (8) | Part | Review is the Watch screen with "Watch and tell me" as built in part two; not redesigned |
+| Edit: time-range selection (6) | Elsewhere | `claude/objective-morse-a3f16e`, not merged here |
+| A narrow / phone layout for Story (9) | No | two columns, desktop first |
+| Inter or Geist (9) | Part | the system sans is used: bundling a face means installing or downloading one, which wants a yes |
+
+## 12. Decisions this crosses
+
+10. **The palette and the type.** `CLAUDE.team.md` records "Bright UI" and
+    the heading serif for buttons and hints as sarah's. The brief asks for
+    a dark studio and a sans interface. It is done as one class on `<html>`
+    so either can stand; which one ships is the owner's call.
+11. **Which branch is the product.** The four modes sit over pieces that
+    live on different branches (Scenes, time-range selection, versions,
+    the rendered-file check). They need merging into one before the modes
+    can show them.

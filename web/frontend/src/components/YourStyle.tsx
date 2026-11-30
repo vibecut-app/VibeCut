@@ -24,7 +24,11 @@ const STATUS_WHY: Record<string, string> = {
   yours: 'You saved it, confirmed it, or did it on more than one video.',
 }
 
-export function YourStyle({ onClose }: { onClose: () => void }) {
+export function YourStyle({ onClose, embedded }: {
+  onClose: () => void
+  /** inside the studio (the Style mode): the studio's own bar is above it, so it brings none */
+  embedded?: boolean
+}) {
   const [page, setPage] = useState<StylePage | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
@@ -52,13 +56,15 @@ export function YourStyle({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="flex h-full flex-col overflow-hidden bg-ink">
-      <header className="flex h-12 shrink-0 items-center gap-3 border-b border-line bg-ink px-4">
-        <Button variant="ghost" size="sm" onClick={onClose}>← Back</Button>
-        <Wordmark />
-        <span className="text-[13px] text-zinc-400">/ Your style</span>
-        <div className="flex-1" />
-        <span className="hidden text-[11px] text-muted sm:inline" aria-live="polite">{said || 'Kept on this computer'}</span>
-      </header>
+      {!embedded && (
+        <header className="flex h-12 shrink-0 items-center gap-3 border-b border-line bg-ink px-4">
+          <Button variant="ghost" size="sm" onClick={onClose}>← Back</Button>
+          <Wordmark />
+          <span className="text-[13px] text-zinc-400">/ Your style</span>
+          <div className="flex-1" />
+          <span className="hidden text-[11px] text-muted sm:inline" aria-live="polite">{said || 'Kept on this computer'}</span>
+        </header>
+      )}
 
       <main className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto max-w-[860px] space-y-8 px-6 py-8">
@@ -69,6 +75,7 @@ export function YourStyle({ onClose }: { onClose: () => void }) {
               What a reel showed once is not used until you say yes. Say no to anything and it stops, and isn’t offered again.
             </p>
           </div>
+          {embedded && said && <Notice tone="ok">{said}</Notice>}
           {error && <Notice tone="bad">{error}</Notice>}
           {!page && !error && <p className="text-[13px] text-muted">Looking…</p>}
 

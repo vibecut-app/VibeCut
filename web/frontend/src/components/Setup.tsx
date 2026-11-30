@@ -25,6 +25,8 @@ export type SetupData = {
   formats: { key: string; label: string; seconds: number }[]
   look: string; looks: { id: string; name: string; line: string; font: string; palette: string[]; status: string }[]
   about: string
+  // what the story proposal says before the video is made (app._direction_words): read from the footage or past picks
+  direction?: { title: string; pace: string; pace_why: string | null; music: string; moods: string[]; captions: string; lines: string }
 }
 
 const GLYPH: Record<string, string> = { short: 'h-7 w-4', tall: 'h-7 w-4', wide: 'h-4 w-7' }

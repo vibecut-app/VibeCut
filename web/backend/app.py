@@ -1564,6 +1564,24 @@ def _want() -> str | None:
     return ((pr.brief or {}).get("style") or {}).get("format") if pr else None
 
 
+def _direction_words(about: str, remembered: dict) -> dict:
+    """What the story proposal says about the video's title, sound and
+    captions before it is made: each read from the footage or from what the
+    creator picked before, in the words Make will act on. Nothing invented."""
+    feel = tempo.read(list(CLIPS.values()), cut.for_story(PLAN["plan"]))
+    mine = defaults.get() if defaults.asked() == "made" else {}
+    pace = mine.get("pace") if mine.get("pace") in tempo.NAMES else feel["pace"]
+    lo, hi = bed.PACE_BPM.get(pace, bed.PACE_BPM["balanced"])
+    tpl = remembered.get("caption_template")
+    return {"title": (about or "").split(",")[0].strip()[:40] or "My video",
+            "pace": tempo.NAMES.get(pace, "Steady cuts"), "pace_why": feel.get("why") if pace == feel["pace"] else "As in your profile.",
+            "music": f"around {lo:.0f}–{hi:.0f} beats a minute", "moods": list(bed.MOODS.get(pace, bed.MOODS["balanced"])[:3]),
+            "captions": (f"{overlays.TEMPLATES[tpl]} captions, as last time" if tpl in overlays.TEMPLATES
+                         else "No captions, as in your profile" if remembered.get("captions") == "off"
+                         else "Soft captions: small, lowercase, low on the left"),
+            "lines": "A line per part of the day, from what you said or where you were. No model writes them."}
+
+
 @app.get("/api/brief/setup")
 def api_brief_setup() -> dict:
     """What the up-front popup shows: the frame the footage suggests, the
@@ -1589,7 +1607,7 @@ def api_brief_setup() -> dict:
                 "vibes": vs, "vibe": remembered.get("vibe") if any(v["id"] == remembered.get("vibe") for v in vs) else None,
                 # "In your style" (dna.py): a named style, or everything said yes to so far
                 "styles": mine, "style": remembered.get("dna") if any(s["id"] == remembered.get("dna") for s in mine) else None,
-                "looks": looks.public(), "about": about}
+                "looks": looks.public(), "about": about, "direction": _direction_words(about, remembered)}
 
 
 class PostToReq(BaseModel):
@@ -1710,10 +1728,38 @@ def _director_public(st: dict) -> dict:
 
 
 def _director_ask(scs: list, ask_id: str) -> dict:
-    q = next((a for a in director.asks(scs) if a["id"] == ask_id), None)
+    q = director.ask_by_id(scs, ask_id)     # one of the talk's own questions, or any scene she picked herself
     if q is None:
         raise HTTPException(404, "That question isn't about this footage any more.")
     return q
+
+
+class DirectorSceneReq(BaseModel):
+    emphasis: str | None = None   # "highlight" | "leave_out" | "quiet" | "say" | "usual": what the scene is for
+    line: str | None = None       # the line that goes on screen there, as typed
+
+
+@app.post("/api/director/scenes/{sid}")
+def api_director_scene(sid: str, req: DirectorSceneReq) -> dict:
+    """Her own hand on one scene of the story proposal: what it is for, and
+    the line on screen there. No question is answered and no model reads
+    it; it is kept as hers and Make follows it like anything she said."""
+    means = None
+    if req.emphasis is not None:
+        table = {"highlight": {"highlight": True}, "leave_out": {"leave_out": True}, "quiet": {"ending": "quiet"},
+                 "say": {"ending": "say"}, "usual": {}}
+        if req.emphasis not in table:
+            raise HTTPException(422, "a scene is the highlight, left out, a quiet ending, or just part of the day")
+        means = table[req.emphasis]
+    with LOCK:
+        st, scs, _shots = _director_now()
+        q = director.ask_for(scs, sid)
+        if q is None:
+            raise HTTPException(404, "That scene isn't in this footage any more.")
+        if means and means.get("ending") and sid != scs[-1]["id"]:
+            raise HTTPException(422, "Only the last scene can be the ending.")
+        director.mark(st, q, means, req.line)
+        return _director_public(st)
 
 
 @app.get("/api/director")
@@ -1767,7 +1813,7 @@ def _director_read(pr, fid: str, ask_id: str) -> str | None:
             return None
         st, scs, _shots = _director_now()
         f = next((x for x in st["facts"] if x["id"] == fid), None)
-        q = next((a for a in director.asks(scs) if a["id"] == ask_id), None)
+        q = director.ask_by_id(scs, ask_id)
         if f is None or q is None or not director.said_of(f) or st.get("ai") is None:
             return None
         if not director.can_spend(st, len(director.asks(scs))):
