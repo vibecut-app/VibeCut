@@ -164,9 +164,13 @@ decision, so it is left to the owner (section 9).
 
 ## 7. Time-range editing against a real model
 
-Not done. `OPENAI_API_KEY` is present in this shell, but the team rule
-(`CLAUDE.team.md`) is that no paid model is called without the owner being
-told the cost and saying yes. What exists instead:
+Not done. It was tried once, on 2026-11-30, after the cost was stated and a
+yes was given in the session: the `OPENAI_API_KEY` in this shell has no
+credit left ("You have no credits remaining"), so OpenAI answered none of the
+eight messages and $0.00 was spent. There is no Anthropic key on this Mac.
+The script now stops at the first such refusal and reports the cases as not
+run, not as failed. So the state is unchanged: no model has answered a
+stretch. What exists:
 
 - `design/eval/time_range_live.py`. A dry run by default (prints the eight
   messages and their price, sends nothing). `--stand-in` runs the harness

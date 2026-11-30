@@ -207,6 +207,13 @@ def run(args) -> int:
                 s.toggle(t.id, cat, MK)
                 row["undo"] = undone and any(x[3] != 1.0 for x in shown(s.board))
         except HTTPException as e:
+            if e.status_code == 502:
+                # the provider never answered (no credit, a rejected key, no connection): nothing was learnt
+                # about the model, so this is not a failed case, and asking seven more times won't help
+                down = str(e.detail)
+                print(f"  STOP  {c['id']}: the model didn't answer: {down[:200]}")
+                results.append({**row, "not_run": down[:200]})
+                break
             row.update(ok=False, got=f"refused: {e.detail}")
         results.append(row)
         print(f"  {'PASS' if row.get('ok') else 'FAIL'}  {c['id']}: {row.get('got')}" + (f"  [{row['cost'] * 100:.1f}¢]" if row.get("cost") else ""))
@@ -224,12 +231,18 @@ def run(args) -> int:
     results.append({"case": "stale", "ok": stale})
     print(f"  {'PASS' if stale else 'FAIL'}  stale: a stretch from another state of the edit is refused, nothing sent")
     # schema: at least one answer came back parsed, with `stretch` in it
-    answered = [r for r in results if r.get("ok") is not None and "refused" not in str(r.get("got"))]
-    print(f"  {'PASS' if answered else 'FAIL'}  schema: {len(answered)} answers came back in the schema" + (" (played, not a provider's)" if args.stand_in else ""))
+    answered = [r for r in results if "reply" in r]       # a turn landed: the answer parsed in the schema
+    down = next((r["not_run"] for r in results if r.get("not_run")), None)
+    if answered or not down:
+        print(f"  {'PASS' if answered else 'FAIL'}  schema: {len(answered)} answers came back in the schema" + (" (played, not a provider's)" if args.stand_in else ""))
 
     bad = [r["case"] for r in results if r.get("ok") is False or r.get("undo") is False]
+    ran = [r for r in results if not r.get("not_run")]
     print()
-    print(f"{'Played replies' if args.stand_in else who}: {len(results) - len(bad)} of {len(results)} as expected"
+    if down and not answered:
+        print(f"{who} did not answer, so nothing about the model was checked ({len(todo)} cases not run). ${spent:.2f} spent. Reason: {down}")
+        return 2
+    print(f"{'Played replies' if args.stand_in else who}: {len(ran) - len(bad)} of {len(ran)} as expected"
           + (f", ${spent:.2f} spent" if args.spend else "") + (f"; not as expected: {bad}" if bad else ""))
     if args.spend:
         out = Path(__file__).parent / f"time-range-live-{time.strftime('%Y-%m-%d')}.json"
