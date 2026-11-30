@@ -149,6 +149,13 @@ export type StylePage = {
 export type RecipeDraft = { name: string; words: string[]; names: string[] }
 export type VibeJob = { id: string; stage: 'learning' | 'done' | 'error'; lines: string[]; error: string | null; done: number; total: number; vibe: string | null; elapsed: number }
 
+// templates.py: a video followed shot for shot with the creator's clips
+export type Template = { id: string; name: string; seconds: number; shots: number; flashes: number; framed: number
+  frame: 'wide' | 'tall'; song: boolean; allowed: boolean }
+export type TemplateJob = { id: string; template: string; stage: 'filling' | 'rendering' | 'done' | 'error'; done: number
+  error: string | null; elapsed: number
+  result: { path: string; seconds: number; shots: number; song: boolean; framed: number; template: string } | null }
+
 export type MakeJob = { id: string; stage: string; line: string; done: number; total: number; error: string | null; elapsed: number }
 
 export type RemixJob = {
@@ -258,6 +265,10 @@ export const api = {
   chatEstimate: (t?: number | null) => j<ChatEstimate>(fetch(t == null ? '/api/chat/estimate' : `/api/chat/estimate?t=${t.toFixed(3)}`)),
   autoBrief: (picks?: { format: string; look: string }) => j<Session>(post('/api/brief/auto', picks ?? {})),
   setup: () => j<SetupData>(fetch('/api/brief/setup')),
+  templates: () => j<Template[]>(fetch('/api/templates')),
+  templateLearn: (req: { source: string; name: string; allowed: boolean }) => j<Template>(post('/api/templates/learn', req)),
+  templateMake: (id: string) => j<TemplateJob>(post(`/api/templates/${id}/make`, {})),
+  templateJob: (id: string) => j<TemplateJob>(fetch(`/api/templates/jobs/${id}`)),
   matchPreview: (strength = 1) => j<MatchPreview>(post('/api/match/preview', { strength })),
   match: (strength = 1) => j<Session>(post('/api/match', { strength })),
   matchClear: () => j<Session>(post('/api/match/clear', {})),

@@ -244,19 +244,30 @@ def aim_refits(job: "Job") -> str | None:
     if not todo:
         return None
     found = aim.boxes([job.clips[i] for i in {it["clip_id"] for it in todo} if i in job.clips])
+    people = aim.bodies([job.clips[i] for i in {it["clip_id"] for it in todo} if i in job.clips])
     W, H = job.size["w"], job.size["h"]
-    aimed = 0
+    aimed = detail = 0
     for it in todo:
         dw, dh = it["shown"]
         s = max(W / dw, H / dh)
         faces = found.get(it["clip_id"])
-        at = aim.aim(it, job.clips[it["clip_id"]], faces, (W / (s * dw), H / (s * dh))) if faces else None
+        c, win = job.clips[it["clip_id"]], (W / (s * dw), H / (s * dh))
+        at = (aim.aim(it, c, faces, win) if faces else None) or aim.from_bodies(it, c, people.get(it["clip_id"]), win)
+        if at:
+            aimed += 1
+        else:
+            at = aim.from_detail(it, c, win)
+            detail += bool(at)
         if at:
             it["aim"] = list(at)
-            aimed += 1
     n = len(todo)
     head = f"{n} shot{'s' * (n != 1)} filmed the other way {'are' if n != 1 else 'is'} cropped to fill the frame"
-    if not found:
+    middle = n - aimed - detail
+    if detail:
+        parts = ([f"{aimed} kept on the people in them"] if aimed else []) + [f"{detail} on what there is to see in them"] \
+            + ([f"{middle} keep the middle"] if middle else [])
+        return head + ": " + ", ".join(parts) + "."
+    if not found and not people:
         return head + ", keeping the middle (finding the people in them needs a Mac)."
     if aimed == n:
         return head + ", kept on the people in them."

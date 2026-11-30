@@ -60,7 +60,40 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   `app.REDRESS` and the picked version gets it too, inside the pick's turn
   (#47's "From your profile" needs that one line when the two meet).
   `tests/test_prefer.py`. Every threshold
-  a prior. See `taste/README.md`.
+  a prior. See `taste/README.md`. **Where to cut** (`taste/cuts.py`, sarah
+  2026-11-19 "Do the MIT learn to cut"; Learning to Cut's method, MIT,
+  method only): pros' real cut points vs the other moments of the same shot,
+  read from what a clip has at Make time (voiced intervals, laughter, the
+  once-a-second movement), never where in the shot a moment sits; ranked by
+  a conditional logit per side, tested leave-one-creator-out against the
+  busiest-second rule (`wins`). `taste.collect --only cuts` on her Mac.
+  First run (2026-11-19, 87 vlogs / 32 creators): the cut out won (56.9%
+  vs 54.6% for the better rule, +0.6 to +4.0 points), the cut in didn't;
+  so `select.window` slides the rule's window ≤ `NUDGE` 1 s to where the
+  pros cut out (`place`, only for clips with a voice reading;
+  `VIBECUT_CUTS=0` = the rule). `tests/test_cuts.py`.
+  **What editors keep of a clip** (`taste/tutorial.py`, sarah 2026-11-24
+  "build 1": "learn and imitate how humans edit"): screen recordings of
+  editors at work (`data/tutorials.csv`, 43 on YouTube / Bilibili). The
+  preview window is found, its playbacks are read, and the finished vlog is
+  matched back to them (`pairs.align`), giving each clip's kept and
+  left-out seconds and the clips dropped. A scorer of which window to keep
+  (movement / subject / edge, never position, never the rule's distance)
+  must beat the rule, the middle and chance on unseen creators; once
+  trusted, `select.window` lets it pick the part of the clip. Since
+  2026-11-29 (her "continue building this") every look at a clip is read
+  onto its clock (on its own, or the timeline played through), the report
+  says how the editors worked (looks, watching it back, the vlog's order
+  against the order clips were first played, how far Make's rule cuts in
+  from them), and `python -m taste.tutorial show` draws a session as a
+  replay (`taste/replay.py`, numbers only, the rule's window dashed beside
+  the editor's). Her first run (2026-11-29) found the host on camera as the
+  preview; since then (record version 3) a viewer is a rectangle whose
+  picture changes all at once inside a still frame, up to three viewers
+  (source + program), "away" per viewer, the host's talk trimmed off a
+  shown vlog, and a description's "final vlog" link tried as the posted
+  vlog (`collect.final_link`).
+  `tests/test_tutorial.py`.
 - `web/` — the app (FastAPI + Vite/React). Built at the user's explicit
   request despite the "no web UI" non-goal below; scope is deliberately one
   path: **Projects → Footage → (style questions) → Story → Export**, the rough trim automatic
@@ -617,6 +650,45 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   numbers, `aimView.drawBackdrop`; a test checks the two sets agree). A
   version in the other frame leaves it alone. On her day: 23 filled, 8
   over their blur, none cut. Priors.
+  **No face, still not the middle** (2026-11-29, sarah: her London Live
+  Photos turned wide were "randomly cut in the middle and not so pretty";
+  `aim.place`, `aim.from_bodies`, `aim.from_detail`, `vision/vibebody.swift`):
+  with no face to keep, someone seen from behind is kept by Vision's body
+  box (a separate helper, cached `bodyboxes.json`; a failed build only loses
+  bodies), head `BACK_HEAD_AT` 0.30 down the window, never above it; with
+  nobody in it the window goes where the index samples have the most edges
+  and colour (`interest`, `FLAT` plain = middle), only when that holds
+  `DETAIL_GAIN` more than the middle, leaning to it (`DETAIL_PULL`). Faces
+  first, then bodies, then detail; Make's fill and the other-frame version
+  alike, the note counts each. On six of her clips: the sunglasses close-up
+  and the ginkgo walk from behind kept whole where the middle cut the face /
+  head. Priors. `tests/test_aim_nobody.py`.
+  **Templates** (2026-11-30, sarah: "make this template 1 in template folder
+  in vibecut that is allowed to learn", after 26 hand-cut versions of her
+  London montage; `web/backend/templates.py`, `Templates.tsx` under "Or
+  follow a template" in the Make popup, `/api/templates`, CLI `python -m
+  web.backend.templates learn <video> --name … [--allowed]`). Not a vibe:
+  a template keeps one video's own timeline. `learn` reads every frame at
+  60 fps, 64×36 inside its black bars: cuts where the brightness histogram
+  jumps (`CUT_HIST` 0.35; movement inside a shot stayed ≤ 0.27 on Template
+  1), each moved onto the nearest hit of its song (spectral-flux onsets,
+  timed at the window's middle, within `SNAP_S` 0.08), and each stretch's
+  layout: `inset` (a picture lands while the sides keep the moving scene),
+  `page` (a picture on a plain light page), else `full`. Its song is kept
+  (`$VIBECUT_CACHE/templates/<id>/song.m4a`) only when the creator says it
+  may be used (`allowed`); never its frames. `templates/template-1.json`
+  ships the numbers of hers (35 shots in 14.3 s, 24 under 0.5 s, 2 inset,
+  2 page); its song arrives when its video is added once under the same
+  name. `fill`: held (≥ `HELD_S` 0.5 s) and framed slots take clips with
+  people (faces on ≥ `aim.MIN_SEEN` of samples), framed first then longest,
+  the rest go to the flashes; each pool in filming order; a clip comes back
+  only when there are more slots than clips, the longest first, ≥ `APART` 6
+  slots apart; an inset sits over the stretch before it, still playing on.
+  `render` (server-side like a Remix, not the board: the board's shortest
+  shot is ~0.7 s): each crop aimed by `aim.place`, insets `INSET_H` 0.86 of
+  the height right of centre (`INSET_X` 0.55), pages on 0xF4F1EC, the song
+  levelled to -14 LUFS; the file joins the project's exports (Home, Share).
+  Not editable in Frames yet. Priors from one template. `tests/test_templates.py`.
   **A teaser opening** (`make.teaser`, 2026-10-26, the user after the
   side-by-side: both references open on a reason to keep watching, Seoul
   on a "preview" of later moments; ours opened on "A day in my life" over
@@ -1153,6 +1225,45 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   scene's labels and holds — the calibration record — and `habits.derive`
   reads cut / longer as removed / held; `launchlog.summary` counts them).
   Tested in `tests/test_vlog.py` and the wide Make in `test_make.py`.
+- **The beat sheet** (`web/backend/beats.py`, 2026-11-10; sarah: Make "doesnt
+  understand how to develop films like a filmmaker, it just takes the final
+  taste and turn it into a mashed video", then Build it on "beat sheet
+  first"). A tall or wide Make plans the spine before picking a moment:
+  chapters from the day's stops (closest-filmed join first; a stop under
+  `MIN_STORY` 3 moments joins its nearest), their share of the time (one
+  peak, the chapter with the strongest moment, at the pros' ~1.9x; the
+  first ~1x; the last ~0.86x, the wind-down) and each chapter filled as a
+  setup (of its first 3 moments, the one that looks most like a place) ->
+  steps (wide -> medium -> close, then `vlog.flow` for smooth cuts; setup
+  and payoff never move) -> payoff (its strongest moment, held at least the
+  pros' payoff length) -> on the last chapter, a sign-off (someone talking
+  to the lens in its last third). The reason to watch is held back from the
+  chapters to open the video. Every ratio is read from `taste/descriptions`
+  (the AI editor's shot jobs on 87 pro vlogs, `beats.measured`; the shorts'
+  spine, read whole, the length of ours); `Pick.job` carries the job; the
+  Make reply says the plan. What a moment shows can't name its job (a
+  reader of faces / voice / motion / labels names pros' setups 11% right on
+  an unseen creator), so jobs come from position. Rules only (the Claude
+  judge re-picks old sessions, not chapters). A chapter gets no more moments
+  than its clips can give (one a clip, two from a long one) and at most
+  `SEAT_SLACK` 1.25 of its share. The taste model's order changes
+  (`tastepick` filming order / strongest last / wide first / another
+  opening) move only the steps between a chapter's setup and its payoff
+  (`_pinned`), and the plan's sheet rides through `copy_plan`; the reply
+  says only what the cut does (`beats.describe` reads the made plan).
+  What she told the Director outranks the sheet (`beats.plan(boost=, lift=)`,
+  as `select.choose` takes them): her highlight's chapter is the peak, gets
+  `lift` more of the time and opens the video (a step of it, never its setup
+  or payoff). A thin shoot's stops join into one chapter (`MIN_STORY`), so
+  `tests/test_scene_lock.py` walks the lock through on the scene grammar.
+  `VIBECUT_BEATS=0` = the scene grammar above. `tests/test_beats.py`;
+  `design/eval/beats_eval.py [--modes …]` scores it on a real shoot with the
+  taste model. On her 115-clip shoot (2026-11-10, AI off): -9.1, against
+  -10.2 with the setup and payoff free to move and -12.1 for the scene
+  grammar; every version still under every good vlog (-3.8 to 18.5).
+  Holding each chapter to its share of the seconds (stretching its b-roll)
+  scored -13.0 there and was taken out: the seats set the share, the holds
+  follow what each shot is.
   **The house style** (`web/backend/house.py`, 2026-10-24; the user: "how
   can we make that kind of vlog that people love?"). The Oct 23 merge
   (449ce21) kept main's `make.py`, which never had the vlog grammar, so
@@ -2072,6 +2183,20 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   own), one font per video like the colour; a template keeps its edge and
   backing around it; drawn by `overlayDraw` so preview, typing box and export
   match. Per-font size factors are eyeballed. `captionFonts.test.ts`.
+  **Quiet faces first** (sarah, 2026-11-10: "the fonts we use right now are
+  not the ones the good vlogs would use"; she said "make changes" to the five
+  swaps): Inter Light, Montserrat Light, Poppins Light, Cormorant Garamond
+  Italic, Nunito and Reenie Beanie lead the picker; Archivo Black, Luckiest
+  Guy, Bangers, Permanent Marker and Lobster left it (`RETIRED`: still drawn
+  for videos that use them, still accepted by the backend). The taste set
+  measured size and case (small, a quarter capitals), not the faces, so the
+  picks are by eye. Inter at regular weight sits next to Inter Light (sarah,
+  2026-11-24: "ok add"): the plain caption most vloggers use; the quiet
+  default caption look is unchanged. A chapter title has one Font grid, no separate Title
+  look (sarah, 2026-11-12: "just merge them together"): its four designs
+  (Spaced caps, Script, Serif, Bold caps = `look`) are the first tiles, then
+  the fonts (`lines.main.typeface`, keeping the design's case and spacing);
+  picking a design clears the font.
   **Caption text panel** (sarah, 2026-10-18: "pick different fonts, colors,
   outlining, shadows, backgrounds and adjust how thick they are"; plain
   controls, no video behind them; word art shown on a frame). Captions tab:

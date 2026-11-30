@@ -38,6 +38,7 @@ from cutgrammar import music as mu
 
 from . import board as bd
 from . import projects as pj
+from . import templates as tpl
 from . import audiomix, bed, brief, captionmem, cloud, cutnotes, defaults, director, habits, make, match, recipes, review, sfx, songs, trend, vibes, vlog, ytlib, tempo, ink, moment, cut, export, looks, pitch, seams, selfcheck, smooth, sound, subtitles, places, indexer, llm, locate, musiclib, oai, overlays, reference, remix, share, covers, postcopy, speech, story, storyboard, talk, timeline, vision, voiceover, youtube
 from .preferences import PreferenceError, Preferences
 from .workflow import GATE, Workflow, WorkflowError
@@ -534,6 +535,9 @@ _NO_PROJECT_OK += ("/api/resources",)
 _PROFILE_ONLY = ("/api/post-to", "/api/captions/voice", "/api/captions/lines", "/api/captions/rules")
 _NO_PROJECT_OK += _PROFILE_ONLY
 _NOT_SAVED += _PROFILE_ONLY
+# learning a template is not project state either (making one from it is)
+_NO_PROJECT_OK += ("/api/templates/learn",)
+_NOT_SAVED += ("/api/templates/learn",)
 # and what VibeCut knows about the creator, with their answers (dna.py)
 _NO_PROJECT_OK += ("/api/dna",)
 _NOT_SAVED += ("/api/dna",)
@@ -5345,6 +5349,81 @@ def api_remix_credits(jid: str) -> FileResponse:
     if not job.result or not job.result.get("credits"):
         raise HTTPException(409, "not finished yet")
     return FileResponse(job.result["credits"], media_type="text/plain", filename=Path(job.result["credits"]).name)
+
+
+# --------------------------------------------------------------------------
+# templates: a video followed shot for shot with the creator's clips (templates.py)
+# --------------------------------------------------------------------------
+
+@app.get("/api/templates")
+def api_templates() -> list[dict]:
+    return [tpl.public(r) for r in tpl.all_templates()]
+
+
+class TemplateLearnReq(BaseModel):
+    source: str                 # a video on this Mac (a path, or from /api/upload)
+    name: str
+    allowed: bool = False       # the creator says its song may be used in their videos
+
+
+@app.post("/api/templates/learn")
+def api_template_learn(req: TemplateLearnReq) -> dict:
+    src = os.path.expanduser(req.source.strip())
+    if not os.path.isfile(src):
+        raise HTTPException(400, "Can't find that video on this Mac.")
+    if not req.name.strip():
+        raise HTTPException(400, "Give the template a name.")
+    try:
+        return tpl.public(tpl.learn(src, req.name.strip(), req.allowed))
+    except subprocess.CalledProcessError:
+        raise HTTPException(400, "Couldn't read that video.")
+
+
+@app.post("/api/templates/{tid}/make")
+def api_template_make(tid: str) -> dict:
+    with LOCK:
+        if not CLIPS:
+            raise HTTPException(409, "Drop your clips in first — the template is filled with them.")
+        clips = dict(CLIPS)
+        pr = PROJECT["p"]
+        name = pr.name if pr is not None else "VibeCut"
+
+    def on_done(job: tpl.Job) -> None:
+        # the finished video is one of the project's exports: Home shows it, Share takes it
+        r = job.result or {}
+        with LOCK:
+            p = PROJECT["p"]
+            if p is not None and r.get("path"):
+                p.exports.append({"job": job.id, "file": Path(r["path"]).name, "path": r["path"], "at": time.time(),
+                                  "seconds": r["seconds"], "size": r["size"], "music": r["song"],
+                                  "poster_t": r["seconds"] / 2, "template": r.get("template"), "default_path": True})
+        _save()
+
+    try:
+        job = tpl.start(tid, clips, name, on_done)
+    except ValueError as e:
+        raise HTTPException(404 if "no such" in str(e) else 409, str(e))
+    return job.public()
+
+
+def _template_job(jid: str) -> tpl.Job:
+    job = tpl.JOBS.get(jid)
+    if not job:
+        raise HTTPException(404, "no such template video")
+    return job
+
+
+@app.get("/api/templates/jobs/{jid}")
+def api_template_job(jid: str) -> dict:
+    return _template_job(jid).public()
+
+
+@app.get("/api/templates/jobs/{jid}/file")
+def api_template_file(jid: str) -> FileResponse:
+    job = _template_job(jid)
+    if not job.result or not job.result.get("path"):
+        raise HTTPException(409, "not finished yet")
+    return FileResponse(job.result["path"], media_type="video/mp4", filename=Path(job.result["path"]).name)
 
 
 class RefReq(BaseModel):
