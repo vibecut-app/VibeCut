@@ -402,6 +402,16 @@ change it anyway?" question, Length and Make again around a lock
   teaser and hook stay in front of a carried scene; a Make with a teaser
   around a locked scene was run by the test, not looked at in the app.
 
+## 5e. The four slices in one branch (2026-11-30)
+
+Items 1 to 4 were built on four branches at once. They are merged, with the
+later Director commits, on `claude/integration-story-director`; what the
+merge changed (a lock now holds the whole scene, her voice is read as one
+list, what an edit leaves behind is said, two export-length bugs), the test
+report and what is still the owner's to decide are in
+`design/specs/integration-2026-11-30.md`. Section 8 of that file is the
+readiness check for the brief's live direction (section 23 onwards, below).
+
 ---
 
 # Part two: sections 21–31 (creative studio, live direction)
