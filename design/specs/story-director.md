@@ -446,11 +446,11 @@ synthetic clips (`design/eval/2026-11-30-studio-*.jpg`).
 | --- | --- | --- |
 | A director that adapts its questions and follows up freely (2) | Part | the questions come from measurements; with AI agreed it reads an answer and may ask one more thing. A free conversation is decision 5 (a paid model per turn) |
 | Real-time talk while watching (3) | No | decision 8: a live model, frames and microphone streamed off the computer. Tap to talk, heard here, read back as words, is what exists; nothing live is pretended |
-| Reorder, rename, replace footage, pick clips in the proposal (5) | Part | purpose, leave out, the line and preview are there. Make cuts the day in order and has no input for another order; the lockable Scenes storyboard (after Make) is on `claude/lucid-chaplygin-c76e13`, not merged here |
+| Reorder, rename, replace footage, pick clips in the proposal (5) | Part | before the first cut: purpose, leave out, the line and preview (Make cuts the day in order and has no input for another order). Once there is a cut, "Story so far" shows it as scenes to drag, rename and lock (section 13, merged here). Replacing a scene's footage from the proposal is not built |
 | Typography and illustration suggestions (4) | Part | the caption style that will be used is said; illustrations would be generated (decision 2 / 6) |
 | Style mode: reference frames, font, caption and motion previews, before / after on her footage (7) | Part | Your style as built (swatches, traits, mixing, named styles); a reel keeps numbers only, so it has no frames; previews on her own footage are not built |
 | Review: markers, an edit queue, before / after (8) | Part | Review is the Watch screen with "Watch and tell me" as built in part two; not redesigned |
-| Edit: time-range selection (6) | Elsewhere | `claude/objective-morse-a3f16e`, not merged here |
+| Edit: time-range selection (6) | Has | section 14, merged here: Shift-drag along the top of the timeline in Edit |
 | A narrow / phone layout for Story (9) | No | two columns, desktop first |
 | Inter or Geist (9) | Part | the system sans is used: bundling a face means installing or downloading one, which wants a yes |
 
@@ -460,10 +460,9 @@ synthetic clips (`design/eval/2026-11-30-studio-*.jpg`).
     the heading serif for buttons and hints as sarah's. The brief asks for
     a dark studio and a sans interface. It is done as one class on `<html>`
     so either can stand; which one ships is the owner's call.
-11. **Which branch is the product.** The four modes sit over pieces that
-    live on different branches (Scenes, time-range selection, versions,
-    the rendered-file check). They need merging into one before the modes
-    can show them.
+11. **Which branch is the product.** Scenes and time-range selection were
+    merged into this branch on the user's word the same day. Versions and
+    the rendered-file check are still on branches of their own.
 
 ## 13. The storyboard (plan item 4), built on 2026-11-30
 

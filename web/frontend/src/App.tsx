@@ -1849,6 +1849,11 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
         {directing && (
           <div className="absolute inset-0 z-40 bg-ink">
             <StoryStudio locale={voLocale} ai={ai} made={!!session?.board} note={note} onMore={openSetup}
+                         cut={session?.storyboard?.cards.length ? (
+                           <Scenes board={session.storyboard} height={300}
+                                   onSeek={(t) => { goMode('review'); snapStore.set(null); transport.seek(Math.min(t + 0.001, Math.max(0, tl.total - 0.03))) }}
+                                   onRun={(ops, label) => { run(ops, label) }} />
+                         ) : undefined}
                          onMake={(p, tell) => makeIt(p.format, p.look, p.music, p.vibe, null, p.style, tell)} />
           </div>
         )}
