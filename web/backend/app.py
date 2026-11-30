@@ -1311,6 +1311,17 @@ def _stretch_of(rng: list[float] | None, version: str | None) -> dict | None:
         raise HTTPException(409, str(e)) from e
 
 
+def _stretch_locked(ops: list[dict]) -> str | None:
+    """A plain sentence when a change on a stretch would alter a scene she
+    locked (worked out on a copy; nothing lands), else None."""
+    hurt = scenes.in_the_way(SESSION.board, copy.deepcopy(ops), CATALOG["cat"], SESSION.proposals)
+    if not hurt:
+        return None
+    names = overlays.what_list([f"“{n}”" for n in hurt])
+    return (f"{names} {'is' if len(hurt) == 1 else 'are'} locked, so these seconds stay as you left them. "
+            f"Unlock {'it' if len(hurt) == 1 else 'them'} under Scenes, above the timeline, to change them.")
+
+
 def _chat_gate(ai_ok: float | None) -> str | None:
     """Who answers this message, or a refusal. On OpenAI's course key ($25
     for the whole team) a message goes only when the box showed its cost."""
@@ -1435,7 +1446,12 @@ def api_chat(req: ChatReq) -> dict:
             # the change on the stretch itself: cuts at its two ends, then the ordinary ops on what is
             # between (stretch.py). First, so the model's other ops find the shots by the ids it read.
             try:
-                ops = stretch.ops(SESSION.board, cat, SESSION.proposals, over["a"], over["b"], out["stretch"]) + ops
+                mine = stretch.ops(SESSION.board, cat, SESSION.proposals, over["a"], over["b"], out["stretch"])
+                held = _stretch_locked(mine)
+                if held:
+                    said = held      # whatever the model said it did, it didn't: the scene is locked
+                else:
+                    ops = mine + ops
             except timeline.RangeError as e:
                 said = f"{said} {e}".strip()
         was = SESSION.board
@@ -3906,6 +3922,7 @@ class RangeReq(BaseModel):
     # effect_amount, brightness, contrast, saturation, reverse, mirror, stabilize), `remove`, `caption`
     change: dict
     label: str | None = None
+    over_lock: bool = False       # her own yes to changing a scene she locked
 
 
 @app.post("/api/range")
@@ -3917,9 +3934,14 @@ def api_range(req: RangeReq) -> dict:
     with LOCK:
         over = _stretch_of(req.range, req.version)
         try:
-            ops = stretch.ops(SESSION.board, CATALOG["cat"], SESSION.proposals, over["a"], over["b"], req.change)
+            ops = stretch.ops(SESSION.board, CATALOG["cat"], SESSION.proposals, over["a"], over["b"], req.change,
+                              over_lock=req.over_lock)
         except timeline.RangeError as e:
             raise HTTPException(409, str(e)) from e
+        if not req.over_lock:
+            held = _stretch_locked(ops)
+            if held:
+                raise HTTPException(409, held)     # said before anything is cut: a half-applied stretch helps nobody
         was = SESSION.board
         turn = SESSION.add({"kind": "direct", "text": (req.label or f"You changed {stretch.name(over)}")[:160], "ops": ops},
                            CATALOG["cat"], _make_proposals)

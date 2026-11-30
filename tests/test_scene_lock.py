@@ -297,8 +297,12 @@ def on_board() -> None:
           scenes.in_the_way(s.board, copy.deepcopy(hand), cat, PROPOSALS) == ["Market"]
           and part(s.board, "t2")["shots"][1]["end"] == 24.0)
     check("an edit that stays outside it asks nothing", scenes.in_the_way(s.board, [hand[1]], cat, PROPOSALS) == [])
-    check("neither does a shot's volume inside it: the lock holds the scene, not its dress",
-          scenes.in_the_way(s.board, [{"op": "set_shot", "shot": "market000001:1", "gain": 0.5}], cat, PROPOSALS) == [])
+    check("a shot's volume inside it asks too: the lock holds the scene as she approved it, sound and colour included",
+          scenes.in_the_way(s.board, [{"op": "set_shot", "shot": "market000001:1", "gain": 0.5}], cat, PROPOSALS) == ["Market"])
+    narrow = bd.applied(s.board, [{"op": "lock_scene", "beat": "t2", "on": True, "keep": ["cuts", "type"]}], cat, PROPOSALS)
+    check("control, a lock she narrowed to its shots and words: the volume asks nothing, a trim still does",
+          scenes.in_the_way(narrow, [{"op": "set_shot", "shot": "market000001:1", "gain": 0.5}], cat, PROPOSALS) == []
+          and scenes.in_the_way(narrow, [copy.deepcopy(hand[0])], cat, PROPOSALS) == ["Market"])
     t = s.add({"kind": "direct", "text": "trim", "ops": [{**o, "over_lock": True} for o in hand]}, cat, mk)
     check("with her yes it lands, and the scene stays locked as she now has it",
           not t.skipped and part(s.board, "t2")["shots"][1]["end"] == 20.0 and bd.locked(s.board) == ["t2"])
@@ -571,8 +575,127 @@ def api() -> None:
         bed.candidates, llm.interpret_offline = real_cands, real_offline
 
 
+def whole_scene() -> None:
+    """The default lock holds the scene as approved, part by part; a
+    narrower lock is her explicit choice; what is one per video can't be
+    changed over a locked scene by an AI's turn."""
+    fx = lambda b, k: {key: e for key, e in ((bd.key(e), e) for bt in b["beats"] for e in bt["shots"])}[k]  # noqa: E731
+
+    print("the whole scene is held, not only its shots")
+    s, cat = locked_session()
+    every = [{"op": "set_shot", "shot": bd.key(e), "effect": "glow", "brightness": 0.2, "gain": 0.5}
+             for bt in s.board["beats"] for e in bt["shots"]]
+    t = s.add({"kind": "chat", "text": "glow on everything, brighter, quieter", "ops": copy.deepcopy(every)}, cat, mk)
+    inside = [e for e in part(s.board, "t2")["shots"]]
+    outside = [e for bt in s.board["beats"] if bt["id"] != "t2" for e in bt["shots"]]
+    check("an effect, a colour and a volume asked for on every shot land everywhere but the locked scene",
+          all("effect" not in e and "brightness" not in e and "gain" not in e for e in inside)
+          and all(e.get("effect") == "glow" and e.get("brightness") == 0.2 and e.get("gain") == 0.5 for e in outside),
+          f"{sum('effect' in e for e in inside)} of {len(inside)} locked shots changed")
+    check("said once, naming the scene and what of it was kept", len(t.skipped) == 1 and "Market" in t.skipped[0] and "that scene is locked" in t.skipped[0],
+          str(t.skipped))
+    for part_, op in (("its colour", {"brightness": 0.3}), ("its sound", {"mute": True}), ("its effects and transitions", {"effect": "vhs"}),
+                      ("its shots and cuts", {"mirror": True})):
+        t = s.add({"kind": "chat", "text": "one", "ops": [{"op": "set_shot", "shot": "market000001:1", **op}]}, cat, mk)
+        check(f"alone, {list(op)[0]} on a locked shot is refused as {part_}", len(t.skipped) == 1 and part_ in t.skipped[0], str(t.skipped))
+    s2, cat2 = session()
+    s2.add({"kind": "direct", "text": "lock", "ops": [{"op": "lock_scene", "beat": "t2", "on": True, "keep": ["cuts", "type"]}]}, cat2, mk)
+    t2 = s2.add({"kind": "chat", "text": "glow", "ops": copy.deepcopy(every)}, cat2, mk)
+    check("control, a lock she narrowed to its shots and words: the same answer lands on its shots too, and a trim is still refused",
+          not t2.skipped and all(e.get("effect") == "glow" for e in part(s2.board, "t2")["shots"])
+          and s2.board.get("lock_parts") == {"t2": ["cuts", "type"]}
+          and s2.add({"kind": "chat", "text": "trim", "ops": [{"op": "trim", "shot": "market000001:1", "edge": "out", "to": 20.0}]}, cat2, mk).skipped,
+          json.dumps(s2.board.get("lock_parts")))
+    check("a lock on a part that isn't one is refused",
+          bd.applied(s2.board, [{"op": "lock_scene", "beat": "t3", "on": True, "keep": ["vibes"]}], cat2, PROPOSALS).get("locked") == ["t2"])
+
+    print("her voice, the sound on a strip, a graphic over it")
+    s, cat = session()
+    s.add({"kind": "direct", "text": "dress the market", "ops": [
+        {"op": "add_voice", "voice": "0123456789ab", "at": 40.0, "dur": 6.0},              # the market plays 36-84
+        {"op": "extract_audio", "shot": "market000001:2"},
+        {"op": "add_graphic", "piece": "sparkles", "start": 50.0},
+        {"op": "set_transition", "shot": "market000001:0", "kind": "dissolve"},
+        {"op": "lock_scene", "beat": "t2", "on": True}]}, cat, mk)
+    voice = s.board["sound"]["voice"][0]["id"]
+    strip = s.board["sound"]["strips"][0]["id"]
+    art = (s.board.get("graphics") or [{}])[0].get("id")
+    check("(the scene has a voice, a sound strip, a graphic and a transition, and is locked)",
+          bool(voice and strip and art) and bd.locked(s.board) == ["t2"] and (s.board.get("picture_joins") or {}).get("market000001:0"))
+    was = copy.deepcopy(s.board)
+    asks = [("your voice over it", {"op": "edit_audio", "audio": voice, "at": 100.0}),
+            ("your voice over it", {"op": "drop_audio", "audio": voice}),
+            ("its sound", {"op": "edit_audio", "audio": strip, "gain": 0.2}),
+            ("its graphics", {"op": "drop_graphic", "graphic": art}),
+            ("its effects and transitions", {"op": "set_transition", "shot": "market000001:0", "kind": "cut"})]
+    for part_, op in asks:
+        t = s.add({"kind": "chat", "text": "x", "ops": [copy.deepcopy(op)]}, cat, mk)
+        check(f"{op['op']} on it is refused as {part_}", len(t.skipped) == 1 and part_ in t.skipped[0] and s.board == was, str(t.skipped))
+    t = s.add({"kind": "direct", "text": "drop a shot before it", "ops": [{"op": "drop_shot", "shot": "hotel0000001:0"}]}, cat, mk)
+    check("a cut before the scene would slide it out from under her voice (the voice stays at its place in the edit): refused, as her voice over it",
+          len(t.skipped) == 1 and "your voice over it" in t.skipped[0] and s.board == was, str(t.skipped))
+    t = s.add({"kind": "direct", "text": "drop it, sound moving with the picture",
+               "ops": [{"op": "drop_shot", "shot": "hotel0000001:0", "ripple": True}]}, cat, mk)
+    v = s.board["sound"]["voice"][0]
+    check("the same cut asked to carry the sound with the picture lands: the scene is 12 s earlier and her voice is still 4 s into it",
+          not t.skipped and bd.locked(s.board) == ["t2"] and v["at"] == 28.0 and s.board["sound"]["strips"][0]["at"] == 48.0,
+          f"voice at {v['at']}, strip at {s.board['sound']['strips'][0]['at']}")
+    s.toggle(t.id, cat, mk)
+    s5, cat5 = locked_session()
+    t = s5.add({"kind": "direct", "text": "drop a shot before it", "ops": [{"op": "drop_shot", "shot": "hotel0000001:0"}]}, cat5, mk)
+    check("control, a locked scene with nothing over it: a cut before it lands (the lock holds what is in the scene, not where it sits)",
+          not t.skipped and bd.locked(s5.board) == ["t2"])
+    t = s.add({"kind": "direct", "text": "move her voice", "ops": [{"op": "edit_audio", "audio": voice, "at": 60.0, "over_lock": True}]}, cat, mk)
+    check("with her own yes the voice moves, and the scene stays locked as she now has it",
+          not t.skipped and s.board["sound"]["voice"][0]["at"] == 60.0 and bd.locked(s.board) == ["t2"])
+
+    print("what an edit leaves behind is said")
+    s, cat = session()
+    s.add({"kind": "direct", "text": "voice and music", "ops": [{"op": "add_voice", "voice": "0123456789ab", "at": 40.0, "dur": 6.0},
+                                                               {"op": "set_music", "track": "x1", "in": 0.0, "gain": 0.8}]}, cat, mk)
+    t = s.add({"kind": "direct", "text": "drop a shot before it", "ops": [{"op": "drop_shot", "shot": "hotel0000001:0"}]}, cat, mk)
+    said = [l["text"] for l in t.lines]
+    check("a cut earlier on: the voice stayed, the music stayed, and the turn says both",
+          s.board["sound"]["voice"][0]["at"] == 40.0 and any("Your voice stayed where it was" in x for x in said) and any("The music stayed where it was" in x for x in said),
+          " | ".join(said))
+    s.toggle(t.id, cat, mk)
+    t = s.add({"kind": "direct", "text": "drop a shot after it", "ops": [{"op": "drop_shot", "shot": "dinner000001:2"}]}, cat, mk)
+    said = [l["text"] for l in t.lines]
+    check("control, a cut after the voice: it is over the same picture, so only the music is mentioned",
+          not any("Your voice" in x for x in said) and any("The music stayed" in x for x in said), " | ".join(said))
+    s.toggle(t.id, cat, mk)
+    t = s.add({"kind": "direct", "text": "ripple", "ops": [{"op": "drop_shot", "shot": "hotel0000001:0", "ripple": True}]}, cat, mk)
+    said = [l["text"] for l in t.lines]
+    check("control, the same cut carrying the sound: the voice moved with its shot, so it isn't said to have stayed",
+          s.board["sound"]["voice"][0]["at"] == 28.0 and not any("Your voice stayed" in x for x in said), " | ".join(said))
+    s.toggle(t.id, cat, mk)
+    t = s.add({"kind": "direct", "text": "slow the shot it is over", "ops": [{"op": "set_shot", "shot": "market000001:0", "speed": 0.5, "ripple": True}]}, cat, mk)
+    check("carried through a speed change: 4 s into the shot is 8 s in at half speed, the same moment of it",
+          s.board["sound"]["voice"][0]["at"] == 44.0, str(s.board["sound"]["voice"][0]["at"]))
+
+    print("what is one for the whole video")
+    for name, op in (("the look", {"op": "set_look", "look": "hype"}), ("the caption style", {"op": "overlay_style", "template": "bold"}),
+                     ("one transition for every cut", {"op": "set_transition", "all": True, "kind": "dissolve"}),
+                     ("the music", {"op": "set_music", "track": "x1", "in": 0.0, "gain": 0.8})):
+        s, cat = locked_session()
+        was = copy.deepcopy(s.board)
+        t = s.add({"kind": "chat", "text": "change it all", "ops": [copy.deepcopy(op)]}, cat, mk)
+        check(f"an AI's turn can't change {name} over a locked scene, and says why",
+              s.board == was and len(t.skipped) == 1 and "Market" in t.skipped[0] and name in t.skipped[0] and "whole video" in t.skipped[0], str(t.skipped))
+        t = s.add({"kind": "direct", "text": "her own pick", "ops": [copy.deepcopy(op)]}, cat, mk)
+        check(f"control, her own hand: {name} changes for the whole video", not t.skipped and s.board != was, str(t.skipped))
+        s3, cat3 = session()
+        s3.add({"kind": "direct", "text": "lock", "ops": [{"op": "lock_scene", "beat": "t2", "on": True, "keep": ["cuts"]}]}, cat3, mk)
+        t = s3.add({"kind": "chat", "text": "change it all", "ops": [copy.deepcopy(op)]}, cat3, mk)
+        check(f"control, a lock that holds only its shots: the AI's turn changes {name}", not t.skipped, str(t.skipped))
+    s, cat = locked_session()
+    t = s.add({"kind": "chat", "text": "one cut", "ops": [{"op": "set_transition", "shot": "temple000001:0", "kind": "dissolve"}]}, cat, mk)
+    check("a transition at one cut outside the locked scene is not a whole-video change", not t.skipped, str(t.skipped))
+
+
 def main() -> int:
     on_board()
+    whole_scene()
     api()
     print()
     print("all passed" if not failures else f"{len(failures)} failed: {failures}")
