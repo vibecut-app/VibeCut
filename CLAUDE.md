@@ -1090,6 +1090,42 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   talk; consent with a spoken answer); walked through in the app
   (`design/eval/2026-11-30-director-*.jpg`). `tests/test_story.py` had one
   failing check before this work ("the look lands as its own turn").
+- **A mood per part** (`web/backend/moods.py`, op `set_mood`, `Mood.tsx`;
+  the brief's sections 22.4–22.5, on the user's "Yes, per scene",
+  2026-11-30). **Not a different look per scene**: the video keeps its one
+  look (the bet's "one LUT" stands) and it is *leaned* along three plain
+  directions, two steps either way: warmth (cooler … warmer), light
+  (darker … brighter), punch (softer … punchier: contrast and colour
+  together). Three levels that add up: the whole video (`board.mood`), a
+  part (`beat.mood`) and a shot (`entry.mood`, kept through a cut, never
+  copied as a setting); together held to `LIMIT` 3 steps. A part's own
+  lean survives a change to the whole video and a shot's survives a change
+  to its part (the brief's "global changes preserve local overrides").
+  `set_mood {all | beat | shot, warm, light, punch | mood}` gives one
+  level whole (all zero = off); four shortcuts (`MOODS`: Soft, Golden,
+  Crisp, Moody) are points on the same directions. `timeline.layout`
+  puts the summed lean on each shot as numbers (`moods.numbers` →
+  `{p, r, b, k, s}`); one formula, `clip(gain·in^p)` → contrast about the
+  middle → saturation with SVG's own weights, drawn by the player as an
+  SVG filter (`ToneDefs moods`, `transport.paint`: after the match,
+  before the join and the effect) and by the export as `lutrgb` +
+  `colorchannelmixer` after the match and before the look's LUT
+  (`export._fit(mood=)`). So a lean shows in the player at once, while
+  the look's own colour is still export-only. Adjust tab, "Mood, part by
+  part": pick the whole video, a part or the clicked shot; tap a shortcut
+  or a step; each tap is one undoable turn, put in words ("“Morning” is
+  warmer and a little softer"). The review pass does it too, free
+  (`review.leans`, `_lean_ops`): "make this part warmer", "that last shot
+  felt too dark", "the whole thing softer" are one step at the level the
+  note is about, on top of what is there; not when the note is about the
+  music, the words or the cuts. Not from the chat (its schema is at the
+  limit). Not built: a mood chosen for her (nothing is measured or
+  decided here), grain, a different look per part. `WARM_STEP` 0.035,
+  `LIGHT_STEP` 0.075, `PUNCH_K` 0.07, `PUNCH_S` 0.08 are priors.
+  `tests/test_moods.py` (each direction against the same pixels left
+  alone; the levels; the exported file against the formula),
+  `toneView.test.ts`, additions in `test_review.py`;
+  `design/eval/2026-11-30-mood-*.jpg`.
 - **Match my clips** (`web/backend/match.py`, `/api/match…`,
   `MatchClips.tsx`, `toneView.ts`; the brief's section 22.2, on the user's
   "Yes, opt-in", 2026-11-30). The one place a measurement is acted on

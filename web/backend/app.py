@@ -582,6 +582,7 @@ def _session() -> dict:
     board = None if b is None else {
         **{k: b[k] for k in ("option", "name", "structure")},
         "style": _style(b),
+        "mood": b.get("mood"),       # the look leaned for the whole video (moods.py); parts and shots carry their own
         "beats": [{**bt, "shots": [shot(x) for x in bt["shots"]]} for bt in b["beats"]],
     }
     tl = timeline.build(b, CLIPS, _track())
@@ -2197,7 +2198,7 @@ def api_review_apply(req: ReviewApplyReq | None = None) -> dict:
             if where is None:
                 n["state"], n["reason"] = "skipped", "Its shot isn't in the video any more."
                 return
-            got = review.plain(n, where, overlays.resolve(SESSION.board))
+            got = review.plain(n, where, overlays.resolve(SESSION.board), SESSION.board)
             if got is not None:
                 ops, said = got
                 if ops:

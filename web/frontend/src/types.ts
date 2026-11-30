@@ -89,9 +89,13 @@ export type Proposals = {
 export type BoardShot = {
   id: string; key: string; clip_id: string | null; start: number; end: number; src_start: number; src_end: number
   thumb: string; lean: boolean; gap?: boolean
+  mood?: MoodLevels     // this shot's own lean of the look (backend moods.py)
 }
-export type BoardBeat = { id: string; title: string; detail: string; shots: BoardShot[] }
-export type Board = { option: string; name: string; structure: string; beats: BoardBeat[]; style?: BoardStyle | null }
+// The video's one look leaned a little: steps from -2 to 2 along three directions (backend moods.py).
+// The whole video, a part and a shot each have their own; they add up.
+export type MoodLevels = { warm?: number; light?: number; punch?: number }
+export type BoardBeat = { id: string; title: string; detail: string; shots: BoardShot[]; mood?: MoodLevels }
+export type Board = { option: string; name: string; structure: string; beats: BoardBeat[]; style?: BoardStyle | null; mood?: MoodLevels | null }
 
 // A borrowed style (restyle.py): timing is already in the beats; the rest is rendered at export.
 export type TransitionPolicy = { between: string; within: string; dur: number; open: boolean; close: boolean }

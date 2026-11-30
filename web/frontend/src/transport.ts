@@ -9,7 +9,7 @@ import type { Target } from './snap'
 import { hideStill, settleStill, swapSource } from './hold'
 import { blendLook, dissolveAfter, mixAt, preloadAt, veilAt, type Pic, type TransMap } from './joinView'
 import { effectAt, noise, tuneSvg, NO_FX, type FxLook } from './effectView'
-import { toneCss } from './toneView'
+import { moodCss, toneCss } from './toneView'
 
 export function createStore<T>(initial: T) {
   let v = initial
@@ -252,7 +252,8 @@ export class Transport {
       el.style.scale = p?.scale ?? ''
       // a shot matched to its scene first (toneView; the export evens out before the look too), then the join, then its effect
       const it = this.lent ? undefined : shown(el)
-      el.style.filter = [toneCss(it?.kind === 'shot' ? it.tone : null), p?.filter ?? '', fx.filter].join(' ').trim()
+      el.style.filter = [toneCss(it?.kind === 'shot' ? it.tone : null), moodCss(it?.kind === 'shot' ? it.mood : null),
+        p?.filter ?? '', fx.filter].join(' ').trim()
       el.style.transform = [fx.transform, el.dataset.dress ?? ''].join(' ').trim()
     }
     for (const el of [v, b]) {

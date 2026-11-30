@@ -75,6 +75,9 @@ OPS = OPS + ("set_shot",)
 # right after itself), Freeze frame (hold the frame under the playhead, like
 # CapCut's Freeze), and Reverse (a set_shot field: the shot plays backwards).
 OPS = OPS + ("duplicate_shot", "freeze_frame")
+# A mood: the video's one look leaned a little for the whole video, a part or
+# a shot (moods.py). From the Adjust tab or a note said while watching.
+OPS = OPS + ("set_mood",)
 FREEZE_S = 3.0        # a freeze frame's length when none is asked for (CapCut's default)
 FREEZE_MAX = 30.0
 SPEEDS = (0.25, 4.0)           # the slowest and fastest a shot may play
@@ -229,7 +232,7 @@ def _split(board: dict, k: str, at: float) -> str | None:
         raise OpError(f"{at:.2f}s is outside that shot ({e['start']:.2f}–{e['end']:.2f}s)")
     second = {"key": _fresh_key(board, f"{e['id']}~{int(round(at * 1000))}"), "id": e["id"],
               "start": round(at, 3), "end": e["end"],
-              **{f: e[f] for f in SHOT_FX + ("tone",) if f in e and f != "fade_in"}}     # its match to its scene comes along
+              **{f: e[f] for f in SHOT_FX + ("tone", "mood") if f in e and f != "fade_in"}}     # its match and its own lean come along
     if is_freeze(e):
         # both halves hold the same frame; `at` only says how long each lasts
         second.update(freeze=True, start=e["start"], end=round(e["start"] + e["end"] - at, 3))
@@ -573,6 +576,14 @@ def apply(board: dict | None, op: dict, cat: Catalog, proposals: dict | None,
 
     if kind == "set_shot":
         _shot_fx(b, op)
+        return b, op
+
+    if kind == "set_mood":
+        from . import moods
+        try:
+            moods.set_op(b, op, _where)
+        except ValueError as e:
+            raise OpError(str(e)) from e
         return b, op
 
     if kind == "duplicate_shot":
@@ -1051,11 +1062,21 @@ def _describe_sound(a: dict | None, b: dict | None) -> list[dict]:
                 else f"At {place}, the sound is back to automatic")
         lines.append({"kind": "sound", "beat": bt["id"] if bt else None, "shot": k, "text": text})
     ea = {key(s): s for bt in a["beats"] for s in bt["shots"]}
+    # the look leaned for the whole video, a part or a shot (moods.py)
+    from . import moods
+    if a.get("mood") != b.get("mood"):
+        lines.append({"kind": "style", "text": f"The whole video is {moods.say(b.get('mood'))}"})
+    ba = {bt["id"]: bt for bt in a["beats"]}
+    for bt in b["beats"]:
+        if bt["id"] in ba and ba[bt["id"]].get("mood") != bt.get("mood"):
+            lines.append({"kind": "style", "beat": bt["id"], "text": f"“{bt['title']}” is {moods.say(bt.get('mood'))}"})
     for bt in b["beats"]:
         for s in bt["shots"]:
             o = ea.get(key(s))
             if o is None or is_gap(s):
                 continue
+            if o.get("mood") != s.get("mood"):
+                lines.append({"kind": "style", "beat": bt["id"], "shot": key(s), "text": f"A shot is {moods.say(s.get('mood'))}"})
             for f, plain in FX_PLAIN.items():
                 x, y = o.get(f, plain), s.get(f, plain)
                 if x == y:

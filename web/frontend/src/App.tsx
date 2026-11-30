@@ -27,7 +27,8 @@ import { SongPicker } from './components/SongPicker'
 import { Director } from './components/Director'
 import { Review } from './components/Review'
 import { MatchClips, ToneDefs } from './components/MatchClips'
-import { tonesOf } from './toneView'
+import { moodsOf, tonesOf } from './toneView'
+import { Mood } from './components/Mood'
 import type { ClassifyReq } from './components/Remember'
 import { Resources, type SaveWhy } from './components/Resources'
 import { ProfileAsk, type Picks as ProfilePicks } from './components/ProfileAsk'
@@ -1449,6 +1450,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                onLineLook={(role, look, label) => ovSel && run([{ op: 'edit_overlay', overlay: ovSel.id, lines: { [role]: look } }], label)}
                looks={ovData.look ? { id: ovData.look.id, all: ovData.look.all } : null}
                music={musicNode}
+               mood={session?.board ? <Mood board={session.board} item={selItem ?? null} onOps={run} /> : null}
                match={session?.board ? <MatchClips items={tl.items} item={selItem ?? null} note={note}
                                                   onSession={(r) => { setSession(r); offerUndo(r) }} onOps={run}
                                                   onSeek={(t) => { timelineOwns(); snapStore.set(null); transport.seek(t) }} /> : null}
@@ -1606,7 +1608,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
 
   return (
     <>
-    <ToneDefs tones={tonesOf(tl.items)} />
+    <ToneDefs tones={tonesOf(tl.items)} moods={moodsOf(tl.items)} />
     {directing && <Director locale={voLocale} note={note} onClose={() => { setDirecting(false); refresh().catch(() => {}) }}
                             onDone={() => { setDirecting(false); refresh().catch(() => {}); openSetup() }} />}
     {setup && <Setup data={setup.data} busy={setup.busy} progress={setup.progress} onDone={makeIt} onCancel={() => { if (!setup.busy) setSetup(null) }}

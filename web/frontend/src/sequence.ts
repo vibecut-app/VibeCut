@@ -16,6 +16,8 @@ export type SeqItem = {
   n: number | null
   // matched to the rest of its scene (backend match.py): out = gain * in ** p, per channel
   tone?: { p: number; r: number; b: number }
+  // the look leaned for the video, its part and itself, added up, as the transfer's numbers (backend moods.py)
+  mood?: { p: number; r: number; b: number; k: number; s: number }
   // the shot menu's fixes (backend board.set_shot), only where set
   speed?: number     // 2 = twice as fast: half as long in the edit
   gain?: number

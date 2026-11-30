@@ -70,6 +70,7 @@ export function Inspector(p: {
   /** the voiceover the edit follows, and the way to add one (Voiceover.tsx) */
   voiceover?: ReactNode
   match?: ReactNode     // Match my clips (MatchClips.tsx), under the looks
+  mood?: ReactNode      // the look leaned for the video, a part or a shot (Mood.tsx)
   /** Length, tempo, frame, smoother cuts: the whole video's own controls */
   video: ReactNode
   /** the Graphic animations tab (Graphics.tsx) */
@@ -298,6 +299,7 @@ export function Inspector(p: {
 
         {p.tab === 'graphics' && p.graphics}
 
+        {p.tab === 'adjust' && p.mood && <Section title="Mood, part by part">{p.mood}</Section>}
         {p.tab === 'adjust' && p.match && <Section title="Match my clips">{p.match}</Section>}
         {p.tab === 'adjust' && p.looks && (
           <Section title="Look">

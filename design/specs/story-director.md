@@ -234,7 +234,7 @@ doesn't, what needs a decision, the order, and one slice built.
 | 22.1 | Shot analysis for colour | Part | exposure, contrast, a tone grid per sample; brightness and colour jumps per cut (`joins.py`) | white balance and skin tone per shot |
 | 22.2 | Correct each clip before grading | **Built** (opt-in, section 10) | `match.py`: each shot toward the rest of its own part, shown before and after | white balance read from skin; a held frame doesn't take it |
 | 22.3 | Grade from a reference | Has | `grade.py` turns a reference's look into a LUT; seven looks | "less orange, softer highlights" by words; grain as part of a look |
-| 22.4–5 | Scene- and clip-level colour | No | one look per video | per-scene and per-clip treatment, with local overrides kept |
+| 22.4–5 | Scene- and clip-level colour | **Built** (section 11) | `moods.py`: the one look leaned for the video, a part or a shot; the levels add up | chosen for her from the footage; by chat |
 | 22.6 | Preview before applying | Part | before / after stills when borrowing a look | the look is still export-only in the player |
 | 22.7 | Enhancement | Part | grain, glow, vignette; crops that follow faces (`aim.py`) | stabilising, denoise, upscaling |
 | 23.1 | Audio understanding | Has | voice, music, singing, laughter per second, on device | named sounds (rain, footsteps), wind and distortion |
@@ -296,7 +296,7 @@ doesn't, what needs a decision, the order, and one slice built.
 **After a yes**
 
 - Match my clips, opt-in (22.2, decision 7): **built**, section 10. Then
-  a look per scene (22.4).
+  a look per scene (22.4): **built** as a mood per part, section 11.
 - Graphics by chat, and "appear when I say …" from the voiceover's own
   word times (21.8).
 - Identities on top of Creative DNA (26.3); covers with type (27.2).
@@ -386,3 +386,35 @@ so a shot whose light changes as it plays is matched as a whole. HDR
 footage is read from its SDR samples. Every limit is a first guess, and
 each use is recorded with its readings so they can be set from what is
 kept and what is undone.
+
+## 11. What was built: a mood per part
+
+`web/backend/moods.py`, the `set_mood` op, `Mood.tsx`,
+`tests/test_moods.py`. On the user's "Yes, per scene".
+
+It is not a different look per scene. A video that changes its look as it
+goes is one of the things this product exists to prevent ("one LUT, one
+font"). The video keeps its one look, and it can be leaned a little:
+
+- along three plain directions, two steps either way: cooler or warmer,
+  darker or brighter, softer or punchier;
+- at three levels that add up: the whole video, one part, one shot. A
+  part's own lean survives a change to the whole video;
+- with four shortcuts (Soft, Golden, Crisp, Moody) that are points on the
+  same three directions.
+
+Every lean is hers to make: in the Adjust tab, or by saying it while
+watching ("make this part warmer" is now one of the free review notes).
+Each is one undoable step. The player shows it at once and the export
+draws the same formula, after the match and before the look.
+
+**Verified**: each direction moves what it names and leaves the others;
+the levels add up and stop at a limit; a lean on one part reaches that
+part's shots only; the exported file differs from the same export without
+the lean by what the formula says. Walked through in the app
+(`design/eval/2026-11-30-mood-*.jpg`).
+
+**Not verified, not built**: real footage; faces under a strong lean. The
+app never picks a mood itself. The look's own colour still shows only in
+the exported file, so in the player a lean is seen against the footage as
+filmed. The chat can't set a mood. The step sizes are first guesses.
