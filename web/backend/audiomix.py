@@ -278,8 +278,12 @@ def duck_envelope(n: int, ducks: list) -> np.ndarray:
 
 def render(items: list[dict], clips: dict, *, joins: list[dict] | None = None,
            transitions: list[dict] | None = None, music: dict | None = None,
-           sound: dict | None = None) -> tuple[np.ndarray, list[str]]:
+           sound: dict | None = None, stems: dict | None = None) -> tuple[np.ndarray, list[str]]:
     """The whole edit's sound: (n, 2) float32 at SR, exactly the timeline's length.
+
+    `stems`, when given, is filled with the music as it went into the mix
+    and the stretches it ducked for, so the check of an export
+    (shipcheck.py) can hold the music against the voice it sits under.
 
     `sound` is `strips_of(board)`: shots whose own sound was taken off, and
     the strips it went to, each placed and levelled on its own; and the
@@ -373,7 +377,10 @@ def render(items: list[dict], clips: dict, *, joins: list[dict] | None = None,
             fd = int(round(float(m.get("fade_out", 2.0)) * SR))
             if 0 < fd <= n:
                 env[n - fd:] *= np.linspace(1, 0, fd, dtype=np.float32)
-            out += bed * env[:, None]
+            layer = bed * env[:, None]
+            out += layer
+            if stems is not None:
+                stems["music"], stems["talk"] = layer, [list(d) for d in list(m.get("duck") or []) + talk]
         for fx in m.get("sfx") or []:
             snd = decode(fx["path"]) if os.path.isfile(fx.get("path", "")) else None
             if snd is None:

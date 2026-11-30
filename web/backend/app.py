@@ -38,6 +38,7 @@ from cutgrammar import music as mu
 
 from . import board as bd
 from . import projects as pj
+from . import shipcheck
 from . import audiomix, bed, brief, captionmem, cloud, cutnotes, defaults, director, habits, make, recipes, review, sfx, songs, trend, vibes, vlog, ytlib, tempo, ink, moment, cut, export, looks, pitch, seams, selfcheck, smooth, sound, subtitles, places, indexer, llm, locate, musiclib, oai, overlays, reference, remix, share, covers, postcopy, speech, story, storyboard, talk, timeline, vision, voiceover, youtube
 from .preferences import PreferenceError, Preferences
 from .workflow import GATE, Workflow, WorkflowError
@@ -4018,6 +4019,11 @@ async def api_export_frame(jid: str, n: int, request: Request) -> dict:
 class ExportStartReq(BaseModel):
     schedule: list[dict] = []
     moved: int = 0      # captions the browser moved off faces (a version in the other frame)
+    # for the check of the finished file (shipcheck.py): what the browser drew
+    # and where, what was switched off for this export, the safe area it used
+    drawn: list[dict] = []
+    left: dict = {}
+    safe: dict | None = None
 
 
 @app.post("/api/export/{jid}/start")
@@ -4026,11 +4032,51 @@ def api_export_start(jid: str, req: ExportStartReq) -> dict:
     if req.moved > 0 and job.stage == "waiting":
         job.notes.append(f"{req.moved} caption{'s' * (req.moved != 1)} moved so {'they don’t' if req.moved != 1 else 'it doesn’t'} "
                          "sit on anyone’s face in this frame.")
+    shipcheck.expect(job, req.drawn, req.left, req.safe)
     try:
         export.start(job, req.schedule)
     except (ValueError, KeyError, TypeError) as e:
         raise HTTPException(400, str(e)) from e
     return job.public()
+
+
+class ShipCheckReq(BaseModel):
+    after: str | None = None    # the export this one was made again for
+
+
+@app.post("/api/export/{jid}/check")
+def api_export_check(jid: str, req: ShipCheckReq) -> dict:
+    """Check the file this export wrote (shipcheck.py): read once, held
+    against what the export was meant to be. Starts in the background;
+    the same call again, or the GET, says how far it is. Reports only."""
+    job = _job(jid)
+    if job.stage != "done" or not job.path:
+        raise HTTPException(404, "not finished")
+    return _ship_public(job, shipcheck.start(job, req.after))
+
+
+@app.get("/api/export/{jid}/check")
+def api_export_checked(jid: str) -> dict:
+    job = _job(jid)
+    c = shipcheck.CHECKS.get(jid)
+    if c is None:
+        raise HTTPException(404, "not checked yet")
+    return _ship_public(job, c)
+
+
+def _ship_public(job: export.Job, c: "shipcheck.Check") -> dict:
+    """The check's state; once it has finished, also a `ship_check` event on
+    the project (what fired, with its number, and what couldn't be checked:
+    the record the limits will be calibrated from)."""
+    pr = PROJECT["p"]
+    if c.stage != "checking" and not c.logged and pr is not None:
+        with LOCK:
+            if not c.logged:
+                c.logged = True
+                n = next((k for k, e in enumerate(pr.exports) if e.get("job") == job.id), None)
+                pr.events.append(shipcheck.event(job, c, n))
+        _save()
+    return c.public()
 
 
 @app.get("/api/export/{jid}/faces")

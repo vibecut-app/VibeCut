@@ -143,6 +143,10 @@ class Job:
     joins: dict | None = None
     # Sound taken off shots onto their own strips (audiomix.strips_of).
     sound: dict | None = None
+    # For the check of the finished file (shipcheck.py): what the browser
+    # drew, and what the render noted about itself before its folder went.
+    expect: dict | None = None
+    ship: dict | None = None
 
     @property
     def dir(self) -> Path:
@@ -819,7 +823,8 @@ def _run(job: Job) -> None:
         music = music_spec(job.music, job.mix)
         buf, sound_notes = audiomix.render(job.items, job.clips,
                                            joins=audiomix.joins_for(job.items, job.joins),
-                                           transitions=plan, music=music, sound=job.sound)
+                                           transitions=plan, music=music, sound=job.sound,
+                                           stems=(stems := {}))
         job.notes += sound_notes
         wav = job.dir / "mix.wav"
         audiomix.write_wav(buf, wav, level=bool((music or {}).get("level")))
@@ -834,6 +839,10 @@ def _run(job: Job) -> None:
         shutil.move(str(tmp), dest)
         job.path = str(dest)
         job.progress = 1.0
+        # what this render was meant to be, kept small for the check of the
+        # file (shipcheck.py) while the mix and the caption frames still exist
+        from . import shipcheck
+        shipcheck.keep(job, plan, buf, wav, stems)
         job.stage = "done"
         shutil.rmtree(job.dir, ignore_errors=True)   # intermediates only; the export is in OUT_DIR
     except InterruptedError:

@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../api'
 import { bytes, dur } from '../format'
-import { renderSchedule, type Part, type UnderLayer } from '../overlayDraw'
+import { renderSchedule, safe, type Part, type UnderLayer } from '../overlayDraw'
 import { drawGraphics, ensureGraphicFonts, graphicFrames, graphicsKey } from '../graphicDraw'
 import type { BoardStyle, ExportJob, ExportRecord, Graphic, Overlays, TimelineData } from '../types'
 import { ago } from '../ui'
 import { SharePanel } from './SharePanel'
+import { ShipCheck } from './ShipCheck'
 
 type Phase = { kind: 'ready' } | { kind: 'drawing'; done: number; of: number } | { kind: 'rendering'; job: ExportJob }
   | { kind: 'done'; job: ExportJob } | { kind: 'error'; message: string }
@@ -50,7 +51,10 @@ export function Export({ tl, overlays, graphics = [], parts, music, credit, styl
   // the export's place in the project's list, for "would you post this?"
   const base = useRef(history.length)
 
-  const go = async (other?: 'tall' | 'wide') => {
+  // an export made again because the check found its file wrong (ShipCheck): which one it replaces
+  const [again, setAgain] = useState<Record<string, string>>({})
+
+  const go = async (other?: 'tall' | 'wide', redo?: string) => {
     cancelled.current = false
     if (phase.kind === 'done') setMade((m) => [...m, phase.job])
     try {
@@ -58,6 +62,7 @@ export function Export({ tl, overlays, graphics = [], parts, music, credit, styl
       jobId.current = job.id
       let schedule: { frame: number | null; start: number; end: number }[] = []
       let moved = 0
+      let boxes: Record<string, number[]> = {}
       const words = withWords ? overlays.items : []
       const art = withArt ? graphics : []
       if (words.length || art.length) {
@@ -72,13 +77,24 @@ export function Export({ tl, overlays, graphics = [], parts, music, credit, styl
         const faces = job.alt && words.length ? (await api.exportFaces(job.id).catch(() => ({ faces: [] }))).faces : []
         schedule = await renderSchedule({
           items: words, style: overlays.style, parts, fps: tl.fps, total: job.total, w: job.size.w, h: job.size.h, under,
-          faces, onMoved: (n) => { moved = n },
+          faces, onMoved: (n) => { moved = n }, onDrawn: (b) => { boxes = b },
           upload: async (n, png) => { await api.exportFrame(job.id, n, png) },
           onProgress: (done, of) => setPhase({ kind: 'drawing', done, of }),
           cancelled: () => cancelled.current,
         })
       }
-      let s = await api.exportStart(job.id, schedule, moved)
+      // what was drawn and where, so the finished file can be checked against it (ShipCheck)
+      const m = safe(job.size.w, job.size.h)
+      let s = await api.exportStart(job.id, schedule, moved, {
+        drawn: [
+          ...words.map((o) => ({ id: o.id, what: 'words' as const, kind: o.kind, text: [o.text, o.sub].filter(Boolean).join(' '),
+            start: o.start, end: o.shown_end, box: boxes[o.id] ?? null, speech: !!o.heard, placed: !!o.place })),
+          ...art.map((g) => ({ id: g.id, what: 'art' as const, kind: g.piece, text: g.text ?? '', start: g.start, end: g.shown_end, box: null })),
+        ],
+        left: { words: withWords ? 0 : overlays.items.length, art: withArt ? 0 : graphics.length, music: !!music && !withMusic },
+        safe: { l: m.l / job.size.w, r: m.r / job.size.w, t: m.t / job.size.h, b: m.b / job.size.h },
+      })
+      if (redo) setAgain((a) => ({ ...a, [job.id]: redo }))
       setPhase({ kind: 'rendering', job: s })
       while (s.stage !== 'done' && s.stage !== 'error' && s.stage !== 'cancelled') {
         await new Promise((r) => setTimeout(r, 400))
@@ -164,6 +180,10 @@ export function Export({ tl, overlays, graphics = [], parts, music, credit, styl
                     <a href={`/api/export/${m.id}/file`} download className="shrink-0 text-accent hover:underline">Download</a></li>
                 ))}
               </ul>
+            )}
+            {phase.kind === 'done' && (
+              <ShipCheck job={phase.job} after={again[phase.job.id]}
+                         onAgain={() => go(phase.job.alt ? (phase.job.size.h > phase.job.size.w ? 'tall' : 'wide') : undefined, phase.job.id)} />
             )}
             {phase.kind === 'done' && <SharePanel job={phase.job} caption={caption} onOther={(f) => go(f)} />}
             {phase.kind === 'done' && !phase.job.alt && (
