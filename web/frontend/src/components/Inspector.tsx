@@ -64,6 +64,19 @@ export function Inspector(p: {
   onCaptionPick: (id: string) => void
   onCaptionDelete: () => void
   onCaptionAdd: () => void
+  /** a stretch of time selected on the timeline (Shift-drag on the ruler, or I and O): while it is, Speed,
+   *  an effect, colour and a new caption go on exactly those seconds; VibeCut cuts at both ends itself */
+  stretch?: {
+    name: string; title: string; seconds: number
+    /** the speed those seconds play at now, null when it differs along the stretch */
+    speed: number | null
+    onSpeed: (x: number) => void
+    onEffect: (patch: { effect?: string | null; effect_amount?: number }, label: string) => void
+    onTone: (patch: Tone, label: string) => void
+    onSound: (patch: { gain?: number; mute?: boolean }, label: string) => void
+    onDelete: () => void
+    onClear: () => void
+  } | null
   onCaptionWatch: () => void
   onCaptionDone: () => void
   onCaptionPlace: (place: OverlayPlace | null, label: string) => void
@@ -122,6 +135,7 @@ export function Inspector(p: {
   const ownLook = cap?.kind === 'heading'
   const role: LineRole | null = cap && grouped ? p.line ?? (ownLook ? 'main' : null) : null
   const shot = it && it.kind === 'shot' ? it : null
+  const st = p.stretch ?? null
   // at the top of what it saves, so it's seen without scrolling past the tiles
   const save = (kind: ResourceKind, what: string) => (
     <div><SaveChip what={what} ready={!p.saveWhy[kind]} onClick={() => p.onSave(kind, p.saveWhy[kind])} /></div>
@@ -142,7 +156,20 @@ export function Inspector(p: {
       </nav>
 
       <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5">
-        {p.tab === 'edit' && (shot ? <>
+        {p.tab === 'edit' && (st ? (
+          <Section title={`These seconds · ${st.name}`}>
+            <Hint>{st.title ? `${st.seconds.toFixed(1)} s in ${st.title}. ` : `${st.seconds.toFixed(1)} s. `}
+              What you change here goes on these seconds only: VibeCut cuts at both ends for you. Or say it in AI Edit.</Hint>
+            <SpeedLine speed={st.speed ?? 1} onFix={st.onSpeed} />
+            {st.speed == null && <Hint>These seconds play at more than one speed now. Picking one sets it for all of them.</Hint>}
+            <div className="flex flex-wrap gap-2 pt-1">
+              <Chip onClick={() => st.onSound({ mute: true }, `You muted ${st.name}`)}>Mute these seconds</Chip>
+              <Chip danger onClick={st.onDelete}><Icon name="trash" size={17} /> Cut these seconds out</Chip>
+              <Chip onClick={st.onClear}>Back to the whole video (Esc)</Chip>
+            </div>
+            <Hint>An effect is under Effects, colour under Adjust, words under Captions: each goes on {st.name} while it is selected.</Hint>
+          </Section>
+        ) : shot ? <>
           <Section title="Clip">
             <div className="flex items-center gap-3">
               <span className="h-14 w-20 shrink-0 overflow-hidden rounded-lg bg-black">
@@ -227,7 +254,7 @@ export function Inspector(p: {
                 </ul>
               </Section>
             ) : <Hint>Subtitles of what's said, heard on this Mac. Every word was heard clearly.</Hint>)}
-            <Button onClick={p.onCaptionAdd}>+ Add a caption at the playhead</Button>
+            <Button onClick={p.onCaptionAdd}>{st ? `+ Add a caption over ${st.name}` : '+ Add a caption at the playhead'}</Button>
           </>}
           {cap && grouped && (
             <Line label="Change">
@@ -259,7 +286,15 @@ export function Inspector(p: {
         </>}
 
         {p.tab === 'effects' && <>
-          {!p.joinPicked && (shot ? (
+          {!p.joinPicked && (st ? (
+            <Section title={`Effect on ${st.name}`}>
+              <Hint>On these seconds only. VibeCut cuts at both ends for you.</Hint>
+              <EffectTiles n={null} effect={null} amount={1} thumb={p.itemThumb ?? p.allEffect.thumb}
+                           onPick={(patch) => st.onEffect(patch, patch.effect === null ? `You took the effect off ${st.name}`
+                             : patch.effect ? `You put ${effectName(patch.effect)} on ${st.name}` : `You changed the effect's strength on ${st.name}`)}
+                           onAll={() => {}} />
+            </Section>
+          ) : shot ? (
             <Section title={`Effect on shot ${shot.n}`}>
               {save('effect', 'effect')}
               <EffectTiles n={shot.n} effect={shot.effect ?? null} amount={shot.effect_amount ?? 1} thumb={p.itemThumb}
@@ -317,7 +352,18 @@ export function Inspector(p: {
 
         {p.tab === 'graphics' && p.graphics}
 
-        {p.tab === 'adjust' && (
+        {p.tab === 'adjust' && st && (
+          <Section title={`Colour of ${st.name}`}>
+            <Hint>On these seconds only. VibeCut cuts at both ends for you.</Hint>
+            <ToneSliders key={st.name} tone={{ brightness: 0, contrast: 0, saturation: 0 }} onLive={() => {}}
+                         onCommit={(f, v, name) => st.onTone({ [f]: v },
+                           `${name} of ${st.name} ${v ? `${v > 0 ? '+' : '−'}${Math.round(Math.abs(v) * 100)}` : 'back to as filmed'}`)} />
+            <div className="flex flex-wrap gap-2 pt-1">
+              <Chip onClick={() => st.onTone({ brightness: 0, contrast: 0, saturation: 0 }, `The colour of ${st.name} is back to as filmed`)}>Back to as filmed</Chip>
+            </div>
+          </Section>
+        )}
+        {p.tab === 'adjust' && !st && (
           <Section title={shot ? `Colour of shot ${shot.n}` : 'Colour of every shot'}>
             {!shot && p.tone.mixed && <Hint>Your shots have their own colour. A slider here sets it on every shot.</Hint>}
             <ToneSliders key={shot?.key ?? 'all'} tone={p.tone.values}

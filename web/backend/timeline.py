@@ -19,6 +19,7 @@ import numpy as np
 from cutgrammar import music
 
 from . import board as bd
+from . import overlays as ov
 
 FPS = 30
 FRAME = 1 / FPS
@@ -168,3 +169,103 @@ def audio_lane(board: dict | None, items: list[dict]) -> dict:
               "voice": True, "fade_in": x.get("fade_in", 0.0), "fade_out": x.get("fade_out", 0.0)}
              for i, x in enumerate(snd.get("voice") or [])]
     return {"strips": strips, "voice": voice, "off": [k for k in snd.get("off") or [] if k in num]}
+
+
+# --------------------------------------------------------------------------
+# a stretch of the edit: what lies under [a, b]
+# --------------------------------------------------------------------------
+
+# An end this close to a cut is on the cut (board._split's own rule), so a
+# stretch dragged to a shot's edge doesn't leave a sliver a frame long.
+EDGE = FRAME / 2
+
+
+class RangeError(ValueError):
+    """The stretch asked for can't be one (said in the creator's words)."""
+
+
+def cut_at(it: dict, t: float) -> float:
+    """Edit time `t` inside a laid-out entry, as the `at` a cut there takes
+    (board.split / drop_range): the source second on screen at that moment --
+    later source first on a shot played backwards, scaled by its speed -- and
+    for a held frame, how far into its hold."""
+    off = (min(max(t, it["seq_start"]), it["seq_end"]) - it["seq_start"]) * float(it.get("speed") or 1.0)
+    return round(it["src_end"] - off if it.get("reverse") and not it.get("freeze") else it["src_start"] + off, 4)
+
+
+def under(board: dict | None, a: float, b: float) -> dict:
+    """What lies under the stretch [a, b] of the edit (seconds), so a change
+    said about "these seconds" lands on exactly these seconds and not on the
+    shot or the part around them. A stretch may run over several shots and
+    every lane:
+
+    - `pieces`: each shot (or empty space) it covers, in playing order, with
+      its board key, clip, the seconds of the edit it holds (`seq`), the
+      source seconds showing there (`src`, low to high; one frame for a held
+      frame) and whether the stretch starts or ends inside it (`cut_in`,
+      `cut_out`; `whole` when neither).
+    - `splits`: the cuts that would make every piece a shot of its own, as
+      board `split` ops ready to apply (per shot the later cut first, so both
+      name the shot's key as it is now).
+    - `beats`: the scenes it touches. `overlays`, `graphics`: the words and
+      drawn pieces on screen during it. `strips`, `voice`: sound on its own
+      strip sounding during it. `music`: the track under it and which seconds
+      of the song. `off`: pieces whose own sound was taken off.
+    """
+    items = layout(board)
+    total = items[-1]["seq_end"] if items else 0.0
+    a, b = sorted((float(a), float(b)))
+    a, b = max(0.0, a), min(total, b)
+    if not items:
+        raise RangeError("There's no video to select a stretch of yet.")
+    if b - a < FRAME:
+        raise RangeError("That stretch is shorter than one frame. Drag a little further.")
+    pieces, splits = [], []
+    for it in items:
+        lo, hi = max(a, it["seq_start"]), min(b, it["seq_end"])
+        if hi - lo <= EDGE:
+            continue                      # it only touches this one at a cut
+        gap = it["kind"] == "gap"       # an empty space can't be cut (board._split): it is taken whole
+        cut_in, cut_out = not gap and lo - it["seq_start"] > EDGE, not gap and it["seq_end"] - hi > EDGE
+        lo, hi = lo if cut_in else it["seq_start"], hi if cut_out else it["seq_end"]
+        at = [cut_at(it, lo), cut_at(it, hi)]
+        src = [it["src_start"]] * 2 if it.get("freeze") else sorted(at)
+        pieces.append({
+            "key": it["key"], "kind": it["kind"], "shot_id": it["shot_id"], "clip_id": it["clip_id"], "n": it["n"],
+            "beat_id": it["beat_id"], "beat_title": it["beat_title"],
+            "seq": [round(lo, 4), round(hi, 4)], "src": None if gap else [round(x, 3) for x in src],
+            "at": at, "whole": not (cut_in or cut_out), "cut_in": cut_in, "cut_out": cut_out,
+            **{f: it[f] for f in (*bd.SHOT_FX, "freeze") if f in it},
+        })
+        splits += [{"op": "split", "shot": it["key"], "at": round(x, 3)}
+                   for x, inside in ((at[1], cut_out), (at[0], cut_in)) if inside]
+    if not pieces:
+        raise RangeError("Nothing in the video sits under that stretch.")
+    # ...so a stretch that starts or ends in one grows to its far edge
+    a, b = min(a, pieces[0]["seq"][0]), max(b, pieces[-1]["seq"][1])
+    beats: list[dict] = []
+    for p in pieces:
+        if not beats or beats[-1]["id"] != p["beat_id"]:
+            beats.append({"id": p["beat_id"], "title": p["beat_title"]})
+
+    def over(start: float, end: float) -> bool:
+        return start < b - EDGE and end > a + EDGE
+
+    words = [{"id": o["id"], "kind": o["kind"], "text": o.get("text", ""), "sub": o.get("sub", ""),
+              "start": o["start"], "end": o["shown_end"]}
+             for o in ov.resolve(board) if over(o["start"], o["shown_end"])]
+    drawn = [{"id": g["id"], "piece": g.get("piece"), "start": g["start"], "end": g["shown_end"]}
+             for g in ov.resolve(board, (board or {}).get("graphics") or []) if over(g["start"], g["shown_end"])]
+    lane = audio_lane(board, items)
+    m = (board or {}).get("music") or {}
+    music_in = float(m.get("in") or 0.0)
+    return {
+        "a": round(a, 4), "b": round(b, 4), "dur": round(b - a, 4), "total": round(total, 4),
+        "pieces": pieces, "splits": splits, "cuts_through": bool(splits), "beats": beats,
+        "overlays": words, "graphics": drawn,
+        "strips": [x for x in lane["strips"] if over(x["at"], x["at"] + x["dur"])],
+        "voice": [x for x in lane["voice"] if over(x["at"], x["at"] + x["dur"])],
+        "music": ({"track": m["track"], "from": round(music_in + a, 3), "to": round(music_in + b, 3),
+                   **({"guide": True} if m.get("guide") else {})} if m.get("track") else None),
+        "off": [p["key"] for p in pieces if p["key"] in lane["off"]],
+    }

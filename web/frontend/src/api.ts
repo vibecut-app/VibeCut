@@ -80,6 +80,8 @@ export type ReviewData = {
 
 export type MomentInfo = { header: string; key: string; llm: boolean; provider: ChatProvider
   estimate: { tokens_in: number; usd: [number, number] } }
+// A stretch of the edit dragged on the timeline: its seconds, and the state of the edit (session.version.rev) they name.
+export type StretchOf = { a: number; b: number; rev: string }
 export type MomentAnswer = { reply: string; choices: string[]; ops: Record<string, unknown>[]
   preview: { lines: string[]; skipped: string[] } | null; header: string; cost: number | null; spent: number }
 // Who answers the chat: OpenAI on the course key (AI switch on), Claude (its own key), or nobody.
@@ -105,7 +107,8 @@ export type YouTubePost = { id: string; stage: 'uploading' | 'done' | 'error' | 
 export type ChatEstimate = { on: boolean; provider: ChatProvider; model: string | null; tokens_in: number
   usd: [number, number]; spent: number; per_char?: number; base_chars?: number }
 // A chat answer: the session, or (after Stop) the session unchanged and what the dropped answer cost.
-export type ChatResult = Session & { stopped?: boolean; stop_cost?: number | null }
+// stretch: where the stretch the message was about sits now (a new speed makes it longer or shorter)
+export type ChatResult = Session & { stopped?: boolean; stop_cost?: number | null; stretch?: [number, number] }
 
 export type ProjectList = { projects: ProjectMeta[]; open: string | null; capabilities: Capabilities
   filling?: number }   // older videos whose picture and length are being filled in
@@ -229,8 +232,13 @@ export const api = {
   approve: () => j<Session>(post('/api/cut/approve', {})),
   // ai_ok: the cost the box showed for this message; on the course key nothing is sent without it
   // t: the moment it's about (edit seconds); rid: names the request so Stop can drop its answer
-  chat: (message: string, style?: StyleAnswers, ai_ok?: number | null, t?: number | null, rid?: string) =>
-    j<ChatResult>(post('/api/chat', { message, style: style ?? null, ai_ok: ai_ok ?? null, t: t ?? null, rid: rid ?? null })),
+  // stretch: the seconds dragged on the timeline the message is about, with the state of the edit they were dragged on
+  chat: (message: string, style?: StyleAnswers, ai_ok?: number | null, t?: number | null, rid?: string, stretch?: StretchOf | null) =>
+    j<ChatResult>(post('/api/chat', { message, style: style ?? null, ai_ok: ai_ok ?? null, t: t ?? null, rid: rid ?? null,
+      range: stretch ? [stretch.a, stretch.b] : null, version: stretch?.rev ?? null })),
+  // a change on a stretch from the app's own controls (no AI): cut at its two ends, change only what's between, one turn
+  range: (stretch: StretchOf, change: Record<string, unknown>, label: string) =>
+    j<Session & { stretch?: [number, number] }>(post('/api/range', { range: [stretch.a, stretch.b], version: stretch.rev, change, label })),
   chatStop: (rid: string) => j<{ ok: boolean }>(post('/api/chat/stop', { rid })),
   chatEstimate: (t?: number | null) => j<ChatEstimate>(fetch(t == null ? '/api/chat/estimate' : `/api/chat/estimate?t=${t.toFixed(3)}`)),
   autoBrief: (picks?: { format: string; look: string }) => j<Session>(post('/api/brief/auto', picks ?? {})),
