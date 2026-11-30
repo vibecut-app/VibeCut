@@ -42,7 +42,23 @@ export type ProjectMeta = {
   poster?: string | null; seconds?: number | null
   // the exported video Home shows and shares (backend recent.py); null when none is left on disk
   video?: RecentVideo | null
+  // versions of one video (backend versions.py): the family it belongs to, this one's name,
+  // whether it is the first of the line and the one Home shows; how many the family has
+  family?: string; version?: string; original?: boolean; main?: boolean; versions?: number
 }
+// One version of the open video, and the family on the session
+export type VersionRow = { id: string; name: string; original: boolean; main: boolean; open: boolean
+  seconds: number | null; parts: number | null; poster: string | null; updated: number; exports: number
+  from: string | null; before: boolean }
+export type Family = { id: string; name: string; original: boolean; versions: VersionRow[] }
+export type FamilyFull = Family & { suggest: string; steps: { id: number; text: string; at: number }[] }
+export type VersionSide = { id: string; name: string; seconds: number; scenes: number; shots: number; opening: string | null
+  parts: { id: string; title: string; thumb: string | null }[] }
+export type VersionMoment = { t: number; how: 'moment' | 'shot' | 'clip' | 'scene' | 'share'; words: string }
+export type VersionCompare = { a: VersionSide; b: VersionSide; differences: { what: string; text: string }[]; same: boolean
+  moment: VersionMoment }
+export type VersionScene = { id: string; title: string; shots: number; seconds: number; thumb: string | null
+  replaces: string | null; same: boolean; can: boolean; why: string | null }
 export type RecentVideo = { n: number; file: string; seconds: number | null; size: { w: number; h: number } | null
   at: number | null; alt: boolean; poster: string }
 export type ExportRecord = { job: string; file: string; path: string; at: number; seconds: number; size: { w: number; h: number }
@@ -319,6 +335,8 @@ export type Session = {
   locked_ask?: string[]
   // which state of the project this is: the turn log's ids and which are undone
   version?: { turn: number; turns: number; rev: string }
+  // the versions of this video (backend versions.py): which one this is, and the others
+  family?: Family | null
   overlays: Overlays
   graphics?: Graphics
   project: ProjectMeta | null

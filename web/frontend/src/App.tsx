@@ -18,6 +18,8 @@ import { PauseChat } from './components/PauseChat'
 import { PaceButton } from './components/PaceButton'
 import { Setup, type SetupData } from './components/Setup'
 import { SaveRecipe } from './components/SaveRecipe'
+import { CompareBar, Versions, VersionSwitcher, type NewVersion, type VersionsView } from './components/Versions'
+import { otherFrame, versionHandOff } from './versionStore'
 import { LengthButton } from './components/LengthButton'
 import { PreferCards } from './components/PreferCards'
 import type { OverlayEdit } from './components/OverlayCanvas'
@@ -492,6 +494,47 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
     setSetup({ data: null, busy: false })
     api.setup().then((d) => setSetup((x) => x && { ...x, data: d }), (e) => { note((e as Error).message); setSetup(null) })
   }
+  // Versions of this video (Versions.tsx, backend versions.py): the same clips cut another way,
+  // each its own edit. Switching swaps the workspace (App is keyed by id), so the moment to land
+  // on and the pair being compared ride across in versionHandOff.
+  const [versionsView, setVersionsView] = useState<VersionsView | null>(null)
+  const [comparing, setComparing] = useState<{ a: string; b: string } | null>(null)
+  const versionFor = useRef<{ name: string; frame?: string | null } | null>(null)   // the Make in the two-picks dialog is for a new version
+  const switchVersion = async (to: string, pair: { a: string; b: string } | null = comparing) => {
+    const t = phStore.get(), playing = transportStore.get().playing
+    transport.stop()
+    let at: number | undefined
+    try { if (session?.board) at = (await api.versionMoment(to, t)).t } catch { /* it opens at its start */ }
+    versionHandOff.set(to, { t: at, play: playing, compare: pair })
+    setVersionsView(null)
+    go({ kind: 'project', id: to, view: 'frames' })
+  }
+  const startVersion = async (n: NewVersion) => {
+    transport.stop()
+    if (n.start === 'same') {
+      const t = phStore.get()
+      const r = await api.versionCreate(n.name, n.before)
+      versionHandOff.set(r.id, { t: n.before == null ? t : 0, note: `You’re on “${n.name}” now. “${session?.family?.name ?? 'Original'}” is as you left it.` })
+      setVersionsView(null)
+      go({ kind: 'project', id: r.id, view: 'frames' })
+      return
+    }
+    // made again: the two picks first; the version is made when Make is pressed, not before
+    versionFor.current = { name: n.name, frame: n.start === 'frame' ? otherFrame(session?.brief?.style?.format, tl.total) : null }
+    setVersionsView(null)
+    openSetup()
+  }
+  const landed = useRef(false)
+  useEffect(() => {
+    if (landed.current || opened !== 'ok' || !session?.board || !tl.total) return
+    landed.current = true
+    const h = versionHandOff.take(id)
+    if (!h) return
+    if (h.compare) { setComparing(h.compare); setWatching(true) }
+    if (h.note) note(h.note)
+    if (h.t == null && !h.play) return
+    window.setTimeout(() => { snapStore.set(null); transport.seek(Math.min(h.t ?? 0, tl.total)); if (h.play) transport.play(1) }, 400)
+  }, [opened, session?.board, tl.total]) // eslint-disable-line react-hooks/exhaustive-deps
   const startQuestions = () => {
     if (asking || autoBrief.current || setup || directing || frontDoor.current || remixing) return
     transport.stop()
@@ -532,7 +575,12 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
     if (autoBrief.current) return
     autoBrief.current = true
     setSetup((x) => x && { ...x, busy: true })
+    // Try another version…: the version is made first (a copy of this edit), then made again in it,
+    // so the video that was open is never touched
+    const forVersion = versionFor.current
+    let madeIn: string | null = null
     try {
+      if (forVersion) madeIn = (await api.versionCreate(forVersion.name)).id
       // the price the button showed goes with it; without one the rules make the edit, free
       let job = await api.make({ format, look, music, vibe, dna, ai_ok: aiCost })
       setSetup((x) => x && { ...x, progress: job })
@@ -544,6 +592,13 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
         tell?.(job)
       }
       if (job.stage === 'error') throw new Error(job.error ?? 'Making the video failed')
+      if (madeIn) {
+        versionFor.current = null
+        versionHandOff.set(madeIn, { t: 0, play: true, note: `“${forVersion!.name}” is made. “${session?.family?.name ?? 'Original'}” is as you left it.` })
+        setSetup(null)
+        go({ kind: 'project', id: madeIn, view: 'frames' })
+        return
+      }
       playOnLand.current = true
       setSession(await api.session())
       setSetup(null)
@@ -552,6 +607,14 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
       setWatching(true)
       setLevel('frames')
     } catch (e) {
+      if (madeIn) {
+        // the version exists (the same edit as before); say so instead of leaving her on the wrong video
+        versionFor.current = null
+        versionHandOff.set(madeIn, { note: `“${forVersion!.name}” is the same edit for now: making it again didn’t work (${(e as Error).message}).` })
+        setSetup(null)
+        go({ kind: 'project', id: madeIn, view: 'frames' })
+        return
+      }
       note((e as Error).message)
       setSetup((x) => x && { ...x, busy: false, progress: null })
     } finally {
@@ -1782,7 +1845,8 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
   return (
     <>
     <ToneDefs tones={tonesOf(tl.items)} moods={moodsOf(tl.items)} />
-    {setup && <Setup data={setup.data} busy={setup.busy} progress={setup.progress} onDone={makeIt} onCancel={() => { if (!setup.busy) setSetup(null) }}
+    {setup && <Setup data={setup.data} busy={setup.busy} progress={setup.progress} onDone={makeIt} version={versionFor.current}
+                     onCancel={() => { if (!setup.busy) { versionFor.current = null; setSetup(null) } }}
                      told={session?.director?.facts ? session.director.facts + (session.director.story ? 1 : 0) : session?.director?.story ? 1 : 0}
                      ai={ai} estimate={estimate} onAI={toggleAI}
                      onReload={async () => { const d = await api.setup(); setSetup((x) => x && { ...x, data: d }) }} />}
@@ -1811,6 +1875,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                 { label: 'Rename this video', onClick: () => setRenaming(true) },
                 { label: 'Look at your footage again', hint: 'Every clip, kept and left out', disabled: !framesView, onClick: () => showStep('footage') },
                 { label: 'Make my video again…', hint: 'The two picks (and AI, if on), then a fresh edit; Undo brings this one back', disabled: !clips.length || !session?.board, onClick: () => { transport.stop(); startQuestions() } },
+                { label: 'Try another version…', hint: 'Shorter, the other frame, another look: this one stays as it is', disabled: !session?.board, onClick: () => { transport.stop(); setVersionsView('new') } },
                 { label: 'Save as my recipe…', hint: 'Cut and dress your next video like this one', disabled: !session?.board, onClick: () => setSavingRecipe(true) },
                 { label: 'Your style…', hint: 'What VibeCut knows about your videos: say yes or no to each', onClick: () => goMode('style') },
                 { label: 'Other stories…', hint: 'The same clips told another way', disabled: !session?.proposals || !session?.board || shown !== 'story', onClick: () => { transport.stop(); setOthersOpen(true); setLevel('story') } },
@@ -1824,6 +1889,10 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
               ]} />
             )}
           </div>
+        )}
+        {session?.family && session.family.versions.length > 1 && (
+          <VersionSwitcher family={session.family} onPick={(v) => switchVersion(v)}
+                           onNew={() => { transport.stop(); setVersionsView('new') }} onAll={() => { transport.stop(); setVersionsView('list') }} />
         )}
         {importing && <span className="hidden truncate font-serif text-[15px] text-accent md:inline" title={importing.text}>reading clips…</span>}
 
@@ -1876,6 +1945,10 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                       onChanged={async () => { setSession(await api.session()) }}
                       onClose={() => { setReviewing(false); transport.setQuiet(false); refresh().catch(() => {}) }} />
             )}
+            {comparing && session?.family && !reviewing && (
+              <CompareBar family={session.family} pair={comparing} onPick={(v) => switchVersion(v)}
+                          onDetails={(other) => { transport.stop(); setVersionsView({ compare: other }) }} onDone={() => setComparing(null)} />
+            )}
             <div className={cx('mt-3 w-full max-w-[1100px] flex-wrap items-center justify-center gap-2', reviewing ? 'hidden' : 'flex')}>
               <Button variant="secondary" size="md" onClick={startReview}
                       title="The video plays; you say or type what should change as you watch. Nothing changes until you say so.">
@@ -1908,6 +1981,8 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
               <Button variant="primary" size="md" onClick={() => { transport.stop(); setExporting(true) }}>Download</Button>
               <Button variant="secondary" size="md" onClick={() => setSavingRecipe(true)}
                       title="Cut and dress your next video like this one: it shows up under Cut it like">Save as my recipe</Button>
+              <Button variant="secondary" size="md" onClick={() => { transport.stop(); setVersionsView('new') }}
+                      title="Shorter, the other frame, another look: a new version from the same clips. This one stays as it is.">Try another version…</Button>
               <Button variant="ghost" size="md" onClick={() => setWatching(false)} title="The editor: every shot, caption, join and sound">Fine-tune</Button>
             </div>
             {undoable && <p className="mt-2 text-[12px] text-muted">{undoable.text} · <button type="button" className="underline" onClick={() => toggle(undoable.turn)}>Undo</button></p>}
@@ -2075,6 +2150,14 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                           initialLinks={frontLinks ?? ''} autoStart={!!frontLinks} />}
       {referencing && <BorrowStyle onClose={() => setReferencing(false)} onRemix={openRemix}
                                    onApplied={(s) => { setSession(s); offerUndo(s); setReferencing(false); setPeek(null); setLevel('frames') }} />}
+      {versionsView && session?.family && (
+        <Versions family={session.family} view={versionsView} format={session.brief?.style?.format ?? null} getTime={() => phStore.get()}
+                  onView={setVersionsView} onClose={() => setVersionsView(null)}
+                  onSwitch={(v) => switchVersion(v)} onStart={startVersion}
+                  onWatchBoth={(a, b) => { setVersionsView(null); setComparing({ a, b }); setWatching(true); setLevel('frames') }}
+                  onSession={(s, undo) => { setSession(s); if (undo) offerUndo(s) }}
+                  onGone={(to) => { setVersionsView(null); go({ kind: 'project', id: to, view: 'frames' }) }} />
+      )}
       {savingRecipe && <SaveRecipe onClose={() => setSavingRecipe(false)}
                                    onSaved={(r, replaced) => { setSavingRecipe(false); note(`${replaced ? 'Replaced' : 'Saved'} your recipe “${r.name}”. Pick it under Cut it like when you make your next video.`) }} />}
       {lockAsk && (

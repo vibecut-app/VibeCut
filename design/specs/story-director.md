@@ -436,7 +436,7 @@ doesn't, what needs a decision, the order, and one slice built.
 | 23.5 | Sound effects in context | Part | its own whoosh, swish, riser, hit, placed on real joins | sounds for graphics and type |
 | 23.6 | Silence and pacing | Part | a vlog keeps its own sound, the music settles inside a scene and steps out under talk | choosing silence for a moment |
 | 23.7 | Audio edits by words | Part | the chat can change how sound crosses a cut | music and strips over a named stretch; waits on time-range selection |
-| 24 | Versions of one story | Part | three stories per shoot, "which do you like better?" cards, the same edit in the other frame | **named versions of a project that share its clips; compare; restore** |
+| 24 | Versions of one story | **Built today** (section 10) | named versions of a video that share its clips; compare in plain words and A/B from the same moment; a scene across; three stories per shoot, "which do you like better?" cards | versions per platform beyond the frame; the AI proposing alternatives |
 | 25.1–2 | A production loop that checks the real result | Part | the AI looks at contact sheets of its own cut, once, with bounded fixes (`selfcheck.py`); Check my cut (rules) | **checks on the rendered file**: black frames, clipping, words outside the frame, length |
 | 25.3–5 | Creative evaluation, targeted refinement, review notes | Part | findings carry their numbers; fixes are bounded and undoable; no scores | — |
 | 26 | Brand kit, identities | Part | My resources (looks, animations, transitions, effects, songs, graphics), recipes, caption voice | named identities (the Creative DNA session, running); watermark |
@@ -478,8 +478,7 @@ doesn't, what needs a decision, the order, and one slice built.
 **Next, with no decision needed**
 
 - **The review pass** — built, section 9.
-- **Versions of a video** (24): branch a project into a named version that
-  shares its clips, compare two, restore, copy a scene across.
+- **Versions of a video** (24) — built, section 10.
 - **A check of the rendered file** (25.2): black frames, clipping,
   loudness, words outside the frame, the wrong length; report, and repair
   only what is safe.
@@ -611,6 +610,67 @@ the lean by what the formula says. Walked through in the app
 app never picks a mood itself. The look's own colour still shows only in
 the exported file, so in the player a lean is seen against the footage as
 filmed. The chat can't set a mood. The step sizes are first guesses.
+
+## 11b. What was built: versions of a video
+
+`web/backend/versions.py`, `versions_api.py`, `/api/versions…`,
+`Versions.tsx`, `tests/test_versions.py`. The brief's section 24.
+
+- **Try another version…** on the Watch screen and in the name menu: a
+  name ("Short", "Cinematic", "Without music") and where it starts: this
+  edit as it is (or as it was before a step), made again in the other
+  frame, or made again with another look or "Cut it like" recipe. The
+  last two go through the two picks she already knows.
+- A version **shares the clips**. No footage, index or thumbnail is
+  copied. It starts from a copy of the edit's history, its brief and what
+  she told the Director; from there the two are separate edits. The first
+  video is the **Original**, and making a version writes nothing to it.
+- Her recordings (voiceover takes, spoken answers) get a second name in
+  the version's folder, not a second copy, so deleting one in one version
+  cannot silence the other. Exports are not carried: each version lists
+  only what was exported from it.
+- A chip next to the video's name switches version. Home shows a video
+  and its versions as **one card**.
+- **Compare**: the two side by side with what differs said in plain
+  words, read from the two edits: length, opening shot, scenes, look,
+  music, captions, frame. **Watch them in turn** plays either on the real
+  player and switches at the same moment of the story (the same seconds
+  of the same shot where both have it, else the same clip, the same
+  scene, the same way through). No scores.
+- **Bring a scene** from another version: its shots with their trims and
+  settings, as one step with its own Undo. This edit's captions, look and
+  music stay.
+- Rename, **use this one as the main version** (the one Home shows),
+  delete: never the last one, and the Original only after a clear yes.
+- Each export says which version made it (version, family, the state of
+  the edit), so a later record of how a post did can be tied to it.
+
+**Out of scope, on purpose**: re-edits per platform beyond what Make
+already does per frame, and the AI proposing versions by itself.
+
+**Verified**: the test checks, each against a control that differs in one
+respect, that a version has the same clip ids and that no footage or
+index file is written or copied; that her recording is the same bytes
+under a second name and still plays when the first name is gone; that
+editing either leaves the other's record byte for byte the same; that a
+version from an earlier step has that step's edit; main and delete; a
+scene across as one step that Undo reverses exactly; that the summary
+names the difference built in and none that wasn't; the same moment
+through a trim and a speed change; an export naming its version. Walked
+through in the app on a synthetic shoot: a copy, a remake in the other
+frame through the two picks, the switcher, compare, watching in turn
+with a switch while playing, a scene across, Home's card
+(`design/eval/2026-11-30-versions-*.jpg`).
+
+**Not verified, not built**: not tried on real footage or a long history.
+Rename, main and delete were exercised through the API, not clicked.
+"Made again with another look or recipe" shares the path of the other
+frame and was not walked separately. Comparing is one player switched,
+not two side by side, so a switch takes as long as opening a video. A
+scene across brings pictures only: captions hung on its shots in the
+other version stay there. A locked scene (the storyboard session's work)
+does not yet refuse a scene brought over it. A version made while the
+other is exporting was not tried.
 
 ---
 

@@ -1496,6 +1496,64 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   timeline"), and `tests/test_director.py`'s "undo takes her voice out"
   fails on runs where the scene it picks gets an "unclear" question (that
   kind has no "highlight" answer to tap).
+- **Versions of a video** (`web/backend/versions.py`, `versions_api.py`,
+  `/api/versions…`, `Versions.tsx`, `versionStore.ts`; the brief of
+  2026-11-30, section 24 "Creative Branching"; spec §10). A version is a
+  second project record that **shares its parent's clips** (ids and paths;
+  no footage, index or thumbnail is copied) and starts from a copy of its
+  turn log, brief, rough-cut choices, this-video rules and the Director's
+  talk. Fields on `Project`: `family` (the id of the first video of the
+  line; "" on that first one), `version` (its name), `main`, `parent`. The
+  first video is the **Original** and carries none of them, so branching
+  never writes to it (its record is byte for byte the same after; the open
+  video is only saved first if what's on disk differs, `_settle`).
+  Deliberate choices, said in `versions.py`: her **recordings** in the
+  video's own folder (`projects.folder`: voiceover takes, spoken answers)
+  are **hard-linked** into the version's folder and the copied log and talk
+  re-pointed at those names, so "forget what I said" in one version can't
+  silence the other and no bytes are duplicated (a copy where the disk
+  can't link); **exports, events and the review queue are not carried**
+  (each version lists only what was exported from it); deleting a version
+  removes its record only, never a recording, clip or export. `POST
+  /api/versions {name, before?}` (`before` = a turn id: "as it was before
+  this step", the log up to it) opens the new one; `PATCH` renames (names
+  are unique in a family), `POST /{id}/main` = the one Home shows, opens
+  and shares, `DELETE /{id}` never the last one and the Original only with
+  `?confirm=true` (428 without). The video's own name is one for the family
+  (`rename_family`); Home's Delete removes the whole family
+  (`DELETE /api/projects/{id}?family=true`). **UI**: "Try another version…"
+  on the Watch screen and in the name menu: a name and three starting
+  points, the same edit (now, or before a step), made again in the other
+  frame, made again with another look or recipe; the last two open the
+  two-picks dialog (`Setup` `version` prop) and the version is only made
+  when Make is pressed (`versionFor` in `App.makeIt`). A chip next to the
+  name (shown once there are two) switches version; App is keyed by id, so
+  the moment to land on and the pair being compared ride across in
+  `versionHandOff`. Home shows a family as one card, its versions inside
+  (`versionStore.families`, `versions.mark_main`). **Compare**
+  (`GET /api/versions/compare`): what differs, from the two boards, in
+  plain words (`versions.differences` over `facts`: length, opening shot,
+  a teaser, scenes, look, music, captions, frame); only what differs is
+  said and there are no scores. "Watch them in turn" is A/B on the one real
+  player: the bar under the video switches version at the same moment of
+  the story (`versions.moment`: the same seconds of the same shot, else
+  that shot's nearest end, else another shot of the clip, else the same
+  scene as far through, else the same share of the whole). **A scene
+  across** (`POST /api/versions/{id}/scene {beat}`): one new board op,
+  `put_scene` (`board._put_scene`), in place of this edit's part of the
+  same id, else where it sits there; its shots come with their trims and
+  settings, seconds it brings never play twice (this edit's own shot over
+  them goes; a teaser glimpse is left), this edit's words, look and music
+  stay; one turn, one Undo; a scene with a clip this version lacks is
+  refused. Every export's record names its `project`, `family`, `version`
+  and the log's `rev`, and a version's file carries its name. Out of scope
+  on purpose: re-edits per platform beyond what Make does per frame, and
+  the AI proposing versions by itself. `SAME_S` 0.5 is a prior. Walked
+  through in the app on a synthetic shoot (`design/eval/2026-11-30-
+  versions-*.jpg`); rename, main and delete were exercised through the API
+  only. `put_scene` doesn't know about scene locks (the storyboard-lock
+  branch): when the two meet, a locked part must refuse it.
+  `tests/test_versions.py`, `versionStore.test.ts`.
 - **Launch log** (`web/backend/launchlog.py`, `/api/exports/{n}/verdict`,
   the question in `Export.tsx`; launch checklist, 2026-10-11): the one
   workflow is drop → two picks → watch → export; completion = an export

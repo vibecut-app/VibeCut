@@ -647,6 +647,7 @@ def _session() -> dict:
         "review": _review_brief(),
         "storyboard": _storyboard(),
         "version": _version(),
+        "family": versions_api.brief_public(PROJECT["p"]),     # the versions of this video (versions.py)
         "project": _meta(),
         "brief": PROJECT["p"].brief if PROJECT["p"] else None,
         "exports": list(PROJECT["p"].exports) if PROJECT["p"] else [],
@@ -1108,7 +1109,7 @@ def _summaries(stale: list[str] | None = None) -> list[dict]:
             if stale is not None and pj.stale(p):
                 stale.append(p.id)
             out.append(p.summary())
-    return out
+    return versions.mark_main(out)     # one card per family at Home: which version it shows
 
 
 # Projects saved before Home showed the made video get its picture and
@@ -1176,6 +1177,7 @@ def api_project_rename(pid: str, req: ProjectReq) -> dict:
     if cur is not None and cur.id == pid:
         cur.name, cur.auto_name = name, False
         _save()
+        versions.rename_family(versions.family_of(cur), name, live=cur)    # one name for all its versions
         return {"project": _meta()}
     try:
         pr = pj.load(pid)
@@ -1183,6 +1185,7 @@ def api_project_rename(pid: str, req: ProjectReq) -> dict:
         raise HTTPException(404, str(e)) from e
     pr.name, pr.auto_name = name, False
     pj.save(pr)
+    versions.rename_family(versions.family_of(pr), name, live=cur)
     return {"project": pr.summary()}
 
 
@@ -1236,12 +1239,20 @@ def api_project_share(pid: str) -> dict:
 
 
 @app.delete("/api/projects/{pid}")
-def api_project_delete(pid: str) -> dict:
-    """Removes the project record only -- never a clip, never an export."""
-    if PROJECT["p"] is not None and PROJECT["p"].id == pid:
+def api_project_delete(pid: str, family: bool = False) -> dict:
+    """Removes the project record only -- never a clip, never an export.
+    `family`: every version of that video (Home's card is the whole family)."""
+    ids = [pid]
+    if family:
+        try:
+            ids = [p.id for p in versions.members(versions.family_of(pj.load(pid)), live=PROJECT["p"])] or [pid]
+        except pj.ProjectError as e:
+            raise HTTPException(404, str(e)) from e
+    if PROJECT["p"] is not None and PROJECT["p"].id in ids:
         _close_project()
     try:
-        pj.delete(pid)
+        for one in ids:
+            pj.delete(one)
     except pj.ProjectError as e:
         raise HTTPException(404, str(e)) from e
     return {"projects": _summaries(), "open": PROJECT["p"].id if PROJECT["p"] else None}
@@ -4278,6 +4289,9 @@ def api_export(req: ExportReq) -> dict:
             # Named after what the video says it is: its title, else the story.
             title = next((o["text"] for o in SESSION.board.get("overlays", []) if o["kind"] == "title"), None) \
                 or SESSION.board.get("name", "")
+            pr = PROJECT["p"]
+            if pr is not None and not versions.is_original(pr):
+                title += " · " + versions.name_of(pr)      # two versions' files side by side in one folder
             if req.frame:
                 title += " · " + ("vertical" if req.frame == "tall" else "wide")
             job = export.create(looks.camera(tl["items"], SESSION.board), dict(CLIPS), title or SESSION.board.get("name", ""),
@@ -4352,6 +4366,10 @@ def api_export_status(jid: str) -> dict:
                            "overlays": pub["overlays"], "bytes": os.path.getsize(pub["path"]) if pub["path"] and os.path.isfile(pub["path"]) else None,
                            # for launchlog.py: how it was made and what it cost
                            "elapsed": pub["elapsed"], "style": pub.get("style"), "alt": pub.get("alt", False),
+                           # which version of the video this file is (versions.py), so what was posted
+                           # and how it did can be tied to the edit that made it
+                           "project": pr.id, "family": versions.family_of(pr), "version": versions.name_of(pr),
+                           "rev": _version()["rev"],
                            "turns": len(live), "undone": sum(t.undone for t in SESSION.turns),
                            "chat_turns": sum(1 for t in live if t.kind == "chat" and t.ops),
                            "default_path": not any(t.kind == "chat" and t.ops for t in live)})
@@ -5399,6 +5417,11 @@ app.include_router(polish_api.router)
 from . import dna_api  # noqa: E402
 
 app.include_router(dna_api.router)
+
+# versions of a video: branch, compare, bring a scene across (versions.py, versions_api.py)
+from . import versions, versions_api  # noqa: E402
+
+app.include_router(versions_api.router)
 
 DIST = Path(__file__).resolve().parent.parent / "frontend" / "dist"
 

@@ -1,6 +1,6 @@
 import type { SetupData } from './components/Setup'
 import type { FaceArea } from './overlayDraw'
-import type { CaptionVoice, Habit, Capabilities, GraphicPiece, ProfileStart, StickerKind, Resource, ResourceFolder, ResourceKind, StartPicks, CutData, CutReport, ExportJob, Job, LengthSlider, LookFit, PrefClass, Project, ProjectMeta, RefCard, RefJob, RefSummary, Session, StyleAnswers, StyleQuestion, TalkState } from './types'
+import type { FamilyFull, VersionCompare, VersionMoment, VersionScene, CaptionVoice, Habit, Capabilities, GraphicPiece, ProfileStart, StickerKind, Resource, ResourceFolder, ResourceKind, StartPicks, CutData, CutReport, ExportJob, Job, LengthSlider, LookFit, PrefClass, Project, ProjectMeta, RefCard, RefJob, RefSummary, Session, StyleAnswers, StyleQuestion, TalkState } from './types'
 
 // songs to swap between (songs.py), transition sounds (sfx.py), a trending sound as a guide (trend.py)
 export type Song = { id: string; title: string; duration: number; bpm: number; in: number; credit: string | null; why: string; audio: string; in_use: boolean; score: number | null }
@@ -211,7 +211,21 @@ export const api = {
   closeProject: () => j<{ projects: ProjectMeta[]; open: null }>(post('/api/projects/close', {})),
   renameProject: (id: string, name: string) =>
     j<{ project: ProjectMeta }>(fetch(`/api/projects/${id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name }) })),
-  deleteProject: (id: string) => j<{ projects: ProjectMeta[]; open: string | null }>(fetch(`/api/projects/${id}`, { method: 'DELETE' })),
+  // `family`: every version of that video (Home's card is the whole family)
+  deleteProject: (id: string, family = false) => j<{ projects: ProjectMeta[]; open: string | null }>(fetch(`/api/projects/${id}${family ? '?family=true' : ''}`, { method: 'DELETE' })),
+  // versions of the open video (backend versions.py): branch, switch, compare, bring a scene across
+  versions: () => j<FamilyFull>(fetch('/api/versions')),
+  versionCreate: (name: string, before: number | null = null) =>
+    j<{ id: string; versions: FamilyFull; session: Session }>(post('/api/versions', { name, before })),
+  versionRename: (id: string, name: string) => j<FamilyFull>(sendAs('PATCH', `/api/versions/${id}`, { name })),
+  versionMain: (id: string) => j<FamilyFull>(post(`/api/versions/${id}/main`, {})),
+  // the Original is only deleted with `confirm` (the server answers 428 without it)
+  versionDelete: (id: string, confirm = false) =>
+    j<{ open: string; versions: FamilyFull; session: Session }>(sendAs('DELETE', `/api/versions/${id}${confirm ? '?confirm=true' : ''}`)),
+  versionCompare: (other: string, t = 0) => j<VersionCompare>(fetch(`/api/versions/compare?other=${other}&t=${t.toFixed(3)}`)),
+  versionMoment: (other: string, t: number) => j<VersionMoment>(fetch(`/api/versions/moment?other=${other}&t=${t.toFixed(3)}`)),
+  versionScenes: (id: string) => j<{ from: string; scenes: VersionScene[] }>(fetch(`/api/versions/${id}/scenes`)),
+  versionScene: (id: string, beat: string) => j<Session>(post(`/api/versions/${id}/scene`, { beat })),
   brief: (message: string | null, style?: StyleAnswers, said?: string) =>
     j<Session>(post('/api/project/brief', { message, style: style ?? null, said: said ?? '' })),
   project: () => j<Project>(fetch('/api/project')),
