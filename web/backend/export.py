@@ -416,7 +416,7 @@ def _ff(args: list[str], job: Job, total_s: float | None = None, base: float = 0
 
 
 def _fit(size: dict, style: dict | None = None, fades: str = "", fill: bool = False,
-         at: list[float] | None = None) -> str:
+         at: list[float] | None = None, tone: dict | None = None) -> str:
     w, h = size["w"], size["h"]
     look = (style or {}).get("look")
     # The grade goes on the picture before padding, so bars stay black, and
@@ -433,7 +433,10 @@ def _fit(size: dict, style: dict | None = None, fades: str = "", fill: bool = Fa
                  f":'clip({at[1]:.4f}*ih-{h * aim.HEAD_AT:.1f},0,ih-{h})'")
     fit = (f"scale={w}:{h}:force_original_aspect_ratio=increase:flags=bicubic,{crop}" if fill
            else f"scale={w}:{h}:force_original_aspect_ratio=decrease:flags=bicubic")
-    chain = (f"{fit},{fades}{grade}"
+    # a shot matched to its scene (match.py): evened out first, graded after,
+    # as a colourist would; the player draws the same transfer
+    from . import match
+    chain = (f"{fit},{match.ffmpeg(tone)}{fades}{grade}"
              f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:black,setsar=1,fps={FPS}")
     bar = _bar(size, style)
     if bar:
@@ -596,7 +599,7 @@ def _shot(job: Job, it: dict, out: Path, tr: dict | None = None) -> None:
     # A span that runs to the very end of its file can decode a frame or two
     # short; hold the last frame so every shot is exactly its frame count.
     args = [*src, "-map", "0:v:0", *amap, "-vf",
-            head + turn + retime + _fit(size, job.style, vfade, bool(it.get("fill")), it.get("aim"))
+            head + turn + retime + _fit(size, job.style, vfade, bool(it.get("fill")), it.get("aim"), it.get("tone"))
             + effects.chain(it.get("effect"), float(it.get("effect_amount") or 1.0), size, tr["head"] / FPS, it["frames"], FPS)
             + punch
             + f",tpad=stop_mode=clone:stop_duration={d + 1 if it.get('freeze') else 1:.4f}", *common]

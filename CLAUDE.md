@@ -1090,6 +1090,48 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   talk; consent with a spoken answer); walked through in the app
   (`design/eval/2026-11-30-director-*.jpg`). `tests/test_story.py` had one
   failing check before this work ("the look lands as its own turn").
+- **Match my clips** (`web/backend/match.py`, `/api/match…`,
+  `MatchClips.tsx`, `toneView.ts`; the brief's section 22.2, on the user's
+  "Yes, opt-in", 2026-11-30). The one place a measurement is acted on
+  outside Make, in the only form the rule below allows: asked for, shown
+  before and after, one undo, never by default. Adjust tab, "Match my
+  clips" → "Show me what it would change" (`POST /api/match/preview`,
+  changes nothing): each shot is compared with **its own part of the
+  board**, never a standard and never across parts (a warm room after a
+  cool street is the day). Read from the index's sample frames inside the
+  seconds the shot uses (`pixels_of`, ≤ `SAMPLES` 3 at 48×27, cached):
+  brightness = the middle value of every pixel (`stats`; a mean of "the
+  mid-tones" moved the wrong way on a picture with a lot of black, which
+  the discrimination test caught), colour = the red/green and blue/green
+  of pixels that are nearly grey (`GREY` 0.18; under `MIN_GREY` 0.04 of
+  the picture the colour isn't read and only brightness moves, said in the
+  row; a cast heavier than `GREY` is a look someone chose and is left).
+  `tone_for` moves a shot `STRENGTH` 0.7 of the way to its part's median,
+  nothing inside `EXPO_TOL` 0.035 / `CAST_TOL` 0.025, held to `P_RANGE`
+  (about half a stop) and `GAIN_RANGE`; the tab's "How far" slider scales
+  it. A shot alone in its part has nothing to match to. Her yes
+  (`POST /api/match`) is one turn "Matched your clips" of `set_shot
+  {tone: {p, r, b}}` ops (a shot matched before and now inside the
+  tolerance goes back to as filmed) and a `match` event carrying every
+  row's readings, target and tone (the calibration record);
+  `/api/match/clear` and `set_shot tone: null` take it off. `tone` lives on
+  the board entry but is not one of `SHOT_FX`: it belongs to this footage
+  in this part, so Copy / Paste settings and My resources never carry it;
+  a cut keeps it on both halves; a held frame doesn't take it (not
+  built). One transfer, `out = gain_c * in ** p`: the player draws it as
+  an SVG `feComponentTransfer` per distinct tone (`ToneDefs`,
+  `transport.paint` puts it before the join and the effect), the export
+  as `lutrgb` with the same numbers, after the scale and **before** the
+  look's LUT (`export._fit(tone=)`): evened out first, graded after. The
+  look's own fit (`_story_pixels`) still reads the footage as filmed. Not
+  built from section 22: a look per scene or clip, white balance against
+  skin, grain as part of a look, the LUT in the player. Every number is a
+  prior. `tests/test_match.py` (a known darkening and a known cast, each
+  against the same clips untouched; the exported file measured against
+  the formula), `toneView.test.ts`; `design/eval/2026-11-30-match-clips.jpg`.
+  Found on the way, not fixed: several `add_shot` ops in one step onto an
+  empty board don't replay to the same board (the test builds its board
+  as one `choose_option` snapshot instead).
 - **The review pass** (`web/backend/review.py`, `/api/review…`,
   `Review.tsx`; the user's second brief of 2026-11-30, sections 21–31,
   audited in part two of `design/specs/story-director.md`; this is the

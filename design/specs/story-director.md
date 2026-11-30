@@ -232,7 +232,7 @@ doesn't, what needs a decision, the order, and one slice built.
 | 21.7 | Motion primitives | Part | entrances, pushes, 14 effects, each a pure function of time | path and spring motion; combining primitives by hand |
 | 21.8 | Every asset its own editable layer | Has | captions and graphics: select, drag, size, colour, length, save, remove; one undoable turn each | rotate; graphics by chat (kept off the chat on purpose); "appear when I say nine hours" |
 | 22.1 | Shot analysis for colour | Part | exposure, contrast, a tone grid per sample; brightness and colour jumps per cut (`joins.py`) | white balance and skin tone per shot |
-| 22.2 | Correct each clip before grading | **No** | one look fitted on the story's frames, at export | per-shot normalising; see decision 7 |
+| 22.2 | Correct each clip before grading | **Built** (opt-in, section 10) | `match.py`: each shot toward the rest of its own part, shown before and after | white balance read from skin; a held frame doesn't take it |
 | 22.3 | Grade from a reference | Has | `grade.py` turns a reference's look into a LUT; seven looks | "less orange, softer highlights" by words; grain as part of a look |
 | 22.4–5 | Scene- and clip-level colour | No | one look per video | per-scene and per-clip treatment, with local overrides kept |
 | 22.6 | Preview before applying | Part | before / after stills when borrowing a look | the look is still export-only in the player |
@@ -267,6 +267,7 @@ doesn't, what needs a decision, the order, and one slice built.
    which is what "do not build the fixer until the thresholds are
    calibrated" forbids by default. The form that fits the rule is the one
    Smoother cuts has: only when asked, shown before and after, one undo.
+   *Decided 2026-11-30: yes, opt-in. Built, section 10.*
 8. **A live model** (31.1). It means a second provider and key, a
    microphone and frames streamed off this computer for as long as she
    watches, and a running cost. "Nothing leaves this Mac" stops being
@@ -294,7 +295,8 @@ doesn't, what needs a decision, the order, and one slice built.
 
 **After a yes**
 
-- Match my clips, opt-in (22.2, decision 7), then a look per scene (22.4).
+- Match my clips, opt-in (22.2, decision 7): **built**, section 10. Then
+  a look per scene (22.4).
 - Graphics by chat, and "appear when I say …" from the voiceover's own
   word times (21.8).
 - Identities on top of Creative DNA (26.3); covers with type (27.2).
@@ -348,3 +350,39 @@ is applied. The microphone in a real browser is untried (the Browser pane
 blocks it). With the video's sound playing, an open room may put some of
 it in a spoken note; push to talk and lowering the sound are the only
 guards. The AI path has only met stand-in answers. The rules read English.
+
+## 10. What was built: Match my clips
+
+`web/backend/match.py`, `/api/match…`, `MatchClips.tsx`,
+`tests/test_match.py`. On the user's "Yes, opt-in".
+
+- In the Adjust tab, **Show me what it would change** lists each shot that
+  would move, as filmed beside matched, with what was read ("darker than
+  the rest of this part by about a stop") and a slider for how far.
+  Looking changes nothing.
+- A shot is compared with the other shots of **its own part**, never with
+  a standard and never across parts.
+- Brightness is the picture's middle value. Colour is read only from what
+  is nearly grey, and a shot with too little grey has its colour left
+  alone and says so.
+- The correction is partial and limited: part of the way to its part's
+  middle, at most about half a stop, nothing inside a tolerance.
+- Her yes is one step, undone as one. A shot's own match can be taken off.
+- The player and the exported file use the same formula, applied before
+  the look.
+
+**Verified**: one clip of three darkened by a known amount and one given a
+known cast: only those are proposed, each moves the built-in share of the
+way, and the exported file measures what the formula says. The same clips
+untouched: nothing proposed. A dark evening beside a bright morning:
+neither touched. The test found a real fault in the first brightness
+reading (a darkened clip read brighter), which is why brightness is now
+the middle value of every pixel. Walked through in the app
+(`design/eval/2026-11-30-match-clips.jpg`).
+
+**Not verified**: real footage. The fixtures are colour bars; faces, mixed
+light and moving exposure inside one shot are untried. One tone per shot,
+so a shot whose light changes as it plays is matched as a whole. HDR
+footage is read from its SDR samples. Every limit is a first guess, and
+each use is recorded with its readings so they can be set from what is
+kept and what is undone.

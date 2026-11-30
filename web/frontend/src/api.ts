@@ -42,6 +42,17 @@ export type DirectorData = {
   note?: string | null    // why AI didn't read the last answer (used up, switched off, unreachable)
 }
 
+// Match my clips (backend match.py): what it would change, shot by shot, before anything changes
+export type MatchRead = { m: number; grey: number; rg: number | null; bg: number | null }
+export type MatchRow = {
+  key: string; n: number; scene: string; at: number; thumb: string; why: string
+  tone: { p: number; r: number; b: number }; before: MatchRead; after: MatchRead; cast_read: boolean
+}
+export type MatchPreview = {
+  shots: MatchRow[]; same: number; unread: number; alone: number; strength: number; matched: number; would: string
+  scenes: { title: string; shots: number; spread: [number, number] }[]
+}
+
 // The review pass (backend review.py): notes taken while the video plays, each tied to its shot
 export type ReviewNote = {
   id: string; text: string; said: 'typed' | 'spoken'; t0: number; label: string; scope: 'shot' | 'scene' | 'video'; why: string
@@ -191,6 +202,9 @@ export const api = {
   chatEstimate: (t?: number | null) => j<ChatEstimate>(fetch(t == null ? '/api/chat/estimate' : `/api/chat/estimate?t=${t.toFixed(3)}`)),
   autoBrief: (picks?: { format: string; look: string }) => j<Session>(post('/api/brief/auto', picks ?? {})),
   setup: () => j<SetupData>(fetch('/api/brief/setup')),
+  matchPreview: (strength = 1) => j<MatchPreview>(post('/api/match/preview', { strength })),
+  match: (strength = 1) => j<Session>(post('/api/match', { strength })),
+  matchClear: () => j<Session>(post('/api/match/clear', {})),
   review: () => j<ReviewData>(fetch('/api/review')),
   reviewStart: () => j<ReviewData>(post('/api/review/start', {})),
   // t0: the edit second she began to type; the note is about what was on screen then

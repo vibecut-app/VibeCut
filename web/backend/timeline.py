@@ -42,6 +42,7 @@ def layout(board: dict | None) -> list[dict]:
                 "beat_id": b["id"], "beat_title": b["title"], "n": None if gap else n,
                 # the shot fixes (board.set_shot), only where set
                 **{f: e[f] for f in bd.SHOT_FX if f in e},
+                **({"tone": e["tone"]} if e.get("tone") else {}),     # matched to its scene (match.py)
                 **({"freeze": True} if bd.is_freeze(e) else {}),
             })
             t += d
