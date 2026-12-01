@@ -479,9 +479,7 @@ doesn't, what needs a decision, the order, and one slice built.
 
 - **The review pass** — built, section 9.
 - **Versions of a video** (24) — built, section 10.
-- **A check of the rendered file** (25.2): black frames, clipping,
-  loudness, words outside the frame, the wrong length; report, and repair
-  only what is safe.
+- **A check of the rendered file** (25.2) — built, section 11c.
 - **Sound by words** (23.7), once time-range selection lands: "cut the
   music for these three seconds", "keep the original sound here".
 
@@ -680,6 +678,71 @@ The user's third brief the same day: "VibeCut UI/UX Redesign — Immersive AI
 Creative Studio". The talk about the footage "feels like a sequential
 questionnaire presented through modal dialogs"; it should be a persistent,
 video-first workspace, with four modes over one project.
+
+## 11c. What was built: the check of the rendered file
+
+`cutgrammar/rendered.py`, `web/backend/shipcheck.py`,
+`/api/export/{jid}/check`, `ShipCheck.tsx`, `tests/test_shipcheck.py`,
+`tests/test_shipcheck_api.py`. As soon as an export is saved, the Export
+dialog checks the file itself:
+
+- The file is read once, small, and held against what the export was
+  meant to be: the transitions it rendered, the mix it wrote, the caption
+  frames it was sent and where the browser drew each caption.
+- **Picture**: black or stuck where the edit has footage, a cut off its
+  frame, the wrong size, the wrong length.
+- **Sound**: too loud to hold (in the mix, or cut off in the file), a
+  dropout, loudness against what was asked, music close to or over a
+  voice, a hole or a click at a cut.
+- **Words**: a caption that isn't in the file, runs past the edge, sits in
+  the apps' margin, goes by too quickly, or shares space with another.
+- **Missing**: music or a voiceover that never reached the mix, a caption
+  with no frame, a blend that came out as a cut.
+- Each note has its time and its numbers, and a click plays that moment
+  of the saved file. What couldn't be checked is listed as not checked.
+- It never changes the edit. When the file is wrong and the edit is fine
+  it offers **Export it again**; the second file's check says whether the
+  fault is gone. Notes that are the edit's doing say what usually helps.
+- Every check is on the project's record (`ship_check`), which is what
+  the limits will be calibrated from.
+
+**Verified**: one edit really exported comes back clean, then 22 faults
+one at a time, each found at its second with the size that was built in
+(a 15-frame black hole as 0.50 s, cuts 2 frames late as 2, a mix 4.4 dB
+past full scale as 4.4, music raised 15 dB as a 15 dB smaller margin, a
+caption half past the edge as 50%); the app's own export of the default
+story is clean through the API; walked through in the app with a render
+deliberately broken once (12 frames of one shot blacked out before the
+join, by the walk-through's launcher, not by app code): found at 0:04,
+played from the saved file, exported again, said to be right
+(`design/eval/2026-11-30-shipcheck-*.jpg`).
+
+**It found a real fault first.** The first export it was run on in the
+app had a cut one frame early. A shot whose trim starts in the second
+half of a frame of its clip, or on a frame whose time printed rounded up,
+was rendered one frame short: about half of all trims at 30 fps, each one
+moving every later cut a frame earlier and the picture ahead of the
+sound. That is fixed in the export, with a test.
+
+**Not verified, not built**
+
+- Nothing has been run on real footage. Every limit is a first guess; the
+  `ship_check` records are there to set them from.
+- A caption is looked for at the middle of its time on screen, once. Its
+  entrance and exit frames are not checked.
+- Graphic animations are checked for being in the file, not for where
+  they sit: some are drawn to the frame's edge on purpose.
+- Small captions over a picture of the same tone can't be told from the
+  picture at the size the file is read at; they are listed as not
+  checked.
+- Music against a voice is measured in the mix, not in the file.
+- Mild clipping of low notes in the file alone is missed; the mix's own
+  measure is exact, but only for an export made in this sitting.
+- An export from an earlier sitting has no plan left: only size, length
+  and clipping are judged.
+- Exporting again is offered, not done by itself.
+- A sound strip whose file has been deleted (rather than damaged) still
+  stops the export with a raw error, before any check runs.
 
 ## 12. What was built
 

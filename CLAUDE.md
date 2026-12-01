@@ -127,21 +127,40 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   "coming soon" cards are gone (see `web/feature-roadmap.md`). What the
   machine can't do (no key, not macOS, no yt-dlp) is stated where the action
   would be, never hidden. Home is as bare as it can be (sarah, 2026-10-06:
-  "as simple as possible"): "Good morning / afternoon / evening, <profile first name>!", then
+  "as simple as possible"): "Good morning / afternoon / evening, <profile first name>.", then
   "Start with your clips", "Drag clips / folder here", Add clips + Add folder (a
   browser picker can't take both; a phone version only needs Add clips).
+  Home wears the landing page's look (sarah, 2026-11-09: it "doesn't match the
+  aesthetics of the landing page", then "all five" of five ideas): `.on-video`
+  dark with film grain and a gold glow, the greeting as a big serif headline
+  with an italic "What did you film?", the landing's gold `Btn` (Add clips,
+  Create) and outline (Add folder), the drop box a hairline frame with crop
+  marks (`Ticks`) and no line under it (sarah took "Runs on your Mac · No
+  upload · Nothing generated" off the same day), the logo (`Mark`) in the top bar, "01 — Your recent videos" as a
+  `Label`. Those four are exported from `Landing.tsx`. The editor stays bright.
   Under the box, **Your recent videos** (sarah, 2026-10-27; `web/backend/
-  recent.py`, `tests/test_recent.py`): every video as its own picture, a frame
-  of its export (the chosen cover's moment, else the hook's middle noted on
-  the export's record as `poster_t`, 640 px JPEG cached under `posters/`),
-  else the edit's first shot (`snapshot.poster`), else its first clip; its
-  length; Open, and Share once an export's file is still where it was saved.
+  recent.py`, `tests/test_recent.py`): every video upright and whole on a 9:16
+  card, the picture filling it, where it stands · its length, name and date
+  over the bottom; tapping the card opens it, Share sits on the picture once
+  an export's file is still where it was saved, ⋯ renames or deletes. The
+  picture (2026-11-09, sarah: "so blurry ... a really ugly cover"; the
+  216 px index thumbnails were blown up and padded with a blurred copy): the
+  clearest of the edit's first `OPENING` 3 shots by the indexer's best-frame
+  `quality`, at its `best_t` when the edit keeps it (`recent.pick_still`,
+  kept on the snapshot as `still`), read from the original clip big enough to
+  cover a 540 × 960 card (`FIT`, ≤ 1280, never enlarged), HDR toned by
+  `media.to_sdr` as the thumbnails are, cached under `posters/`
+  (`/api/projects/{pid}/picture`). A cover the creator chose to post with
+  takes the card instead (`video.chosen`, a frame of the export at that
+  moment, same size); a clip that has moved falls back to the export's frame
+  at the hook's middle (`poster_t`), then the old thumbnails.
   Share opens the project (the words, credit and cover are read from it) and
   takes the export up again from its record when the job is gone after a
   restart (`recent.revive`), then shows the video and the same Share box.
-  Videos saved before this get their first shot and length filled once in
-  the background from their own log (`projects.refresh_snapshot`, keeps
-  `updated`); a picture that won't load falls back to the next one.
+  Videos saved before this get their picture, first shot and length filled
+  once in the background from their own log (`projects.refresh_snapshot`,
+  keeps `updated`; `stale` = no `still` on the snapshot); a picture that
+  won't load falls back to the next one.
   Footage has no preview panel: an opened stack is a vertical column on its own side (Kept left, Left out right), the other stack shrinks opposite as the drop target; a clicked clip plays in place with a "Move to …" button (no double-click). See `web/README.md`.
   **The edit screen** (sarah, 2026-10-16: "change the layout to this
   reference photo", same colours; `App.tsx` frames view, `Inspector.tsx`,
@@ -185,7 +204,7 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   each a move the editor has under its menu name, drawn as CSS over made-up
   scenes (no faces); it advances by itself until touched. Both
   sides of the before/after are drawn in CSS because every real screenshot
-  shows the creator's face. The app's home (`#/`) stays bare; the page is
+  shows the creator's face. The app's home (`#/`) stays bare (in the page's look since 2026-11-09); the page is
   linked only from the profile page ("About VibeCut"). Copy keeps to "no amateur tells", never "beautiful".
 - **The studio** (the user's redesign brief of 2026-11-30, "Immersive AI
   Creative Studio": the talk "feels like a sequential questionnaire
@@ -435,7 +454,9 @@ The promise to a user is therefore *not* "this will be beautiful." It is
 - **Motion on the beat and a deliberate ending** (`make.py`, 2026-10-18):
   `punch` is a shot fix like speed or mirror (`board.SHOT_FX`, ±`PUNCH_MAX`
   0.25; `timeline.layout` carries it, `export._shot` renders it as zoompan,
-  `transport.dress` plays it as a CSS `scale` animation over the shot —
+  the player reads it from the playhead, `sequence.pushAt` in
+  `transport.paint`, so a paused picture holds still at its moment; it was a
+  CSS animation that kept zooming after a pause until 2026-11-12 —
   preview and export agree). `make.punches`: the hook pushes in
   (`PUSH_HOOK` 0.08), the first body shot after the drop hits (`PUSH_HIT`
   0.14), every bar's first shot pushes ±`PUSH_BAR` 0.05 alternating; no
@@ -518,6 +539,26 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   every later line landed a stop early. `tests/test_caption_memory.py`.
   Walked through on her face-free clips: three retypes on one video came
   back at the same stops on the next. Priors.
+  **The venue's name, without typing it** (2026-10-26, the user: "餐厅名也
+  可以作为独自的 … 就不用写上啥餐厅了"; `places.with_venues` / `venue_at`,
+  `vibeplace --poi`): the geocoder names a campus or a neighbourhood, never
+  which restaurant, so the Swift helper gained a `--poi` mode (MapKit
+  `MKLocalPointsOfInterestRequest`, 120 m, coordinates only leave the Mac,
+  ~0.5 s a point, cached in `venues.json` at 4 decimals). At Make, Apple
+  Maps is asked only around shots whose picture vouches for a kind of venue
+  (`VENUE_KINDS`: food labels ↔ Restaurant / Cafe / Bakery…, grass ↔ Park,
+  art ↔ Museum, books ↔ Library, gym, shop, fun; `MIN_LABEL` 0.3), and
+  `make.stop_places` takes the venue over the neighbourhood when the
+  nearest place of a vouched kind is within `RADIUS_M` 60 and no other of a
+  vouched kind sits within `AMBIG_M` 15 of it in distance (a street of
+  restaurants names none; the same name twice is one place; a landmark with
+  no category never counts). It rides as the stop's `sub` through
+  `arrivals` as before (named once, alone when the stop has no line) and
+  reaches caption memory's "lunch at {place}". Good is the bar, not
+  complete: a missed name costs nothing. The venues ride in the same
+  `found` dict as the geocoder's answers under `poi:` keys. Not for the
+  describe captions (daylog) or the chat yet. `tests/test_venues.py`
+  (`VIBECUT_LIVE_POI=1` also asks Maps once). Every number is a prior.
 - **Posting** (2026-10-18): `POST /api/export/{jid}/photos` imports the
   file into Photos by AppleScript (Mac only, says so elsewhere); the
   export dialog has Save to Photos and "Copy caption + credit" (the title
@@ -727,6 +768,32 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   (rail, inspector, timeline). A hand-cut video opens in the editor as
   before. Same player wiring (`player(true)`), so nothing is duplicated.
   `design/eval/2026-10-18-watch.png`.
+  **Watch it edit** (sarah, 2026-11-24: "instead of making it generating
+  immediate, can you show the specific moves youre doing … with all the
+  existing functions to get to the final result"; `web/backend/show.py`,
+  `GET /api/make/show`, `makeShow.ts`, `ShowBar.tsx`): after Make lands,
+  the editor plays back how the edit was put together on its own panels,
+  then opens Watch as before. The moves are read from the Make turn (and
+  the Smoother cuts / From your profile / check turns after it): an empty
+  timeline; every clip laid whole (≤ `WHOLE_MAX_S` 12 s around its window)
+  in the order it was filmed, one at a time (`reveal`); each part trimmed
+  to the windows as picked (`MAKE["show"].raw`, before the beat moved
+  them); the hook to the front; the parts' own order; the teaser; then the
+  turn's ops by kind (song, fill, look, each caption typed, push-ins,
+  speed, joins). Ops apply with the replay's ids (`n{turn}{letter}`), so
+  the last step is exactly the edit that landed. Each step is a *view*
+  (board, timeline, overlays, music, mix without a sound to render, the
+  computed diff); the session's turns stay the real ones. The page is
+  covered by a clear layer while it plays (nothing can be changed), the
+  panel in use opens and lights, the timeline holds one scale for the
+  whole show (`Timeline` `fit`), one line above the timeline says the move
+  and Skip / Escape goes to the result. About 20–30 s whatever the shoot:
+  clips share 5 s, trims 4 s, lines 6 s, and past 36 / 10 / 8 of a kind
+  they land in handfuls (`compact`). Nothing to play once the edit was
+  touched by hand. Priors. `tests/test_show.py`, `makeShow.test.ts`.
+  Also found then: a paused jump inside the clip already loaded waited 4 s
+  for a `loadeddata` that had come long ago (`transport.ensureClip` now
+  also takes `seeked`).
 - **Music that matches a reel's feel** (2026-10-18): `music.brightness`
   (median spectral centroid over the middle minute, Hz) joins every track's
   features (`FEATURE_VERSION` 3: cached folders re-analyse once) and the
@@ -2016,6 +2083,58 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   gives one note at its cut with the built-in numbers, an evenly lit one
   none, moving the shot moves the note; captions; through the API, nothing
   changes).
+- **The check of the rendered file** (2026-11-30, the Story Director brief's
+  25.2; `cutgrammar/rendered.py`, `web/backend/shipcheck.py`,
+  `ShipCheck.tsx` in the Export dialog, `POST` / `GET
+  /api/export/{jid}/check`). Every other check reads the edit's plan; this
+  reads the file the export wrote, once: the picture through one pipe at 320
+  px on its long side, reduced as it streams to a few numbers and a 32×18
+  grey grid per frame (only the frames named in `keep` are held whole), the
+  sound through a second pipe in 10 ms and 1 ms windows with ffmpeg's R128
+  meter in the same pass. No rule goes back to the file. It is held against
+  what the export was meant to be: `shipcheck.keep` runs inside `export._run`
+  before the working folder goes (the transitions as rendered, the mix's
+  level over time, where the mix ran past full scale, the music against the
+  voice from `audiomix.render(stems=)`, a small premultiplied copy of each
+  caption frame it will look for), and the browser says what it drew
+  (`ExportStartReq.drawn` / `left` / `safe`: each caption's words, time and
+  box from `overlayDraw.settledBoxes`). **Picture**: black where the edit
+  has footage (gaps, fades and dips are the edit's; a hit is held against
+  the clip itself, so a shot that is black as filmed isn't one), a picture
+  that sticks while the clip moves (a still scene and slow motion aren't),
+  each plain cut on its frame (`rendered.cut_side`; two shots that look
+  alike are "not checked"), the size, the length (± `LENGTH_TOL` 2 frames).
+  **Sound**: the mix past full scale (exact, from the buffer) and cut-off
+  tops in the file (AAC hands a clipped top back as a plateau near 0.93, so
+  plateaus with a steep edge count, `rendered._plateaus`), silence where the
+  mix has sound, loudness against the mix and against -14 when levelling was
+  asked, the voice under `VOICE_MARGIN_DB` 6 over the music it ducks for
+  (measured in the mix: a file can't be pulled apart), a hole or a click at
+  a cut with sound on both sides. **Words**: each caption found in the file
+  (its solid pixels against the frame, with a nearby frame without it as
+  the control), past the frame's edge, in the apps' margin, too quick to
+  read (`overlays.read_time` against the schedule's own frames), two
+  sharing space. **Missing**: a caption with no frame, music that never
+  reached the mix, a strip that couldn't be read, and what the export
+  already said (a blend that became a cut). The report is a list in plain
+  words with the time and the numbers; a click plays that moment of the
+  saved file; what couldn't be checked is listed as not checked (an export
+  from an earlier sitting has no plan: only size, length and clipping are
+  judged, black frames are a question). It never changes the edit. A note
+  is the file's (`whose: file`) or the edit's; only a `bad` one of the
+  file's offers **Export it again**, a new file from the same edit, and the
+  second check says whether the fault is gone. Each check is a `ship_check`
+  event on the project (each note's check, time, value, verdict; what was
+  and wasn't checked). `tests/test_shipcheck.py` (one real export clean, then
+  a pair per rule: the file damaged or one thing wrong in the edit, found
+  at its second with the size built in), `tests/test_shipcheck_api.py`
+  (through the app). Every limit is a prior, uncalibrated; not yet run on
+  her footage. **What it found on its first real export**: a shot whose
+  trim starts in the second half of a frame of its clip (about half of all
+  trims at 30 fps), or on a frame whose time printed rounded up, was
+  rendered one frame short, so every later cut was a frame early and the
+  picture crept ahead of the sound. Fixed in `export._shot` (`_seek`, and
+  time starts at the first frame); `tests/test_export.py` pins it.
 - **Smoother cuts** (`web/backend/smooth.py`, P3-1/P3-2). Only when asked,
   one undoable turn: beam search over join roughness + filming-order
   penalty inside a part (move_shot), and window nudges ≤2 s onto movement,

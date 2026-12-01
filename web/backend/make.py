@@ -147,11 +147,20 @@ def time_of_day(when) -> str:
 
 def stop_places(plan: sel.Plan, found: dict | None) -> list[str | None]:
     """Each stop's place name, from its clips' GPS through Apple's geocoder
-    (places.py); None where nothing was found."""
+    (places.py); None where nothing was found. The venue itself ("Joe
+    Coffee") when `found` carries the places around a shot and its picture
+    agrees with one (places.venue_at) -- so the name appears without anyone
+    typing it; else the neighbourhood, as before."""
     out: list[str | None] = []
     for picks in plan.sessions:
         place = None
         for p in picks:
+            g = getattr(p.shot, "gps", None)
+            if g and found:
+                place = places.venue_at(g, getattr(p.shot, "labels", None), found)
+                if place:
+                    break
+        for p in picks if not place else []:
             g = getattr(p.shot, "gps", None)
             if g and found:
                 place = places.short_name(found.get(places.key(g)))

@@ -1,6 +1,7 @@
 import type { SetupData } from './components/Setup'
 import type { FaceArea } from './overlayDraw'
-import type { FamilyFull, VersionCompare, VersionMoment, VersionScene, CaptionVoice, Habit, Capabilities, GraphicPiece, ProfileStart, StickerKind, Resource, ResourceFolder, ResourceKind, StartPicks, CutData, CutReport, ExportJob, Job, LengthSlider, LookFit, PrefClass, Project, ProjectMeta, RefCard, RefJob, RefSummary, Session, StyleAnswers, StyleQuestion, TalkState } from './types'
+import type { MakeShow } from './makeShow'
+import type { FamilyFull, VersionCompare, VersionMoment, VersionScene, CaptionVoice, Habit, Capabilities, GraphicPiece, ProfileStart, StickerKind, Resource, ResourceFolder, ResourceKind, StartPicks, CutData, CutReport, ExportJob, ShipCheckState, ShipTold, Job, LengthSlider, LookFit, PrefClass, Project, ProjectMeta, RefCard, RefJob, RefSummary, Session, StyleAnswers, StyleQuestion, TalkState } from './types'
 
 // songs to swap between (songs.py), transition sounds (sfx.py), a trending sound as a guide (trend.py)
 export type Song = { id: string; title: string; duration: number; bpm: number; in: number; credit: string | null; why: string; audio: string; in_use: boolean; score: number | null }
@@ -328,6 +329,8 @@ export const api = {
   checkEstimate: () => j<CheckEstimate>(fetch('/api/check/estimate')),
   check: (ai_ok: number, rid: string) => j<ChatResult>(post('/api/check', { ai_ok, rid })),
   makeStatus: (id: string) => j<MakeJob>(fetch(`/api/make/${id}`)),
+  // Watch it edit (backend show.py): the moves the last Make made, one at a time
+  makeShow: () => j<MakeShow>(fetch('/api/make/show')),
   format: (format: string) => j<Session>(post('/api/format', { format })),
   pile: (clip: string, into: boolean) => j<Session>(post('/api/pile', { clip, into })),
   captions: (on: boolean, mode?: 'describe' | 'subtitles') => j<Session>(post('/api/captions', mode ? { on, mode } : { on })),
@@ -389,8 +392,12 @@ export const api = {
   exportCreate: (music: boolean, frame?: 'tall' | 'wide') => j<ExportJob>(post('/api/export', { music, frame: frame ?? null })),
   exportFrame: (id: string, n: number, png: Blob) =>
     j<{ ok: boolean }>(fetch(`/api/export/${id}/frames/${n}`, { method: 'POST', body: png })),
-  exportStart: (id: string, schedule: { frame: number | null; start: number; end: number }[], moved = 0) =>
-    j<ExportJob>(post(`/api/export/${id}/start`, { schedule, moved })),
+  // `told`: what was drawn and where, for the check of the finished file (backend shipcheck.py)
+  exportStart: (id: string, schedule: { frame: number | null; start: number; end: number }[], moved = 0, told: ShipTold = {}) =>
+    j<ExportJob>(post(`/api/export/${id}/start`, { schedule, moved, ...told })),
+  // the check of the file this export wrote: starts it (once), then says how far it is
+  exportCheck: (id: string, after?: string | null) => j<ShipCheckState>(post(`/api/export/${id}/check`, { after: after ?? null })),
+  exportChecked: (id: string) => j<ShipCheckState>(fetch(`/api/export/${id}/check`)),
   exportFaces: (id: string) => j<{ faces: FaceArea[] }>(fetch(`/api/export/${id}/faces`)),
   exportStatus: (id: string) => j<ExportJob>(fetch(`/api/export/${id}`)),
   exportCancel: (id: string) => j<ExportJob>(post(`/api/export/${id}/cancel`, {})),

@@ -42,6 +42,8 @@ export type ProjectMeta = {
   poster?: string | null; seconds?: number | null
   // the exported video Home shows and shares (backend recent.py); null when none is left on disk
   video?: RecentVideo | null
+  // the card's picture: the edit at its clearest, a full-size frame of its clip (recent.pick_still)
+  picture?: string | null
   // versions of one video (backend versions.py): the family it belongs to, this one's name,
   // whether it is the first of the line and the one Home shows; how many the family has
   family?: string; version?: string; original?: boolean; main?: boolean; versions?: number
@@ -60,7 +62,8 @@ export type VersionCompare = { a: VersionSide; b: VersionSide; differences: { wh
 export type VersionScene = { id: string; title: string; shots: number; seconds: number; thumb: string | null
   replaces: string | null; same: boolean; can: boolean; why: string | null }
 export type RecentVideo = { n: number; file: string; seconds: number | null; size: { w: number; h: number } | null
-  at: number | null; alt: boolean; poster: string }
+  at: number | null; alt: boolean; poster: string
+  chosen?: boolean }   // the creator chose this cover to post with: the card shows it
 export type ExportRecord = { job: string; file: string; path: string; at: number; seconds: number; size: { w: number; h: number }
   music: boolean; overlays: number; bytes: number | null
   // launch tracking (backend/launchlog.py): the one question after an export, and what it cost
@@ -352,6 +355,23 @@ export type ExportJob = {
   size: { w: number; h: number }; total: number; overlays: number; music: boolean; elapsed: number
   style?: string | null; notes?: string[]; alt?: boolean   // a version in the other frame
 }
+
+/** What the browser tells the export it drew, so the finished file can be checked against it. */
+export type ShipTold = {
+  drawn?: { id: string; what: 'words' | 'art'; kind: string; text: string; start: number; end: number
+    box: number[] | null; speech?: boolean; placed?: boolean }[]
+  left?: { words?: number; art?: number; music?: boolean }
+  safe?: { l: number; t: number; r: number; b: number }
+}
+/** One thing the check of an exported file found (backend shipcheck.py). `whose`: the file's own fault
+ *  (exporting again may put it right) or the edit's (a note with what usually helps). */
+export type ShipNote = { t: number; at: string; kind: 'picture' | 'sound' | 'words' | 'missing'; check: string
+  verdict: 'warn' | 'bad'; title: string; lines: string[]; helps: string[]; whose: 'file' | 'edit' | 'unknown'
+  value: number | null; unit: string }
+export type ShipReport = { headline: string; verdict: 'ok' | 'warn' | 'bad'; notes: ShipNote[]
+  checked: { key: string; label: string }[]; unchecked: { key: string; label: string }[]; left: string[]
+  repair: { can: boolean; why: string | null }; again?: { fixed: boolean; line: string }; priors: string }
+export type ShipCheckState = { job: string; stage: 'checking' | 'done' | 'error'; report: ShipReport | null; error: string | null }
 
 // What edits teach -- only once the creator has sorted them.
 export type PrefClass = 'long_term' | 'project' | 'single_edit' | 'compliance_fix' | 'rejected'
