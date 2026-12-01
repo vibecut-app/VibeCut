@@ -1,7 +1,7 @@
 # Integration, 2026-11-30: one branch, what is in it, what it changed
 
-Branch `claude/integration-story-director`, local only (not pushed, not merged
-into `main`). It collects the work of the sessions that built the Story
+Branch `claude/integration-story-director`, pushed on 2026-12-01 as a pull
+request against `main` (not merged; merging is the owner's to do). It collects the work of the sessions that built the Story
 Director brief in parallel, fixes what failed, and tightens the three places
 where the pieces met badly: locks, voice, and what happens to sound when the
 picture changes length.
@@ -20,16 +20,47 @@ behind `origin/main` and was not touched.
 | `bb8975d` | merge of `claude/lucid-chaplygin-c76e13` at `77727b4`: scenes and the lock (plan item 4). 6 files; in `api_make` the style's dress and the locked scenes' carry now run in that order |
 | `0bf1fc5` | merge of `claude/competent-cohen-b5ffb4` at `e2fc3f1`: Match my clips. 3 files; a shot's Brightness / Contrast / Saturation (`tone.py`) and its match to its scene (`match.py`, entry field `tone`) are two things and both render |
 | `80ce822` … `9bf049f` | the fixes and changes of sections 3 to 8 |
+| `3c95d72` | merge of `origin/main` at `d59b57c` (2026-12-01), for the pull request: see below |
 
-**Not in it**, because they were still being written when this was made:
+**Main, merged in on 2026-12-01.** While this branch was put together,
+`main` took #63 to #70: the studio and its Story workspace (which replaced
+the Director's dialog), a mood per part, versions of a video, the check of
+the rendered file, templates, the story plan, quieter caption fonts. So the
+work listed as "not in it" when this file was first written (Versions, the
+rendered-file check, the later commits of `competent-cohen` and
+`optimistic-elgamal`) is in now, through `main`. 22 conflict hunks in 8
+files. Where the two met and something had to be decided:
 
-- `claude/wonderful-mirzakhani-a028a9` (Versions of a video: one commit,
-  `639799a`, and 17 uncommitted files).
-- `claude/beautiful-meitner-5abc9c` (a check of the rendered file: nothing
-  committed yet beyond its own merge of the Director branch).
-- Uncommitted work in the worktrees of `competent-cohen` (18 files),
-  `optimistic-elgamal` (14) at the time of the merge. Their committed tips
-  are in; what they commit later has to be merged again.
+- **A mood and a lock.** `main` let a part's mood land on a locked scene
+  ("a lock holds the cut, not the colour"), written before the lock was
+  widened here. A lock now holds a part's and a shot's mood with the rest
+  of its colour (`board.ENTRY_PARTS`, `_lock_sig`); the whole video's mood
+  is one per video (`board.WHOLE`), so an AI's turn may not change it while
+  a scene holds its colour, and her own hand may. `tests/test_review.py`
+  checks both sides: a "make this part warmer" note is refused on a scene
+  locked whole and lands on one narrowed to its shots and words.
+- **The lost frame, fixed twice.** `main` fixed it by starting a segment's
+  time at its first frame and seeking 0.5 ms early (`SEEK_BACK`); this
+  branch by writing the seek time rounded down. Kept: `main`'s time start
+  and this branch's `_seek`. With both, a late seek costs a frame of
+  picture, not of length, so `tests/test_export_frames.py`'s control now
+  looks at which source frame a segment opens on (56 against 57).
+- **The Make landing** keeps this branch's order: scene names, the style,
+  locked scenes carried in, then the style's ops on the shots still there.
+- **The spec's section numbers** are `main`'s: 5c the storyboard, 5d a
+  stretch of time; 5e is this integration.
+
+Looked at in the app after this merge (the built frontend on a scratch
+cache, synthetic clips, no key): Home, a video opened into the studio's
+Edit workspace, a stretch marked with I and O and set to 2× (one turn, the
+note that everything after starts earlier, Undo back to 28 s), the Scenes
+cards, the Adjust tab with Colour, Mood and Match; no console errors. A
+mood on a scene locked whole asked first and changed nothing, and landed
+once the lock was narrowed to its shots and words (sent to `/api/ops` from
+the page, not clicked). The fuller walk-through of section 10 was on the
+branch before `main` came in and was not repeated. Not tried: a version's
+"bring a scene across" onto a locked scene (the board refuses it like any
+op that would change a locked scene; no test names it).
 
 ## 2. The canonical project state
 
