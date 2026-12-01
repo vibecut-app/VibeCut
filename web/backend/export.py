@@ -60,16 +60,117 @@ _probe_cache: dict[str, dict] = {}
 
 
 def _display(path: str) -> dict:
-    """Display size (rotation applied, as ffmpeg's autorotate will) and audio."""
+    """Display size (rotation applied, as ffmpeg's autorotate will), audio,
+    and what the file says about its colour (`coded`: the size as stored)."""
     if path not in _probe_cache:
         info = media.probe(path)
         v = next(s for s in info["streams"] if s.get("codec_type") == "video")
         w, h = int(v.get("width", 0)), int(v.get("height", 0))
+        coded = (w, h)
         if media._rotation(v) in (90, 270):
             w, h = h, w
-        _probe_cache[path] = {"w": w, "h": h,
-                              "audio": any(s.get("codec_type") == "audio" for s in info["streams"])}
+        _probe_cache[path] = {"w": w, "h": h, "coded": coded,
+                              "audio": any(s.get("codec_type") == "audio" for s in info["streams"]),
+                              "pix": v.get("pix_fmt") or "", "space": v.get("color_space"),
+                              "range": v.get("color_range"), "transfer": v.get("color_transfer"),
+                              "primaries": v.get("color_primaries")}
     return _probe_cache[path]
+
+
+# --------------------------------------------------------------------------
+# colour: one description for the whole file
+# --------------------------------------------------------------------------
+# A video file says, beside its pixels, how to turn them into colours: which
+# matrix (BT.601 / BT.709 / BT.2020), which range (16-235 or 0-255), which
+# transfer (SDR, HLG, PQ). Cameras disagree, and the join is a stream copy,
+# so an edit of unlike clips used to be a file that changed its description
+# at a cut while its header named only the first shot's. Measured 2026-11-30
+# on one picture encoded five ways: the same colour came out up to 50 (of
+# 255) apart from shot to shot in ffmpeg's own reading, 21 in Chromium, and
+# with captions on (one more encode, tagged as the first shot) the error was
+# baked into the pixels. So every shot is converted to one description
+# before anything else touches it, and every segment and the file say so:
+# BT.709, limited range, 8-bit 4:2:0 -- what an SDR mp4 is everywhere.
+ONE = "format=yuv420p:color_spaces=bt709:color_ranges=tv"
+TAGGED = "setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv"
+
+# A clip that doesn't say is taken as the preview took it, since converting
+# it changes its pixels and the export should be what the creator watched.
+# The preview is the browser playing the file. Chromium on this Mac, read
+# back from a canvas (25 sizes, 2026-11-30): BT.709 from 720 wide or 576
+# high as stored, BT.601 below (640x480 and under), limited range. ffmpeg's
+# own default is BT.601 at every size, which is 23 off on an untagged HD clip.
+UNTAGGED_709 = (720, 576)
+_RGB = ("rgb", "bgr", "gbr", "argb", "abgr", "0rgb", "0bgr", "pal8", "gray", "mono")
+# Points a side of the HDR -> SDR table. At 65, on HLG: 0.1 (of 255) from the
+# curve itself on average, 2 at the 99th percentile (33: 0.3 and 5.5). The
+# widest gaps (about 20) are where a BT.2020 colour leaves BT.709's gamut and
+# the curve cuts a channel to zero; the table rounds that corner.
+SDR_LUT_N = 65
+
+
+def colour_of(path: str) -> dict:
+    """What a file's pixels are taken to be: {space, range, hdr, transfer,
+    primaries, assume}. `assume` is the filter that says it to ffmpeg where the file
+    itself doesn't ("" when it does, or when its pixels are RGB)."""
+    try:
+        d = _display(path)
+    except Exception:  # noqa: BLE001 -- an unreadable probe leaves ffmpeg's own reading
+        return {"space": None, "range": None, "hdr": None, "transfer": None, "primaries": None, "assume": ""}
+    said = d["space"] not in (None, "", "unknown", "unspecified", "reserved")
+    ranged = d["range"] in ("tv", "pc")
+    cw, ch = d["coded"]
+    space = d["space"] if said else "bt709" if cw >= UNTAGGED_709[0] or ch >= UNTAGGED_709[1] else "smpte170m"
+    rng = d["range"] if ranged else "tv"
+    fix = [] if said else [f"colorspace={space}"]
+    fix += [] if ranged else [f"range={rng}"]
+    assume = "" if not fix or d["pix"].startswith(_RGB) else "setparams=" + ":".join(fix) + ","
+    return {"space": space, "range": rng, "hdr": media.HDR_TRANSFERS.get(d["transfer"] or ""),
+            "transfer": d["transfer"], "primaries": d["primaries"], "assume": assume}
+
+
+def hdr_as_filmed(items: list[dict], clips: dict[str, dict]) -> bool:
+    """Is every shot from clips filmed in the same HDR (an iPhone shoot: all
+    HLG)? Such an edit already has one description, its clips' own, and
+    keeps it: whether an HDR shoot should come out HDR or SDR is the
+    creator's decision, not made here. Anything else comes out SDR (ONE)."""
+    kinds = set()
+    for it in items:
+        if it.get("kind") != "shot":
+            continue
+        c = colour_of((clips.get(it.get("clip_id") or "") or {}).get("path") or "")
+        kinds.add((c["hdr"], c["space"], c["primaries"], c["range"]) if c["hdr"] else None)
+    return len(kinds) == 1 and None not in kinds
+
+
+def sdr_lut(transfer: str, primaries: str | None) -> Path:
+    """The HDR -> SDR mapping the thumbnails use (media.to_sdr), as a 3D
+    table ffmpeg can apply to a shot. Written once."""
+    from cutgrammar import grade
+    import numpy as np
+    out = indexer.CACHE / "colour" / f"sdr-{transfer}-{primaries or 'bt2020'}-{SDR_LUT_N}.cube"
+    if not out.exists():
+        g = np.linspace(0.0, 1.0, SDR_LUT_N, dtype=np.float32)
+        grid = np.stack(np.meshgrid(g, g, g, indexing="ij"), axis=-1)
+        lut = np.clip(media.sdr_signal(grid, {"transfer": transfer, "primaries": primaries}), 0.0, 1.0)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        tmp = out.with_suffix(f".{uuid.uuid4().hex[:6]}.tmp")
+        grade.write_cube(lut, str(tmp), title=f"VibeCut {transfer} to SDR")
+        tmp.replace(out)
+    return out
+
+
+def _to_one(colour: dict | None) -> str:
+    """The filters that bring a shot to ONE, to follow its first scale (the
+    conversion rides on that scale: no extra pass). An HDR shot among SDR
+    ones goes through the thumbnails' tone map first, in 10 bits."""
+    if colour is None:
+        return ""
+    tm = ""
+    if colour.get("hdr"):
+        lut = sdr_lut(colour["transfer"], colour.get("primaries"))
+        tm = f",format=gbrp10le,lut3d=file='{_esc(str(lut))}':interp=tetrahedral"
+    return f"{tm},{ONE}"
 
 
 def frame_size(items: list[dict], clips: dict[str, dict], want: str | None = None) -> dict:
@@ -134,6 +235,7 @@ class Job:
     style: dict | None = None
     notes: list[str] = field(default_factory=list)
     alt: bool = False               # a version in the other frame (cover_mismatched)
+    sdr: bool = True                # every shot brought to ONE; False = an all-HDR shoot, kept as filmed
     aimed: bool = False             # its crops aimed (aim_refits), once
     # How the music sits under the picture (remix.py): where in the track to
     # start, how loud, where to duck under the original sound, and any sound
@@ -202,6 +304,12 @@ def create(items: list[dict], clips: dict[str, dict], name: str, music: str | No
               total=sum(s["frames"] for s in sp) / FPS, name=_safe_name(name), music=music, style=style,
               mix=mix, joins=joins, sound=sound)
     job.alt = crop
+    job.sdr = not hdr_as_filmed(sp, clips)
+    if job.sdr:
+        hdr = sum(1 for it in sp if it["kind"] == "shot" and colour_of(clips[it["clip_id"]]["path"])["hdr"])
+        if hdr:
+            job.notes.append(f"{hdr} shot{'s' * (hdr != 1)} filmed in HDR {'are' if hdr != 1 else 'is'} shown "
+                             "in standard range, to sit with the rest of the video.")
     if guide_note:
         job.notes.append(guide_note)
     job.dir.mkdir(parents=True, exist_ok=True)
@@ -439,8 +547,13 @@ BACKDROP_DIM = 0.8      # ...and darkened, so the picture in front reads first [
 
 def _fit(size: dict, style: dict | None = None, fades: str = "", fill: bool = False,
          at: list[float] | None = None, adjust: str = "", backdrop: str | None = None,
-         matched: dict | None = None, mood: dict | None = None) -> str:
+         matched: dict | None = None, mood: dict | None = None, colour: dict | None = None) -> str:
+    """`colour` (colour_of the file being read): the shot is brought to ONE
+    as it is scaled, so every filter after it works on the same kind of
+    pixels. None leaves the clip's own description (an all-HDR shoot)."""
     w, h = size["w"], size["h"]
+    one = _to_one(colour)
+    last = ONE if colour is not None else "format=yuv420p"
     look = (style or {}).get("look")
     # The grade goes on the picture before padding, so bars stay black, and
     # after any fade, so a dip bottoms out at the grade's black -- a lifted
@@ -455,13 +568,14 @@ def _fit(size: dict, style: dict | None = None, fades: str = "", fill: bool = Fa
         crop += (f":'clip({at[0]:.4f}*iw-{w / 2:.1f},0,iw-{w})'"
                  f":'clip({at[1]:.4f}*ih-{h * aim.HEAD_AT:.1f},0,ih-{h})'")
     fit = (f"scale={w}:{h}:force_original_aspect_ratio=increase:flags=bicubic,{crop}" if fill
-           else f"scale={w}:{h}:force_original_aspect_ratio=decrease:flags=bicubic")
+           else f"scale={w}:{h}:force_original_aspect_ratio=decrease:flags=bicubic") + one
     if backdrop == "blur" and not fill:
         # the whole picture in front of a blurred, darkened copy of itself that covers the frame
         sw, sh = max(2, w // BACKDROP_SCALE // 2 * 2), max(2, h // BACKDROP_SCALE // 2 * 2)
         fit = (f"split[bdbg][bdfg];[bdbg]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},"
-               f"scale={sw}:{sh},gblur=sigma={BACKDROP_SIGMA},"
-               f"colorchannelmixer=rr={BACKDROP_DIM}:gg={BACKDROP_DIM}:bb={BACKDROP_DIM},scale={w}:{h}:flags=bicubic[bdb];"
+               f"scale={sw}:{sh}{one},gblur=sigma={BACKDROP_SIGMA},"
+               f"colorchannelmixer=rr={BACKDROP_DIM}:gg={BACKDROP_DIM}:bb={BACKDROP_DIM},scale={w}:{h}:flags=bicubic"
+               f"{',' + ONE if colour is not None else ''}[bdb];"
                f"[bdfg]{fit}[bdf];[bdb][bdf]overlay=(W-w)/2:(H-h)/2")
     # The shot's own Brightness / Contrast / Saturation (tone.py) come before
     # any fade, so a dip still reaches black, and before the look's grade,
@@ -475,7 +589,7 @@ def _fit(size: dict, style: dict | None = None, fades: str = "", fill: bool = Fa
     bar = _bar(size, style)
     if bar:
         chain += f",drawbox=x=0:y=0:w={w}:h={bar}:color=black:t=fill,drawbox=x=0:y={h - bar}:w={w}:h={bar}:color=black:t=fill"
-    return chain + ",format=yuv420p"
+    return chain + "," + last
 
 
 def _esc(path: str) -> str:
@@ -590,10 +704,11 @@ def _shot(job: Job, it: dict, out: Path, tr: dict | None = None) -> None:
     if it["kind"] == "gap":
         _ff(["-f", "lavfi", "-i", f"color=black:s={size['w']}x{size['h']}:r={FPS}",
              "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
-             "-map", "0:v", "-map", "1:a", "-vf", "format=yuv420p", *common], job)
+             "-map", "0:v", "-map", "1:a", "-vf", f"{ONE},{TAGGED}" if job.sdr else "format=yuv420p", *common], job)
         return
     c = job.clips[it["clip_id"]]
     info = _display(c["path"])
+    read = c["path"]            # the file this shot's pixels come from
     speed = float(it.get("speed") or 1.0)
     src = ["-ss", _seek(it["src_start"] - tr["head"] / FPS), "-t", f"{d * speed + 0.5:.4f}", "-i", c["path"]]
     # Freeze frame: the one frame at src_start, held (tpad below) for the
@@ -614,6 +729,7 @@ def _shot(job: Job, it: dict, out: Path, tr: dict | None = None) -> None:
                reverse.reversed_span(c["path"], a, b, max(size["w"], size["h"])))
         src = ["-ss", "0", "-t", f"{d * speed + 0.5:.4f}", "-i", str(rev)]
         info = {**info, "audio": False}
+        read = str(rev)
     elif steady:
         from . import stable
         f0, held = stable.steady_span(c["path"], float(it["src_start"]), float(it["src_end"]), steady,
@@ -621,6 +737,7 @@ def _shot(job: Job, it: dict, out: Path, tr: dict | None = None) -> None:
         src = ["-ss", _seek(it["src_start"] - tr["head"] / FPS - f0), "-t", f"{d * speed + 0.5:.4f}",
                "-i", str(held)]
         info = {**info, "audio": False}
+        read = str(held)
     # the shot menu's fixes: a quarter turn, then its speed (frames retimed;
     # its sound comes from the mix, stretched there)
     turn = ("hflip," if it.get("mirror") else "") + \
@@ -658,15 +775,28 @@ def _shot(job: Job, it: dict, out: Path, tr: dict | None = None) -> None:
         zexpr = f"1+{z:.3f}*in/{max(n, 1)}" if z > 0 else f"{1 - z:.3f}-{-z:.3f}*in/{max(n, 1)}"
         punch = (f",zoompan=z='{zexpr}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'"
                  f":d=1:s={size['w']}x{size['h']}:fps={FPS},format=yuv420p")
+    # One colour description (see ONE): said first where the file doesn't say
+    # it, converted as the shot is scaled, and held again at the very end,
+    # after the effects, so the segment is tagged whatever they did. A span
+    # made by reverse.py / stable.py is read by its own matrix and range, but
+    # it is HDR if its clip was (those files don't always keep the transfer).
+    colour, assume, tagged = None, "", ""
+    if job.sdr:
+        colour = colour_of(read)
+        if read != c["path"]:
+            of = colour_of(c["path"])
+            colour = {**colour, "hdr": of["hdr"], "transfer": of["transfer"], "primaries": of["primaries"]}
+        assume, tagged = colour["assume"], f",{ONE},{TAGGED}"
     # A span that runs to the very end of its file can decode a frame or two
     # short; hold the last frame so every shot is exactly its frame count.
     args = [*src, "-map", "0:v:0", *amap, "-vf",
-            head + turn + retime + _fit(size, job.style, vfade, bool(it.get("fill")), it.get("aim"),
-                                        adjust=tone.chain(it), backdrop=it.get("backdrop"),
-                                        matched=it.get("tone"), mood=it.get("mood"))
+            assume + head + turn + retime
+            + _fit(size, job.style, vfade, bool(it.get("fill")), it.get("aim"),
+                   adjust=tone.chain(it), backdrop=it.get("backdrop"),
+                   matched=it.get("tone"), mood=it.get("mood"), colour=colour)
             + effects.chain(it.get("effect"), float(it.get("effect_amount") or 1.0), size, tr["head"] / FPS, it["frames"], FPS)
             + punch
-            + f",tpad=stop_mode=clone:stop_duration={d + 1 if it.get('freeze') else 1:.4f}", *common]
+            + f",tpad=stop_mode=clone:stop_duration={d + 1 if it.get('freeze') else 1:.4f}" + tagged, *common]
     hw = ["-hwaccel", "videotoolbox"] if sys.platform == "darwin" else []
     try:
         _ff(hw + args, job)
@@ -740,6 +870,9 @@ def _dissolve_runs(job: Job, segs: list[Path], plan: list[dict], seg_dir: Path) 
             w = max(2, int(job.size["w"] * SWIPE_BLUR))
             parts.append(f"{v}avgblur=sizeX={w}:sizeY=1:enable='between(t,{t0:.4f},{t1:.4f})'[b{i}]")
             v = f"[b{i}]"
+        if job.sdr:
+            parts.append(f"{v}{ONE},{TAGGED}[one]")
+            v = "[one]"
         dest = seg_dir / f"run{k:04d}.mov"
         _ff([*args, "-filter_complex", ";".join(parts), "-map", v, "-map", a,
              "-frames:v", str(length), *_venc(True, job.size),
@@ -849,7 +982,10 @@ def _run(job: Job) -> None:
         filters, vmap, amap = [], "0:v", "0:a"
         if ov:
             args += ["-f", "concat", "-safe", "0", "-i", str(ov)]
-            filters.append("[1:v]format=rgba[ov];[0:v][ov]overlay=0:0:eof_action=pass:format=auto,format=yuv420p[v]")
+            # the words (RGB) are converted by the overlay to the main picture's
+            # own matrix, so a caption's colour is right whatever the file is
+            last = f"{ONE},{TAGGED}" if job.sdr else "format=yuv420p"
+            filters.append(f"[1:v]format=rgba[ov];[0:v][ov]overlay=0:0:eof_action=pass:format=auto,{last}[v]")
             vmap = "[v]"
         # The sound is the same track the preview plays (audiomix): joins
         # carried or cut, micro-fades at every join, the music bed and its

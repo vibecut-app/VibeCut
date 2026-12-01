@@ -1216,6 +1216,52 @@ The promise to a user is therefore *not* "this will be beautiful." It is
 - HDR (HLG/PQ) footage: thumbnails and samples are tone-mapped to SDR in
   `media.to_sdr` so they look like the phone showed them; measurement frames
   are untouched. `tests/test_hdr.py`.
+- **One colour description per export** (2026-11-30; `export.ONE`,
+  `colour_of`, `hdr_as_filmed`, `sdr_lut`; `tests/test_export_colour.py`).
+  The export converted no colour: each shot kept its clip's matrix and range
+  through the stream-copy join. Measured on one picture encoded five ways
+  (BT.709, BT.601, untagged HD, full range, untagged SD): the file changed
+  description at the cuts and its header named the first shot's; the same
+  patch came out up to 50 (of 255) apart from shot to shot as ffmpeg reads
+  it (its decoder carries the last description into an untagged shot), 27
+  read by the header alone, 21 in Chromium (which follows the frames; its
+  miss was the untagged SD clip, BT.601 in the preview and BT.709 once
+  scaled to 1080p). With captions on (one more encode, tagged as its first
+  shot) it was worse: an SDR shot after an HLG one played as HLG, about 40
+  off, and the caption layer vanished after the first cut where the
+  description changed. **Now** every shot is brought to BT.709, limited
+  range, 8-bit 4:2:0 as it is scaled (the conversion rides on the first
+  scale, no extra pass), held again after the effects, and every segment,
+  gap, dissolve run and the final encode carry the same four tags: within 2
+  of the picture in every shot, read frame by frame or by the header.
+  **A clip that doesn't say** is read as the preview read it, since
+  converting it changes its pixels: Chromium on this Mac, read back from a
+  canvas at 25 sizes, takes it as BT.709 from 720 wide or 576 high as stored
+  and BT.601 below, limited range (`UNTAGGED_709`; ffmpeg's own default is
+  BT.601 at every size). The true thresholds lie somewhere in 660–720 wide
+  and 500–576 high; Safari wasn't measured. **HDR**: all 119 real clips on
+  this Mac are iPhone HLG, so this is the common case. An edit whose every
+  shot is the same HDR is left exactly as it was (`hdr_as_filmed`): HLG on
+  every frame, 8-bit H.264, the look's table applied to HLG-coded pixels.
+  Whether an HDR shoot should come out SDR is the creator's decision and
+  wasn't made here. An HDR shot among SDR ones can't keep its own
+  description, so it goes through the thumbnails' tone map
+  (`media.sdr_signal`, the float core of `to_sdr`, as a 65-point table
+  applied in 10 bits; on a real 4K frame within 1.4 on average of `to_sdr`
+  of that frame) and the export notes "N shots filmed in HDR are shown in
+  standard range…"; those shots take about twice as long to render. Also:
+  `stable.py`'s numpy path wrote untagged BT.601 files at any size (a
+  steadied HD shot was about 20 off in the browser, preview and export, and
+  an HLG one lost its HLG); it now writes its clip's own description (cache
+  key `numpy2`). Captions take the file's matrix. Not done: primaries and
+  gamma between SDR standards aren't converted (a BT.601 clip is tagged with
+  BT.709's; a few units at most, not measured); a 10-bit SDR clip is 8-bit
+  before the grade, not after; Chromium shows a pure HLG clip darker than
+  `to_sdr` does (mid-grey 99 against 137), so in a mixed edit the mapped
+  shot matches its thumbnail, not the player. Two older tests read their
+  files through ffmpeg's quick conversions, which shift with the tags; they
+  now read properly (`test_export.py`, `test_clip_tools.py`; both pass on
+  the old export too).
 
 - **The vlog grammar** (`web/backend/vlog.py`; 2026-10-19, after the creator
   watched a made video: "the cut is too random, not those pretty vlogs on
@@ -2323,6 +2369,13 @@ grid derived in memory. It exists because full-rate decode of 4K60 HEVC is
 use `load()`; index mode is for shots, thumbnails (`bestframe.py`) and
 storyboards, where ±1s cut accuracy is fine.
 
+`load()` reads a file on one frame grid from start to end, also when the
+file changes colour description or size at a cut (`-reinit_filter 0`;
+2026-11-30). Left to rebuild its filters there, ffmpeg restarted the grid
+and held the first frame after the change back to zero: VibeCut's own
+export of clips from two cameras read 119 frames too long, every later cut
+late. `tests/test_media_joined.py`.
+
 ```
 media.load()   ffprobe metadata + tiny frames + audio
   └ shots.detect()      histogram distance, adaptive threshold
@@ -2391,3 +2444,19 @@ Every new rule ships with a discrimination test or it does not ship.
 3. No face detection: shot size and subtitle-over-face unmeasured.
 4. No beat tracking: cut-to-music alignment unmeasured.
 5. Shot detection misses dissolves and fades (TransNetV2 is the fix).
+6. An all-HDR shoot is exported as filmed. Since 2026-11-30
+   an export has one colour description on every frame and in its header
+   (Status, "One colour description per export"): BT.709 SDR whenever any
+   shot is SDR, HDR shots in such an edit tone-mapped as their thumbnails
+   are. But an edit whose every shot is the same HDR (every real clip on
+   this Mac: iPhone HLG) still comes out HLG-tagged in 8-bit H.264, with
+   the look's table, the sliders and the match applied to HLG-coded pixels
+   although all three are worked out on SDR pictures. **Decided
+   2026-11-30 (barbie, asked "should an all-HDR shoot also come out as
+   standard range?"): keep as filmed.** So don't switch it; the mismatch
+   between the grade and the HLG pixels stays a known limit. If it is
+   reopened: SDR for every export is one flag (`hdr_as_filmed` returning
+   False sends those shots through the same tone map; not judged on real
+   footage at video length), real HDR means 10-bit HEVC and the grade
+   moved into that space. The rule for clips that don't say their colour
+   was measured on Chromium only.

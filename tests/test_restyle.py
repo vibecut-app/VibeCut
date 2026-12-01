@@ -184,8 +184,16 @@ def round_trip() -> None:
     styled, job = run(sty, "styled")
 
     mp, ms = media.load(plain), media.load(styled)
-    check("the export is exactly as long as the timeline", abs(ms.n_frames - mp.n_frames) <= 1,
-          f"{ms.n_frames} vs {mp.n_frames} frames")
+    # Each against the timeline itself, not against each other: this check
+    # once read "360 vs 479" with both files 360 frames long. The plain
+    # export's third and sixth shots keep their clips' colour tags, and
+    # media.load() read the frames up to that change twice
+    # (tests/test_media_joined.py); comparing the two exports couldn't say
+    # which was off, or that neither was.
+    planned = round(job.total * export.FPS)
+    check("the export is exactly as long as the timeline",
+          abs(ms.n_frames - planned) <= 1 and abs(mp.n_frames - planned) <= 1,
+          f"styled {ms.n_frames}, plain {mp.n_frames}, timeline {planned} frames")
     got, base = style.learn(ms), style.learn(mp)
     check("the styled export reads back as dissolves", "mostly dissolves" in got["transitions"]["words"],
           f"{got['transitions']['counts']} (plain: {base['transitions']['counts']})")
