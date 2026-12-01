@@ -337,8 +337,16 @@ branch (`python tests/test_x.py`, last line recorded), three times:
 | after the three merges, before any fix | `0bf1fc5` | 110 | 107 | `test_director` (crash, `KeyError: 'facts'`), `test_restyle` (360 vs 479 frames), `test_story` (the look's turn) |
 | after the test fixes, voice, locks, ripple | `9db487a` | 112 | 112 | none |
 | final code | `9bf049f` | 114 | 113 | `test_songpack`, one check ("nothing online fits: the pack's song lands instead") |
+| with `main` merged in (#63–#70), 2026-12-01 | `3c95d72` | 127 | 125 | `test_recent` (an HLG clip's card picture), `test_tutorial` (two checks on a kept range) |
+| with `main` merged in again (#71, #73): what the pull request holds | `424baa4` | 130 | 128 | the same two |
 
-About the last row: `test_songpack` waits 10 s for a background job, and
+The two December rows were run four scripts at a time in the worktree,
+with no API keys in the environment. `test_recent` and `test_tutorial` fail
+the same way on `main` alone (`72356d5`) on this machine, so they came with
+`main` and were not looked into here. Frontend on the merged code:
+`npm test` 142 of 142, `tsc -b` clean.
+
+About the `9bf049f` row: `test_songpack` waits 10 s for a background job, and
 that run shared the machine with other test runs started by hand. It passed
 in the two full runs before it and passes alone on the final code (2 of 2).
 Nothing in it was changed. It is a timing limit in the test, not looked into
