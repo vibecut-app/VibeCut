@@ -25,8 +25,10 @@ const EMPH: { id: 'highlight' | 'usual' | 'leave_out'; label: string }[] = [
   { id: 'highlight', label: 'The highlight' }, { id: 'usual', label: 'Part of the day' }, { id: 'leave_out', label: 'Leave out' },
 ]
 
-export function StoryStudio({ locale, ai, made, onMake, onMore, note }: {
+export function StoryStudio({ locale, ai, made, onMake, onMore, note, cut }: {
   locale: string
+  /** once there is a cut: the same scenes as they stand in it (Scenes.tsx), to reorder, rename and lock */
+  cut?: ReactNode
   ai: AIState | null
   made: boolean
   /** make the first cut from the proposal as it stands; resolves when it has landed (or failed) */
@@ -146,7 +148,7 @@ export function StoryStudio({ locale, ai, made, onMake, onMore, note }: {
             <Strip moments={moments} sel={sel} suggested={suggested?.scene ?? null} onPick={(s) => pick(s)} />
           </>
         ) : (
-          <Proposal d={d} setup={setup} total={total} busy={busy} fmt={fmt} look={look} music={music} vibe={vibe} style={style?.id ?? null}
+          <Proposal cut={cut} d={d} setup={setup} total={total} busy={busy} fmt={fmt} look={look} music={music} vibe={vibe} style={style?.id ?? null}
                     onPicks={(p) => setPicks((x) => ({ ...x, ...p }))} onPreview={(s) => pick(s)} onTalk={(s) => { pick(s, false) }}
                     onWhole={() => aim(true)} run={run} />
         )}
@@ -487,7 +489,8 @@ function Voice({ locale, canHear, busy, onHeard }: {
 }
 
 /** The story so far, as the scenes it is made of: what each is for, who said so, and what the first cut will look and sound like. */
-function Proposal({ d, setup, total, busy, fmt, look, music, vibe, style, onPicks, onPreview, onTalk, onWhole, run }: {
+function Proposal({ cut, d, setup, total, busy, fmt, look, music, vibe, style, onPicks, onPreview, onTalk, onWhole, run }: {
+  cut?: ReactNode
   d: DirectorData; setup: SetupData | null; total: number; busy: boolean
   fmt: string; look: string; music: boolean; vibe: string | null; style: string | null
   onPicks: (p: Partial<Picks>) => void; onPreview: (scene: string) => void; onTalk: (scene: string) => void; onWhole: () => void
@@ -509,7 +512,15 @@ function Proposal({ d, setup, total, busy, fmt, look, music, vibe, style, onPick
             : <><span className="text-[15px] leading-snug text-zinc-300">{guess}</span> <By by="vibecut" label="A guess from the footage. Tell me the story" /></>}
         </button>
 
-        <ol className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {cut && (
+          <div className="mt-5">
+            <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">The cut you have</div>
+            <p className="mb-2 mt-1 text-[12px] text-zinc-400">Drag a scene to move it, rename it, or lock it so the next cut keeps it as it is.</p>
+            <div className="overflow-hidden rounded-2xl bg-panel">{cut}</div>
+            <div className="mt-6 text-[11px] font-medium uppercase tracking-wider text-zinc-400">For the next cut</div>
+          </div>
+        )}
+        <ol className={cx('grid gap-3 sm:grid-cols-2 xl:grid-cols-3', cut ? 'mt-2' : 'mt-5')}>
           {d.moments.map((x, i) => (
             <li key={x.scene} className={cx('overflow-hidden rounded-2xl bg-panel', x.emphasis === 'leave_out' && 'opacity-60')}>
               <button type="button" onClick={() => onPreview(x.scene)} className="relative block w-full" title="Play this scene">

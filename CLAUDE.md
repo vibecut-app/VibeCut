@@ -237,10 +237,16 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   `design/eval/2026-11-30-studio-*.jpg` (synthetic clips). Not built from
   the brief, each said in `design/specs/story-director.md` part three: a
   conversation that adapts (needs a model; decision 5), real-time voice
-  (decision 8), reordering / renaming / replacing footage in the proposal
-  (the lockable Scenes storyboard is on `claude/lucid-chaplygin-c76e13`),
-  the Style mode's reference frames and previews on her own footage, a
-  redesigned Review, a narrow layout. Not tried on real footage or with a
+  (decision 8), reordering or replacing footage *before* the first cut (Make
+  cuts the day in order), the Style mode's reference frames and previews on
+  her own footage, a redesigned Review, a narrow layout. **With the lockable
+  Scenes storyboard and the time-range selection** (merged the same day, the
+  user: "Merge them here"): once there is a cut, "Story so
+  far" shows it first as "The cut you have" (`Scenes.tsx`: drag to reorder,
+  rename, lock), above the cards "For the next cut"; Edit has the Timeline |
+  Scenes tabs and the stretch of time on the timeline's top. In a Make, a
+  locked scene is carried over (`scenes.carry`) before the creator's style
+  is put on (`dna.dress`). Not tried on real footage or with a
   real microphone (the Browser pane blocks it).
 - **Your style** (the brief's "Creative DNA", `design/specs/story-director.md`
   plan item 3; 2026-11-30; `web/backend/dna.py`, `dna_api.py`, `/api/dna`,
