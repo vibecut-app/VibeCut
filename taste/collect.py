@@ -784,8 +784,12 @@ def cuts_all(log) -> None:
 # --- tutorials ----------------------------------------------------------------
 
 def _fetch_video(url: str, tmp: Path, name: str, limit_s: float) -> str:
+    """The whole video, by yt-dlp's own downloader in parallel pieces: a
+    cut to the first `limit_s` (--download-sections) hands the download to
+    ffmpeg, which Bilibili refuses (exit 8) and YouTube serves slowly
+    enough to stall. The reader still reads only the first `limit_s`."""
     cmd = [ytdlp(), "-q", "--no-warnings", "--no-playlist", "--socket-timeout", "30", "--retries", "3",
-           "-f", TUTORIAL_FORMAT, "--download-sections", f"*0-{int(limit_s)}", "-o", str(tmp / f"{name}.%(ext)s")]
+           "-N", "4", "-f", TUTORIAL_FORMAT, "-o", str(tmp / f"{name}.%(ext)s")]
     r = _run(cmd + [url], TUTORIAL_DOWNLOAD_S)
     if r.returncode:
         raise subprocess.CalledProcessError(r.returncode, cmd + [url])
@@ -860,16 +864,23 @@ def _fetch_and_read_tutorial(row: dict, log) -> bool:
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-def tutorials_all(log) -> None:
+def tutorials_all(log, ids: list[str] | None = None) -> None:
     """`--only tutorials`: every listed recording read into
     taste/tutorials/<id>.json, then the window scorer tested and fitted
     (taste.tutorial). Resumable: the record is the mark that a recording is
-    done. Free: nothing is sent anywhere."""
+    done. `ids`: only these, read again even if done. Free: nothing is sent
+    anywhere."""
     from . import tutorial
     _, rows = _rows(tutorial.LIST)
     todo = [r for r in rows if r.get("url", "").startswith("http")]
-    left = [r for r in todo if tutorial.needs(r)]
-    log(f"tutorials: {len(todo) - len(left)} of {len(todo)} read already, {len(left)} to go")
+    if ids:
+        want = {i.strip().upper() for i in ids if i.strip()}
+        todo = [r for r in todo if r["id"].upper() in want]
+        left = todo
+        log(f"tutorials: reading {len(todo)} again ({', '.join(r['id'] for r in todo) or 'none of those listed'})")
+    else:
+        left = [r for r in todo if tutorial.needs(r)]
+        log(f"tutorials: {len(todo) - len(left)} of {len(todo)} read already, {len(left)} to go")
     again = [r for r in left if not _fetch_and_read_tutorial(r, log)]
     for row in again:
         log(f"{row['id']}: trying the download once more")
@@ -896,6 +907,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--cap", type=float,
                     help="the most the AI editor may have spent on the set, in dollars, earlier runs included")
     ap.add_argument("--train", action="store_true", help="retrain the taste model at the end")
+    ap.add_argument("--ids", help="with --only tutorials: only these recordings (T001,T006,...), read again")
     a = ap.parse_args(argv)
     if argv is None:           # the command line, not a test calling in
         for sig in (signal.SIGHUP, signal.SIGTERM):
@@ -918,7 +930,7 @@ def main(argv: list[str] | None = None) -> None:
         log("done")
         return
     if a.only == "tutorials":
-        tutorials_all(log)
+        tutorials_all(log, ids=a.ids.split(",") if a.ids else None)
         log("done")
         return
     describe = a.describe or a.ai

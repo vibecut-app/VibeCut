@@ -92,7 +92,19 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   picture changes all at once inside a still frame, up to three viewers
   (source + program), "away" per viewer, the host's talk trimmed off a
   shown vlog, and a description's "final vlog" link tried as the posted
-  vlog (`collect.final_link`).
+  vlog (`collect.final_link`). Her rerun (2026-12-01, 40 of 43 fetched)
+  gave clips from 4 only; most said the finished vlog wasn't found. Record
+  version 4: the timeline played through is followed in each viewer on its
+  own and across a gap that opens on a cut (a shot too short or too still
+  to read as play, `GAP_S`), a still shot with something moving in 3% of
+  it is play, not a pause (`MOVE_SHARE`), the six longest runs are tried, playbacks
+  shown at the same time are never matched to each other, slower speeds
+  are tried (a recording sped up up to 8x), and every stretch tried is
+  checked for how much of it the preview showed (`how_seen`: in the
+  playbacks / at all / nearly), so a failure says why (`why`, also counted
+  in the report). Recordings are downloaded whole (the ffmpeg-cut
+  download stalled on YouTube and failed on Bilibili), and
+  `taste.collect --only tutorials --ids T001,T006` re-reads chosen ones.
   `tests/test_tutorial.py`.
 - `web/` — the app (FastAPI + Vite/React). Built at the user's explicit
   request despite the "no web UI" non-goal below; scope is deliberately one
