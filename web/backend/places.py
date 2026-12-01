@@ -9,6 +9,15 @@ Coordinates are rounded to ~100 m before asking, so a whole afternoon in one
 neighbourhood is one request, and every answer is cached in the cache folder.
 Off macOS, offline, or for clips with no GPS, there is no place -- and a
 caption simply leaves the place out.
+
+Venues (2026-10-26; the user: a restaurant's name should just appear, so
+nobody has to type it): the same helper's `--poi` mode asks Apple Maps for
+the named places around a point (restaurants, cafes, parks, museums...).
+A venue goes on screen only when the picture agrees with it -- food on
+screen and a restaurant here -- and only when it's the one place of its kind
+near enough to be sure of; two restaurants side by side name neither, and
+the caption keeps the neighbourhood as before. Good is the bar, not
+complete: a missed name costs nothing, a wrong one is an amateur tell.
 """
 
 from __future__ import annotations
@@ -127,3 +136,126 @@ def cached(gps_list: list) -> dict[str, dict]:
 
 def name_at(gps, found: dict[str, dict]) -> str | None:
     return short_name(found.get(key(gps) or ""))
+
+
+# ---- venues: the place itself, when the picture agrees ------------------
+
+POI_ROUND = 4          # ~10 m: a venue, not a neighbourhood
+POI_PREFIX = "poi:"    # venues ride in the same `found` dict as the geocoder's answers, under this key
+RADIUS_M = 60.0        # a phone's GPS indoors is off by tens of metres [prior]
+AMBIG_M = 15.0         # two matching venues this close in distance: can't tell which, name neither [prior]
+MIN_LABEL = 0.3        # a label weaker than this doesn't vouch for a venue (daylog.MIN_LABEL)
+
+# What the picture must show for a kind of venue to be named. Vision's label
+# names on the left, Apple Maps' point-of-interest categories on the right
+# (MKPointOfInterestCategory raw values without the "MKPOICategory" prefix).
+# Deliberately narrow: a campus, a station or a street is the geocoder's job
+# and already on screen; this is for the places one goes *into*. [prior]
+VENUE_KINDS: dict[str, tuple[set[str], set[str]]] = {
+    "eat": ({"food", "plate", "tableware", "utensil", "cutlery", "bowl", "cup", "drink", "beverage", "drinking_glass",
+             "restaurant", "coffee", "espresso", "latte", "tea", "dessert", "cake", "ice_cream", "bread", "pastry",
+             "noodle", "ramen", "sushi", "pizza", "burger", "breakfast", "menu", "cocktail", "wine", "beer", "bar",
+             "straw_drinking"},
+            {"Restaurant", "Cafe", "Bakery", "Brewery", "Winery", "Distillery", "Nightlife", "FoodMarket"}),
+    "park": ({"park", "grass", "lawn", "garden", "flower", "foliage", "shrub", "tree", "meadow", "beach", "picnic"},
+             {"Park", "NationalPark", "Beach", "Campground"}),
+    "see": ({"art", "painting", "sculpture", "statue", "exhibit", "museum", "gallery", "monument", "castle", "palace"},
+            {"Museum", "Planetarium", "Landmark", "NationalMonument", "Castle", "Fortress"}),
+    "read": ({"book", "library", "bookshelf", "bookcase"}, {"Library"}),
+    "train": ({"gym", "dumbbell", "treadmill", "weights", "exercise_equipment", "yoga"}, {"FitnessCenter"}),
+    "shop": ({"store", "shopping", "market", "mall", "shelf", "merchandise", "price_tag"}, {"Store", "FoodMarket"}),
+    "fun": ({"zoo", "aquarium", "amusement_park", "roller_coaster", "stadium", "stage", "concert", "theater",
+             "theatre", "cinema", "bowling"},
+            {"Zoo", "Aquarium", "AmusementPark", "Stadium", "Theater", "MovieTheater", "MusicVenue", "Bowling"}),
+}
+_CAT_KIND = {c: k for k, (_, cats) in VENUE_KINDS.items() for c in cats}
+VENUE_LABELS = {l for labels, _ in VENUE_KINDS.values() for l in labels}
+
+
+def poi_key(gps) -> str | None:
+    if not gps or len(gps) != 2:
+        return None
+    return f"{POI_PREFIX}{round(float(gps[0]), POI_ROUND)},{round(float(gps[1]), POI_ROUND)}"
+
+
+def kinds_of(labels: dict | None) -> set[str]:
+    """Which kinds of venue the picture vouches for."""
+    got = {k for k, v in (labels or {}).items() if float(v) >= MIN_LABEL}
+    return {kind for kind, (ls, _) in VENUE_KINDS.items() if got & ls}
+
+
+def _cat(p: dict) -> str:
+    return str(p.get("cat") or "").removeprefix("MKPOICategory")
+
+
+def pois(gps_list: list, ask=None) -> dict[str, dict]:
+    """{poi key: {"pois": [{name, cat, m}, ...]}} for every coordinate, asking
+    the helper (`--poi`) only for new ones; cached beside places.json.
+    `ask(keys) -> [answers]` stands in for the helper (tests)."""
+    keys = sorted({k for k in (poi_key(g) for g in gps_list) if k})
+    path = _cache_file().with_name("venues.json")
+    try:
+        cache = json.loads(path.read_text())
+    except (OSError, ValueError):
+        cache = {}
+    todo = [k for k in keys if k not in cache]
+    if todo:
+        if ask is None:
+            binary = ensure_built()
+            if binary is not None:
+                def ask(ks: list[str]) -> list[dict]:
+                    p = subprocess.run([str(binary), "--poi", *(k.removeprefix(POI_PREFIX) for k in ks)],
+                                       capture_output=True, text=True, timeout=30 + 3 * len(ks))
+                    out = []
+                    for line in p.stdout.splitlines():
+                        try:
+                            r = json.loads(line)
+                            r["at"] = POI_PREFIX + r.get("at", "")
+                            out.append(r)
+                        except (json.JSONDecodeError, TypeError):
+                            pass
+                    return out
+        if ask is not None:
+            try:
+                for r in ask(todo):
+                    if r.get("at") in todo and not r.get("error"):
+                        cache[r["at"]] = {"pois": r.get("pois") or []}
+            except (OSError, subprocess.SubprocessError):
+                pass
+            try:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(json.dumps(cache))
+            except OSError:
+                pass
+    return {k: cache[k] for k in keys if k in cache}
+
+
+def venue_at(gps, labels: dict | None, found: dict | None) -> str | None:
+    """The venue to name for a shot, or None: the nearest place within
+    RADIUS_M whose kind the picture vouches for, unless another of a vouched
+    kind is within AMBIG_M of it in distance (then no one can tell which,
+    and the neighbourhood stays)."""
+    if not found or not gps:
+        return None
+    kinds = kinds_of(labels)
+    if not kinds:
+        return None
+    rows = (found.get(poi_key(gps) or "") or {}).get("pois") or []
+    near = sorted((p for p in rows if _CAT_KIND.get(_cat(p)) in kinds and float(p.get("m", 1e9)) <= RADIUS_M
+                   and str(p.get("name") or "").strip()), key=lambda p: float(p["m"]))
+    if not near:
+        return None
+    if len(near) > 1 and float(near[1]["m"]) - float(near[0]["m"]) < AMBIG_M and near[1]["name"] != near[0]["name"]:
+        return None
+    return str(near[0]["name"]).strip()
+
+
+def with_venues(found: dict | None, shots, ask=None) -> dict:
+    """`found` (the geocoder's answers) plus the venues around every shot
+    whose picture vouches for a kind of venue -- only those, so a walk
+    through town costs no requests. Shots: anything with `.gps` and `.labels`."""
+    want = [s.gps for s in shots if getattr(s, "gps", None) and kinds_of(getattr(s, "labels", None))]
+    out = dict(found or {})
+    if want:
+        out.update(pois(want, ask=ask))
+    return out

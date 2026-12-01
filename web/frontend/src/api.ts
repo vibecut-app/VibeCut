@@ -1,6 +1,7 @@
 import type { SetupData } from './components/Setup'
 import type { FaceArea } from './overlayDraw'
-import type { CaptionVoice, Habit, Capabilities, GraphicPiece, ProfileStart, StickerKind, Resource, ResourceFolder, ResourceKind, StartPicks, CutData, CutReport, ExportJob, Job, LengthSlider, LookFit, PrefClass, Project, ProjectMeta, RefCard, RefJob, RefSummary, Session, StyleAnswers, StyleQuestion, TalkState } from './types'
+import type { MakeShow } from './makeShow'
+import type { FamilyFull, VersionCompare, VersionMoment, VersionScene, CaptionVoice, Habit, Capabilities, GraphicPiece, ProfileStart, StickerKind, Resource, ResourceFolder, ResourceKind, StartPicks, CutData, CutReport, ExportJob, ShipCheckState, ShipTold, Job, LengthSlider, LookFit, PrefClass, Project, ProjectMeta, RefCard, RefJob, RefSummary, Session, StyleAnswers, StyleQuestion, TalkState } from './types'
 
 // songs to swap between (songs.py), transition sounds (sfx.py), a trending sound as a guide (trend.py)
 export type Song = { id: string; title: string; duration: number; bpm: number; in: number; credit: string | null; why: string; audio: string; in_use: boolean; score: number | null }
@@ -49,6 +50,17 @@ export type DirectorData = {
   // with the AI switch on: what a talk read by AI costs (dollars an answer, and at most), and where an agreed one stands
   talk_ai: { per: number; most: number; calls: number; model: string; agreed: boolean; ok: number | null; spent: number; left: boolean } | null
   note?: string | null    // why AI didn't read the last answer (used up, switched off, unreachable)
+}
+
+// Match my clips (backend match.py): what it would change, shot by shot, before anything changes
+export type MatchRead = { m: number; grey: number; rg: number | null; bg: number | null }
+export type MatchRow = {
+  key: string; n: number; scene: string; at: number; thumb: string; why: string
+  tone: { p: number; r: number; b: number }; before: MatchRead; after: MatchRead; cast_read: boolean
+}
+export type MatchPreview = {
+  shots: MatchRow[]; same: number; unread: number; alone: number; strength: number; matched: number; would: string
+  scenes: { title: string; shots: number; spread: [number, number] }[]
 }
 
 // The review pass (backend review.py): notes taken while the video plays, each tied to its shot
@@ -137,6 +149,13 @@ export type StylePage = {
 export type RecipeDraft = { name: string; words: string[]; names: string[] }
 export type VibeJob = { id: string; stage: 'learning' | 'done' | 'error'; lines: string[]; error: string | null; done: number; total: number; vibe: string | null; elapsed: number }
 
+// templates.py: a video followed shot for shot with the creator's clips
+export type Template = { id: string; name: string; seconds: number; shots: number; flashes: number; framed: number
+  frame: 'wide' | 'tall'; song: boolean; allowed: boolean }
+export type TemplateJob = { id: string; template: string; stage: 'filling' | 'rendering' | 'done' | 'error'; done: number
+  error: string | null; elapsed: number
+  result: { path: string; seconds: number; shots: number; song: boolean; framed: number; template: string } | null }
+
 export type MakeJob = { id: string; stage: string; line: string; done: number; total: number; error: string | null; elapsed: number }
 
 export type RemixJob = {
@@ -200,7 +219,21 @@ export const api = {
   closeProject: () => j<{ projects: ProjectMeta[]; open: null }>(post('/api/projects/close', {})),
   renameProject: (id: string, name: string) =>
     j<{ project: ProjectMeta }>(fetch(`/api/projects/${id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name }) })),
-  deleteProject: (id: string) => j<{ projects: ProjectMeta[]; open: string | null }>(fetch(`/api/projects/${id}`, { method: 'DELETE' })),
+  // `family`: every version of that video (Home's card is the whole family)
+  deleteProject: (id: string, family = false) => j<{ projects: ProjectMeta[]; open: string | null }>(fetch(`/api/projects/${id}${family ? '?family=true' : ''}`, { method: 'DELETE' })),
+  // versions of the open video (backend versions.py): branch, switch, compare, bring a scene across
+  versions: () => j<FamilyFull>(fetch('/api/versions')),
+  versionCreate: (name: string, before: number | null = null) =>
+    j<{ id: string; versions: FamilyFull; session: Session }>(post('/api/versions', { name, before })),
+  versionRename: (id: string, name: string) => j<FamilyFull>(sendAs('PATCH', `/api/versions/${id}`, { name })),
+  versionMain: (id: string) => j<FamilyFull>(post(`/api/versions/${id}/main`, {})),
+  // the Original is only deleted with `confirm` (the server answers 428 without it)
+  versionDelete: (id: string, confirm = false) =>
+    j<{ open: string; versions: FamilyFull; session: Session }>(sendAs('DELETE', `/api/versions/${id}${confirm ? '?confirm=true' : ''}`)),
+  versionCompare: (other: string, t = 0) => j<VersionCompare>(fetch(`/api/versions/compare?other=${other}&t=${t.toFixed(3)}`)),
+  versionMoment: (other: string, t: number) => j<VersionMoment>(fetch(`/api/versions/moment?other=${other}&t=${t.toFixed(3)}`)),
+  versionScenes: (id: string) => j<{ from: string; scenes: VersionScene[] }>(fetch(`/api/versions/${id}/scenes`)),
+  versionScene: (id: string, beat: string) => j<Session>(post(`/api/versions/${id}/scene`, { beat })),
   brief: (message: string | null, style?: StyleAnswers, said?: string) =>
     j<Session>(post('/api/project/brief', { message, style: style ?? null, said: said ?? '' })),
   project: () => j<Project>(fetch('/api/project')),
@@ -232,6 +265,13 @@ export const api = {
   chatEstimate: (t?: number | null) => j<ChatEstimate>(fetch(t == null ? '/api/chat/estimate' : `/api/chat/estimate?t=${t.toFixed(3)}`)),
   autoBrief: (picks?: { format: string; look: string }) => j<Session>(post('/api/brief/auto', picks ?? {})),
   setup: () => j<SetupData>(fetch('/api/brief/setup')),
+  templates: () => j<Template[]>(fetch('/api/templates')),
+  templateLearn: (req: { source: string; name: string; allowed: boolean }) => j<Template>(post('/api/templates/learn', req)),
+  templateMake: (id: string) => j<TemplateJob>(post(`/api/templates/${id}/make`, {})),
+  templateJob: (id: string) => j<TemplateJob>(fetch(`/api/templates/jobs/${id}`)),
+  matchPreview: (strength = 1) => j<MatchPreview>(post('/api/match/preview', { strength })),
+  match: (strength = 1) => j<Session>(post('/api/match', { strength })),
+  matchClear: () => j<Session>(post('/api/match/clear', {})),
   review: () => j<ReviewData>(fetch('/api/review')),
   reviewStart: () => j<ReviewData>(post('/api/review/start', {})),
   // t0: the edit second she began to type; the note is about what was on screen then
@@ -289,6 +329,8 @@ export const api = {
   checkEstimate: () => j<CheckEstimate>(fetch('/api/check/estimate')),
   check: (ai_ok: number, rid: string) => j<ChatResult>(post('/api/check', { ai_ok, rid })),
   makeStatus: (id: string) => j<MakeJob>(fetch(`/api/make/${id}`)),
+  // Watch it edit (backend show.py): the moves the last Make made, one at a time
+  makeShow: () => j<MakeShow>(fetch('/api/make/show')),
   format: (format: string) => j<Session>(post('/api/format', { format })),
   pile: (clip: string, into: boolean) => j<Session>(post('/api/pile', { clip, into })),
   captions: (on: boolean, mode?: 'describe' | 'subtitles') => j<Session>(post('/api/captions', mode ? { on, mode } : { on })),
@@ -350,8 +392,12 @@ export const api = {
   exportCreate: (music: boolean, frame?: 'tall' | 'wide') => j<ExportJob>(post('/api/export', { music, frame: frame ?? null })),
   exportFrame: (id: string, n: number, png: Blob) =>
     j<{ ok: boolean }>(fetch(`/api/export/${id}/frames/${n}`, { method: 'POST', body: png })),
-  exportStart: (id: string, schedule: { frame: number | null; start: number; end: number }[], moved = 0) =>
-    j<ExportJob>(post(`/api/export/${id}/start`, { schedule, moved })),
+  // `told`: what was drawn and where, for the check of the finished file (backend shipcheck.py)
+  exportStart: (id: string, schedule: { frame: number | null; start: number; end: number }[], moved = 0, told: ShipTold = {}) =>
+    j<ExportJob>(post(`/api/export/${id}/start`, { schedule, moved, ...told })),
+  // the check of the file this export wrote: starts it (once), then says how far it is
+  exportCheck: (id: string, after?: string | null) => j<ShipCheckState>(post(`/api/export/${id}/check`, { after: after ?? null })),
+  exportChecked: (id: string) => j<ShipCheckState>(fetch(`/api/export/${id}/check`)),
   exportFaces: (id: string) => j<{ faces: FaceArea[] }>(fetch(`/api/export/${id}/faces`)),
   exportStatus: (id: string) => j<ExportJob>(fetch(`/api/export/${id}`)),
   exportCancel: (id: string) => j<ExportJob>(post(`/api/export/${id}/cancel`, {})),

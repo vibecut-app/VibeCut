@@ -73,6 +73,11 @@ OPS = OPS + GRAPHIC_OPS
 # joined to the one after it. From the Scenes view, never chat.
 SCENE_OPS = ("lock_scene", "split_beat", "merge_beats")
 OPS = OPS + SCENE_OPS
+# A scene brought across from another version of the same video (versions.py):
+# the part as it stands there, its shots with their trims and settings, in
+# place of this edit's part of the same id (or as a new part). From the
+# versions panel, never chat.
+OPS = OPS + ("put_scene",)
 AUDIO_GAIN_MAX = 2.0   # 200%: louder than filmed, short of distorting most phone sound
 # The everyday shot fixes every editor has, on the shot itself: speed (slow
 # motion, fast forward), its own volume or mute, a quarter turn for a clip
@@ -83,6 +88,9 @@ OPS = OPS + ("set_shot",)
 # right after itself), Freeze frame (hold the frame under the playhead, like
 # CapCut's Freeze), and Reverse (a set_shot field: the shot plays backwards).
 OPS = OPS + ("duplicate_shot", "freeze_frame")
+# A mood: the video's one look leaned a little for the whole video, a part or
+# a shot (moods.py). From the Adjust tab or a note said while watching.
+OPS = OPS + ("set_mood",)
 FREEZE_S = 3.0        # a freeze frame's length when none is asked for (CapCut's default)
 FREEZE_MAX = 30.0
 SPEEDS = (0.25, 4.0)           # the slowest and fastest a shot may play
@@ -100,6 +108,10 @@ FX_PLAIN = {"aim": None, "backdrop": None, "speed": 1.0, "gain": 1.0, "mute": Fa
             "fade_in": 0.0, "fade_out": 0.0, "punch": 0.0, "effect": None, "effect_amount": 1.0,
             "reverse": False, "brightness": 0.0, "contrast": 0.0, "saturation": 0.0, "stabilize": 0.0}
 FADE_MAX = 5.0   # a shot's own sound fading in or out, seconds
+# tone: a shot's brightness and colour cast brought toward the rest of its scene
+# (match.py): {"p", "r", "b"}, set only by "Match my clips" on her yes, or taken
+# off by hand. Not one of SHOT_FX: it belongs to this footage in this scene, so
+# it is never copied to another shot or saved as a setting.
 
 FRAME = 1 / 30  # sequence frame; the smallest piece a cut or trim may leave
 
@@ -330,7 +342,7 @@ def _split(board: dict, k: str, at: float) -> str | None:
         raise OpError(f"{at:.2f}s is outside that shot ({e['start']:.2f}–{e['end']:.2f}s)")
     second = {"key": _fresh_key(board, f"{e['id']}~{int(round(at * 1000))}"), "id": e["id"],
               "start": round(at, 3), "end": e["end"],
-              **{f: e[f] for f in SHOT_FX if f in e and f != "fade_in"}}
+              **{f: e[f] for f in SHOT_FX + ("tone", "mood") if f in e and f != "fade_in"}}     # its match and its own lean come along
     if is_freeze(e):
         # both halves hold the same frame; `at` only says how long each lasts
         second.update(freeze=True, start=e["start"], end=round(e["start"] + e["end"] - at, 3))
@@ -391,8 +403,15 @@ def _shot_fx(b: dict, op: dict) -> None:
     e = beat["shots"][i]
     if is_gap(e):
         raise OpError("an empty space has nothing to change")
-    if not any(f in op for f in SHOT_FX):
+    if not any(f in op for f in SHOT_FX + ("tone",)):
         raise OpError("nothing to change")
+    if "tone" in op:
+        from . import match
+        tone = match.clean(op["tone"])
+        if tone:
+            e["tone"] = tone
+        else:
+            e.pop("tone", None)       # None, or a tone that changes nothing: the shot as filmed
     if "speed" in op:
         e["speed"] = round(max(SPEEDS[0], min(SPEEDS[1], float(op["speed"]))), 3)
     if "gain" in op:
@@ -607,6 +626,62 @@ def _fill_gap(b: dict, op: dict, cat: Catalog) -> None:
         beat["shots"].insert(i + 1, _gap(_fresh_key(b, g["key"]), left))
 
 
+def _put_scene(b: dict, op: dict, cat: Catalog, new_id) -> None:
+    """One part of another version's board, as it stands there. `scene` is
+    that part whole (title, line, its entries with their windows and
+    settings); `replace` names the part of this edit it takes the place of,
+    else it goes in at `index`. The same seconds never play twice: a shot
+    this edit shows elsewhere over seconds the scene brings is taken out
+    there (a "Coming up" glimpse is left, it is a preview by design). Only
+    the picture and its shots' settings come across; this edit's words,
+    look and music are its own."""
+    sc = op.get("scene")
+    if not isinstance(sc, dict) or not isinstance(sc.get("shots"), list) or not sc["shots"]:
+        raise OpError("that scene has no shots to bring")
+    entries = []
+    for e in sc["shots"]:
+        e = copy.deepcopy(e)
+        if not is_gap(e):
+            cat.get(e.get("id"))    # a clip this video doesn't have is an error, never a guess
+            if not float(e.get("end", 0)) - float(e.get("start", 0)) >= FRAME / 2:
+                raise OpError("that scene has a shot with no length")
+        entries.append(e)
+    old = after = None
+    if op.get("replace"):
+        old = _beat(b, op["replace"])
+        old["shots"] = []
+    else:
+        # the part it goes in front of, found before anything is taken out below
+        k = max(0, min(int(op.get("index", len(b["beats"]))), len(b["beats"])))
+        after = b["beats"][k] if k < len(b["beats"]) else None
+    brought = [e for e in entries if not is_gap(e) and not e.get("teaser")]
+    for bt in b["beats"]:
+        bt["shots"] = [x for x in bt["shots"] if is_gap(x) or x.get("teaser") or not any(
+            x["id"] == e["id"] and min(x["end"], e["end"]) - max(x["start"], e["start"]) > FRAME / 2 for e in brought)]
+    taken = _keys(b)
+    for e in entries:
+        k = key(e)
+        if k in taken:
+            n = 2
+            while f"{k}.{n}" in taken:
+                n += 1
+            e["key"] = k = f"{k}.{n}"
+        taken.add(k)
+    title = (sc.get("title") or "").strip() or "Scene"
+    if old is not None:
+        old.update({"title": title, "detail": sc.get("detail", ""), "shots": entries})
+        if sc.get("line"):
+            old["line"] = sc["line"]
+        else:
+            old.pop("line", None)
+        return
+    bid = sc.get("id") if sc.get("id") and sc["id"] not in {x["id"] for x in b["beats"]} else new_id()
+    part = {"id": bid, "title": title, "detail": sc.get("detail", ""), "shots": entries}
+    if sc.get("line"):
+        part["line"] = sc["line"]
+    b["beats"].insert(b["beats"].index(after) if after is not None else len(b["beats"]), part)
+
+
 def _prune(board: dict) -> None:
     board["beats"] = [b for b in board["beats"] if b["shots"]]
 
@@ -647,7 +722,7 @@ def _apply(board: dict | None, op: dict, cat: Catalog, proposals: dict | None,
     op = {k: v for k, v in op.items() if v is not None or (k in ("dur", "place") and kind in OVERLAY_OPS + GRAPHIC_OPS)
           or (k in ("template", "enter", "text_color", "typeface", "outline", "shadow", "backdrop", "thick")
               and kind == "overlay_style")   # None = back to the look's own
-          or (k == "effect" and kind == "set_shot")}   # None = no effect
+          or (k in ("effect", "tone") and kind == "set_shot")}   # None = no effect / the shot as filmed
 
     if kind == "choose_option":
         snap = op.get("snapshot")
@@ -726,6 +801,14 @@ def _apply(board: dict | None, op: dict, cat: Catalog, proposals: dict | None,
 
     if kind == "set_shot":
         _shot_fx(b, op)
+        return b, op
+
+    if kind == "set_mood":
+        from . import moods
+        try:
+            moods.set_op(b, op, _where)
+        except ValueError as e:
+            raise OpError(str(e)) from e
         return b, op
 
     if kind == "duplicate_shot":
@@ -834,6 +917,12 @@ def _apply(board: dict | None, op: dict, cat: Catalog, proposals: dict | None,
         if nxt["id"] in (b.get("locked") or []) and beat["id"] not in b["locked"]:
             b["locked"] = list(b["locked"]) + [beat["id"]]
         ov.prune(b)
+        return b, op
+
+    if kind == "put_scene":
+        _put_scene(b, op, cat, new_id)
+        _prune(b)
+        ov.prune(b)   # this edit's words on shots the scene replaced go with them
         return b, op
 
     if kind == "move_beat":
@@ -1149,6 +1238,14 @@ def describe(d: dict, a: dict | None, b: dict | None, ops: list[dict] | None = N
     if d["replaced"] and b:
         lines.append({"kind": "replaced", "text": f"Started from “{b['name']}”"})
         return lines
+    # A scene from another version is one action, however many shots it swapped.
+    if ops and b is not None and all(o.get("op") == "put_scene" for o in ops):
+        for o in ops:
+            sc = o.get("scene") or {}
+            src = f" from {o['from']}" if o.get("from") else ""
+            lines.append({"kind": "swapped" if o.get("replace") else "added", "beat": o.get("replace") or sc.get("id"),
+                          "text": f"Brought “{sc.get('title') or 'a scene'}” over{src}"})
+        return lines + ov.describe(a, b)
     # A copy or a held frame shares its source shot, so the diff alone reads it as a cut.
     if ops and b is not None and all(o.get("op") in ("duplicate_shot", "freeze_frame") for o in ops):
         for o in ops:
@@ -1292,11 +1389,21 @@ def _describe_sound(a: dict | None, b: dict | None) -> list[dict]:
                 else f"At {place}, the sound is back to automatic")
         lines.append({"kind": "sound", "beat": bt["id"] if bt else None, "shot": k, "text": text})
     ea = {key(s): s for bt in a["beats"] for s in bt["shots"]}
+    # the look leaned for the whole video, a part or a shot (moods.py)
+    from . import moods
+    if a.get("mood") != b.get("mood"):
+        lines.append({"kind": "style", "text": f"The whole video is {moods.say(b.get('mood'))}"})
+    ba = {bt["id"]: bt for bt in a["beats"]}
+    for bt in b["beats"]:
+        if bt["id"] in ba and ba[bt["id"]].get("mood") != bt.get("mood"):
+            lines.append({"kind": "style", "beat": bt["id"], "text": f"“{bt['title']}” is {moods.say(bt.get('mood'))}"})
     for bt in b["beats"]:
         for s in bt["shots"]:
             o = ea.get(key(s))
             if o is None or is_gap(s):
                 continue
+            if o.get("mood") != s.get("mood"):
+                lines.append({"kind": "style", "beat": bt["id"], "shot": key(s), "text": f"A shot is {moods.say(s.get('mood'))}"})
             for f, plain in FX_PLAIN.items():
                 x, y = o.get(f, plain), s.get(f, plain)
                 if x == y:
@@ -1325,6 +1432,14 @@ def _describe_sound(a: dict | None, b: dict | None) -> list[dict]:
                         }[f]()
                 lines.append({"kind": "sound" if f in ("gain", "mute", "fade_in", "fade_out") else "trimmed", "beat": bt["id"],
                               "shot": key(s), "text": text})
+            if o.get("tone") != s.get("tone"):
+                # matched to the rest of its scene (match.py), or back to as filmed
+                t = s.get("tone")
+                how = ("brightened" if t["p"] < 1 else "darkened" if t["p"] > 1 else "") if t else ""
+                cast = bool(t) and (t["r"] != 1 or t["b"] != 1)
+                lines.append({"kind": "style", "beat": bt["id"], "shot": key(s),
+                              "text": ("Matched a shot to the rest of its part: " + " and ".join(x for x in [how, "its whites evened" if cast else ""] if x))
+                              if t else "A shot is back to how it was filmed"})
     sa = {x["id"]: x for x in (a.get("sound") or {}).get("strips", [])}
     sb_ = {x["id"]: x for x in (b.get("sound") or {}).get("strips", [])}
     for i in sb_.keys() - sa.keys():

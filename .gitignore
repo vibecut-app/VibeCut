@@ -5,6 +5,7 @@ venv/
 *.json
 !package.json
 !web/frontend/*.json
+!templates/*.json
 *.mp4
 *.mov
 *.wav
@@ -31,3 +32,6 @@ design/mockups/assets/
 !taste/fingerprints/*.json
 !taste/descriptions/*.json
 !taste/model/*.json
+
+# replays drawn from the tutorial records stay on the Mac with them (taste/replay.py)
+taste/tutorials/*.html

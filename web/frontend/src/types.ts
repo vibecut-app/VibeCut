@@ -42,9 +42,28 @@ export type ProjectMeta = {
   poster?: string | null; seconds?: number | null
   // the exported video Home shows and shares (backend recent.py); null when none is left on disk
   video?: RecentVideo | null
+  // the card's picture: the edit at its clearest, a full-size frame of its clip (recent.pick_still)
+  picture?: string | null
+  // versions of one video (backend versions.py): the family it belongs to, this one's name,
+  // whether it is the first of the line and the one Home shows; how many the family has
+  family?: string; version?: string; original?: boolean; main?: boolean; versions?: number
 }
+// One version of the open video, and the family on the session
+export type VersionRow = { id: string; name: string; original: boolean; main: boolean; open: boolean
+  seconds: number | null; parts: number | null; poster: string | null; updated: number; exports: number
+  from: string | null; before: boolean }
+export type Family = { id: string; name: string; original: boolean; versions: VersionRow[] }
+export type FamilyFull = Family & { suggest: string; steps: { id: number; text: string; at: number }[] }
+export type VersionSide = { id: string; name: string; seconds: number; scenes: number; shots: number; opening: string | null
+  parts: { id: string; title: string; thumb: string | null }[] }
+export type VersionMoment = { t: number; how: 'moment' | 'shot' | 'clip' | 'scene' | 'share'; words: string }
+export type VersionCompare = { a: VersionSide; b: VersionSide; differences: { what: string; text: string }[]; same: boolean
+  moment: VersionMoment }
+export type VersionScene = { id: string; title: string; shots: number; seconds: number; thumb: string | null
+  replaces: string | null; same: boolean; can: boolean; why: string | null }
 export type RecentVideo = { n: number; file: string; seconds: number | null; size: { w: number; h: number } | null
-  at: number | null; alt: boolean; poster: string }
+  at: number | null; alt: boolean; poster: string
+  chosen?: boolean }   // the creator chose this cover to post with: the card shows it
 export type ExportRecord = { job: string; file: string; path: string; at: number; seconds: number; size: { w: number; h: number }
   music: boolean; overlays: number; bytes: number | null
   // launch tracking (backend/launchlog.py): the one question after an export, and what it cost
@@ -95,9 +114,13 @@ export type Proposals = {
 export type BoardShot = {
   id: string; key: string; clip_id: string | null; start: number; end: number; src_start: number; src_end: number
   thumb: string; lean: boolean; gap?: boolean
+  mood?: MoodLevels     // this shot's own lean of the look (backend moods.py)
 }
-export type BoardBeat = { id: string; title: string; detail: string; shots: BoardShot[] }
-export type Board = { option: string; name: string; structure: string; beats: BoardBeat[]; style?: BoardStyle | null
+// The video's one look leaned a little: steps from -2 to 2 along three directions (backend moods.py).
+// The whole video, a part and a shot each have their own; they add up.
+export type MoodLevels = { warm?: number; light?: number; punch?: number }
+export type BoardBeat = { id: string; title: string; detail: string; shots: BoardShot[]; mood?: MoodLevels }
+export type Board = { option: string; name: string; structure: string; beats: BoardBeat[]; style?: BoardStyle | null; mood?: MoodLevels | null
   locked?: string[] }   // parts the creator locked (board.lock_scene): only her own hand changes them
 
 // The board read as scenes a person would name (backend scenes.py): one card per part.
@@ -315,6 +338,8 @@ export type Session = {
   locked_ask?: string[]
   // which state of the project this is: the turn log's ids and which are undone
   version?: { turn: number; turns: number; rev: string }
+  // the versions of this video (backend versions.py): which one this is, and the others
+  family?: Family | null
   overlays: Overlays
   graphics?: Graphics
   project: ProjectMeta | null
@@ -330,6 +355,23 @@ export type ExportJob = {
   size: { w: number; h: number }; total: number; overlays: number; music: boolean; elapsed: number
   style?: string | null; notes?: string[]; alt?: boolean   // a version in the other frame
 }
+
+/** What the browser tells the export it drew, so the finished file can be checked against it. */
+export type ShipTold = {
+  drawn?: { id: string; what: 'words' | 'art'; kind: string; text: string; start: number; end: number
+    box: number[] | null; speech?: boolean; placed?: boolean }[]
+  left?: { words?: number; art?: number; music?: boolean }
+  safe?: { l: number; t: number; r: number; b: number }
+}
+/** One thing the check of an exported file found (backend shipcheck.py). `whose`: the file's own fault
+ *  (exporting again may put it right) or the edit's (a note with what usually helps). */
+export type ShipNote = { t: number; at: string; kind: 'picture' | 'sound' | 'words' | 'missing'; check: string
+  verdict: 'warn' | 'bad'; title: string; lines: string[]; helps: string[]; whose: 'file' | 'edit' | 'unknown'
+  value: number | null; unit: string }
+export type ShipReport = { headline: string; verdict: 'ok' | 'warn' | 'bad'; notes: ShipNote[]
+  checked: { key: string; label: string }[]; unchecked: { key: string; label: string }[]; left: string[]
+  repair: { can: boolean; why: string | null }; again?: { fixed: boolean; line: string }; priors: string }
+export type ShipCheckState = { job: string; stage: 'checking' | 'done' | 'error'; report: ShipReport | null; error: string | null }
 
 // What edits teach -- only once the creator has sorted them.
 export type PrefClass = 'long_term' | 'project' | 'single_edit' | 'compliance_fix' | 'rejected'

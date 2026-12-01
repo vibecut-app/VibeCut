@@ -1065,6 +1065,26 @@ export function faceShifts(ctx: CanvasRenderingContext2D | OffscreenCanvasRender
   return out
 }
 
+/** Where each overlay sits once it is fully in, as shares of the frame
+ *  ([x, y, w, h]): what the check of the exported file (backend
+ *  shipcheck.py) holds against the picture's edges and against each other.
+ *  Measured by drawing, so it is the box the export really draws. */
+export function settledBoxes(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, W: number, H: number,
+  items: Overlay[], style: OverlayStyle, parts: Part[], shifts?: Record<string, number>): Record<string, number[]> {
+  const out: Record<string, number[]> = {}
+  for (const o of items) {
+    if (o.kind === 'chapters') continue
+    const { inS, outS } = envelope(o, motionFor(o, style))
+    const t = Math.min(o.start + inS + 0.05, Math.max(o.start, o.shown_end - outS - 0.05))
+    const boxes: OverlayBox[] = []
+    drawOverlays(ctx, W, H, [o], style, parts, t, boxes, shifts)
+    const b = boxes.find((x) => x.id === o.id)
+    if (b) out[o.id] = [b.x / W, b.y / H, b.w / W, b.h / H]
+  }
+  ctx.clearRect(0, 0, W, H)
+  return out
+}
+
 /** Render every distinct overlay frame of the edit, hand each PNG to
  *  `upload`, and return when each frame is on screen. Equal keys -> one
  *  frame; frames nothing is on are left out (transparent). */
@@ -1074,6 +1094,8 @@ export async function renderSchedule(opts: {
   // faces in this frame (a version in the other frame): captions are moved off them
   faces?: FaceArea[]
   onMoved?: (n: number) => void
+  // where each overlay was drawn (settledBoxes), for the check of the file
+  onDrawn?: (boxes: Record<string, number[]>) => void
   upload: (n: number, png: Blob) => Promise<void>
   onProgress?: (done: number, of: number) => void
   cancelled?: () => boolean
@@ -1086,6 +1108,7 @@ export async function renderSchedule(opts: {
   const below = under ? new OffscreenCanvas(w, h) : null
   const shifts = opts.faces?.length ? faceShifts(ctx, w, h, items, style, parts, opts.faces) : {}
   opts.onMoved?.(Object.keys(shifts).length)
+  opts.onDrawn?.(settledBoxes(ctx, w, h, items, style, parts, shifts))
   const schedule: ScheduleEntry[] = []
   const seen = new Map<string, number>()
   const pending = new Set<Promise<void>>()

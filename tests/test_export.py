@@ -125,6 +125,25 @@ def main() -> int:
     check("a gap is black", int(gap.max()) < 20, str(gap.tolist()))
     check("the export is named from the edit, safely", Path(out).name.startswith("Test edit"), Path(out).name)
 
+    # A trim rarely lands on a frame. A shot that starts anywhere between two
+    # frames of its clip (1.24 s), or exactly on one whose time doesn't print
+    # evenly (56/30 = 1.8666...), is still every frame of its length; it used
+    # to come out one short, so each later cut was a frame early and the
+    # picture crept ahead of the sound (found by the check of the rendered
+    # file, tests/test_shipcheck.py).
+    t, off = 0.0, []
+    for k, s0 in enumerate((1.24, 56 / 30, 2.01, 1.255, 38 / 30)):
+        off.append({"key": f"a:o{k}", "kind": "shot", "clip_id": "a", "src_start": s0, "src_end": s0 + 0.5,
+                    "seq_start": t, "seq_end": t + 0.5, "n": k + 1})
+        t += 0.5
+    job_off = export.create(off, clips, "off grid", None)
+    export.start(job_off, [])
+    while job_off.stage not in ("done", "error"):
+        time.sleep(0.2)
+    n_off = int(subprocess.run(["ffprobe", "-v", "error", "-count_frames", "-select_streams", "v:0", "-show_entries",
+                                "stream=nb_read_frames", "-of", "csv=p=0", job_off.path], capture_output=True, text=True).stdout.strip())
+    check("shots that start between two frames of their clip lose no frame", n_off == 75, f"{n_off} frames (timeline: 75)")
+
     # Frame-exact words on screen: 30 overlay frames, one per video frame,
     # each a different shade. Every output frame must show its own shade --
     # an animation that skips or repeats frames judders.
