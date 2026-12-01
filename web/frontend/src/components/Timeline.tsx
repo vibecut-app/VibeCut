@@ -20,7 +20,9 @@ export const TICK: Record<TargetType, string> = {
 }
 const TICK_H: Record<TargetType, number> = { shot: 14, silence: 9, motion: 7, beat: 6, word: 8 }
 const MARK_CLS = { added: 'bg-emerald-400', moved: 'bg-amber-300', trimmed: 'bg-sky-400' } as const
-export type Marks = { in: number | null; out: number | null }
+// A stretch of the edit: marked with I and O, or dragged along the ruler with Shift held (`drag`: then a
+// plain click on the ruler lets it go; marks set by key stay while the playhead is moved between them).
+export type Marks = { in: number | null; out: number | null; drag?: boolean }
 
 const LANE_ROW = 20
 const SOUND_H = 26   // a row of the Audio lane: sound taken off shots, the music
@@ -51,11 +53,13 @@ function growOf(it: SeqItem, ed: { edge: 'in' | 'out'; to: number }): number {
 }
 
 export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, onReorder,
-  onInsertShot, onClear, onHelp, overlays = [], graphics = [], selectedOverlay = null, onSelectOverlay, onOverlayEdit, onExport, onTrimEdge,
+  onInsertShot, onFillGap, onClear, onHelp, overlays = [], graphics = [], selectedOverlay = null, onSelectOverlay, onOverlayEdit, onExport, onTrimEdge,
   selectedAudio = null, onSelectAudio, onAudioMove, joins = [], selectedJoin = null, onSelectJoin,
-  music = null, onSelectMusic, onSplit, onDelete, onTap, onRecord, recording = null, height = 290 }: {
+  music = null, onSelectMusic, onSplit, onDelete, onTap, onRecord, recording = null, height = 290, fit = null, onMarks }: {
   tl: TimelineData
   marks: Marks
+  /** a stretch dragged along the ruler with Shift held (or let go): what AI Edit and the tabs on the right then change */
+  onMarks?: (m: Marks) => void
   marksOf: Record<string, 'added' | 'moved' | 'trimmed' | undefined>
   selected: string | null
 
@@ -64,6 +68,8 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
   onSelect: (key: string | null, anchor: DOMRect | null) => void
   onReorder: (key: string, toIndex: number) => void
   onInsertShot: (shotId: string, at: number) => void
+  /** a shot from Media dropped onto an empty space: it takes the gap's seconds (board.fill_gap) */
+  onFillGap?: (shotId: string, gapKey: string) => void
   onClear: () => void
   onHelp: () => void
   overlays?: Overlay[]
@@ -97,6 +103,9 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
   recording?: { from: number; count: number; live: boolean } | null
   onDelete?: () => void
   height?: number
+  /** Watch it edit (makeShow.ts): fitted to the longest the edit gets while it's being put together, so
+   *  clips landing and trims shrinking are seen at one scale; back to the edit itself when it's gone */
+  fit?: { total: number; count: number } | null
 }) {
   const ph = useStore(phStore)
   const tr = useStore(transportStore)
@@ -108,6 +117,9 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
   const [tc, setTc] = useState<string | null>(null)   // timecode being typed
   const [tcBad, setTcBad] = useState(false)
   const scrubbing = useRef(false)
+  // a stretch being dragged out on the ruler: where the drag started and where it is now
+  // (kept here, not read back from `marks`: the pointer can be let go before the next render)
+  const ranging = useRef<{ from: number; to: number } | null>(null)
   // A shot's end being dragged: where it would land, in source seconds.
   const [edge, setEdge] = useState<{ key: string; edge: 'in' | 'out'; to: number } | null>(null)
   const edging = useRef<{ x: number; base: number; pps: number } | null>(null)
@@ -127,7 +139,10 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
   // ones after it, it doesn't squeeze every shot to fit again (sarah,
   // 2026-10-17). It is fitted to the edit only when the timeline's width
   // changes, a different edit is shown, or she zooms herself.
-  const fitNow = () => tl.total > 0 ? Math.max(0.5, (width - 2 * PAD - items.length * GAP) / tl.total) : 10
+  const fitNow = () => {
+    const total = fit?.total ?? tl.total
+    return total > 0 ? Math.max(0.5, (width - 2 * PAD - (fit?.count ?? items.length) * GAP) / total) : 10
+  }
   const [scale, setScale] = useState<number | null>(null)
   const seen = useRef<{ keys: Set<string>; edit: number }>({ keys: new Set(), edit: 0 })
   const edit = useMemo(() => {
@@ -137,7 +152,7 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
     return s.edit
   }, [items])
   const hasEdit = tl.total > 0
-  useEffect(() => { if (hasEdit) setScale(fitNow()) }, [width, edit, hasEdit]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (hasEdit || fit) setScale(fitNow()) }, [width, edit, hasEdit, fit?.total, fit?.count]) // eslint-disable-line react-hooks/exhaustive-deps
   // A zoom keeps one moment where it was on screen: the one under the
   // pointer for scroll / pinch, the playhead for the buttons and slider.
   const anchor = useRef<{ t: number; offset: number } | null>(null)
@@ -355,6 +370,15 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
     for (let k = 0; k < items.length; k++) if (x < geo.left[k] + geo.w[k] / 2) return k
     return items.length
   }
+  // the empty space under the pointer, if any (a drop fills it rather than inserting beside it)
+  const gapAt = (clientX: number): string | null => {
+    const el = track.current!
+    const x = clientX - el.getBoundingClientRect().left + el.scrollLeft - PAD
+    for (let k = 0; k < items.length; k++) {
+      if (items[k].kind === 'gap' && x >= geo.left[k] && x <= geo.left[k] + geo.w[k]) return items[k].key
+    }
+    return null
+  }
   const accepts = (e: React.DragEvent) =>
     e.dataTransfer.types.includes(TL_MIME) || e.dataTransfer.types.includes(SHOT_MIME)
 
@@ -521,8 +545,8 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
         {flash && <span className="min-w-0 truncate text-[11px] text-accent">{flash}</span>}
         {(marks.in != null || marks.out != null) && (
           <span className="shrink-0 text-[11px] tabular-nums text-zinc-300">
-            Marked {marks.in != null ? clock(marks.in) : '…'} → {marks.out != null ? clock(marks.out) : '…'}
-            {marks.in != null && marks.out != null && marks.out > marks.in ? ` (${(marks.out - marks.in).toFixed(2)}s)` : ''}
+            {marks.in != null && marks.out != null && marks.out > marks.in ? 'Selected' : 'Marked'} {marks.in != null ? clock(marks.in) : '…'} → {marks.out != null ? clock(marks.out) : '…'}
+            {marks.in != null && marks.out != null && marks.out > marks.in ? ` (${(marks.out - marks.in).toFixed(2)}s) · Esc lets it go` : ''}
           </span>
         )}
         <span className={`flex shrink-0 items-center gap-1.5 text-[11px] ${alt ? 'text-amber-200' : 'text-muted'}`}
@@ -576,7 +600,9 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
           setDropAt(null)
           const moving = e.dataTransfer.getData(TL_MIME)
           const shot = e.dataTransfer.getData(SHOT_MIME)
+          const gap = shot && onFillGap ? gapAt(e.clientX) : null
           if (moving) onReorder(moving, at)
+          else if (shot && gap) onFillGap!(shot, gap)
           else if (shot) onInsertShot(shot, at)
         }}
       >
@@ -589,14 +615,34 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
             {/* ruler: every snap target, click or drag to scrub */}
             <div
               className="absolute inset-x-0 top-0 h-7 cursor-ew-resize border-b border-line bg-ink/60"
+              title="Click or drag to move the playhead. Hold Shift and drag to select a stretch of time."
               onPointerDown={(e) => {
                 scrubbing.current = true
                 e.currentTarget.setPointerCapture(e.pointerId)
                 if (tr.playing) transport.stop()
+                // Shift: a stretch starts here; without it, a dragged stretch is let go (marks set with I / O stay)
+                const at = e.shiftKey && onMarks ? overlayTime(e.clientX, e.altKey) : null
+                ranging.current = at == null ? null : { from: at, to: at }
+                if (at == null && marks.drag) onMarks?.({ in: null, out: null })
                 scrubTo(e.clientX, e.altKey)
               }}
-              onPointerMove={(e) => { if (scrubbing.current) scrubTo(e.clientX, e.altKey) }}
-              onPointerUp={() => { if (scrubbing.current) { scrubbing.current = false; onTap?.() } }}
+              onPointerMove={(e) => {
+                if (!scrubbing.current) return
+                scrubTo(e.clientX, e.altKey)
+                const r = ranging.current
+                if (r == null) return
+                r.to = Math.max(0, Math.min(tl.total, overlayTime(e.clientX, e.altKey)))
+                onMarks?.({ in: Math.min(r.from, r.to), out: Math.max(r.from, r.to), drag: true })
+              }}
+              onPointerUp={() => {
+                if (!scrubbing.current) return
+                scrubbing.current = false
+                // too short to be a stretch (a Shift-click): nothing is selected
+                const r = ranging.current
+                if (r != null && Math.abs(r.to - r.from) <= 2 / tl.fps) onMarks?.({ in: null, out: null })
+                ranging.current = null
+                onTap?.()
+              }}
             >
               <svg className="absolute inset-0 h-full" width={geo.end + 2 * PAD}>
                 {inX != null && outX != null && outX > inX && (
@@ -622,6 +668,11 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
               </svg>
             </div>
 
+            {/* the selected stretch, through every lane: what's said in AI Edit, or picked on the right, changes these seconds */}
+            {inX != null && outX != null && outX > inX && (
+              <div data-stretch className="pointer-events-none absolute bottom-0 top-7 z-10 border-x-2 border-[#5aa7d6] bg-[#5aa7d6]/15"
+                   style={{ left: inX, width: outX - inX }} />
+            )}
             {/* the Captions and Audio lanes' bands */}
             <div className="pointer-events-none absolute inset-x-0 rounded-md bg-violet-900/40" style={{ bottom: capBottom, height: capH }} />
             <div className="pointer-events-none absolute inset-x-0 rounded-md bg-raised/70" style={{ bottom: audioBottom, height: audioH }} />
@@ -763,9 +814,15 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
                     backgroundImage: thumb ? `url(${thumb})` : undefined,
                     backgroundSize: 'auto 100%', backgroundRepeat: 'repeat-x', backgroundPosition: 'center',
                   }}
-                  title={it.kind === 'gap' ? `${(it.seq_end - it.seq_start).toFixed(2)}s gap` : `Shot ${it.n} · ${(it.seq_end - it.seq_start).toFixed(2)}s`}
+                  title={it.kind === 'gap'
+                    ? `Empty space · ${(it.seq_end - it.seq_start).toFixed(2)}s${it.beat_title ? ` — “${it.beat_title}”` : ''}\nNothing you filmed shows this. Drag a clip from Media onto it.`
+                    : `Shot ${it.n} · ${(it.seq_end - it.seq_start).toFixed(2)}s`}
                 >
                   {mark && <div className={`absolute inset-x-0 top-0 h-1 ${MARK_CLS[mark]}`} />}
+                  {it.kind === 'gap' && it.beat_title && (
+                    // the voiceover line this space is for, so the creator knows what to fill it with
+                    <div className="pointer-events-none absolute inset-x-1.5 top-1 truncate text-stone-600" style={{ fontSize: chipText - 2 }}>“{it.beat_title}”</div>
+                  )}
                   {handle('in')}
                   {handle('out')}
                   {ed && <div className="pointer-events-none absolute left-1/2 top-1 -translate-x-1/2 rounded bg-black/80 px-1.5 text-[12px] tabular-nums text-zinc-100">{((it.src_end - it.src_start + grow) / sp).toFixed(1)}s</div>}
@@ -802,7 +859,7 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
               const at = m ? m.at : a.at
               const x = xAt(Math.min(at, tl.total))
               const w = Math.max(28, Math.min(still.end + PAD, xAt(Math.min(at + a.dur, tl.total))) - x)
-              const label = a.voice ? `Your voice${voice.length > 1 ? ` ${a.n}` : ''} · ${a.dur.toFixed(1)}s` : `Sound of shot ${a.n ?? ''}`.trim()
+              const label = a.voice ? `Your voice${voice.length > 1 ? ` ${a.n}` : ''} · ${a.dur.toFixed(1)}s` : a.name ?? `Sound of shot ${a.n ?? ''}`.trim()
               return (
                 <div key={a.id}
                      title={`${label} · ${a.mute ? 'muted' : `${Math.round(a.gain * 100)}%`}\nClick to change its volume and fades. Drag to move it (it sticks to cuts; hold ⌥ for exact).`}
@@ -828,7 +885,7 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
                        selectedAudio === a.id ? 'ring-2 ring-accent' : ''} ${m?.moved ? 'opacity-80' : ''}`}
                      style={{ left: x, width: w, bottom: a.voice ? voiceBottom : stripBottom, height: soundH, fontSize: chipText,
                        backgroundImage: a.mute ? undefined : 'repeating-linear-gradient(90deg, rgba(255,255,255,.18) 0 2px, transparent 2px 5px)' }}>
-                  <span className="shrink-0">{a.mute ? '🔇' : a.voice ? <Icon name="mic" size={Math.round(chipText * 1.2)} /> : '♪'}</span>
+                  <span className="shrink-0">{a.mute ? '🔇' : a.voice ? <Icon name="mic" size={Math.round(chipText * 1.2)} /> : a.role === 'voice' ? '🎙' : '♪'}</span>
                   <span className="truncate">{label}{a.mute ? ' · muted' : a.gain !== 1 ? ` · ${Math.round(a.gain * 100)}%` : ''}</span>
                 </div>
               )

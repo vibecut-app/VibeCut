@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { api, type AIEstimate, type AIState, type ChatProvider, type MakeJob, saving } from './api'
 import { AISwitch } from './components/AISwitch'
-import { Chat, type ChatItem, type SendExtra } from './components/Chat'
+import { Chat, type ChatItem, type ChatStretch, type SendExtra } from './components/Chat'
 import { KIND_META, partsOf } from './overlayDraw'
 import { askedHere, loadProfile } from './profile'
 import { StyleQuestions } from './components/StyleQuestions'
@@ -11,25 +11,37 @@ import { Remix } from './components/Remix'
 import { BorrowStyle } from './components/BorrowStyle'
 import { Overlays } from './components/Overlays'
 import { TalkCut } from './components/TalkCut'
+import { VoiceoverDialog, VoiceoverRow } from './components/Voiceover'
 import { Keys } from './components/Keys'
 import { Player } from './components/Player'
 import { PauseChat } from './components/PauseChat'
 import { PaceButton } from './components/PaceButton'
 import { Setup, type SetupData } from './components/Setup'
 import { SaveRecipe } from './components/SaveRecipe'
+import { CompareBar, Versions, VersionSwitcher, type NewVersion, type VersionsView } from './components/Versions'
+import { otherFrame, versionHandOff } from './versionStore'
 import { LengthButton } from './components/LengthButton'
 import { PreferCards } from './components/PreferCards'
 import type { OverlayEdit } from './components/OverlayCanvas'
 import { Menu, SwapPicker, type MenuItem } from './components/Menus'
 import { Music } from './components/Music'
 import { SongPicker } from './components/SongPicker'
+import { StoryStudio } from './components/StoryStudio'
+import { YourStyle } from './components/YourStyle'
+import { Review } from './components/Review'
+import { MatchClips, ToneDefs } from './components/MatchClips'
+import { moodsOf, tonesOf } from './toneView'
+import { Mood } from './components/Mood'
 import type { ClassifyReq } from './components/Remember'
 import { Resources, type SaveWhy } from './components/Resources'
 import { ProfileAsk, type Picks as ProfilePicks } from './components/ProfileAsk'
 import { Shelf } from './components/Shelf'
+import { Scenes } from './components/Scenes'
 import { SmoothButton, Story, type PlayItem, type Selection } from './components/Story'
 import { CutNotes } from './components/CutNotes'
 import { Timeline, type Marks } from './components/Timeline'
+import { ShowBar } from './components/ShowBar'
+import { compact, dwell, panelOf, showFit, viewOf, type MakeShow } from './makeShow'
 import { TONES, toneOf } from './tone'
 import { Inspector, Slider, type InspectorTab, type JoinPick } from './components/Inspector'
 import { PreviewBar, type FrameChoice } from './components/PreviewBar'
@@ -47,7 +59,7 @@ import { clock, locate, toSource, type SeqItem } from './sequence'
 import { cutWhilePlaying, step } from './snap'
 import { byKey } from './joinView'
 import { go } from './router'
-import { deriveStage, reached, STAGES, type Stage } from './stage'
+import { deriveStage, reached, type Stage } from './stage'
 import { phStore, snapStore, transport, transportStore, useStore } from './transport'
 import { Button, Confirm, cx, Wordmark } from './ui'
 import type { Capabilities, Clip, Msg, Option, Overlay, OverlayKind, Overlays as OverlayData, ProfileStart, Resource, ResourceFolder, ResourceKind, Segment, Session, StyleAnswers, StyleQuestion, TimelineData } from './types'
@@ -146,6 +158,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
   const [remixing, setRemixing] = useState(false)
   const [referencing, setReferencing] = useState(false)
   const [talkOpen, setTalkOpen] = useState(false)
+  const [voOpen, setVoOpen] = useState(false)   // Add a voiceover… (Voiceover.tsx)
   const [more, setMore] = useState(false)
   const [chatOpen, setChatOpen] = useState(false)     // narrow screens: the chat as a drawer
   const [restart, setRestart] = useState(false)
@@ -165,6 +178,24 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
   const tr = useStore(transportStore)
   const tl = session?.timeline ?? EMPTY_TL
   const fr = 1 / tl.fps
+  // ---- a stretch of time: the seconds marked (I / O) or dragged (Shift on the ruler) ----
+  // It names seconds of one state of the edit, so it carries that state's version; a dragged
+  // stretch is let go when the edit moves on under it (those seconds may hold another picture).
+  const rev = session?.version?.rev ?? ''
+  const marksRev = useRef('')
+  const markStretch = (m: Marks, at = rev) => { marksRev.current = at; setMarks(m) }
+  useEffect(() => {
+    if (marks.drag && marksRev.current !== rev) setMarks({ in: null, out: null })
+  }, [rev]) // eslint-disable-line react-hooks/exhaustive-deps
+  const stretch: ChatStretch | null = useMemo(() => {
+    if (marks.in == null || marks.out == null || marks.out - marks.in <= fr || !tl.items.length) return null
+    const a = Math.max(0, marks.in), b = Math.min(tl.total, marks.out)
+    // the scenes under it, by the names the timeline shows
+    const names: string[] = []
+    for (const it of tl.items) if (it.seq_end > a + fr / 2 && it.seq_start < b - fr / 2 && names.at(-1) !== it.beat_title) names.push(it.beat_title)
+    return { a, b, rev: marks.drag ? marksRev.current || rev : rev,
+             title: names.length > 1 ? `${names[0]} to ${names.at(-1)}` : names[0] ?? '' }
+  }, [marks, tl, rev, fr])
   const ovData = session?.overlays ?? EMPTY_OVERLAYS
   const art = session?.graphics?.items ?? NO_ART      // the graphic animations, drawn under the captions
   const caps = session?.capabilities ?? NO_CAPS
@@ -357,8 +388,10 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
     setPending(text)
     const mine = { id: uid(), role: 'user' as const, text, at: Date.now() }
     try {
-      const r = await api.chat(text, style, extra?.ai_ok ?? null, extra?.t ?? null, rid)
+      const r = await api.chat(text, style, extra?.ai_ok ?? null, extra?.t ?? null, rid, extra?.stretch ?? null)
       setSession(r)
+      // the stretch it was about, where it sits now (slowed, it is longer): still selected, on the new state
+      if (r.stretch && !r.stopped) markStretch({ in: r.stretch[0], out: r.stretch[1], drag: true }, r.version?.rev ?? '')
       if (stopped.current.has(rid)) {
         stopped.current.delete(rid)
         // Stop came too late: the answer had already changed the edit
@@ -442,10 +475,73 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
   useEffect(() => {
     if (watching === null && session?.board) setWatching(session.board.option === 'made' || session.board.option === 'remix')
   }, [session?.board, watching])
-  const startQuestions = () => {
-    if (asking || autoBrief.current || setup || frontDoor.current || remixing) return
+  // The Director first (Director.tsx; the brief of 2026-11-30): a talk about
+  // the footage before the two picks. Once it is done (or "Surprise me" was
+  // picked) the picks open straight away; the name menu reopens the talk.
+  const [directing, setDirecting] = useState(false)
+  // The studio's modes (the redesign of 2026-11-30): Story (StoryStudio, the talk and the story proposal), Style
+  // (YourStyle), Edit (the editor) and Review (the made video, watched). One workspace, one project state: Story and
+  // Style lie over the editor, which stays as it was underneath, so switching loses nothing.
+  const [styling, setStyling] = useState(false)
+  // Watch and tell me (Review.tsx; the brief's Live Director, its part that needs no live model):
+  // the video plays, notes are taken about what is on screen, the queue is applied at the end
+  const [reviewing, setReviewing] = useState(false)
+  const startReview = () => {
+    timelineOwns(); snapStore.set(null)
+    if (tl.total && phStore.get() > tl.total - 1) transport.seek(0)
+    setReviewing(true)
+    transport.play(1)
+  }
+  const openSetup = () => {
     setSetup({ data: null, busy: false })
     api.setup().then((d) => setSetup((x) => x && { ...x, data: d }), (e) => { note((e as Error).message); setSetup(null) })
+  }
+  // Versions of this video (Versions.tsx, backend versions.py): the same clips cut another way,
+  // each its own edit. Switching swaps the workspace (App is keyed by id), so the moment to land
+  // on and the pair being compared ride across in versionHandOff.
+  const [versionsView, setVersionsView] = useState<VersionsView | null>(null)
+  const [comparing, setComparing] = useState<{ a: string; b: string } | null>(null)
+  const versionFor = useRef<{ name: string; frame?: string | null } | null>(null)   // the Make in the two-picks dialog is for a new version
+  const switchVersion = async (to: string, pair: { a: string; b: string } | null = comparing) => {
+    const t = phStore.get(), playing = transportStore.get().playing
+    transport.stop()
+    let at: number | undefined
+    try { if (session?.board) at = (await api.versionMoment(to, t)).t } catch { /* it opens at its start */ }
+    versionHandOff.set(to, { t: at, play: playing, compare: pair })
+    setVersionsView(null)
+    go({ kind: 'project', id: to, view: 'frames' })
+  }
+  const startVersion = async (n: NewVersion) => {
+    transport.stop()
+    if (n.start === 'same') {
+      const t = phStore.get()
+      const r = await api.versionCreate(n.name, n.before)
+      versionHandOff.set(r.id, { t: n.before == null ? t : 0, note: `You’re on “${n.name}” now. “${session?.family?.name ?? 'Original'}” is as you left it.` })
+      setVersionsView(null)
+      go({ kind: 'project', id: r.id, view: 'frames' })
+      return
+    }
+    // made again: the two picks first; the version is made when Make is pressed, not before
+    versionFor.current = { name: n.name, frame: n.start === 'frame' ? otherFrame(session?.brief?.style?.format, tl.total) : null }
+    setVersionsView(null)
+    openSetup()
+  }
+  const landed = useRef(false)
+  useEffect(() => {
+    if (landed.current || opened !== 'ok' || !session?.board || !tl.total) return
+    landed.current = true
+    const h = versionHandOff.take(id)
+    if (!h) return
+    if (h.compare) { setComparing(h.compare); setWatching(true) }
+    if (h.note) note(h.note)
+    if (h.t == null && !h.play) return
+    window.setTimeout(() => { snapStore.set(null); transport.seek(Math.min(h.t ?? 0, tl.total)); if (h.play) transport.play(1) }, 400)
+  }, [opened, session?.board, tl.total]) // eslint-disable-line react-hooks/exhaustive-deps
+  const startQuestions = () => {
+    if (asking || autoBrief.current || setup || directing || frontDoor.current || remixing) return
+    transport.stop()
+    setStyling(false)
+    setDirecting(true)       // the Story workspace: the talk, the proposal, and Make from there
   }
   // Make my video (2026-10-17): the one pipeline runs as a job; the dialog
   // shows where it is; when it lands the edit opens in Frames and plays.
@@ -476,26 +572,62 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
     api.makeEstimate().then((e) => live && setEstimate(e), (e) => live && note((e as Error).message))
     return () => { live = false }
   }, [!!setup, ai?.on]) // eslint-disable-line react-hooks/exhaustive-deps
-  const makeIt = async (format: string, look: string, music: boolean = true, vibe: string | null = null, aiCost: number | null = null) => {
+  const makeIt = async (format: string, look: string, music: boolean = true, vibe: string | null = null, aiCost: number | null = null, dna: string | null = null,
+                        tell?: (job: MakeJob) => void) => {
     if (autoBrief.current) return
     autoBrief.current = true
     setSetup((x) => x && { ...x, busy: true })
+    // Try another version…: the version is made first (a copy of this edit), then made again in it,
+    // so the video that was open is never touched
+    const forVersion = versionFor.current
+    let madeIn: string | null = null
     try {
+      if (forVersion) madeIn = (await api.versionCreate(forVersion.name)).id
       // the price the button showed goes with it; without one the rules make the edit, free
-      let job = await api.make({ format, look, music, vibe, ai_ok: aiCost })
+      let job = await api.make({ format, look, music, vibe, dna, ai_ok: aiCost })
       setSetup((x) => x && { ...x, progress: job })
+      tell?.(job)
       while (job.stage !== 'done' && job.stage !== 'error') {
         await new Promise((r) => window.setTimeout(r, 700))
         job = await api.makeStatus(job.id)
         setSetup((x) => x && { ...x, progress: job })
+        tell?.(job)
       }
       if (job.stage === 'error') throw new Error(job.error ?? 'Making the video failed')
-      playOnLand.current = true
-      setSession(await api.session())
+      if (madeIn) {
+        versionFor.current = null
+        versionHandOff.set(madeIn, { t: 0, play: true, note: `“${forVersion!.name}” is made. “${session?.family?.name ?? 'Original'}” is as you left it.` })
+        setSetup(null)
+        go({ kind: 'project', id: madeIn, view: 'frames' })
+        return
+      }
+      const real = await api.session()
+      // Watch it edit: the moves play in the editor first, then the video opens as before
+      const got = await api.makeShow().catch(() => null)
+      const plan = got && { ...got, steps: compact(got.steps) }
       setSetup(null)
-      setWatching(true)
+      setDirecting(false)      // made: on to Review, where the video plays (after its moves, when there are some)
+      setStyling(false)
       setLevel('frames')
+      if (plan?.steps.length) {
+        transport.stop()
+        setWatching(false)
+        setSession(viewOf(real, plan, 0))
+        setShow({ plan, k: 0, real, side, fit: showFit(plan) })
+      } else {
+        playOnLand.current = true
+        setSession(real)
+        setWatching(true)
+      }
     } catch (e) {
+      if (madeIn) {
+        // the version exists (the same edit as before); say so instead of leaving her on the wrong video
+        versionFor.current = null
+        versionHandOff.set(madeIn, { note: `“${forVersion!.name}” is the same edit for now: making it again didn’t work (${(e as Error).message}).` })
+        setSetup(null)
+        go({ kind: 'project', id: madeIn, view: 'frames' })
+        return
+      }
       note((e as Error).message)
       setSetup((x) => x && { ...x, busy: false, progress: null })
     } finally {
@@ -508,6 +640,57 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
     const t = window.setTimeout(() => { snapStore.set(null); transport.seek(0); transport.play(1) }, 400)
     return () => window.clearTimeout(t)
   }, [level, session?.board, tl.total])
+  // Watch it edit (makeShow.ts): after Make, the editor plays back the moves
+  // it made, one step at a time, then opens the video as before. The edit has
+  // already landed; `real` is it, and nothing can be touched until it's back.
+  const [show, setShow] = useState<{ plan: MakeShow; k: number; real: Session; side: typeof side; fit: { total: number; count: number } } | null>(null)
+  const showRef = useRef(show)
+  showRef.current = show
+  const endShow = () => {
+    const x = showRef.current
+    if (!x) return
+    setShow(null)
+    setSelected(null); setSelOverlay(null); setSelJoin(null); setSelAudio(null)
+    if (!narrow) setSide(x.side)
+    setInsTab('edit')
+    setSession(x.real)
+    api.session().then(setSession, () => {})
+    playOnLand.current = true
+    setWatching(true)
+  }
+  useEffect(() => {
+    if (!show) return
+    const { plan, k } = show
+    const s = plan.steps[k]
+    if (!s) { endShow(); return }
+    setSession(viewOf(show.real, plan, k))
+    const p = panelOf(s.kind)
+    if (p.side && !narrow) setSide(p.side)
+    setInsTab(p.tab)
+    setSelected(s.shot ?? null)
+    setSelOverlay(s.overlay ?? null)
+    setSelJoin(s.join ?? null)
+    setSelAudio(null)
+    const t = window.setTimeout(() => setShow((x) => (x && x.k === k ? { ...x, k: k + 1 } : x)), dwell(s, plan.steps))
+    return () => window.clearTimeout(t)
+  }, [show?.k, show?.plan]) // eslint-disable-line react-hooks/exhaustive-deps
+  // the playhead on what just changed, once the transport has the step's shots
+  const showAt = show?.plan.steps[show.k]?.at
+  useEffect(() => { if (showAt != null) transport.seek(showAt) }, [tl, showAt])
+  useEffect(() => {
+    if (!show) return
+    // nothing reaches the editor while the moves play; Escape skips to the end
+    const key = (e: KeyboardEvent) => {
+      e.stopImmediatePropagation()        // the browser's own (⌘R, ⌘W) still work; the editor's (⌘Z) don't
+      if (e.code === 'Space') e.preventDefault()
+      if (e.type === 'keydown' && e.key === 'Escape') endShow()
+    }
+    window.addEventListener('keydown', key, true)
+    window.addEventListener('keyup', key, true)
+    return () => { window.removeEventListener('keydown', key, true); window.removeEventListener('keyup', key, true) }
+  }, [!!show]) // eslint-disable-line react-hooks/exhaustive-deps
+  const lit = show ? panelOf(show.plan.steps[show.k]?.kind ?? 'other').lit : []
+  const LIT = 'ring-2 ring-accent ring-offset-2 ring-offset-ink'
   // Opening a project that's waiting on them: the questions are simply there.
   useEffect(() => {
     if (shown === 'brief' && !brief && clips.length && !asking) startQuestions()
@@ -536,10 +719,38 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
     }
   }
 
-  const run = async (ops: Record<string, unknown>[], label: string) => {
+  // A change on the selected stretch from the app's own controls (no AI): the backend cuts at its two
+  // ends and changes only what's between, one undoable turn; what reached outside it is said.
+  const runStretch = async (change: Record<string, unknown>, label: string) => {
+    if (!stretch) return null
     try {
-      const s = await api.ops(ops, label)
+      const s = await api.range(stretch, change, label)
       setSession(s)
+      offerUndo(s)
+      if (change.remove) { setMarks({ in: null, out: null }); transport.seek(stretch.a) }
+      else if (s.stretch) markStretch({ in: s.stretch[0], out: s.stretch[1], drag: true }, s.version?.rev ?? '')
+      // what it did outside the stretch (everything after starts later, the music didn't move): said
+      // with its Undo, where the eye is, and kept with the turn in History
+      const last = s.turns.at(-1)
+      if (last?.reply && !last.skipped.length) setUndoable({ turn: last.id, text: last.reply })
+      return s
+    } catch (e) {
+      note((e as Error).message)
+      return null
+    }
+  }
+  const stretchName = stretch ? `${clock(stretch.a)}–${clock(stretch.b)}` : ''
+
+  // a hand edit inside a locked scene asks first (the server names the scene and changes nothing)
+  const [lockAsk, setLockAsk] = useState<{ ops: Record<string, unknown>[]; label: string; scenes: string[] } | null>(null)
+  // the bottom card: the timeline, or the same edit as scenes (Scenes.tsx)
+  const [lane, setLane] = useState<'timeline' | 'scenes'>('timeline')
+  const scenesOn = lane === 'scenes' && !!session?.storyboard?.cards.length && !show
+  const run = async (ops: Record<string, unknown>[], label: string, overLock = false) => {
+    try {
+      const s = await api.ops(ops, label, overLock)
+      setSession(s)
+      if (s.locked_ask?.length) { setLockAsk({ ops, label, scenes: s.locked_ask }); return null }
       offerUndo(s)
       return s
     } catch (e) {
@@ -1017,7 +1228,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
         trimBy(units, mod ? 'beat' : e.shiftKey ? 'second' : 'frame')
       } else if (e.key === 'Delete' || e.key === 'Backspace') deleteSelection(e.altKey)
       else if (e.key === '?') setHelp((h) => !h)
-      else if (e.key === 'Escape') { setHelp(false); setSelected(null); setSelAudio(null); setSelJoin(null) }
+      else if (e.key === 'Escape') { setHelp(false); setSelected(null); setSelAudio(null); setSelJoin(null); setMarks({ in: null, out: null }) }
       else handled = false
       if (handled) e.preventDefault()
     }
@@ -1084,6 +1295,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
     const it = tl.items.find((x) => x.key === menu.key)
     if (menu.kind === 'gap') {
       return { title: `Empty space · ${it ? (it.seq_end - it.seq_start).toFixed(1) : '?'}s`, items: [
+        { label: 'To fill it, drag a clip from Media onto it', disabled: true, onClick: () => {} },
         { label: 'Close up this empty space', onClick: () => run([{ op: 'drop_shot', shot: menu.key }], 'You closed up an empty space') },
         { label: 'Keep it', onClick: () => {} },
       ] }
@@ -1268,6 +1480,17 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
     setPeek(null)
   }
   const openTalk = () => { transport.stop(); stopQueue(); setMenu(null); setLevel('story'); setTalkOpen(true) }
+  const openVoiceover = () => { transport.stop(); setMenu(null); setMore(false); setVoOpen(true) }
+  const voLocale = /[\u3040-\u30ff\u3400-\u9fff]/.test(session?.project?.name ?? '') ? 'zh-CN' : 'en-US'
+  // Hold to record: the picture plays from the playhead with its own sound low while the button is held
+  const recording = {
+    locale: voLocale,
+    onStart: () => { timelineOwns(); snapStore.set(null); const at = phStore.get(); transport.setQuiet(true); transport.play(1); return at },
+    onStop: () => { transport.stop(); transport.setQuiet(false) },
+    onDone: (s: Session) => { setSession(s); offerUndo(s); note(s.turns.at(-1)?.reply ?? '') },
+  }
+  // a shot from Media dropped on an empty space takes its seconds (board.fill_gap), so the voice's timing holds
+  const fillGap = (shotId: string, gapKey: string) => run([{ op: 'fill_gap', gap: gapKey, shot: shotId }], 'You filled an empty space from Media')
   const openExport = () => { transport.stop(); videoRef.current?.pause(); stopQueue(); setMenu(null); setExporting(true) }
   const openRemix = () => { transport.stop(); videoRef.current?.pause(); stopQueue(); setMenu(null); setReferencing(false); setRemixing(true) }
   const remixDone = async () => { await refresh(); setPeek(null); setWatching(true); setLevel('frames') }
@@ -1385,7 +1608,8 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
           timeline={session?.board ? tl.items : undefined} paused={!tr.playing && !segment} selected={selItem}
           prefs={session?.preferences ?? null} onClassify={classify} onRule={changeRule}
           onSuggest={async (r) => { const s = await api.suggest(r); setSession(s) }}
-          review={session?.last ? { turn: session.last.turn, items: session.last.review ?? [] } : null} />
+          review={session?.last ? { turn: session.last.turn, items: session.last.review ?? [] } : null}
+          stretch={session?.board ? stretch : null} onStretchClear={() => setMarks({ in: null, out: null })} />
   )
 
   // ---- the edit screen's pieces ------------------------------------------------
@@ -1424,7 +1648,8 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
     </div>
   ) : null
   const selStrip = selAudio ? [...tl.audio?.strips ?? [], ...tl.audio?.voice ?? []].find((x) => x.id === selAudio) ?? null : null
-  const stripName = (a: { voice?: boolean; n: number | null }) => a.voice ? 'your voice' : `the sound of shot ${a.n ?? ''}`
+  const stripName = (a: { voice?: boolean; n: number | null; name?: string | null; role?: string | null }) =>
+    a.voice ? 'your voice' : a.role === 'voice' ? 'the voiceover' : a.name ? a.name.toLowerCase() : `the sound of shot ${a.n ?? ''}`
   const allJoins = session?.mix?.joins ?? []
   const pickedJoin = selJoin ? allJoins.find((j) => j.after === selJoin) : undefined
   const joinAt = (j: (typeof allJoins)[number]): JoinPick => {
@@ -1483,7 +1708,27 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                caption={ovSel ?? null}
                onCaptionEdit={(patch, label) => ovSel && run([{ op: 'edit_overlay', overlay: ovSel.id, ...patch }], label)}
                onCaptionDelete={() => { if (ovSel) { run([{ op: 'drop_overlay', overlay: ovSel.id }], `You removed the ${KIND_META[ovSel.kind].label.toLowerCase()}`); setSelOverlay(null) } }}
-               onCaptionAdd={() => runOverlay([{ op: 'add_overlay', kind: 'caption', ...newOverlayAt('caption') }], 'You added a caption')}
+               onCaptionAdd={async () => {
+                 if (!stretch) { runOverlay([{ op: 'add_overlay', kind: 'caption', ...newOverlayAt('caption') }], 'You added a caption'); return }
+                 // over the stretch, for as long as it lasts; then picked, so its words can be typed
+                 const before = new Set(ovData.items.map((o) => o.id))
+                 const s = await runStretch({ caption: 'What you said here' }, `You added a caption over ${stretchName}`)
+                 const added = s?.overlays.items.find((o) => !before.has(o.id))
+                 if (added) setSelOverlay(added.id)
+               }}
+               stretch={stretch && session?.board ? {
+                 name: stretchName, title: stretch.title, seconds: stretch.b - stretch.a,
+                 speed: (() => {
+                   const under = shotItems.filter((x) => x.seq_end > stretch.a + fr / 2 && x.seq_start < stretch.b - fr / 2)
+                   return under.length && under.every((x) => (x.speed ?? 1) === (under[0].speed ?? 1)) ? under[0].speed ?? 1 : null
+                 })(),
+                 onSpeed: (x) => runStretch({ speed: x }, x === 1 ? `You put ${stretchName} back to normal speed` : `You set ${stretchName} to ${x}×`),
+                 onEffect: (patch, label) => runStretch(patch, label),
+                 onTone: (patch, label) => runStretch(patch, label),
+                 onSound: (patch, label) => runStretch(patch, label),
+                 onDelete: () => runStretch({ remove: true }, `You removed ${stretchName}`),
+                 onClear: () => setMarks({ in: null, out: null }),
+               } : null}
                onCaptionWatch={() => ovSel && watchOverlay(ovSel)}
                onCaptionDone={() => setSelOverlay(null)}
                onCaptionPlace={(place, label) => ovSel && run([{ op: 'edit_overlay', overlay: ovSel.id, place }], label)}
@@ -1491,6 +1736,11 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                onLineLook={(role, look, label) => ovSel && run([{ op: 'edit_overlay', overlay: ovSel.id, lines: { [role]: look } }], label)}
                looks={ovData.look ? { id: ovData.look.id, all: ovData.look.all } : null}
                music={musicNode}
+               mood={session?.board ? <Mood board={session.board} item={selItem ?? null} onOps={run} /> : null}
+               match={session?.board ? <MatchClips items={tl.items} item={selItem ?? null} note={note}
+                                                  onSession={(r) => { setSession(r); offerUndo(r) }} onOps={run}
+                                                  onSeek={(t) => { timelineOwns(); snapStore.set(null); transport.seek(t) }} /> : null}
+               voiceover={session?.board ? <VoiceoverRow current={session.voiceover ?? null} canHear={caps.speech} record={recording} onOpen={openVoiceover} /> : null}
                video={session?.board ? (
                  <div className="space-y-2">
                    <LengthButton wide total={tl.total} onDone={(r) => { setSession(r); offerUndo(r); note(r.length_note) }} />
@@ -1644,13 +1894,25 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
 
   const storyStage = shown === 'story' && !talkOpen
   const framesView = storyStage && level === 'frames'
+  const mode: Mode = directing ? 'story' : styling ? 'style' : storyStage ? (framesView && watching ? 'review' : 'edit') : 'footage'
+  const goMode = (m: Mode) => {
+    transport.stop()
+    setMenu(null)
+    setDirecting(m === 'story')
+    setStyling(m === 'style')
+    if (m === 'footage') showStep('footage')
+    if (m === 'edit' || m === 'review') { setPeek(null); setLevel('frames'); setWatching(m === 'review') }
+  }
   const cols = framesView ? 'grid-cols-[minmax(0,1fr)]'
     : storyStage ? (narrow ? 'grid-cols-[minmax(0,1fr)]' : 'grid-cols-[320px_minmax(0,1fr)_420px]')
       : narrow || screen === 'footage' ? 'grid-cols-[minmax(0,1fr)]' : 'grid-cols-[minmax(0,1fr)_400px]'
 
   return (
     <>
-    {setup && <Setup data={setup.data} busy={setup.busy} progress={setup.progress} onDone={makeIt} onCancel={() => { if (!setup.busy) setSetup(null) }}
+    <ToneDefs tones={tonesOf(tl.items)} moods={moodsOf(tl.items)} />
+    {setup && <Setup data={setup.data} busy={setup.busy} progress={setup.progress} onDone={makeIt} version={versionFor.current}
+                     onCancel={() => { if (!setup.busy) { versionFor.current = null; setSetup(null) } }}
+                     told={session?.director?.facts ? session.director.facts + (session.director.story ? 1 : 0) : session?.director?.story ? 1 : 0}
                      ai={ai} estimate={estimate} onAI={toggleAI}
                      onReload={async () => { const d = await api.setup(); setSetup((x) => x && { ...x, data: d }) }} />}
     {asking && <StyleQuestions questions={asking.questions} tailored={asking.tailored}
@@ -1678,10 +1940,14 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                 { label: 'Rename this video', onClick: () => setRenaming(true) },
                 { label: 'Look at your footage again', hint: 'Every clip, kept and left out', disabled: !framesView, onClick: () => showStep('footage') },
                 { label: 'Make my video again…', hint: 'The two picks (and AI, if on), then a fresh edit; Undo brings this one back', disabled: !clips.length || !session?.board, onClick: () => { transport.stop(); startQuestions() } },
+                { label: 'Try another version…', hint: 'Shorter, the other frame, another look: this one stays as it is', disabled: !session?.board, onClick: () => { transport.stop(); setVersionsView('new') } },
                 { label: 'Save as my recipe…', hint: 'Cut and dress your next video like this one', disabled: !session?.board, onClick: () => setSavingRecipe(true) },
+                { label: 'Your style…', hint: 'What VibeCut knows about your videos: say yes or no to each', onClick: () => goMode('style') },
                 { label: 'Other stories…', hint: 'The same clips told another way', disabled: !session?.proposals || !session?.board || shown !== 'story', onClick: () => { transport.stop(); setOthersOpen(true); setLevel('story') } },
                 { label: 'Feel like a video you love…', hint: 'Its pace, cuts and colour, never its frames', disabled: !clips.length || shown !== 'story', onClick: () => { transport.stop(); setMenu(null); setReferencing(true) } },
                 { label: 'Talking to camera…', hint: caps.speech ? 'Transcribe on this Mac, cut pauses and retakes' : 'Needs macOS 26 with the Xcode command-line tools', disabled: !caps.speech || !clips.length, onClick: openTalk },
+                { label: 'Talk it through…', hint: session?.director?.facts || session?.director?.story ? 'What you told me about this footage, and what it changes' : 'Tell me what happened, or let me ask about a few moments', disabled: !clips.length, onClick: () => goMode('story') },
+                { label: 'Add a voiceover…', hint: caps.speech ? 'Your narration sets the time, heard on this Mac' : 'Subtitles or a script; hearing a recording needs macOS 26', disabled: !session?.board, onClick: openVoiceover },
                 { label: 'Build a short from reference reels…', hint: caps.links ? 'Their pace and length, your clips, free music' : 'Links need yt-dlp; files work', disabled: !clips.length, onClick: openRemix },
                 { label: 'All your videos', onClick: () => go({ kind: 'projects' }) },
                 { label: 'Start this video over…', hint: 'Clears the footage list and the story; files stay', danger: true, disabled: !clips.length, onClick: () => setRestart(true) },
@@ -1689,10 +1955,14 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
             )}
           </div>
         )}
+        {session?.family && session.family.versions.length > 1 && (
+          <VersionSwitcher family={session.family} onPick={(v) => switchVersion(v)}
+                           onNew={() => { transport.stop(); setVersionsView('new') }} onAll={() => { transport.stop(); setVersionsView('list') }} />
+        )}
         {importing && <span className="hidden truncate font-serif text-[15px] text-accent md:inline" title={importing.text}>reading clips…</span>}
 
         <div className="flex-1" />
-        {!framesView && <Stepper current={shown} derived={stage} done={done} onGo={showStep} compact={narrow} />}
+        <ModeNav mode={mode} can={{ footage: true, story: clips.length > 0, style: true, edit: !!session?.board, review: !!session?.board }} onGo={goMode} compact={narrow} />
         <div className="flex-1" />
 
         {narrow && storyStage && !framesView && <Button size="sm" onClick={() => setChatOpen((o) => !o)} aria-pressed={chatOpen}>Chat</Button>}
@@ -1718,6 +1988,18 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
       </header>
 
       <div className={cx('relative grid min-h-0', cols)}>
+        {directing && (
+          <div className="absolute inset-0 z-40 bg-ink">
+            <StoryStudio locale={voLocale} ai={ai} made={!!session?.board} note={note} onMore={openSetup}
+                         cut={session?.storyboard?.cards.length ? (
+                           <Scenes board={session.storyboard} height={300}
+                                   onSeek={(t) => { goMode('review'); snapStore.set(null); transport.seek(Math.min(t + 0.001, Math.max(0, tl.total - 0.03))) }}
+                                   onRun={(ops, label) => { run(ops, label) }} />
+                         ) : undefined}
+                         onMake={(p, tell) => makeIt(p.format, p.look, p.music, p.vibe, null, p.style, tell)} />
+          </div>
+        )}
+        {styling && <div className="absolute inset-0 z-40 bg-ink"><YourStyle embedded onClose={() => setStyling(false)} /></div>}
         {storyStage && !framesView && (narrow ? (chatOpen && (
           <div className="absolute inset-y-0 left-0 z-30 w-[min(360px,90vw)] shadow-2xl shadow-black/60" onKeyDown={(e) => { if (e.key === 'Escape') setChatOpen(false) }}>{chat}</div>
         )) : chat)}
@@ -1727,7 +2009,21 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
             <div ref={stageRef} className="mt-3 flex min-h-0 w-full max-w-[1100px] flex-1 flex-col overflow-hidden rounded-2xl bg-[#121212]">
               {player(true)}
             </div>
-            <div className="mt-3 flex w-full max-w-[1100px] flex-wrap items-center justify-center gap-2">
+            {reviewing && (
+              <Review locale={voLocale} note={note} getTime={() => phStore.get()} onQuiet={(q) => transport.setQuiet(q)}
+                      onSeek={(t) => { timelineOwns(); snapStore.set(null); transport.seek(t); transport.play(1) }}
+                      onChanged={async () => { setSession(await api.session()) }}
+                      onClose={() => { setReviewing(false); transport.setQuiet(false); refresh().catch(() => {}) }} />
+            )}
+            {comparing && session?.family && !reviewing && (
+              <CompareBar family={session.family} pair={comparing} onPick={(v) => switchVersion(v)}
+                          onDetails={(other) => { transport.stop(); setVersionsView({ compare: other }) }} onDone={() => setComparing(null)} />
+            )}
+            <div className={cx('mt-3 w-full max-w-[1100px] flex-wrap items-center justify-center gap-2', reviewing ? 'hidden' : 'flex')}>
+              <Button variant="secondary" size="md" onClick={startReview}
+                      title="The video plays; you say or type what should change as you watch. Nothing changes until you say so.">
+                {session?.review?.queued ? `Watch and tell me · ${session.review.queued} note${session.review.queued === 1 ? '' : 's'} waiting` : 'Watch and tell me'}
+              </Button>
               <button type="button" disabled={session?.bed?.stage === 'looking'}
                       title={session?.music ? 'Take the music out' : 'Find a track that fits and put the cuts on its beat'}
                       onClick={async () => { try { const r = await api.bed(!session?.music); setSession(r); if (session?.music) offerUndo(r) } catch (e) { note((e as Error).message) } }}
@@ -1755,6 +2051,8 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
               <Button variant="primary" size="md" onClick={() => { transport.stop(); setExporting(true) }}>Download</Button>
               <Button variant="secondary" size="md" onClick={() => setSavingRecipe(true)}
                       title="Cut and dress your next video like this one: it shows up under Cut it like">Save as my recipe</Button>
+              <Button variant="secondary" size="md" onClick={() => { transport.stop(); setVersionsView('new') }}
+                      title="Shorter, the other frame, another look: a new version from the same clips. This one stays as it is.">Try another version…</Button>
               <Button variant="ghost" size="md" onClick={() => setWatching(false)} title="The editor: every shot, caption, join and sound">Fine-tune</Button>
             </div>
             {undoable && <p className="mt-2 text-[12px] text-muted">{undoable.text} · <button type="button" className="underline" onClick={() => toggle(undoable.turn)}>Undo</button></p>}
@@ -1792,7 +2090,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                 ))}
               </nav>
               {side && (
-                <div className={cx(card, narrow && 'absolute bottom-0 left-[80px] top-3 z-30 shadow-2xl')} style={{ width: narrow ? Math.min(layout.side, 340) : layout.side }}>
+                <div className={cx(card, narrow && 'absolute bottom-0 left-[80px] top-3 z-30 shadow-2xl', lit.includes('side') && LIT)} style={{ width: narrow ? Math.min(layout.side, 340) : layout.side }}>
                   {sidePanel}
                 </div>
               )}
@@ -1800,7 +2098,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                 ? <Handle axis="x" size={layout.side} onSize={(v, save) => setSize('side', v, save)}
                           max={() => window.innerWidth - layout.inspector - 560} label="Drag to make the left panel wider or narrower" />
                 : <div className="w-2 shrink-0" />}
-              <div ref={stageRef} className="relative flex min-h-0 min-w-[280px] flex-1 flex-col overflow-hidden rounded-2xl bg-[#121212]">
+              <div ref={stageRef} className={cx('relative flex min-h-0 min-w-[280px] flex-1 flex-col overflow-hidden rounded-2xl bg-[#121212]', lit.includes('preview') && LIT)}>
                 {player(true)}
                 {rec && rec.count > 0 && (
                   <div className="pointer-events-none absolute inset-0 z-30 grid place-items-center bg-black/35" aria-live="assertive">
@@ -1813,12 +2111,33 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
               </div>
               <Handle axis="x" size={layout.inspector} grow={-1} onSize={(v, save) => setSize('inspector', v, save)}
                       max={() => window.innerWidth - (side && !narrow ? layout.side : 0) - 480} label="Drag to make the right panel wider or narrower" />
-              <div className={card} style={{ width: narrow ? Math.min(layout.inspector, 320) : layout.inspector }}>{inspector}</div>
+              <div className={cx(card, lit.includes('inspector') && LIT)} style={{ width: narrow ? Math.min(layout.inspector, 320) : layout.inspector }}>{inspector}</div>
             </div>
-            <Handle axis="y" size={layout.timeline} grow={-1} onSize={(v, save) => setSize('timeline', v, save)}
-                    max={() => window.innerHeight - 56 - 300} label="Drag to make the timeline taller or shorter" />
-            <div className={card}>
-              <Timeline tl={tl} marks={marks} marksOf={marksOf} selected={selected} flash={flash} alt={alt} height={layout.timeline}
+            {show ? <ShowBar say={show.plan.steps[show.k]?.say ?? 'Done'} k={show.k} n={show.plan.steps.length} onSkip={endShow} />
+              : <Handle axis="y" size={layout.timeline} grow={-1} onSize={(v, save) => setSize('timeline', v, save)}
+                        max={() => window.innerHeight - 56 - 300} label="Drag to make the timeline taller or shorter" />}
+            {/* Watch it edit plays on the timeline, so the scenes wait until it's done */}
+            {session?.storyboard?.cards.length && !show ? (
+              <div role="tablist" aria-label="How the edit is shown" className="mb-1 flex shrink-0 items-center gap-1 px-1 text-[12px]">
+                {([['timeline', 'Timeline', 'Every shot, caption and sound, to the frame'],
+                   ['scenes', 'Scenes', 'The same edit as scenes: what each is for, reorder them, lock one when it’s right']] as const).map(([id, label, hint]) => (
+                  <button key={id} type="button" role="tab" aria-selected={lane === id} title={hint} onClick={() => setLane(id)}
+                          className={cx('rounded-full px-3 py-1', lane === id ? 'bg-panel text-accent ring-1 ring-line' : 'text-muted hover:text-zinc-100')}>
+                    {label}{id === 'scenes' && session.board?.locked?.length ? ` · ${session.board.locked.length} locked` : ''}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+            {scenesOn && session?.storyboard ? (
+              <div className={card}>
+                <Scenes board={session.storyboard} height={layout.timeline}
+                        onSeek={(t) => { snapStore.set(null); transport.seek(Math.min(t + 0.001, Math.max(0, tl.total - 0.03))) }}
+                        onRun={(ops, label) => { run(ops, label) }} />
+              </div>
+            ) : null}
+            <div className={cx(card, scenesOn && 'hidden', lit.includes('timeline') && LIT)}>
+              <Timeline tl={tl} marks={marks} onMarks={(m) => markStretch(m)} marksOf={marksOf} selected={selected} flash={flash} alt={alt} height={layout.timeline}
+                        fit={show?.fit ?? null}
                         onTrimEdge={(key, edge, to) => {
                           const it = tl.items.find((x) => x.key === key)
                           const longer = edge === 'out' ? to > (it?.src_end ?? to) : to < (it?.src_start ?? to)
@@ -1835,7 +2154,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                           // a shot's tools are the inspector; only an empty space gets a menu too
                           if (key && anchor && it?.kind === 'gap') setMenu({ kind: 'gap', key, anchor })
                         }}
-                        onReorder={reorder} onInsertShot={insertShot} onClear={clear} onHelp={() => setHelp(true)}
+                        onReorder={reorder} onInsertShot={insertShot} onFillGap={fillGap} onClear={clear} onHelp={() => setHelp(true)}
                         onSplit={cut} onDelete={() => deleteSelection(false)} onTap={backToVideo}
                         onRecord={rec ? stopRecording : () => { void startRecording() }} recording={rec}
                         overlays={ovData.items} graphics={art} selectedOverlay={selOverlay}
@@ -1898,12 +2217,28 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                             onClose={() => { setExporting(false); api.session().then(setSession).catch(() => {}); afterExport() }} />}
       {askProfile && <ProfileAsk start={askProfile} current={profileNow} style={ovData.style} from={shotThumb(shotItems[0])} to={shotThumb(shotItems[1])}
                                  folder={folder} keepWhy={saveWhy} onKeep={keepResource} onDone={() => setAskProfile(null)} />}
+      {voOpen && <VoiceoverDialog canHear={caps.speech} current={session?.voiceover ?? null} locale={voLocale} record={recording}
+                                  onDone={recording.onDone} onClose={() => setVoOpen(false)} />}
       {remixing && <Remix onClose={() => { setRemixing(false); setFrontLinks(null) }} onDone={remixDone} canLinks={caps.links}
                           initialLinks={frontLinks ?? ''} autoStart={!!frontLinks} />}
       {referencing && <BorrowStyle onClose={() => setReferencing(false)} onRemix={openRemix}
                                    onApplied={(s) => { setSession(s); offerUndo(s); setReferencing(false); setPeek(null); setLevel('frames') }} />}
+      {versionsView && session?.family && (
+        <Versions family={session.family} view={versionsView} format={session.brief?.style?.format ?? null} getTime={() => phStore.get()}
+                  onView={setVersionsView} onClose={() => setVersionsView(null)}
+                  onSwitch={(v) => switchVersion(v)} onStart={startVersion}
+                  onWatchBoth={(a, b) => { setVersionsView(null); setComparing({ a, b }); setWatching(true); setLevel('frames') }}
+                  onSession={(s, undo) => { setSession(s); if (undo) offerUndo(s) }}
+                  onGone={(to) => { setVersionsView(null); go({ kind: 'project', id: to, view: 'frames' }) }} />
+      )}
       {savingRecipe && <SaveRecipe onClose={() => setSavingRecipe(false)}
                                    onSaved={(r, replaced) => { setSavingRecipe(false); note(`${replaced ? 'Replaced' : 'Saved'} your recipe “${r.name}”. Pick it under Cut it like when you make your next video.`) }} />}
+      {lockAsk && (
+        <Confirm title={lockAsk.scenes.length === 1 ? 'This scene is locked' : 'These scenes are locked'} action="Change it anyway"
+                 text={<>You locked {lockAsk.scenes.map((n) => `“${n}”`).join(' and ')}, so nothing has been changed. Change {lockAsk.scenes.length === 1 ? 'it' : 'them'} anyway? {lockAsk.scenes.length === 1 ? 'It stays' : 'They stay'} locked afterwards, as you leave {lockAsk.scenes.length === 1 ? 'it' : 'them'}.</>}
+                 onNo={() => setLockAsk(null)}
+                 onYes={() => { const a = lockAsk; setLockAsk(null); run(a.ops, a.label, true) }} />
+      )}
       {restart && <Confirm title="Start this video over?" action="Start over" danger onNo={() => setRestart(false)} onYes={startOver}
                            text="The footage list, the rough trim, the story and its history are cleared. Your clip files and anything you exported are untouched." />}
 
@@ -1923,27 +2258,28 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
 // Footage · Edit (sarah 2026-10-07: the style questions, the rough trim and the
 // story choice all run on their own). The current one is lit; passed ones
 // can be looked at again; the ones ahead say what will happen there.
-function Stepper({ current, derived, done, onGo, compact }: {
-  current: Stage; derived: Stage; done: Stage[]; onGo: (s: Stage) => void; compact: boolean
-}) {
+type Mode = 'footage' | 'story' | 'style' | 'edit' | 'review'
+const MODES: { id: Mode; label: string; hint: string }[] = [
+  { id: 'footage', label: 'Footage', hint: 'Every clip, kept and left out' },
+  { id: 'story', label: 'Story', hint: 'Look through the footage together, say what happened, see the story take shape' },
+  { id: 'style', label: 'Style', hint: 'What your videos look and sound like: say yes or no to each thing' },
+  { id: 'edit', label: 'Edit', hint: 'Every shot, caption, cut and sound' },
+  { id: 'review', label: 'Review', hint: 'Watch the video and say what should change' },
+]
+
+/** The studio's four modes, with the footage they are all made from in front: one workspace, switched in place. */
+function ModeNav({ mode, can, onGo, compact }: { mode: Mode; can: Record<Mode, boolean>; onGo: (m: Mode) => void; compact: boolean }) {
   return (
-    <nav aria-label="Steps" className="flex items-center rounded-lg border border-line bg-panel p-0.5">
-      {STAGES.filter((s) => s.id === 'footage' || s.id === 'story').map((s, i) => {
-        const passed = done.includes(s.id) && s.id !== derived
-        const can = done.includes(s.id)
-        // the style and trim steps run on their own now: they count as Footage
-        const cur = s.id === (current === 'story' ? 'story' : 'footage')
-        return (
-          <button key={s.id} type="button" disabled={!can} onClick={() => onGo(s.id)} aria-current={cur ? 'step' : undefined}
-                  title={s.hint}
-                  className={cx('flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[12px] disabled:cursor-default',
-                    cur ? 'bg-zinc-700 text-zinc-100' : can ? 'text-zinc-300 hover:bg-raised' : 'text-zinc-600')}>
-            <span className={cx('grid size-4 place-items-center rounded-full text-[9px] font-semibold',
-              cur ? 'bg-accent text-accent-ink' : passed ? 'bg-emerald-400/20 text-emerald-300' : 'bg-zinc-800 text-zinc-500')}>{passed ? '✓' : i + 1}</span>
-            {(!compact || cur) && <span>{s.label}</span>}
-          </button>
-        )
-      })}
+    <nav aria-label="Studio" className="flex items-center gap-0.5 rounded-xl bg-panel p-1">
+      {MODES.map((m) => (
+        <button key={m.id} type="button" disabled={!can[m.id]} onClick={() => onGo(m.id)} aria-current={mode === m.id ? 'page' : undefined}
+                title={can[m.id] ? m.hint : m.id === 'story' ? 'Add clips first' : 'Make your video first'}
+                className={cx('rounded-lg px-3 py-1.5 text-[13px] font-medium transition-colors disabled:cursor-default',
+                  mode === m.id ? 'bg-raised text-zinc-100' : can[m.id] ? 'text-zinc-400 hover:text-zinc-100' : 'text-zinc-600',
+                  compact && mode !== m.id && m.id === 'footage' && 'hidden', m.id === 'footage' && 'mr-1')}>
+          {m.label}
+        </button>
+      ))}
     </nav>
   )
 }

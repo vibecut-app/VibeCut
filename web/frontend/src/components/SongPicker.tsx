@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, type Song, type SongOptions } from '../api'
+import { api, type LibraryLicence, type Song, type SongOptions } from '../api'
 import type { Session } from '../types'
 import { Button } from '../ui'
 
@@ -76,6 +76,7 @@ export function SongPicker({ session, onSession, note }: {
   const list = o?.songs ?? []
   const sfxOn = (session.music?.sfx ?? 0) > 0
   const m = session.music
+  const library = o?.library ?? { url: 'https://www.youtube.com/audiolibrary', tracks: 0 }
 
   return (
     <div className="space-y-5">
@@ -130,6 +131,14 @@ export function SongPicker({ session, onSession, note }: {
         </section>
       )}
 
+      {m?.yt_only && (
+        <p className="rounded-lg border border-amber-300/30 bg-amber-300/10 px-3 py-2 text-[11px] leading-snug text-amber-100">
+          {m.title} is from YouTube's Audio Library on its standard licence, which covers YouTube only. The Share box says so for TikTok and Instagram.
+        </p>
+      )}
+
+      <LibraryDrop url={library.url} onSession={onSession} note={note} />
+
       {m && !guide && (
         <section className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
@@ -167,6 +176,96 @@ export function SongPicker({ session, onSession, note }: {
         {o?.can_link === false && <p className="mt-1 text-[10px] text-muted">Links need yt-dlp on this Mac (brew install yt-dlp).</p>}
       </section>
     </div>
+  )
+}
+
+// A song from YouTube's Audio Library (ytlib.py): the platforms' own
+// libraries can't be fetched, so the creator opens YouTube's, downloads a
+// song and drops it here; the licence is theirs to say, as the library
+// shows it. Nothing is fetched from YouTube by VibeCut.
+function LibraryDrop({ url, onSession, note }: {
+  url: string; onSession: (s: Session, undoable?: boolean) => void; note: (m: string) => void
+}) {
+  const [file, setFile] = useState<File | null>(null)
+  const [title, setTitle] = useState('')
+  const [creator, setCreator] = useState('')
+  const [licence, setLicence] = useState<LibraryLicence>('standard')
+  const [busy, setBusy] = useState(false)
+  const [over, setOver] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const input = useRef<HTMLInputElement>(null)
+
+  const take = (f: File | null | undefined) => {
+    if (!f) return
+    setErr(null)
+    setFile(f)
+    // the library names its downloads "Song Title - Artist.mp3"
+    const stem = f.name.replace(/\.[^.]+$/, '')
+    const i = stem.indexOf(' - ')
+    setTitle(i > 0 ? stem.slice(0, i).trim() : stem.trim())
+    setCreator(i > 0 ? stem.slice(i + 3).trim() : '')
+  }
+
+  const use = async () => {
+    if (!file) return
+    setBusy(true)
+    setErr(null)
+    try {
+      onSession(await api.musicLibrary(file, title.trim(), creator.trim(), licence), true)
+      setFile(null)
+      note(`${title.trim() || file.name} is under the video.`)
+    } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
+  }
+
+  return (
+    <section>
+      <h4 className="font-serif text-[15px] text-zinc-100">A song from YouTube's Audio Library</h4>
+      <p className="mt-0.5 text-[11px] leading-snug text-zinc-400">
+        TikTok's, Instagram's and CapCut's songs stay inside their apps, and YouTube's library has no door for other apps.
+        So: open it, download a song, drop the file here.
+      </p>
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        <a href={url} target="_blank" rel="noreferrer"
+           className="rounded-md border border-line px-2.5 py-1 text-[12px] text-zinc-100 hover:bg-raised">Open the library ↗</a>
+        <input ref={input} type="file" accept=".mp3,.m4a,.wav,.flac,.ogg,.aiff,audio/*" className="hidden"
+               onChange={(e) => take(e.target.files?.[0])} />
+        <button type="button" onClick={() => input.current?.click()}
+                onDragOver={(e) => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)}
+                onDrop={(e) => { e.preventDefault(); setOver(false); take(e.dataTransfer.files?.[0]) }}
+                className={`flex-1 rounded-md border border-dashed px-2.5 py-1 text-left text-[12px] ${over ? 'border-accent text-zinc-100' : 'border-line text-muted hover:text-zinc-200'}`}>
+          {file ? file.name : 'Drop the downloaded file here, or choose it'}
+        </button>
+      </div>
+      {file && (
+        <div className="mt-2 space-y-1.5 rounded-lg border border-line bg-raised px-3 py-2">
+          <div className="flex gap-1.5">
+            <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Song"
+                   className="min-w-0 flex-1 rounded-md border border-line bg-panel px-2 py-1 text-[12px] text-zinc-100 outline-none focus:border-zinc-500" />
+            <input value={creator} onChange={(e) => setCreator(e.target.value)} placeholder="Artist"
+                   className="min-w-0 flex-1 rounded-md border border-line bg-panel px-2 py-1 text-[12px] text-zinc-100 outline-none focus:border-zinc-500" />
+          </div>
+          <div className="flex flex-wrap gap-1.5 text-[11px]">
+            {([['standard', 'Free to use · YouTube only'], ['cc-by', 'Creative Commons · credit written']] as [LibraryLicence, string][]).map(([k, label]) => (
+              <button key={k} type="button" aria-pressed={licence === k} onClick={() => setLicence(k)}
+                      className={`rounded-md border px-2 py-0.5 ${licence === k ? 'border-accent bg-accent/20 text-zinc-100' : 'border-line text-muted hover:text-zinc-200'}`}>
+                {label}
+              </button>
+            ))}
+          </div>
+          <p className="text-[10px] leading-snug text-muted">
+            {licence === 'standard'
+              ? 'The library’s “Free to use” songs are licensed for YouTube. The Share box will say so for TikTok and Instagram.'
+              : 'The library’s Creative Commons songs can go anywhere; the credit line YouTube asks for is added to the words you post with.'}
+            {' '}The Licence column on the library page says which.
+          </p>
+          <div className="flex items-center gap-2">
+            <Button size="sm" variant="primary" disabled={busy} onClick={use}>{busy ? 'Reading…' : 'Use this'}</Button>
+            <button type="button" onClick={() => setFile(null)} className="text-[11px] text-muted hover:text-zinc-200">Never mind</button>
+          </div>
+          {err && <p className="text-[11px] text-rose-300">{err}</p>}
+        </div>
+      )}
+    </section>
   )
 }
 

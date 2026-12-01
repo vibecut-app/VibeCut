@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { CAPTION_FONTS, type CaptionFont } from '../captionFonts'
 import type { SeqItem } from '../sequence'
-import { dressOf, isDressed, KIND_META } from '../overlayDraw'
+import { dressOf, HEADING_DEFAULT, HEADINGS, isDressed, KIND_META } from '../overlayDraw'
 import { multiline, typable, wordsOf, wordsPatch } from '../captionWords'
 import type { CaptionsMode, HeadingLook, JoinInfo, LookInfo, Overlay, OverlayPlace, OverlayStyle, ResourceKind, SoundStrip } from '../types'
 import { Button, cx } from '../ui'
@@ -60,15 +60,32 @@ export function Inspector(p: {
   captionSample: string
   /** the caption clicked on the picture or the timeline */
   caption: Overlay | null
-  onCaptionEdit: (patch: { text?: string; sub?: string; look?: HeadingLook; unsure?: string[] }, label: string) => void
+  onCaptionEdit: (patch: { text?: string; sub?: string; look?: HeadingLook; unsure?: string[]; lines?: Partial<Record<LineRole, LineLook | null>> }, label: string) => void
   onCaptionPick: (id: string) => void
   onCaptionDelete: () => void
   onCaptionAdd: () => void
+  /** a stretch of time selected on the timeline (Shift-drag on the ruler, or I and O): while it is, Speed,
+   *  an effect, colour and a new caption go on exactly those seconds; VibeCut cuts at both ends itself */
+  stretch?: {
+    name: string; title: string; seconds: number
+    /** the speed those seconds play at now, null when it differs along the stretch */
+    speed: number | null
+    onSpeed: (x: number) => void
+    onEffect: (patch: { effect?: string | null; effect_amount?: number }, label: string) => void
+    onTone: (patch: Tone, label: string) => void
+    onSound: (patch: { gain?: number; mute?: boolean }, label: string) => void
+    onDelete: () => void
+    onClear: () => void
+  } | null
   onCaptionWatch: () => void
   onCaptionDone: () => void
   onCaptionPlace: (place: OverlayPlace | null, label: string) => void
   looks: { id: string | null; all: LookInfo[] } | null
   music: ReactNode
+  /** the voiceover the edit follows, and the way to add one (Voiceover.tsx) */
+  voiceover?: ReactNode
+  match?: ReactNode     // Match my clips (MatchClips.tsx), under the looks
+  mood?: ReactNode      // the look leaned for the video, a part or a shot (Mood.tsx)
   /** Length, tempo, frame, smoother cuts: the whole video's own controls */
   video: ReactNode
   /** the Graphic animations tab (Graphics.tsx) */
@@ -118,6 +135,7 @@ export function Inspector(p: {
   const ownLook = cap?.kind === 'heading'
   const role: LineRole | null = cap && grouped ? p.line ?? (ownLook ? 'main' : null) : null
   const shot = it && it.kind === 'shot' ? it : null
+  const st = p.stretch ?? null
   // at the top of what it saves, so it's seen without scrolling past the tiles
   const save = (kind: ResourceKind, what: string) => (
     <div><SaveChip what={what} ready={!p.saveWhy[kind]} onClick={() => p.onSave(kind, p.saveWhy[kind])} /></div>
@@ -138,7 +156,20 @@ export function Inspector(p: {
       </nav>
 
       <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5">
-        {p.tab === 'edit' && (shot ? <>
+        {p.tab === 'edit' && (st ? (
+          <Section title={`These seconds · ${st.name}`}>
+            <Hint>{st.title ? `${st.seconds.toFixed(1)} s in ${st.title}. ` : `${st.seconds.toFixed(1)} s. `}
+              What you change here goes on these seconds only: VibeCut cuts at both ends for you. Or say it in AI Edit.</Hint>
+            <SpeedLine speed={st.speed ?? 1} onFix={st.onSpeed} />
+            {st.speed == null && <Hint>These seconds play at more than one speed now. Picking one sets it for all of them.</Hint>}
+            <div className="flex flex-wrap gap-2 pt-1">
+              <Chip onClick={() => st.onSound({ mute: true }, `You muted ${st.name}`)}>Mute these seconds</Chip>
+              <Chip danger onClick={st.onDelete}><Icon name="trash" size={17} /> Cut these seconds out</Chip>
+              <Chip onClick={st.onClear}>Back to the whole video (Esc)</Chip>
+            </div>
+            <Hint>An effect is under Effects, colour under Adjust, words under Captions: each goes on {st.name} while it is selected.</Hint>
+          </Section>
+        ) : shot ? <>
           <Section title="Clip">
             <div className="flex items-center gap-3">
               <span className="h-14 w-20 shrink-0 overflow-hidden rounded-lg bg-black">
@@ -223,7 +254,7 @@ export function Inspector(p: {
                 </ul>
               </Section>
             ) : <Hint>Subtitles of what's said, heard on this Mac. Every word was heard clearly.</Hint>)}
-            <Button onClick={p.onCaptionAdd}>+ Add a caption at the playhead</Button>
+            <Button onClick={p.onCaptionAdd}>{st ? `+ Add a caption over ${st.name}` : '+ Add a caption at the playhead'}</Button>
           </>}
           {cap && grouped && (
             <Line label="Change">
@@ -232,7 +263,8 @@ export function Inspector(p: {
                          value={role ?? 'all'} onPick={(v) => p.onLine(v === 'all' ? null : v as LineRole)} />
             </Line>
           )}
-          {cap && role ? <LineLookPanel key={cap.id + role} o={cap} role={role} style={p.style} onLook={(look, label) => p.onLineLook(role, look, label)} /> : <>
+          {cap && role ? <LineLookPanel key={cap.id + role} o={cap} role={role} style={p.style} onLook={(look, label) => p.onLineLook(role, look, label)}
+                                           onTitleLook={(look, name) => p.onCaptionEdit({ look, lines: { main: { typeface: null } } }, `The chapter title is in ${name}`)} /> : <>
           {p.captionsMode !== 'off' ? <>
             {save('caption', 'caption look')}
             <Section title={p.caption ? 'Font of every caption' : 'Font'}>
@@ -255,7 +287,15 @@ export function Inspector(p: {
         </>}
 
         {p.tab === 'effects' && <>
-          {!p.joinPicked && (shot ? (
+          {!p.joinPicked && (st ? (
+            <Section title={`Effect on ${st.name}`}>
+              <Hint>On these seconds only. VibeCut cuts at both ends for you.</Hint>
+              <EffectTiles n={null} effect={null} amount={1} thumb={p.itemThumb ?? p.allEffect.thumb}
+                           onPick={(patch) => st.onEffect(patch, patch.effect === null ? `You took the effect off ${st.name}`
+                             : patch.effect ? `You put ${effectName(patch.effect)} on ${st.name}` : `You changed the effect's strength on ${st.name}`)}
+                           onAll={() => {}} />
+            </Section>
+          ) : shot ? (
             <Section title={`Effect on shot ${shot.n}`}>
               {save('effect', 'effect')}
               <EffectTiles n={shot.n} effect={shot.effect ?? null} amount={shot.effect_amount ?? 1} thumb={p.itemThumb}
@@ -288,11 +328,13 @@ export function Inspector(p: {
             <div className="pt-1"><Chip danger onClick={p.onStripDelete}><Icon name="trash" size={17} /> Delete this recording</Chip></div>
           </Section>
         ) : p.strip ? (
-          <Section title={`Sound of shot ${p.strip.n ?? ''}`}>
-            <Hint>It sits on its own strip under the picture. Drag the strip on the timeline to move it.</Hint>
+          <Section title={p.strip.name ?? `Sound of shot ${p.strip.n ?? ''}`}>
+            <Hint>{p.strip.role === 'voice'
+              ? 'Your recording, as it is, on its own strip under the picture; the music sits under it. Drag the strip on the timeline to move it.'
+              : 'It sits on its own strip under the picture. Drag the strip on the timeline to move it.'}</Hint>
             <SoundLines gain={p.strip.gain} mute={p.strip.mute} fadeIn={p.strip.fade_in ?? 0} fadeOut={p.strip.fade_out ?? 0}
-                        onFix={(x, what) => p.onStrip(x, `You ${what} on the sound of shot ${p.strip!.n ?? ''}`)} />
-            <div className="pt-1"><Chip danger onClick={p.onStripDelete}><Icon name="trash" size={17} /> Delete this sound</Chip></div>
+                        onFix={(x, what) => p.onStrip(x, `You ${what} on ${p.strip!.name ? p.strip!.name.toLowerCase() : `the sound of shot ${p.strip!.n ?? ''}`}`)} />
+            <div className="pt-1"><Chip danger onClick={p.onStripDelete}><Icon name="trash" size={17} /> {p.strip.role === 'voice' ? 'Take the voiceover off' : 'Delete this sound'}</Chip></div>
           </Section>
         ) : shot ? (
           <Section title={`Sound of shot ${shot.n}`}>
@@ -304,11 +346,25 @@ export function Inspector(p: {
                 <div className="pt-1"><Chip onClick={p.onExtract}>Take the sound off</Chip></div>
               </>}
           </Section>
-        ) : <Section title="Music">{p.music}{!p.saveWhy.song && save('song', 'song')}<Hint>Click a shot on the timeline to change its own sound.</Hint></Section>)}
+        ) : <>
+          <Section title="Music">{p.music}{!p.saveWhy.song && save('song', 'song')}<Hint>Click a shot on the timeline to change its own sound.</Hint></Section>
+          {p.voiceover && <Section title="Voiceover">{p.voiceover}</Section>}
+        </>)}
 
         {p.tab === 'graphics' && p.graphics}
 
-        {p.tab === 'adjust' && (
+        {p.tab === 'adjust' && st && (
+          <Section title={`Colour of ${st.name}`}>
+            <Hint>On these seconds only. VibeCut cuts at both ends for you.</Hint>
+            <ToneSliders key={st.name} tone={{ brightness: 0, contrast: 0, saturation: 0 }} onLive={() => {}}
+                         onCommit={(f, v, name) => st.onTone({ [f]: v },
+                           `${name} of ${st.name} ${v ? `${v > 0 ? '+' : '−'}${Math.round(Math.abs(v) * 100)}` : 'back to as filmed'}`)} />
+            <div className="flex flex-wrap gap-2 pt-1">
+              <Chip onClick={() => st.onTone({ brightness: 0, contrast: 0, saturation: 0 }, `The colour of ${st.name} is back to as filmed`)}>Back to as filmed</Chip>
+            </div>
+          </Section>
+        )}
+        {p.tab === 'adjust' && !st && (
           <Section title={shot ? `Colour of shot ${shot.n}` : 'Colour of every shot'}>
             {!shot && p.tone.mixed && <Hint>Your shots have their own colour. A slider here sets it on every shot.</Hint>}
             <ToneSliders key={shot?.key ?? 'all'} tone={p.tone.values}
@@ -323,6 +379,8 @@ export function Inspector(p: {
             </div>
           </Section>
         )}
+        {p.tab === 'adjust' && p.mood && <Section title="Mood, part by part">{p.mood}</Section>}
+        {p.tab === 'adjust' && p.match && <Section title="Match my clips">{p.match}</Section>}
         {p.tab === 'adjust' && !!p.looks?.all.length && (
           <Section title="Look">
             <div className="flex flex-col gap-2">
@@ -381,13 +439,6 @@ function CaptionWords({ o, onEdit, onDelete, onWatch, onDone, onPlace }: {
           <Chip onClick={() => onEdit({ unsure: [] }, 'You checked the words of the subtitle')}><Icon name="check" size={17} /> Sounds right</Chip>
         </div>
       )}
-      {o.kind === 'heading' && (
-        // a chapter title has its own look; the line under it stays plain
-        <Line label="Title look">
-          <Segmented options={HEADING_LOOKS} value={o.look ?? 'spaced'}
-                     onPick={(v) => v !== o.look && onEdit({ look: v as HeadingLook }, 'You changed the chapter title\'s look')} />
-        </Line>
-      )}
       <div className="flex flex-wrap gap-2 pt-1">
         <Chip onClick={onWatch}><Icon name="play" size={17} /> See it play</Chip>
         <Chip danger onClick={onDelete}><Icon name="trash" size={17} /> Delete</Chip>
@@ -413,7 +464,16 @@ function markUnsure(text: string, unsure: string[]): ReactNode {
   return parts.map((x, i) => unsure.includes(x) ? <b key={i} className="font-medium text-amber-300">{x}</b> : <span key={i}>{x}</span>)
 }
 
-const HEADING_LOOKS: [string, string][] = [['spaced', 'Spaced'], ['script', 'Script'], ['serif', 'Serif'], ['bold', 'Bold']]
+// A chapter title's four designs, shown first in its Font grid (sarah,
+// 2026-11-12: "what is the difference between font and title look just merge
+// them together"). A design is a font with its own size, case and spacing; a
+// plain font picked after it keeps the design's case and spacing.
+const TITLE_DESIGNS: [HeadingLook, string][] = [['spaced', 'Spaced caps'], ['script', 'Script'], ['serif', 'Serif'], ['bold', 'Bold caps']]
+const titleTiles = (): FontTile[] => TITLE_DESIGNS.map(([id, name]) => {
+  const h = HEADINGS[id]
+  return { id, name, style: { fontFamily: h.family, fontWeight: h.weight, textTransform: h.case === 'upper' ? 'uppercase' : 'none',
+    letterSpacing: h.track ? `${Math.min(h.track, 0.2)}em` : undefined, fontSize: h.case === 'upper' ? 15 : 19 } }
+})
 
 // The captions' colour. Automatic reads the footage behind each caption and
 // picks what stands out; a picked colour is kept, with an edge or glow so it
@@ -479,14 +539,27 @@ function CaptionDress({ style, onPick }: { style: OverlayStyle; onPick: (patch: 
 
 // Each font shown in its own letters on a dark tile, the way it will sit on
 // the footage; one tap sets it for every caption (one font per video).
-function CaptionFonts({ value, onPick }: { value: string | null; onPick: (f: CaptionFont | null) => void }) {
+type FontTile = { id: string; name: string; style: CSSProperties }
+function CaptionFonts({ value, onPick, designs, design, onDesign }: {
+  value: string | null; onPick: (f: CaptionFont | null) => void
+  designs?: FontTile[]; design?: string; onDesign?: (t: FontTile) => void
+}) {
   const tile = (on: boolean) => cx('flex h-14 min-w-0 items-center justify-center rounded-lg border px-2 text-center',
     on ? 'border-accent ring-2 ring-accent ring-offset-2 ring-offset-panel' : 'border-black/15 hover:brightness-125')
   return (
     <div className="grid grid-cols-2 gap-2.5">
+      {designs ? designs.map((t) => {
+        const on = !value && design === t.id
+        return (
+          <button key={t.id} type="button" title={t.name} aria-label={t.name} aria-pressed={on}
+                  onClick={() => !on && onDesign?.(t)} className={tile(on)} style={{ background: '#1d1d22' }}>
+            <span className="truncate leading-[1.1] text-white" style={t.style}>{t.name}</span>
+          </button>
+        )
+      }) : (
       <button type="button" aria-pressed={!value} onClick={() => value && onPick(null)}
               className={cx('flex h-14 items-center justify-center rounded-lg border px-2 font-serif text-[16px]',
-                !value ? 'border-accent bg-accent text-accent-ink' : 'border-line bg-panel text-zinc-100 hover:bg-raised')}>Style's own</button>
+                !value ? 'border-accent bg-accent text-accent-ink' : 'border-line bg-panel text-zinc-100 hover:bg-raised')}>Style's own</button>)}
       {CAPTION_FONTS.map((f) => (
         <button key={f.id} type="button" title={f.name} aria-label={f.name} aria-pressed={value === f.id}
                 onClick={() => value !== f.id && onPick(f)} className={tile(value === f.id)} style={{ background: '#1d1d22' }}>
@@ -782,9 +855,11 @@ export function Chip({ children, onClick, on, danger, disabled, title }: {
 // group of captions, and we can tune it independently"): the same controls
 // as every caption's, for this line only, plus its size. Dragging the line on
 // the picture moves it away from the rest of the group.
-function LineLookPanel({ o, role, style, onLook }: {
+function LineLookPanel({ o, role, style, onLook, onTitleLook }: {
   o: Overlay; role: LineRole; style: OverlayStyle; onLook: (look: LineLook | null, label: string) => void
+  onTitleLook: (look: HeadingLook, name: string) => void
 }) {
+  const title = o.kind === 'heading' && role === 'main'
   const L: LineLook = o.lines?.[role] ?? {}
   const name = lineName(o, role)
   const Name = name[0].toUpperCase() + name.slice(1)
@@ -796,7 +871,9 @@ function LineLookPanel({ o, role, style, onLook }: {
   return <>
     <Hint>Only {name} changes. The rest stays as it is and moves with it.</Hint>
     <Section title="Font">
-      <CaptionFonts value={L.typeface ?? null} onPick={(f) => onLook({ typeface: f?.id ?? null }, f ? `${Name} is in ${f.name}` : `${Name} is back to its own font`)} />
+      <CaptionFonts value={L.typeface ?? null} onPick={(f) => onLook({ typeface: f?.id ?? null }, f ? `${Name} is in ${f.name}` : `${Name} is back to its own font`)}
+                    {...(title ? { designs: titleTiles(), design: o.look ?? HEADING_DEFAULT,
+                                   onDesign: (t: FontTile) => onTitleLook(t.id as HeadingLook, t.name) } : {})} />
     </Section>
     <Section title="Colour">
       <CaptionColours value={L.text_color ?? null} onPick={(c) => onLook({ text_color: c }, c ? `You changed the colour of ${name}` : `${Name} is back to its own colour`)} />

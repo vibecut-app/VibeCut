@@ -32,10 +32,14 @@ numbers are right.
 from __future__ import annotations
 
 import math
+import os
 from dataclasses import dataclass, field
 from datetime import datetime
 
 import numpy as np
+
+from taste import cuts as pro_cuts
+from taste import tutorial as taught
 
 from . import storyboard as sb
 
@@ -69,6 +73,7 @@ class Pick:
     session: int = 0
     short: bool = False             # filmed shorter than the pace asked for
     room: tuple[float, float] | None = None   # a teaser glimpse: the source seconds it may use (make.teaser)
+    job: str | None = None          # its job in the story (beats.py): setup | step | detail | talk | payoff | signoff | hook
 
     @property
     def duration(self) -> float:
@@ -187,7 +192,13 @@ def contrast(clips: dict[str, dict], s: sb.Shot) -> float:
 
 
 def window(clips: dict[str, dict], s: sb.Shot, want: float) -> tuple[float, float, bool]:
-    """A `want`-second window that cuts in just before the busiest second."""
+    """A `want`-second window that cuts in just before the busiest second,
+    then slid at most `pro_cuts.NUDGE` to where the pros would cut: the rule
+    picks the part of the clip, the scorer learnt from pros' vlogs
+    (taste/cuts.py) the exact moment, on the sides where it beat this rule
+    on creators it never saw. Once the scorer learnt from editors' screen
+    recordings (taste/tutorial.py) is trusted, it picks the part of the
+    clip instead of the rule. `VIBECUT_CUTS=0` keeps the rule's moment."""
     lo, hi = s.start, s.end
     if hi - lo <= want + 1e-3:
         return lo, hi, True
@@ -195,6 +206,14 @@ def window(clips: dict[str, dict], s: sb.Shot, want: float) -> tuple[float, floa
         lo = lo + EDGE_S
     t = busiest(clips, s, lo + LEAD_IN * want, hi - (1 - LEAD_IN) * want)
     a = float(np.clip(t - LEAD_IN * want, lo, hi - want))
+    if os.environ.get("VIBECUT_CUTS", "1") != "0":
+        # which part of the clip: as the editors in the screen recordings took it, once trusted
+        p = taught.place(clips.get(s.clip_id) or {}, s.start, s.end, want, lo, hi, around=a)
+        if p is not None:
+            a = p
+        p = pro_cuts.place(clips.get(s.clip_id) or {}, s.start, s.end, want, lo, hi, around=a)
+        if p is not None:
+            a = p
     return round(a, 3), round(a + want, 3), False
 
 
@@ -236,11 +255,17 @@ def sessions_of(shots: list[sb.Shot], cap: int = sb.MAX_BEATS) -> list[list[sb.S
     return sb._merge_smallest(groups, cap, key=lambda g: g[0].when or datetime.max)
 
 
-def quotas(groups: list[list[sb.Shot]], n: int) -> list[int]:
-    """Spread n picks over sessions by sqrt(footage), at least one each, never more than there are."""
+def quotas(groups: list[list[sb.Shot]], n: int, lift: list[float] | None = None) -> list[int]:
+    """Spread n picks over sessions by sqrt(footage), at least one each, never more than there are.
+    `lift`: per session, how much more of the video it should have than its
+    footage alone earns (1 = as filmed): what the creator called the
+    highlight gets screen time for what it meant, not for how long the
+    camera ran (director.py)."""
     if not groups:
         return []
     weight = np.sqrt([sum(s.duration for s in g) for g in groups])
+    if lift:
+        weight = weight * np.asarray(lift, dtype=float)
     weight = weight / weight.sum() if weight.sum() > 0 else np.ones(len(groups)) / len(groups)
     q = np.maximum(1, np.floor(weight * n)).astype(int)
     q = np.minimum(q, [len(g) for g in groups])
@@ -263,16 +288,26 @@ def _novel(s: sb.Shot, taken: list[sb.Shot]) -> float:
 
 
 def choose(shots: list[sb.Shot], clips: dict[str, dict], n: int, hook_n: int = 1,
-           bias: dict[str, float] | None = None, min_s: float = MIN_SHOT_S) -> Plan:
+           bias: dict[str, float] | None = None, min_s: float = MIN_SHOT_S,
+           boost: dict[str, float] | None = None, lift: float = 1.0) -> Plan:
     """n moments from the shoot, plus hook_n that open it. `bias`: the
     creator's label habits (habits.py), a nudge on top of craft. `min_s`:
     shots filmed shorter than this can't hold the pace asked for (a vlog
-    wants room to rest in; a reel doesn't)."""
+    wants room to rest in; a reel doesn't). `boost`: shot id -> added score
+    for what the creator said matters (director.py: "this was the
+    highlight"): those shots win their session, their session gets `lift`
+    more of the picks, and the hook comes from them. What a person says
+    about their own day outranks what the picture measured."""
     shots, dropped = dedupe([s for s in shots if not s.utility and s.duration >= max(min_s, MIN_SHOT_S)])
     weights = idf(shots)
     scored = {s.id: hero_score(s, clips, weights, bias) for s in shots}
+    boost = {k: float(v) for k, v in (boost or {}).items() if k in scored and v}
+    for sid, w in boost.items():
+        sc, parts = scored[sid]
+        scored[sid] = (sc + w, {**parts, "you said": round(w, 3)})
     groups = sessions_of(shots)
-    q = quotas(groups, max(1, n))
+    share = [sum(s.id in boost for s in g) / len(g) for g in groups]
+    q = quotas(groups, max(1, n), [1.0 + lift * x for x in share] if boost else None)
     picked: list[list[sb.Shot]] = []
     for g, k in zip(groups, q):
         taken: list[sb.Shot] = []
@@ -294,8 +329,11 @@ def choose(shots: list[sb.Shot], clips: dict[str, dict], n: int, hook_n: int = 1
     pool = [s for g in picked for s in g]
 
     def punch(s: sb.Shot) -> float:
+        # what she called the highlight opens the video: its boost counts again here,
+        # past the most the hook's own terms can add for another shot
         return (scored[s.id][0] + HOOK_W["distinct"] * scored[s.id][1]["distinct"]
-                + HOOK_W["contrast"] * contrast(clips, s) + HOOK_W["late"] * _late(s, pool))
+                + HOOK_W["contrast"] * contrast(clips, s) + HOOK_W["late"] * _late(s, pool)
+                + (sum(HOOK_W.values()) + boost[s.id] if s.id in boost else 0.0))
 
     hook: list[sb.Shot] = []
     for s in sorted(pool, key=lambda x: (-punch(x), -x.order)):
