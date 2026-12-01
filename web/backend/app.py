@@ -38,10 +38,12 @@ from cutgrammar import music as mu
 
 from . import board as bd
 from . import projects as pj
+from . import shipcheck
+from . import templates as tpl
 from . import audiomix, bed, brief, captionmem, cloud, cutnotes, defaults, director, habits, make, match, recipes, review, sfx, songs, trend, vibes, vlog, ytlib, tempo, ink, moment, cut, export, looks, pitch, seams, selfcheck, smooth, sound, subtitles, places, indexer, llm, locate, musiclib, oai, overlays, reference, remix, share, covers, postcopy, speech, story, storyboard, talk, timeline, vision, voiceover, youtube
 from .preferences import PreferenceError, Preferences
 from .workflow import GATE, Workflow, WorkflowError
-from . import dna, graphics, mic, resources, reverse, transitions
+from . import dna, graphics, mic, resources, reverse, show, transitions
 from . import scenes
 from . import stretch
 
@@ -534,6 +536,9 @@ _NO_PROJECT_OK += ("/api/resources",)
 _PROFILE_ONLY = ("/api/post-to", "/api/captions/voice", "/api/captions/lines", "/api/captions/rules")
 _NO_PROJECT_OK += _PROFILE_ONLY
 _NOT_SAVED += _PROFILE_ONLY
+# learning a template is not project state either (making one from it is)
+_NO_PROJECT_OK += ("/api/templates/learn",)
+_NOT_SAVED += ("/api/templates/learn",)
 # and what VibeCut knows about the creator, with their answers (dna.py)
 _NO_PROJECT_OK += ("/api/dna",)
 _NOT_SAVED += ("/api/dna",)
@@ -575,8 +580,8 @@ def _lean_labels() -> set[str]:
     return set()
 
 
-def _session() -> dict:
-    """Everything the UI renders: the board (enriched for display), the log, proposals."""
+def _board_public(b: dict | None) -> dict | None:
+    """The board as the UI draws it: each shot with its clip, thumbnail and span."""
     cat = CATALOG["cat"]
     lean = _lean_labels()
 
@@ -590,14 +595,20 @@ def _session() -> dict:
                 "src_end": s.end if s else e["end"],
                 "lean": bool(s and lean and any(s.labels.get(l, 0) >= 0.2 for l in lean))}
 
-    b = SESSION.board
-    board = None if b is None else {
+    return None if b is None else {
         **{k: b[k] for k in ("option", "name", "structure")},
         "style": _style(b),
         "mood": b.get("mood"),       # the look leaned for the whole video (moods.py); parts and shots carry their own
         "locked": bd.locked(b),
         "beats": [{**bt, "shots": [shot(x) for x in bt["shots"]]} for bt in b["beats"]],
     }
+
+
+def _session() -> dict:
+    """Everything the UI renders: the board (enriched for display), the log, proposals."""
+    cat = CATALOG["cat"]
+    b = SESSION.board
+    board = _board_public(b)
     tl = timeline.build(b, CLIPS, _track())
     tl["frame"] = export.frame_size(tl["items"], CLIPS, _want())
     last = SESSION.last_active()
@@ -737,17 +748,21 @@ def _style(b: dict | None, for_export: bool = False) -> dict | None:
 
 
 def _music_public() -> dict | None:
-    t = _track()
+    return _music_of(SESSION.board, _track())
+
+
+def _music_of(b: dict | None, t) -> dict | None:
+    """The music under board `b` (track `t`) as the UI shows it."""
     if t is None:
         return None
     from cutgrammar import openverse as ov
     lic = (t.meta or {}).get("licence")
-    m = (SESSION.board or {}).get("music") or {}
+    m = (b or {}).get("music") or {}
     guide = bool(m.get("guide")) and m.get("track") == t.id
     return {"id": t.id, "title": t.title, "duration": round(t.duration, 2),
             "bpm": t.bpm, "audio": f"/api/music/audio/{t.id}",
             # the Volume slider: 1 = as it was placed (board.set_music volume)
-            "volume": float(((SESSION.board or {}).get("music") or {}).get("volume", 1.0)),
+            "volume": float(m.get("volume", 1.0)),
             # the licence's credit line, for the caption (pasted with it on Save);
             # a trending sound (trend.py) has none: it isn't in the file
             "credit": None if guide else _credit_line(lic),
@@ -795,12 +810,14 @@ def _keep_mix(sp: dict) -> str:
     return k
 
 
-def _mix_public(b: dict | None, tl: dict) -> dict | None:
-    """What the preview plays: the same sound export will write."""
-    sp = _mix_spec(b, tl["items"])
+def _mix_public(b: dict | None, tl: dict, track=_SESSION_TRACK, keep: bool = True) -> dict | None:
+    """What the preview plays: the same sound export will write. `keep`
+    False: the joins and transitions only, with no sound to fetch (Watch it
+    edit's steps, show.py, play nothing)."""
+    sp = _mix_spec(b, tl["items"], track)
     if sp is None:
         return None
-    k = _keep_mix(sp)
+    k = _keep_mix(sp) if keep else ""
     joins = audiomix.joins_for(sp["items"], sp["joins"])
     # The picture side of the same plan export renders (plan_transitions):
     # per shot, frames of handle for a dissolve and any dip or flash, so the
@@ -813,7 +830,7 @@ def _mix_public(b: dict | None, tl: dict) -> dict | None:
              if p["head"] or p["tail"] or p["fade_in"] or p["fade_out"]]
     size = tl.get("frame") or {"w": 1920, "h": 1080}
     bar = export._bar(size, _style(b))
-    return {"key": k, "audio": f"/api/mix/{k}.wav", "transitions": trans,
+    return {"key": k, "audio": f"/api/mix/{k}.wav" if keep else "", "transitions": trans,
             "bars": round(bar / size["h"], 4) if bar else 0.0,
             # `fits`: False where a carry was asked for but the shot wasn't
             # filmed long enough past the cut -- it plays as a clean break, and says so
@@ -1203,6 +1220,30 @@ def api_project_poster(pid: str) -> FileResponse:
         raise HTTPException(404, "not exported")
     try:
         return FileResponse(recent.poster(v[1]), media_type="image/jpeg")
+    except ValueError as e:
+        raise HTTPException(500, str(e)) from e
+
+
+@app.get("/api/projects/{pid}/picture")
+def api_project_picture(pid: str) -> FileResponse:
+    """The picture on a video's card at Home: the edit at its clearest, a
+    full-size frame of the original clip (recent.pick_still). A clip that
+    has moved is a 404, and the card falls back to the next picture."""
+    from . import recent
+    cur = PROJECT["p"]
+    if cur is not None and cur.id == pid:
+        st = pj.snapshot_of(CLIPS, SESSION.board).get("still")
+    else:
+        try:
+            st = (pj.load(pid).snapshot or {}).get("still")
+        except pj.ProjectError as e:
+            raise HTTPException(404, str(e)) from e
+    if not st:
+        raise HTTPException(404, "no picture yet")
+    try:
+        return FileResponse(recent.clip_still(st), media_type="image/jpeg")
+    except FileNotFoundError as e:
+        raise HTTPException(404, str(e)) from e
     except ValueError as e:
         raise HTTPException(500, str(e)) from e
 
@@ -2597,6 +2638,9 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
         h_bias = habits.bias(hab)
         h_used = [h for h in habits.active(hab) if (h.get("label") and h["label"] in h_bias) or (h["id"] == "music_off" and not want_music)]
         found = places.lookup([c.get("gps") for c in CLIPS.values()])
+        # ...and the venues around the shots whose picture vouches for one
+        # (places.with_venues): a restaurant's name goes on without typing
+        found = places.with_venues(found, CATALOG["cat"].shots.values())
         # the creator's own picks follow them to the next video (defaults.py, layer 1)
         defaults.note(format=style.get("format"), look=style.get("look"), music="on" if want_music else "off",
                       vibe=style.get("vibe") or None, dna=style.get("dna") or None)
@@ -2682,6 +2726,10 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
                                      "reply": job.result["reply"] + kept_said + (" " + said if said else "")
                                               + (" From what you told me: " + " ".join(heard) if heard else "")},
                                     CATALOG["cat"], _make_proposals)
+            # Watch it edit (show.py): each shot's window as picked, before the music moved it onto the beat
+            raw_ = (job.result.get("remake") or {}).get("raw")
+            MAKE["show"] = {"turn": made_turn.id, "raw": {p.shot.id: (p.start, p.end) for p in raw_.hook + [q for s_ in raw_.sessions for q in s_]}
+                            if raw_ is not None else None}
             # the songs to swap between (songs.py), and what a remake on another one needs
             _songs_set(mx, job.result.get("remake"), made_turn.id, style.get("look"), style.get("format", "tall"),
                        extra=ops_[made_n:])
@@ -2984,6 +3032,74 @@ def api_vibe_get(vid: str) -> dict:
         "blueprint": blueprint,  # Full detailed analysis
         "emotional_blueprint": blueprint.get("emotional_blueprint"),  # Emotional intelligence layer
         "summary": rec.get("words", []),
+    }
+
+
+# the turns the app adds by itself right after Make (show.LATER, the AI's check)
+SHOW_LATER = ("Smoother cuts", "From your profile")
+
+
+@app.get("/api/make/show")
+def api_make_show() -> dict:
+    """Watch it edit (show.py): the moves the last Make made, one at a time,
+    each as the editor draws it (`views`, shared by steps that show the same
+    board). Changes nothing. No steps once the edit has been touched since,
+    or when the last Make wasn't one with a board to play back."""
+    with LOCK:
+        made = next((t for t in reversed(SESSION.turns) if t.text == MAKE_TEXT and not t.undone), None)
+        if made is None:
+            return {"steps": [], "views": []}
+        later = [t for t in SESSION.turns if t.id > made.id and not t.undone]
+        if any(t.ops and not (t.kind == "check" or t.text in SHOW_LATER) for t in later):
+            return {"steps": [], "views": []}
+        m = next((op for op in made.ops if op.get("op") == "set_music"), None)
+        t_ = musiclib.find(m["track"]) if m and m.get("track") else None
+        look = next((op.get("look") for op in made.ops if op.get("op") == "set_look"), None)
+        name = next((x.get("name") for x in looks.public() if x.get("id") == look), None) if look else None
+        st = MAKE.get("show") or {}
+        raw = st.get("raw") if st.get("turn") == made.id else None
+        cat = CATALOG["cat"]
+        steps = show.steps(made, later, cat, SESSION.proposals, raw, clips=len(CLIPS),
+                           names={"track": t_.title if t_ else None, "look": name})
+        if not steps:
+            return {"steps": [], "views": []}
+        tl_real = timeline.build(SESSION.board, CLIPS, _track())
+        frame = export.frame_size(tl_real["items"], CLIPS, _want())
+        real_mix = _mix_public(SESSION.board, tl_real)
+        last = SESSION.last_active()
+        boards = [s.pop("board") for s in steps]     # all held here, so no id is reused while they're told apart
+        views: list[dict] = []
+        seen: dict[int, int] = {}
+        prev = None
+        for s, b in zip(steps, boards):
+            if id(b) not in seen:
+                seen[id(b)] = len(views)
+                views.append(_view_of(b, prev, frame, real_mix, last.id if last else None))
+                prev = b
+            s["view"] = seen[id(b)]
+        return {"steps": steps, "views": views}
+
+
+def _view_of(b: dict, prev: dict | None, frame: dict, real_mix: dict | None, turn: int | None) -> dict:
+    """What the editor draws for one step of Watch it edit: the parts of the
+    session that come from the board. The picture keeps the edit's frame and
+    the sound stays the finished edit's (nothing plays while it's shown)."""
+    m = b.get("music") or {}
+    t = musiclib.find(m["track"]) if m.get("track") else None
+    tl = timeline.build(b, CLIPS, t)
+    tl["frame"] = frame
+    mix = _mix_public(b, tl, track=t, keep=False)
+    if mix is not None and real_mix is not None:
+        mix = {**mix, "key": real_mix["key"], "audio": real_mix["audio"]}
+    return {
+        "board": _board_public(b),
+        "timeline": tl,
+        "overlays": _overlays_public(b, CATALOG["cat"], tl),
+        "graphics": graphics.public(b, CATALOG["cat"], tl.get("grid"), graphics.cached_places()),
+        "music": _music_of(b, t),
+        "mix": mix if real_mix is not None else None,
+        "seams": [],
+        "last": {"turn": turn, "diff": bd.diff(prev, b) if prev is not None else None, "ghosts": [], "review": []},
     }
 
 
@@ -4333,6 +4449,11 @@ async def api_export_frame(jid: str, n: int, request: Request) -> dict:
 class ExportStartReq(BaseModel):
     schedule: list[dict] = []
     moved: int = 0      # captions the browser moved off faces (a version in the other frame)
+    # for the check of the finished file (shipcheck.py): what the browser drew
+    # and where, what was switched off for this export, the safe area it used
+    drawn: list[dict] = []
+    left: dict = {}
+    safe: dict | None = None
 
 
 @app.post("/api/export/{jid}/start")
@@ -4341,11 +4462,51 @@ def api_export_start(jid: str, req: ExportStartReq) -> dict:
     if req.moved > 0 and job.stage == "waiting":
         job.notes.append(f"{req.moved} caption{'s' * (req.moved != 1)} moved so {'they don’t' if req.moved != 1 else 'it doesn’t'} "
                          "sit on anyone’s face in this frame.")
+    shipcheck.expect(job, req.drawn, req.left, req.safe)
     try:
         export.start(job, req.schedule)
     except (ValueError, KeyError, TypeError) as e:
         raise HTTPException(400, str(e)) from e
     return job.public()
+
+
+class ShipCheckReq(BaseModel):
+    after: str | None = None    # the export this one was made again for
+
+
+@app.post("/api/export/{jid}/check")
+def api_export_check(jid: str, req: ShipCheckReq) -> dict:
+    """Check the file this export wrote (shipcheck.py): read once, held
+    against what the export was meant to be. Starts in the background;
+    the same call again, or the GET, says how far it is. Reports only."""
+    job = _job(jid)
+    if job.stage != "done" or not job.path:
+        raise HTTPException(404, "not finished")
+    return _ship_public(job, shipcheck.start(job, req.after))
+
+
+@app.get("/api/export/{jid}/check")
+def api_export_checked(jid: str) -> dict:
+    job = _job(jid)
+    c = shipcheck.CHECKS.get(jid)
+    if c is None:
+        raise HTTPException(404, "not checked yet")
+    return _ship_public(job, c)
+
+
+def _ship_public(job: export.Job, c: "shipcheck.Check") -> dict:
+    """The check's state; once it has finished, also a `ship_check` event on
+    the project (what fired, with its number, and what couldn't be checked:
+    the record the limits will be calibrated from)."""
+    pr = PROJECT["p"]
+    if c.stage != "checking" and not c.logged and pr is not None:
+        with LOCK:
+            if not c.logged:
+                c.logged = True
+                n = next((k for k, e in enumerate(pr.exports) if e.get("job") == job.id), None)
+                pr.events.append(shipcheck.event(job, c, n))
+        _save()
+    return c.public()
 
 
 @app.get("/api/export/{jid}/faces")
@@ -5237,6 +5398,81 @@ def api_remix_credits(jid: str) -> FileResponse:
     if not job.result or not job.result.get("credits"):
         raise HTTPException(409, "not finished yet")
     return FileResponse(job.result["credits"], media_type="text/plain", filename=Path(job.result["credits"]).name)
+
+
+# --------------------------------------------------------------------------
+# templates: a video followed shot for shot with the creator's clips (templates.py)
+# --------------------------------------------------------------------------
+
+@app.get("/api/templates")
+def api_templates() -> list[dict]:
+    return [tpl.public(r) for r in tpl.all_templates()]
+
+
+class TemplateLearnReq(BaseModel):
+    source: str                 # a video on this Mac (a path, or from /api/upload)
+    name: str
+    allowed: bool = False       # the creator says its song may be used in their videos
+
+
+@app.post("/api/templates/learn")
+def api_template_learn(req: TemplateLearnReq) -> dict:
+    src = os.path.expanduser(req.source.strip())
+    if not os.path.isfile(src):
+        raise HTTPException(400, "Can't find that video on this Mac.")
+    if not req.name.strip():
+        raise HTTPException(400, "Give the template a name.")
+    try:
+        return tpl.public(tpl.learn(src, req.name.strip(), req.allowed))
+    except subprocess.CalledProcessError:
+        raise HTTPException(400, "Couldn't read that video.")
+
+
+@app.post("/api/templates/{tid}/make")
+def api_template_make(tid: str) -> dict:
+    with LOCK:
+        if not CLIPS:
+            raise HTTPException(409, "Drop your clips in first — the template is filled with them.")
+        clips = dict(CLIPS)
+        pr = PROJECT["p"]
+        name = pr.name if pr is not None else "VibeCut"
+
+    def on_done(job: tpl.Job) -> None:
+        # the finished video is one of the project's exports: Home shows it, Share takes it
+        r = job.result or {}
+        with LOCK:
+            p = PROJECT["p"]
+            if p is not None and r.get("path"):
+                p.exports.append({"job": job.id, "file": Path(r["path"]).name, "path": r["path"], "at": time.time(),
+                                  "seconds": r["seconds"], "size": r["size"], "music": r["song"],
+                                  "poster_t": r["seconds"] / 2, "template": r.get("template"), "default_path": True})
+        _save()
+
+    try:
+        job = tpl.start(tid, clips, name, on_done)
+    except ValueError as e:
+        raise HTTPException(404 if "no such" in str(e) else 409, str(e))
+    return job.public()
+
+
+def _template_job(jid: str) -> tpl.Job:
+    job = tpl.JOBS.get(jid)
+    if not job:
+        raise HTTPException(404, "no such template video")
+    return job
+
+
+@app.get("/api/templates/jobs/{jid}")
+def api_template_job(jid: str) -> dict:
+    return _template_job(jid).public()
+
+
+@app.get("/api/templates/jobs/{jid}/file")
+def api_template_file(jid: str) -> FileResponse:
+    job = _template_job(jid)
+    if not job.result or not job.result.get("path"):
+        raise HTTPException(409, "not finished yet")
+    return FileResponse(job.result["path"], media_type="video/mp4", filename=Path(job.result["path"]).name)
 
 
 class RefReq(BaseModel):

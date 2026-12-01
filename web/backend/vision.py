@@ -109,6 +109,44 @@ def faces(paths: list[str]) -> dict[str, list[list[float]]]:
         return {r["path"]: r["faces"] for rs in ex.map(run, chunks) for r in rs}
 
 
+BODY_SRC = Path(__file__).parent / "vision" / "vibebody.swift"
+_body: dict = {}
+
+
+def _body_binary() -> Path | None:
+    """The body helper, built once like vibevision; a failed build only
+    loses bodies (aim.py then reads the picture's detail instead)."""
+    with _lock:
+        if "bin" in _body:
+            return _body["bin"]
+        _body["bin"] = None
+        if sys.platform != "darwin" or not shutil.which("swiftc"):
+            return None
+        from .indexer import CACHE
+        target = CACHE / "bin" / f"vibebody-{hashlib.sha1(BODY_SRC.read_bytes()).hexdigest()[:10]}"
+        if not target.exists():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            tmp = target.with_suffix(".tmp")
+            p = subprocess.run(["swiftc", "-O", str(BODY_SRC), "-o", str(tmp)], capture_output=True, text=True)
+            if p.returncode != 0:
+                print(f"[vision] body helper build failed, crops use detail instead:\n{p.stderr[-400:]}")
+                return None
+            os.replace(tmp, target)
+        _body["bin"] = target
+        return target
+
+
+def bodies(paths: list[str]) -> dict[str, list[list[float]]]:
+    """Whole-person boxes per image ([x, y, w, h], bottom-left origin), or {}
+    when Vision isn't available."""
+    binary = _body_binary()
+    if binary is None or not paths:
+        return {}
+    chunks = [paths[i:i + 64] for i in range(0, len(paths), 64)]
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        return {r["path"]: r.get("bodies", []) for rs in ex.map(lambda c: _run(binary, c), chunks) for r in rs}
+
+
 def _lines(out) -> list[dict]:
     if isinstance(out, bytes):     # what a timed-out run had printed comes back as bytes
         out = out.decode("utf-8", errors="replace")

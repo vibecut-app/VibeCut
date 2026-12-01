@@ -245,6 +245,10 @@ class Job:
     joins: dict | None = None
     # Sound taken off shots onto their own strips (audiomix.strips_of).
     sound: dict | None = None
+    # For the check of the finished file (shipcheck.py): what the browser
+    # drew, and what the render noted about itself before its folder went.
+    expect: dict | None = None
+    ship: dict | None = None
 
     @property
     def dir(self) -> Path:
@@ -352,19 +356,30 @@ def aim_refits(job: "Job") -> str | None:
     if not todo:
         return None
     found = aim.boxes([job.clips[i] for i in {it["clip_id"] for it in todo} if i in job.clips])
+    people = aim.bodies([job.clips[i] for i in {it["clip_id"] for it in todo} if i in job.clips])
     W, H = job.size["w"], job.size["h"]
-    aimed = 0
+    aimed = detail = 0
     for it in todo:
         dw, dh = it["shown"]
         s = max(W / dw, H / dh)
         faces = found.get(it["clip_id"])
-        at = aim.aim(it, job.clips[it["clip_id"]], faces, (W / (s * dw), H / (s * dh))) if faces else None
+        c, win = job.clips[it["clip_id"]], (W / (s * dw), H / (s * dh))
+        at = (aim.aim(it, c, faces, win) if faces else None) or aim.from_bodies(it, c, people.get(it["clip_id"]), win)
+        if at:
+            aimed += 1
+        else:
+            at = aim.from_detail(it, c, win)
+            detail += bool(at)
         if at:
             it["aim"] = list(at)
-            aimed += 1
     n = len(todo)
     head = f"{n} shot{'s' * (n != 1)} filmed the other way {'are' if n != 1 else 'is'} cropped to fill the frame"
-    if not found:
+    middle = n - aimed - detail
+    if detail:
+        parts = ([f"{aimed} kept on the people in them"] if aimed else []) + [f"{detail} on what there is to see in them"] \
+            + ([f"{middle} keep the middle"] if middle else [])
+        return head + ": " + ", ".join(parts) + "."
+    if not found and not people:
         return head + ", keeping the middle (finding the people in them needs a Mac)."
     if aimed == n:
         return head + ", kept on the people in them."
@@ -668,6 +683,17 @@ def _room(it: dict, clips: dict[str, dict], side: str, n: int) -> bool:
     return it["src_end"] + need <= float(c.get("duration") or 0) - 1 / FPS
 
 
+SEEK_BACK = 0.0005   # s
+
+
+def _seek(t: float) -> str:
+    """Where to start reading a clip for a shot that begins at `t`. A hair
+    early: a start that sits exactly on a frame (56/30 = 1.86666...) would
+    otherwise print rounded up past it (1.8667), and the shot would begin on
+    the next frame."""
+    return f"{max(0.0, float(t) - SEEK_BACK):.4f}"
+
+
 def _shot(job: Job, it: dict, out: Path, tr: dict | None = None) -> None:
     tr = tr or {"head": 0, "tail": 0, "fade_in": None, "fade_out": None}
     n = it["frames"] + tr["head"] + tr["tail"]
@@ -684,7 +710,7 @@ def _shot(job: Job, it: dict, out: Path, tr: dict | None = None) -> None:
     info = _display(c["path"])
     read = c["path"]            # the file this shot's pixels come from
     speed = float(it.get("speed") or 1.0)
-    src = ["-ss", f"{it['src_start'] - tr['head'] / FPS:.4f}", "-t", f"{d * speed + 0.5:.4f}", "-i", c["path"]]
+    src = ["-ss", _seek(it["src_start"] - tr["head"] / FPS), "-t", f"{d * speed + 0.5:.4f}", "-i", c["path"]]
     # Freeze frame: the one frame at src_start, held (tpad below) for the
     # whole span. Reverse: the span played backwards, made once by
     # reverse.py at the export's size (the preview plays a small one from
@@ -708,7 +734,7 @@ def _shot(job: Job, it: dict, out: Path, tr: dict | None = None) -> None:
         from . import stable
         f0, held = stable.steady_span(c["path"], float(it["src_start"]), float(it["src_end"]), steady,
                                       max(size["w"], size["h"]))
-        src = ["-ss", f"{max(0.0, it['src_start'] - tr['head'] / FPS - f0):.4f}", "-t", f"{d * speed + 0.5:.4f}",
+        src = ["-ss", _seek(it["src_start"] - tr["head"] / FPS - f0), "-t", f"{d * speed + 0.5:.4f}",
                "-i", str(held)]
         info = {**info, "audio": False}
         read = str(held)
@@ -716,7 +742,13 @@ def _shot(job: Job, it: dict, out: Path, tr: dict | None = None) -> None:
     # its sound comes from the mix, stretched there)
     turn = ("hflip," if it.get("mirror") else "") + \
         {90: "transpose=1,", 180: "hflip,vflip,", 270: "transpose=2,"}.get(int(it.get("rotate") or 0), "")
-    retime = f"setpts=PTS/{speed:.6f}," if speed != 1 else ""
+    # The first frame after a seek carries how far past the seek point it is.
+    # Left there, a shot starting in the second half of a source frame has
+    # its first frame rounded into the *second* output slot, and the shot
+    # comes out one frame short: every later cut a frame early, the picture
+    # creeping ahead of the sound (found by shipcheck.py). So time starts at
+    # the first frame.
+    retime = f"setpts=(PTS-STARTPTS)/{speed:.6f}," if speed != 1 else "setpts=PTS-STARTPTS,"
     vfade, afade = "", ""
     if tr["fade_in"]:
         k, color = tr["fade_in"]
@@ -961,7 +993,8 @@ def _run(job: Job) -> None:
         music = music_spec(job.music, job.mix)
         buf, sound_notes = audiomix.render(job.items, job.clips,
                                            joins=audiomix.joins_for(job.items, job.joins),
-                                           transitions=plan, music=music, sound=job.sound)
+                                           transitions=plan, music=music, sound=job.sound,
+                                           stems=(stems := {}))
         job.notes += sound_notes
         wav = job.dir / "mix.wav"
         audiomix.write_wav(buf, wav, level=bool((music or {}).get("level")))
@@ -976,6 +1009,10 @@ def _run(job: Job) -> None:
         shutil.move(str(tmp), dest)
         job.path = str(dest)
         job.progress = 1.0
+        # what this render was meant to be, kept small for the check of the
+        # file (shipcheck.py) while the mix and the caption frames still exist
+        from . import shipcheck
+        shipcheck.keep(job, plan, buf, wav, stems)
         job.stage = "done"
         shutil.rmtree(job.dir, ignore_errors=True)   # intermediates only; the export is in OUT_DIR
     except InterruptedError:

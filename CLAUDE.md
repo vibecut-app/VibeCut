@@ -60,7 +60,40 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   `app.REDRESS` and the picked version gets it too, inside the pick's turn
   (#47's "From your profile" needs that one line when the two meet).
   `tests/test_prefer.py`. Every threshold
-  a prior. See `taste/README.md`.
+  a prior. See `taste/README.md`. **Where to cut** (`taste/cuts.py`, sarah
+  2026-11-19 "Do the MIT learn to cut"; Learning to Cut's method, MIT,
+  method only): pros' real cut points vs the other moments of the same shot,
+  read from what a clip has at Make time (voiced intervals, laughter, the
+  once-a-second movement), never where in the shot a moment sits; ranked by
+  a conditional logit per side, tested leave-one-creator-out against the
+  busiest-second rule (`wins`). `taste.collect --only cuts` on her Mac.
+  First run (2026-11-19, 87 vlogs / 32 creators): the cut out won (56.9%
+  vs 54.6% for the better rule, +0.6 to +4.0 points), the cut in didn't;
+  so `select.window` slides the rule's window ≤ `NUDGE` 1 s to where the
+  pros cut out (`place`, only for clips with a voice reading;
+  `VIBECUT_CUTS=0` = the rule). `tests/test_cuts.py`.
+  **What editors keep of a clip** (`taste/tutorial.py`, sarah 2026-11-24
+  "build 1": "learn and imitate how humans edit"): screen recordings of
+  editors at work (`data/tutorials.csv`, 43 on YouTube / Bilibili). The
+  preview window is found, its playbacks are read, and the finished vlog is
+  matched back to them (`pairs.align`), giving each clip's kept and
+  left-out seconds and the clips dropped. A scorer of which window to keep
+  (movement / subject / edge, never position, never the rule's distance)
+  must beat the rule, the middle and chance on unseen creators; once
+  trusted, `select.window` lets it pick the part of the clip. Since
+  2026-11-29 (her "continue building this") every look at a clip is read
+  onto its clock (on its own, or the timeline played through), the report
+  says how the editors worked (looks, watching it back, the vlog's order
+  against the order clips were first played, how far Make's rule cuts in
+  from them), and `python -m taste.tutorial show` draws a session as a
+  replay (`taste/replay.py`, numbers only, the rule's window dashed beside
+  the editor's). Her first run (2026-11-29) found the host on camera as the
+  preview; since then (record version 3) a viewer is a rectangle whose
+  picture changes all at once inside a still frame, up to three viewers
+  (source + program), "away" per viewer, the host's talk trimmed off a
+  shown vlog, and a description's "final vlog" link tried as the posted
+  vlog (`collect.final_link`).
+  `tests/test_tutorial.py`.
 - `web/` — the app (FastAPI + Vite/React). Built at the user's explicit
   request despite the "no web UI" non-goal below; scope is deliberately one
   path: **Projects → Footage → (style questions) → Story → Export**, the rough trim automatic
@@ -82,21 +115,40 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   "coming soon" cards are gone (see `web/feature-roadmap.md`). What the
   machine can't do (no key, not macOS, no yt-dlp) is stated where the action
   would be, never hidden. Home is as bare as it can be (sarah, 2026-10-06:
-  "as simple as possible"): "Good morning / afternoon / evening, <profile first name>!", then
+  "as simple as possible"): "Good morning / afternoon / evening, <profile first name>.", then
   "Start with your clips", "Drag clips / folder here", Add clips + Add folder (a
   browser picker can't take both; a phone version only needs Add clips).
+  Home wears the landing page's look (sarah, 2026-11-09: it "doesn't match the
+  aesthetics of the landing page", then "all five" of five ideas): `.on-video`
+  dark with film grain and a gold glow, the greeting as a big serif headline
+  with an italic "What did you film?", the landing's gold `Btn` (Add clips,
+  Create) and outline (Add folder), the drop box a hairline frame with crop
+  marks (`Ticks`) and no line under it (sarah took "Runs on your Mac · No
+  upload · Nothing generated" off the same day), the logo (`Mark`) in the top bar, "01 — Your recent videos" as a
+  `Label`. Those four are exported from `Landing.tsx`. The editor stays bright.
   Under the box, **Your recent videos** (sarah, 2026-10-27; `web/backend/
-  recent.py`, `tests/test_recent.py`): every video as its own picture, a frame
-  of its export (the chosen cover's moment, else the hook's middle noted on
-  the export's record as `poster_t`, 640 px JPEG cached under `posters/`),
-  else the edit's first shot (`snapshot.poster`), else its first clip; its
-  length; Open, and Share once an export's file is still where it was saved.
+  recent.py`, `tests/test_recent.py`): every video upright and whole on a 9:16
+  card, the picture filling it, where it stands · its length, name and date
+  over the bottom; tapping the card opens it, Share sits on the picture once
+  an export's file is still where it was saved, ⋯ renames or deletes. The
+  picture (2026-11-09, sarah: "so blurry ... a really ugly cover"; the
+  216 px index thumbnails were blown up and padded with a blurred copy): the
+  clearest of the edit's first `OPENING` 3 shots by the indexer's best-frame
+  `quality`, at its `best_t` when the edit keeps it (`recent.pick_still`,
+  kept on the snapshot as `still`), read from the original clip big enough to
+  cover a 540 × 960 card (`FIT`, ≤ 1280, never enlarged), HDR toned by
+  `media.to_sdr` as the thumbnails are, cached under `posters/`
+  (`/api/projects/{pid}/picture`). A cover the creator chose to post with
+  takes the card instead (`video.chosen`, a frame of the export at that
+  moment, same size); a clip that has moved falls back to the export's frame
+  at the hook's middle (`poster_t`), then the old thumbnails.
   Share opens the project (the words, credit and cover are read from it) and
   takes the export up again from its record when the job is gone after a
   restart (`recent.revive`), then shows the video and the same Share box.
-  Videos saved before this get their first shot and length filled once in
-  the background from their own log (`projects.refresh_snapshot`, keeps
-  `updated`); a picture that won't load falls back to the next one.
+  Videos saved before this get their picture, first shot and length filled
+  once in the background from their own log (`projects.refresh_snapshot`,
+  keeps `updated`; `stale` = no `still` on the snapshot); a picture that
+  won't load falls back to the next one.
   Footage has no preview panel: an opened stack is a vertical column on its own side (Kept left, Left out right), the other stack shrinks opposite as the drop target; a clicked clip plays in place with a "Move to …" button (no double-click). See `web/README.md`.
   **The edit screen** (sarah, 2026-10-16: "change the layout to this
   reference photo", same colours; `App.tsx` frames view, `Inspector.tsx`,
@@ -140,7 +192,7 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   each a move the editor has under its menu name, drawn as CSS over made-up
   scenes (no faces); it advances by itself until touched. Both
   sides of the before/after are drawn in CSS because every real screenshot
-  shows the creator's face. The app's home (`#/`) stays bare; the page is
+  shows the creator's face. The app's home (`#/`) stays bare (in the page's look since 2026-11-09); the page is
   linked only from the profile page ("About VibeCut"). Copy keeps to "no amateur tells", never "beautiful".
 - **The studio** (the user's redesign brief of 2026-11-30, "Immersive AI
   Creative Studio": the talk "feels like a sequential questionnaire
@@ -185,10 +237,16 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   `design/eval/2026-11-30-studio-*.jpg` (synthetic clips). Not built from
   the brief, each said in `design/specs/story-director.md` part three: a
   conversation that adapts (needs a model; decision 5), real-time voice
-  (decision 8), reordering / renaming / replacing footage in the proposal
-  (the lockable Scenes storyboard is on `claude/lucid-chaplygin-c76e13`),
-  the Style mode's reference frames and previews on her own footage, a
-  redesigned Review, a narrow layout. Not tried on real footage or with a
+  (decision 8), reordering or replacing footage *before* the first cut (Make
+  cuts the day in order), the Style mode's reference frames and previews on
+  her own footage, a redesigned Review, a narrow layout. **With the lockable
+  Scenes storyboard and the time-range selection** (merged the same day, the
+  user: "Merge them here"): once there is a cut, "Story so
+  far" shows it first as "The cut you have" (`Scenes.tsx`: drag to reorder,
+  rename, lock), above the cards "For the next cut"; Edit has the Timeline |
+  Scenes tabs and the stretch of time on the timeline's top. In a Make, a
+  locked scene is carried over (`scenes.carry`) before the creator's style
+  is put on (`dna.dress`). Not tried on real footage or with a
   real microphone (the Browser pane blocks it).
 - **Your style** (the brief's "Creative DNA", `design/specs/story-director.md`
   plan item 3; 2026-11-30; `web/backend/dna.py`, `dna_api.py`, `/api/dna`,
@@ -390,7 +448,9 @@ The promise to a user is therefore *not* "this will be beautiful." It is
 - **Motion on the beat and a deliberate ending** (`make.py`, 2026-10-18):
   `punch` is a shot fix like speed or mirror (`board.SHOT_FX`, ±`PUNCH_MAX`
   0.25; `timeline.layout` carries it, `export._shot` renders it as zoompan,
-  `transport.dress` plays it as a CSS `scale` animation over the shot —
+  the player reads it from the playhead, `sequence.pushAt` in
+  `transport.paint`, so a paused picture holds still at its moment; it was a
+  CSS animation that kept zooming after a pause until 2026-11-12 —
   preview and export agree). `make.punches`: the hook pushes in
   (`PUSH_HOOK` 0.08), the first body shot after the drop hits (`PUSH_HIT`
   0.14), every bar's first shot pushes ±`PUSH_BAR` 0.05 alternating; no
@@ -473,6 +533,26 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   every later line landed a stop early. `tests/test_caption_memory.py`.
   Walked through on her face-free clips: three retypes on one video came
   back at the same stops on the next. Priors.
+  **The venue's name, without typing it** (2026-10-26, the user: "餐厅名也
+  可以作为独自的 … 就不用写上啥餐厅了"; `places.with_venues` / `venue_at`,
+  `vibeplace --poi`): the geocoder names a campus or a neighbourhood, never
+  which restaurant, so the Swift helper gained a `--poi` mode (MapKit
+  `MKLocalPointsOfInterestRequest`, 120 m, coordinates only leave the Mac,
+  ~0.5 s a point, cached in `venues.json` at 4 decimals). At Make, Apple
+  Maps is asked only around shots whose picture vouches for a kind of venue
+  (`VENUE_KINDS`: food labels ↔ Restaurant / Cafe / Bakery…, grass ↔ Park,
+  art ↔ Museum, books ↔ Library, gym, shop, fun; `MIN_LABEL` 0.3), and
+  `make.stop_places` takes the venue over the neighbourhood when the
+  nearest place of a vouched kind is within `RADIUS_M` 60 and no other of a
+  vouched kind sits within `AMBIG_M` 15 of it in distance (a street of
+  restaurants names none; the same name twice is one place; a landmark with
+  no category never counts). It rides as the stop's `sub` through
+  `arrivals` as before (named once, alone when the stop has no line) and
+  reaches caption memory's "lunch at {place}". Good is the bar, not
+  complete: a missed name costs nothing. The venues ride in the same
+  `found` dict as the geocoder's answers under `poi:` keys. Not for the
+  describe captions (daylog) or the chat yet. `tests/test_venues.py`
+  (`VIBECUT_LIVE_POI=1` also asks Maps once). Every number is a prior.
 - **Posting** (2026-10-18): `POST /api/export/{jid}/photos` imports the
   file into Photos by AppleScript (Mac only, says so elsewhere); the
   export dialog has Save to Photos and "Copy caption + credit" (the title
@@ -596,6 +676,45 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   numbers, `aimView.drawBackdrop`; a test checks the two sets agree). A
   version in the other frame leaves it alone. On her day: 23 filled, 8
   over their blur, none cut. Priors.
+  **No face, still not the middle** (2026-11-29, sarah: her London Live
+  Photos turned wide were "randomly cut in the middle and not so pretty";
+  `aim.place`, `aim.from_bodies`, `aim.from_detail`, `vision/vibebody.swift`):
+  with no face to keep, someone seen from behind is kept by Vision's body
+  box (a separate helper, cached `bodyboxes.json`; a failed build only loses
+  bodies), head `BACK_HEAD_AT` 0.30 down the window, never above it; with
+  nobody in it the window goes where the index samples have the most edges
+  and colour (`interest`, `FLAT` plain = middle), only when that holds
+  `DETAIL_GAIN` more than the middle, leaning to it (`DETAIL_PULL`). Faces
+  first, then bodies, then detail; Make's fill and the other-frame version
+  alike, the note counts each. On six of her clips: the sunglasses close-up
+  and the ginkgo walk from behind kept whole where the middle cut the face /
+  head. Priors. `tests/test_aim_nobody.py`.
+  **Templates** (2026-11-30, sarah: "make this template 1 in template folder
+  in vibecut that is allowed to learn", after 26 hand-cut versions of her
+  London montage; `web/backend/templates.py`, `Templates.tsx` under "Or
+  follow a template" in the Make popup, `/api/templates`, CLI `python -m
+  web.backend.templates learn <video> --name … [--allowed]`). Not a vibe:
+  a template keeps one video's own timeline. `learn` reads every frame at
+  60 fps, 64×36 inside its black bars: cuts where the brightness histogram
+  jumps (`CUT_HIST` 0.35; movement inside a shot stayed ≤ 0.27 on Template
+  1), each moved onto the nearest hit of its song (spectral-flux onsets,
+  timed at the window's middle, within `SNAP_S` 0.08), and each stretch's
+  layout: `inset` (a picture lands while the sides keep the moving scene),
+  `page` (a picture on a plain light page), else `full`. Its song is kept
+  (`$VIBECUT_CACHE/templates/<id>/song.m4a`) only when the creator says it
+  may be used (`allowed`); never its frames. `templates/template-1.json`
+  ships the numbers of hers (35 shots in 14.3 s, 24 under 0.5 s, 2 inset,
+  2 page); its song arrives when its video is added once under the same
+  name. `fill`: held (≥ `HELD_S` 0.5 s) and framed slots take clips with
+  people (faces on ≥ `aim.MIN_SEEN` of samples), framed first then longest,
+  the rest go to the flashes; each pool in filming order; a clip comes back
+  only when there are more slots than clips, the longest first, ≥ `APART` 6
+  slots apart; an inset sits over the stretch before it, still playing on.
+  `render` (server-side like a Remix, not the board: the board's shortest
+  shot is ~0.7 s): each crop aimed by `aim.place`, insets `INSET_H` 0.86 of
+  the height right of centre (`INSET_X` 0.55), pages on 0xF4F1EC, the song
+  levelled to -14 LUFS; the file joins the project's exports (Home, Share).
+  Not editable in Frames yet. Priors from one template. `tests/test_templates.py`.
   **A teaser opening** (`make.teaser`, 2026-10-26, the user after the
   side-by-side: both references open on a reason to keep watching, Seoul
   on a "preview" of later moments; ours opened on "A day in my life" over
@@ -643,6 +762,32 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   (rail, inspector, timeline). A hand-cut video opens in the editor as
   before. Same player wiring (`player(true)`), so nothing is duplicated.
   `design/eval/2026-10-18-watch.png`.
+  **Watch it edit** (sarah, 2026-11-24: "instead of making it generating
+  immediate, can you show the specific moves youre doing … with all the
+  existing functions to get to the final result"; `web/backend/show.py`,
+  `GET /api/make/show`, `makeShow.ts`, `ShowBar.tsx`): after Make lands,
+  the editor plays back how the edit was put together on its own panels,
+  then opens Watch as before. The moves are read from the Make turn (and
+  the Smoother cuts / From your profile / check turns after it): an empty
+  timeline; every clip laid whole (≤ `WHOLE_MAX_S` 12 s around its window)
+  in the order it was filmed, one at a time (`reveal`); each part trimmed
+  to the windows as picked (`MAKE["show"].raw`, before the beat moved
+  them); the hook to the front; the parts' own order; the teaser; then the
+  turn's ops by kind (song, fill, look, each caption typed, push-ins,
+  speed, joins). Ops apply with the replay's ids (`n{turn}{letter}`), so
+  the last step is exactly the edit that landed. Each step is a *view*
+  (board, timeline, overlays, music, mix without a sound to render, the
+  computed diff); the session's turns stay the real ones. The page is
+  covered by a clear layer while it plays (nothing can be changed), the
+  panel in use opens and lights, the timeline holds one scale for the
+  whole show (`Timeline` `fit`), one line above the timeline says the move
+  and Skip / Escape goes to the result. About 20–30 s whatever the shoot:
+  clips share 5 s, trims 4 s, lines 6 s, and past 36 / 10 / 8 of a kind
+  they land in handfuls (`compact`). Nothing to play once the edit was
+  touched by hand. Priors. `tests/test_show.py`, `makeShow.test.ts`.
+  Also found then: a paused jump inside the clip already loaded waited 4 s
+  for a `loadeddata` that had come long ago (`transport.ensureClip` now
+  also takes `seeked`).
 - **Music that matches a reel's feel** (2026-10-18): `music.brightness`
   (median spectral centroid over the middle minute, Hz) joins every track's
   features (`FEATURE_VERSION` 3: cached folders re-analyse once) and the
@@ -1152,6 +1297,45 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   scene's labels and holds — the calibration record — and `habits.derive`
   reads cut / longer as removed / held; `launchlog.summary` counts them).
   Tested in `tests/test_vlog.py` and the wide Make in `test_make.py`.
+- **The beat sheet** (`web/backend/beats.py`, 2026-11-10; sarah: Make "doesnt
+  understand how to develop films like a filmmaker, it just takes the final
+  taste and turn it into a mashed video", then Build it on "beat sheet
+  first"). A tall or wide Make plans the spine before picking a moment:
+  chapters from the day's stops (closest-filmed join first; a stop under
+  `MIN_STORY` 3 moments joins its nearest), their share of the time (one
+  peak, the chapter with the strongest moment, at the pros' ~1.9x; the
+  first ~1x; the last ~0.86x, the wind-down) and each chapter filled as a
+  setup (of its first 3 moments, the one that looks most like a place) ->
+  steps (wide -> medium -> close, then `vlog.flow` for smooth cuts; setup
+  and payoff never move) -> payoff (its strongest moment, held at least the
+  pros' payoff length) -> on the last chapter, a sign-off (someone talking
+  to the lens in its last third). The reason to watch is held back from the
+  chapters to open the video. Every ratio is read from `taste/descriptions`
+  (the AI editor's shot jobs on 87 pro vlogs, `beats.measured`; the shorts'
+  spine, read whole, the length of ours); `Pick.job` carries the job; the
+  Make reply says the plan. What a moment shows can't name its job (a
+  reader of faces / voice / motion / labels names pros' setups 11% right on
+  an unseen creator), so jobs come from position. Rules only (the Claude
+  judge re-picks old sessions, not chapters). A chapter gets no more moments
+  than its clips can give (one a clip, two from a long one) and at most
+  `SEAT_SLACK` 1.25 of its share. The taste model's order changes
+  (`tastepick` filming order / strongest last / wide first / another
+  opening) move only the steps between a chapter's setup and its payoff
+  (`_pinned`), and the plan's sheet rides through `copy_plan`; the reply
+  says only what the cut does (`beats.describe` reads the made plan).
+  What she told the Director outranks the sheet (`beats.plan(boost=, lift=)`,
+  as `select.choose` takes them): her highlight's chapter is the peak, gets
+  `lift` more of the time and opens the video (a step of it, never its setup
+  or payoff). A thin shoot's stops join into one chapter (`MIN_STORY`), so
+  `tests/test_scene_lock.py` walks the lock through on the scene grammar.
+  `VIBECUT_BEATS=0` = the scene grammar above. `tests/test_beats.py`;
+  `design/eval/beats_eval.py [--modes …]` scores it on a real shoot with the
+  taste model. On her 115-clip shoot (2026-11-10, AI off): -9.1, against
+  -10.2 with the setup and payoff free to move and -12.1 for the scene
+  grammar; every version still under every good vlog (-3.8 to 18.5).
+  Holding each chapter to its share of the seconds (stretching its b-roll)
+  scored -13.0 there and was taken out: the seats set the share, the holds
+  follow what each shot is.
   **The house style** (`web/backend/house.py`, 2026-10-24; the user: "how
   can we make that kind of vlog that people love?"). The Oct 23 merge
   (449ce21) kept main's `make.py`, which never had the vlog grammar, so
@@ -1939,6 +2123,58 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   gives one note at its cut with the built-in numbers, an evenly lit one
   none, moving the shot moves the note; captions; through the API, nothing
   changes).
+- **The check of the rendered file** (2026-11-30, the Story Director brief's
+  25.2; `cutgrammar/rendered.py`, `web/backend/shipcheck.py`,
+  `ShipCheck.tsx` in the Export dialog, `POST` / `GET
+  /api/export/{jid}/check`). Every other check reads the edit's plan; this
+  reads the file the export wrote, once: the picture through one pipe at 320
+  px on its long side, reduced as it streams to a few numbers and a 32×18
+  grey grid per frame (only the frames named in `keep` are held whole), the
+  sound through a second pipe in 10 ms and 1 ms windows with ffmpeg's R128
+  meter in the same pass. No rule goes back to the file. It is held against
+  what the export was meant to be: `shipcheck.keep` runs inside `export._run`
+  before the working folder goes (the transitions as rendered, the mix's
+  level over time, where the mix ran past full scale, the music against the
+  voice from `audiomix.render(stems=)`, a small premultiplied copy of each
+  caption frame it will look for), and the browser says what it drew
+  (`ExportStartReq.drawn` / `left` / `safe`: each caption's words, time and
+  box from `overlayDraw.settledBoxes`). **Picture**: black where the edit
+  has footage (gaps, fades and dips are the edit's; a hit is held against
+  the clip itself, so a shot that is black as filmed isn't one), a picture
+  that sticks while the clip moves (a still scene and slow motion aren't),
+  each plain cut on its frame (`rendered.cut_side`; two shots that look
+  alike are "not checked"), the size, the length (± `LENGTH_TOL` 2 frames).
+  **Sound**: the mix past full scale (exact, from the buffer) and cut-off
+  tops in the file (AAC hands a clipped top back as a plateau near 0.93, so
+  plateaus with a steep edge count, `rendered._plateaus`), silence where the
+  mix has sound, loudness against the mix and against -14 when levelling was
+  asked, the voice under `VOICE_MARGIN_DB` 6 over the music it ducks for
+  (measured in the mix: a file can't be pulled apart), a hole or a click at
+  a cut with sound on both sides. **Words**: each caption found in the file
+  (its solid pixels against the frame, with a nearby frame without it as
+  the control), past the frame's edge, in the apps' margin, too quick to
+  read (`overlays.read_time` against the schedule's own frames), two
+  sharing space. **Missing**: a caption with no frame, music that never
+  reached the mix, a strip that couldn't be read, and what the export
+  already said (a blend that became a cut). The report is a list in plain
+  words with the time and the numbers; a click plays that moment of the
+  saved file; what couldn't be checked is listed as not checked (an export
+  from an earlier sitting has no plan: only size, length and clipping are
+  judged, black frames are a question). It never changes the edit. A note
+  is the file's (`whose: file`) or the edit's; only a `bad` one of the
+  file's offers **Export it again**, a new file from the same edit, and the
+  second check says whether the fault is gone. Each check is a `ship_check`
+  event on the project (each note's check, time, value, verdict; what was
+  and wasn't checked). `tests/test_shipcheck.py` (one real export clean, then
+  a pair per rule: the file damaged or one thing wrong in the edit, found
+  at its second with the size built in), `tests/test_shipcheck_api.py`
+  (through the app). Every limit is a prior, uncalibrated; not yet run on
+  her footage. **What it found on its first real export**: a shot whose
+  trim starts in the second half of a frame of its clip (about half of all
+  trims at 30 fps), or on a frame whose time printed rounded up, was
+  rendered one frame short, so every later cut was a frame early and the
+  picture crept ahead of the sound. Fixed in `export._shot` (`_seek`, and
+  time starts at the first frame); `tests/test_export.py` pins it.
 - **Smoother cuts** (`web/backend/smooth.py`, P3-1/P3-2). Only when asked,
   one undoable turn: beam search over join roughness + filming-order
   penalty inside a part (move_shot), and window nudges ≤2 s onto movement,
@@ -2071,6 +2307,20 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   own), one font per video like the colour; a template keeps its edge and
   backing around it; drawn by `overlayDraw` so preview, typing box and export
   match. Per-font size factors are eyeballed. `captionFonts.test.ts`.
+  **Quiet faces first** (sarah, 2026-11-10: "the fonts we use right now are
+  not the ones the good vlogs would use"; she said "make changes" to the five
+  swaps): Inter Light, Montserrat Light, Poppins Light, Cormorant Garamond
+  Italic, Nunito and Reenie Beanie lead the picker; Archivo Black, Luckiest
+  Guy, Bangers, Permanent Marker and Lobster left it (`RETIRED`: still drawn
+  for videos that use them, still accepted by the backend). The taste set
+  measured size and case (small, a quarter capitals), not the faces, so the
+  picks are by eye. Inter at regular weight sits next to Inter Light (sarah,
+  2026-11-24: "ok add"): the plain caption most vloggers use; the quiet
+  default caption look is unchanged. A chapter title has one Font grid, no separate Title
+  look (sarah, 2026-11-12: "just merge them together"): its four designs
+  (Spaced caps, Script, Serif, Bold caps = `look`) are the first tiles, then
+  the fonts (`lines.main.typeface`, keeping the design's case and spacing);
+  picking a design clears the font.
   **Caption text panel** (sarah, 2026-10-18: "pick different fonts, colors,
   outlining, shadows, backgrounds and adjust how thick they are"; plain
   controls, no video behind them; word art shown on a frame). Captions tab:
