@@ -2639,6 +2639,9 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
         h_bias = habits.bias(hab)
         h_used = [h for h in habits.active(hab) if (h.get("label") and h["label"] in h_bias) or (h["id"] == "music_off" and not want_music)]
         found = places.lookup([c.get("gps") for c in CLIPS.values()])
+        # ...and the venues around the shots whose picture vouches for one
+        # (places.with_venues): a restaurant's name goes on without typing
+        found = places.with_venues(found, CATALOG["cat"].shots.values())
         # the creator's own picks follow them to the next video (defaults.py, layer 1)
         defaults.note(format=style.get("format"), look=style.get("look"), music="on" if want_music else "off",
                       vibe=style.get("vibe") or None, dna=style.get("dna") or None)

@@ -237,10 +237,16 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   `design/eval/2026-11-30-studio-*.jpg` (synthetic clips). Not built from
   the brief, each said in `design/specs/story-director.md` part three: a
   conversation that adapts (needs a model; decision 5), real-time voice
-  (decision 8), reordering / renaming / replacing footage in the proposal
-  (the lockable Scenes storyboard is on `claude/lucid-chaplygin-c76e13`),
-  the Style mode's reference frames and previews on her own footage, a
-  redesigned Review, a narrow layout. Not tried on real footage or with a
+  (decision 8), reordering or replacing footage *before* the first cut (Make
+  cuts the day in order), the Style mode's reference frames and previews on
+  her own footage, a redesigned Review, a narrow layout. **With the lockable
+  Scenes storyboard and the time-range selection** (merged the same day, the
+  user: "Merge them here"): once there is a cut, "Story so
+  far" shows it first as "The cut you have" (`Scenes.tsx`: drag to reorder,
+  rename, lock), above the cards "For the next cut"; Edit has the Timeline |
+  Scenes tabs and the stretch of time on the timeline's top. In a Make, a
+  locked scene is carried over (`scenes.carry`) before the creator's style
+  is put on (`dna.dress`). Not tried on real footage or with a
   real microphone (the Browser pane blocks it).
 - **Your style** (the brief's "Creative DNA", `design/specs/story-director.md`
   plan item 3; 2026-11-30; `web/backend/dna.py`, `dna_api.py`, `/api/dna`,
@@ -527,6 +533,26 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   every later line landed a stop early. `tests/test_caption_memory.py`.
   Walked through on her face-free clips: three retypes on one video came
   back at the same stops on the next. Priors.
+  **The venue's name, without typing it** (2026-10-26, the user: "餐厅名也
+  可以作为独自的 … 就不用写上啥餐厅了"; `places.with_venues` / `venue_at`,
+  `vibeplace --poi`): the geocoder names a campus or a neighbourhood, never
+  which restaurant, so the Swift helper gained a `--poi` mode (MapKit
+  `MKLocalPointsOfInterestRequest`, 120 m, coordinates only leave the Mac,
+  ~0.5 s a point, cached in `venues.json` at 4 decimals). At Make, Apple
+  Maps is asked only around shots whose picture vouches for a kind of venue
+  (`VENUE_KINDS`: food labels ↔ Restaurant / Cafe / Bakery…, grass ↔ Park,
+  art ↔ Museum, books ↔ Library, gym, shop, fun; `MIN_LABEL` 0.3), and
+  `make.stop_places` takes the venue over the neighbourhood when the
+  nearest place of a vouched kind is within `RADIUS_M` 60 and no other of a
+  vouched kind sits within `AMBIG_M` 15 of it in distance (a street of
+  restaurants names none; the same name twice is one place; a landmark with
+  no category never counts). It rides as the stop's `sub` through
+  `arrivals` as before (named once, alone when the stop has no line) and
+  reaches caption memory's "lunch at {place}". Good is the bar, not
+  complete: a missed name costs nothing. The venues ride in the same
+  `found` dict as the geocoder's answers under `poi:` keys. Not for the
+  describe captions (daylog) or the chat yet. `tests/test_venues.py`
+  (`VIBECUT_LIVE_POI=1` also asks Maps once). Every number is a prior.
 - **Posting** (2026-10-18): `POST /api/export/{jid}/photos` imports the
   file into Photos by AppleScript (Mac only, says so elsewhere); the
   export dialog has Save to Photos and "Copy caption + credit" (the title
