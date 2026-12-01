@@ -16,6 +16,8 @@ export type SeqItem = {
   n: number | null
   // matched to the rest of its scene (backend match.py): out = gain * in ** p, per channel
   tone?: { p: number; r: number; b: number }
+  // the look leaned for the video, its part and itself, added up, as the transfer's numbers (backend moods.py)
+  mood?: { p: number; r: number; b: number; k: number; s: number }
   // the shot menu's fixes (backend board.set_shot), only where set
   speed?: number     // 2 = twice as fast: half as long in the edit
   gain?: number
@@ -157,4 +159,16 @@ export function readout(items: SeqItem[], grid: Grid, t: number): string {
   const b = beatAt(grid, t)
   if (b) parts.push(`beat ${b.beat} of 4`)
   return parts.join(' · ')
+}
+
+/** How far the camera's push over a shot (board punch) has gone at t: the
+ *  scale export's zoompan renders on that frame, rising evenly over the shot
+ *  (+ in: 1 to 1 + punch; - out: 1 - punch back to 1). Read from the
+ *  playhead, so a paused picture holds still at its own moment (sarah,
+ *  2026-11-12: it kept zooming in after a pause and a click). 1 = no push. */
+export function pushAt(it: SeqItem | null | undefined, t: number): number {
+  const push = it?.kind === 'shot' ? (it.punch ?? 0) : 0
+  if (!it || !push) return 1
+  const f = Math.max(0, Math.min(1, (t - it.seq_start) / Math.max(0.2, it.seq_end - it.seq_start)))
+  return push > 0 ? 1 + push * f : 1 - push * (1 - f)
 }

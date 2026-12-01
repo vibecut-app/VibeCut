@@ -3,7 +3,7 @@ import { api, type MatchPreview } from '../api'
 import type { Session } from '../types'
 import type { SeqItem } from '../sequence'
 import { Button, cx } from '../ui'
-import { toneCss, toneId, tonesOf, type Tone } from '../toneView'
+import { moodId, toneCss, toneId, tonesOf, type Mood, type Tone } from '../toneView'
 
 // Match my clips (backend match.py): each shot's brightness and colour cast
 // brought toward the rest of its own part. Only when asked: the proposal is
@@ -11,10 +11,26 @@ import { toneCss, toneId, tonesOf, type Tone } from '../toneView'
 // so. One step, undone as one.
 
 /** The SVG filters the tones are drawn with: the same numbers the export uses. */
-export function ToneDefs({ tones }: { tones: Tone[] }) {
-  if (!tones.length) return null
+export function ToneDefs({ tones, moods = [] }: { tones: Tone[]; moods?: Mood[] }) {
+  if (!tones.length && !moods.length) return null
   return (
     <svg width="0" height="0" aria-hidden className="pointer-events-none absolute">
+      {moods.map((m) => (
+        // the look leaned (backend moods.py): warmth and light, then contrast, then colour
+        <filter key={moodId(m)} id={moodId(m)} x="0" y="0" width="100%" height="100%" colorInterpolationFilters="sRGB">
+          <feComponentTransfer>
+            <feFuncR type="gamma" amplitude={m.r} exponent={m.p} offset="0" />
+            <feFuncG type="gamma" amplitude="1" exponent={m.p} offset="0" />
+            <feFuncB type="gamma" amplitude={m.b} exponent={m.p} offset="0" />
+          </feComponentTransfer>
+          <feComponentTransfer>
+            <feFuncR type="linear" slope={m.k} intercept={(1 - m.k) / 2} />
+            <feFuncG type="linear" slope={m.k} intercept={(1 - m.k) / 2} />
+            <feFuncB type="linear" slope={m.k} intercept={(1 - m.k) / 2} />
+          </feComponentTransfer>
+          <feColorMatrix type="saturate" values={String(m.s)} />
+        </filter>
+      ))}
       {tones.map((t) => (
         <filter key={toneId(t)} id={toneId(t)} x="0" y="0" width="100%" height="100%" colorInterpolationFilters="sRGB">
           <feComponentTransfer>

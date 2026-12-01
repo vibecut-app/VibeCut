@@ -37,7 +37,7 @@ import uuid
 
 from cutgrammar import music as mu
 
-from . import audiomix, bed, habits, house, oai, places, remix, select as sel, sfx, story, storyboard as sb, tempo, timeline, vlog
+from . import audiomix, beats, bed, habits, house, oai, places, remix, select as sel, sfx, story, storyboard as sb, tempo, timeline, vlog
 
 # Shot length and hook by frame and pace: since 2026-10-24 the house style
 # (house.py: what the good vlogs measured) sets them; PRIOR keeps only each
@@ -148,11 +148,20 @@ def time_of_day(when) -> str:
 
 def stop_places(plan: sel.Plan, found: dict | None) -> list[str | None]:
     """Each stop's place name, from its clips' GPS through Apple's geocoder
-    (places.py); None where nothing was found."""
+    (places.py); None where nothing was found. The venue itself ("Joe
+    Coffee") when `found` carries the places around a shot and its picture
+    agrees with one (places.venue_at) -- so the name appears without anyone
+    typing it; else the neighbourhood, as before."""
     out: list[str | None] = []
     for picks in plan.sessions:
         place = None
         for p in picks:
+            g = getattr(p.shot, "gps", None)
+            if g and found:
+                place = places.venue_at(g, getattr(p.shot, "labels", None), found)
+                if place:
+                    break
+        for p in picks if not place else []:
             g = getattr(p.shot, "gps", None)
             if g and found:
                 place = places.short_name(found.get(places.key(g)))
@@ -249,10 +258,17 @@ def moments(clips: dict[str, dict], cut, fp: dict, judge=None, taste: str = "", 
         # lands well under its length asks for more moments once.
         length = fp["duration"]
         for _ in range(2):
-            plan = remix.plan_shots(clips, fp, length=length, cut=cut, judge=judge, taste=taste, bias=bias,
-                                    min_s=vlog.MIN_PICK_S, boost=boost, lift=lift)
-            vlog.scenes(plan, talking)
-            vlog.flow(plan, clips, talking)
+            if beats.enabled():
+                # the spine first (beats.py): chapters, their time and their peak, each a setup,
+                # its steps and a payoff, the video ending on a sign-off -- then the grammar holds them.
+                # What she told the Director (boost / lift) outranks it, as it does the old picker.
+                plan = beats.plan(clips, cut, fp, talking, bias, length=length, boost=boost, lift=lift)
+                vlog.flow(plan, clips, talking)
+            else:
+                plan = remix.plan_shots(clips, fp, length=length, cut=cut, judge=judge, taste=taste, bias=bias,
+                                        min_s=vlog.MIN_PICK_S, boost=boost, lift=lift)
+                vlog.scenes(plan, talking)
+                vlog.flow(plan, clips, talking)
             vlog.breathe(plan, clips, fp, talking)
             if plan.duration >= vlog.LENGTH_OK * fp["duration"] or plan.duration <= 0:
                 break
@@ -462,8 +478,9 @@ def fill_ops(plan: sel.Plan, clips: dict[str, dict] | None, fmt: str) -> list[di
     a wide Make of her 41 vertical clips showed every shot as a strip between
     black bars, two thirds of the picture empty, against two filled 16:9
     vlogs; the crop that follows people already existed, but only for the
-    one-click other-frame version. A shot with nobody found in it keeps the
-    middle (no `aim`)."""
+    one-click other-frame version. A shot with no face is aimed at someone
+    seen from behind, else at its detail (aim.place); only a shot with
+    nothing to choose between keeps the middle (no `aim`)."""
     if not clips:
         return []
     from . import aim as am, export
@@ -487,6 +504,7 @@ def fill_ops(plan: sel.Plan, clips: dict[str, dict] | None, fmt: str) -> list[di
     if not todo:
         return []
     found = am.boxes(list({c["id"]: c for _, c, _, _ in todo}.values()))
+    people = am.bodies(list({c["id"]: c for _, c, _, _ in todo}.values()))
     keys = {id(p): remix.teaser_key(p, i) for i, p in enumerate(plan.teaser)}   # a teaser glimpse has its own entry
     out, seen = [], set()
     for p, c, w, h in todo:
@@ -498,7 +516,7 @@ def fill_ops(plan: sel.Plan, clips: dict[str, dict] | None, fmt: str) -> list[di
         faces = found.get(c["id"])
         win = (W / (k * w), H / (k * h))
         it = {"src_start": p.start, "src_end": p.end}
-        at = am.aim(it, c, faces, win) if faces else None
+        at = am.place(it, c, faces, people.get(c["id"]), win)
         if am.cuts_face(it, c, faces, win, at):
             # filling would cut a head off (a close selfie is taller than the window): the whole
             # picture instead, over a blur of itself -- no bars, no one cut
@@ -657,7 +675,8 @@ def ramp_hook(plan: sel.Plan, mx: dict | None, fmt: str) -> tuple[str, float, st
     return p.shot.id, cut_at, f"{p.shot.id}~{int(round(cut_at * 1000))}"
 
 
-def say(plan: sel.Plan, fp: dict, mx: dict | None, source: str, judged: bool, ai: dict | None = None) -> str:
+def say(plan: sel.Plan, fp: dict, mx: dict | None, source: str, judged: bool, ai: dict | None = None,
+        fmt: str = "short") -> str:
     like = fp.get("like")         # a saved recipe names itself (recipes.py)
     parts = [f"Made your video: {len(plan.picks)} moments, {plan.duration:.0f} s"
              + (f", cut like {like}" if like else ", in the style of your references" if fp.get("refs_used") else "") + "."]
@@ -666,12 +685,18 @@ def say(plan: sel.Plan, fp: dict, mx: dict | None, source: str, judged: bool, ai
     elif ai and ai.get("error"):
         parts.append(f"The story plan didn't work ({ai['error']}), so the usual rules picked the moments."
                      + (f" That try cost ${ai['cost']:.3f}." if ai.get("cost") else ""))
+    if not (ai and ai.get("chapters")) and beats.say(plan):
+        parts.append(beats.say(plan))
     t = fp.get("text")
     if fp.get("refs_used") and t:
         src = "like your recipe" if like else "like the reel"
         parts.append(f"No words, {src}." if t["share"] < 0.05 else
                      f"Words at the {t.get('band') or 'bottom'}, held about {t.get('hold_s') or 1.5:.1f} s, {src}.")
-    if mx:
+    if mx and is_vlog(fmt, fp):
+        # a vlog has no ramp and no push on the bar (vlog.py): its scenes change on the phrases
+        parts.append(f"Music: {mx['track'].title} ({mx['bpm']:.0f} BPM, from {source}); each chapter changes on "
+                     "its phrases, under the place's own sound.")
+    elif mx:
         parts.append(f"Music: {mx['track'].title} ({mx['bpm']:.0f} BPM, from {source}); every cut sits on its beat, "
                      "the hook speeds into the drop, the picture pushes in on it and on every bar.")
     elif source.startswith("off"):
@@ -832,7 +857,7 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
             job.result = {"ops": made, "music": mx, "fp": fp, "plan": plan, "taste": taste, "written": wrote,
                           "remake": None if chapters else remake,
                           "ai": ai, "taste_pick": picked, "deck": deck,
-                          "reply": say(plan, fp, mx, source, judged, ai) + (" Claude wrote the lines, in your voice." if wrote else "")
+                          "reply": say(plan, fp, mx, source, judged, ai, fmt) + (" Claude wrote the lines, in your voice." if wrote else "")
                           + (" " + chose if chose else "") + (" " + sfx.say(sounds) if sounds else "")}
             if check:
                 job.stage = "checking"

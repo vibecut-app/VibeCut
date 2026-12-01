@@ -104,7 +104,7 @@ In order. Each is one slice that ends in something a creator can use.
 **P0, the brief's core**
 
 1. **The Director's talk** — built, section 5.
-2. **Select a stretch of time, then say what to change** — built 2026-11-30, section 5c.
+2. **Select a stretch of time, then say what to change** — built, section 5d.
    Drag a range on the timeline; the chat's chip reads "Editing 0:12–0:18 ·
    dance rehearsal"; the request carries the shots under it with their
    source seconds, the captions, strips and scene, and the project's
@@ -268,7 +268,74 @@ everything pressed there.
   `tests/test_director.py` reads the board straight after a Make without
   waiting for the turn to land and fails now and then.
 
-## 5c. What was built on 2026-11-30, third slice: a stretch of time
+## 5c. The storyboard, built on 2026-11-30
+
+Plan item 4 (`web/backend/scenes.py`, `board.SCENE_OPS`, `Scenes.tsx`,
+`tests/test_scene_lock.py`; the standing note is in `CLAUDE.md`).
+
+- **A Scenes view, one click from the timeline.** A Timeline · Scenes
+  switch above the timeline. One card per part of the board as it is: its
+  name, where it starts, its seconds, its shots' pictures, the words on
+  screen, whether her voice plays over it, and what it is for. The cards
+  are read from the board on every request, so a change anywhere shows on
+  them without a reload, and the test checks that cards and timeline
+  describe one board before and after a move.
+- **What a scene is for is only ever hers**: her words from the talk, or
+  the answer she tapped. Where she said nothing, the card says nothing.
+- **One name per scene.** A Make gives its parts the Director's names for
+  their scenes on the board itself, so the card, the timeline, History and
+  the chat's view agree. A part named another way is offered the
+  Director's name as one click.
+- **A lock** (`lock_scene`, an op, undone like any turn). Enforced where
+  every op lands: a locked part's shots, order, trims, name, words and
+  place are not changed by a chat answer (skipped, with the reason), the
+  Length slider, Smoother cuts, a new song's beat, the repeat check, or a
+  new Make (which keeps the locked scenes as they were and cuts the rest
+  around them, or says it couldn't and changes nothing). A hand edit
+  inside a locked scene asks first.
+- **Split a scene at a shot, join two neighbours** (`split_beat`,
+  `merge_beats`), as ops.
+
+**Verified**: `tests/test_scene_lock.py`: each of those edits against a
+control (the same edit with the scene unlocked, or on an unlocked part
+beside it) on a four-part board, and through the app on eight clips
+(cards against the timeline, a chat answer, a hand edit, the Length
+slider, Make again, split and join). Frontend typecheck clean. Walked
+through in the app: the cards, a lock, click to go there, the "locked,
+change it anyway?" question, Length and Make again around a lock
+(`design/eval/2026-11-30-scenes-*.jpg`).
+
+**Not verified, not built**
+
+- Only synthetic clips were used: the Director can name their scenes by
+  the hour only, so the names a person would use ("Pottery class") were
+  seen in tests with stand-in scenes and on one test clip set, not on a
+  real shoot.
+- Dragging a card was not driven by hand in the Browser pane; `move_beat`
+  from the same handler is tested through the API.
+- After a Make around a locked scene, the cuts that follow it were fitted
+  to the beat without it: they sit on the beat only if the locked scene is
+  a whole number of beats long. Nothing re-fits them.
+- A new Make leaves the locked scenes' whole clips alone, not only the
+  seconds they use, so other moments of those clips can't appear elsewhere.
+- Other machine turns (a clip moved between the piles, the Watch screen's
+  cut / longer, the Captions switch, the tempo button, Other stories,
+  Remix, the talking-head cut) meet the lock at the board and report what
+  was skipped; they do not ask first, and they were not each walked.
+- As first built the lock held the scene, not its dress (the look, the
+  music, a shot's volume, effect or colour could still change under it).
+  Since the integration (section 5e) a lock holds the whole scene by
+  default, and the narrower lock is one click on the card.
+- The Scenes view is in the editor, not on the Watch screen.
+- The branch now holds `origin/main` too (Voiceover #58, colour /
+  stabilise #60, recent videos #61), through the one resolution of that
+  merge the Creative DNA session made (commit 12f2924: both voiceovers
+  kept). On the merged code a take recorded over the video shows on its
+  scene's card and rides with a locked scene through a new Make, and a
+  teaser and hook stay in front of a carried scene; a Make with a teaser
+  around a locked scene was run by the test, not looked at in the app.
+
+## 5d. The time-range level (plan item 2), built 2026-11-30
 
 **A stretch of time** (`timeline.under`, `web/backend/stretch.py`,
 `/api/range`, `ChatReq.range` + `version`; `Timeline.tsx`, `Chat.tsx`,
@@ -336,72 +403,6 @@ note with its Undo, Effects on the stretch, Escape, a click, Undo
   shot not at 1× (as before this work).
 
 
-## 5d. What was built on 2026-11-30, fourth slice: the storyboard
-
-Plan item 4 (`web/backend/scenes.py`, `board.SCENE_OPS`, `Scenes.tsx`,
-`tests/test_scene_lock.py`; the standing note is in `CLAUDE.md`).
-
-- **A Scenes view, one click from the timeline.** A Timeline · Scenes
-  switch above the timeline. One card per part of the board as it is: its
-  name, where it starts, its seconds, its shots' pictures, the words on
-  screen, whether her voice plays over it, and what it is for. The cards
-  are read from the board on every request, so a change anywhere shows on
-  them without a reload, and the test checks that cards and timeline
-  describe one board before and after a move.
-- **What a scene is for is only ever hers**: her words from the talk, or
-  the answer she tapped. Where she said nothing, the card says nothing.
-- **One name per scene.** A Make gives its parts the Director's names for
-  their scenes on the board itself, so the card, the timeline, History and
-  the chat's view agree. A part named another way is offered the
-  Director's name as one click.
-- **A lock** (`lock_scene`, an op, undone like any turn). Enforced where
-  every op lands: a locked part's shots, order, trims, name, words and
-  place are not changed by a chat answer (skipped, with the reason), the
-  Length slider, Smoother cuts, a new song's beat, the repeat check, or a
-  new Make (which keeps the locked scenes as they were and cuts the rest
-  around them, or says it couldn't and changes nothing). A hand edit
-  inside a locked scene asks first.
-- **Split a scene at a shot, join two neighbours** (`split_beat`,
-  `merge_beats`), as ops.
-
-**Verified**: `tests/test_scene_lock.py`: each of those edits against a
-control (the same edit with the scene unlocked, or on an unlocked part
-beside it) on a four-part board, and through the app on eight clips
-(cards against the timeline, a chat answer, a hand edit, the Length
-slider, Make again, split and join). Frontend typecheck clean. Walked
-through in the app: the cards, a lock, click to go there, the "locked,
-change it anyway?" question, Length and Make again around a lock
-(`design/eval/2026-11-30-scenes-*.jpg`).
-
-**Not verified, not built**
-
-- Only synthetic clips were used: the Director can name their scenes by
-  the hour only, so the names a person would use ("Pottery class") were
-  seen in tests with stand-in scenes and on one test clip set, not on a
-  real shoot.
-- Dragging a card was not driven by hand in the Browser pane; `move_beat`
-  from the same handler is tested through the API.
-- After a Make around a locked scene, the cuts that follow it were fitted
-  to the beat without it: they sit on the beat only if the locked scene is
-  a whole number of beats long. Nothing re-fits them.
-- A new Make leaves the locked scenes' whole clips alone, not only the
-  seconds they use, so other moments of those clips can't appear elsewhere.
-- Other machine turns (a clip moved between the piles, the Watch screen's
-  cut / longer, the Captions switch, the tempo button, Other stories,
-  Remix, the talking-head cut) meet the lock at the board and report what
-  was skipped; they do not ask first, and they were not each walked.
-- The lock holds the scene, not its dress: the look, the music, a shot's
-  volume, effect or colour can still change under it. That line is a
-  first guess.
-- The Scenes view is in the editor, not on the Watch screen.
-- The branch now holds `origin/main` too (Voiceover #58, colour /
-  stabilise #60, recent videos #61), through the one resolution of that
-  merge the Creative DNA session made (commit 12f2924: both voiceovers
-  kept). On the merged code a take recorded over the video shows on its
-  scene's card and rides with a locked scene through a new Make, and a
-  teaser and hook stay in front of a carried scene; a Make with a teaser
-  around a locked scene was run by the test, not looked at in the app.
-
 ## 5e. The four slices in one branch (2026-11-30)
 
 Items 1 to 4 were built on four branches at once. They are merged, with the
@@ -438,7 +439,7 @@ doesn't, what needs a decision, the order, and one slice built.
 | 22.1 | Shot analysis for colour | Part | exposure, contrast, a tone grid per sample; brightness and colour jumps per cut (`joins.py`) | white balance and skin tone per shot |
 | 22.2 | Correct each clip before grading | **Built** (opt-in, section 10) | `match.py`: each shot toward the rest of its own part, shown before and after | white balance read from skin; a held frame doesn't take it |
 | 22.3 | Grade from a reference | Has | `grade.py` turns a reference's look into a LUT; seven looks | "less orange, softer highlights" by words; grain as part of a look |
-| 22.4–5 | Scene- and clip-level colour | No | one look per video | per-scene and per-clip treatment, with local overrides kept |
+| 22.4–5 | Scene- and clip-level colour | **Built** (section 11) | `moods.py`: the one look leaned for the video, a part or a shot; the levels add up | chosen for her from the footage; by chat |
 | 22.6 | Preview before applying | Part | before / after stills when borrowing a look | the look is still export-only in the player |
 | 22.7 | Enhancement | Part | grain, glow, vignette; crops that follow faces (`aim.py`) | stabilising, denoise, upscaling |
 | 23.1 | Audio understanding | Has | voice, music, singing, laughter per second, on device | named sounds (rain, footsteps), wind and distortion |
@@ -447,7 +448,7 @@ doesn't, what needs a decision, the order, and one slice built.
 | 23.5 | Sound effects in context | Part | its own whoosh, swish, riser, hit, placed on real joins | sounds for graphics and type |
 | 23.6 | Silence and pacing | Part | a vlog keeps its own sound, the music settles inside a scene and steps out under talk | choosing silence for a moment |
 | 23.7 | Audio edits by words | Part | the chat can change how sound crosses a cut | music and strips over a named stretch; waits on time-range selection |
-| 24 | Versions of one story | Part | three stories per shoot, "which do you like better?" cards, the same edit in the other frame | **named versions of a project that share its clips; compare; restore** |
+| 24 | Versions of one story | **Built today** (section 10) | named versions of a video that share its clips; compare in plain words and A/B from the same moment; a scene across; three stories per shoot, "which do you like better?" cards | versions per platform beyond the frame; the AI proposing alternatives |
 | 25.1–2 | A production loop that checks the real result | Part | the AI looks at contact sheets of its own cut, once, with bounded fixes (`selfcheck.py`); Check my cut (rules) | **checks on the rendered file**: black frames, clipping, words outside the frame, length |
 | 25.3–5 | Creative evaluation, targeted refinement, review notes | Part | findings carry their numbers; fixes are bounded and undoable; no scores | — |
 | 26 | Brand kit, identities | Part | My resources (looks, animations, transitions, effects, songs, graphics), recipes, caption voice | named identities (the Creative DNA session, running); watermark |
@@ -489,18 +490,15 @@ doesn't, what needs a decision, the order, and one slice built.
 **Next, with no decision needed**
 
 - **The review pass** — built, section 9.
-- **Versions of a video** (24): branch a project into a named version that
-  shares its clips, compare two, restore, copy a scene across.
-- **A check of the rendered file** (25.2): black frames, clipping,
-  loudness, words outside the frame, the wrong length; report, and repair
-  only what is safe.
+- **Versions of a video** (24) — built, section 10.
+- **A check of the rendered file** (25.2) — built, section 11c.
 - **Sound by words** (23.7), once time-range selection lands: "cut the
   music for these three seconds", "keep the original sound here".
 
 **After a yes**
 
 - Match my clips, opt-in (22.2, decision 7): **built**, section 10. Then
-  a look per scene (22.4).
+  a look per scene (22.4): **built** as a mood per part, section 11.
 - Graphics by chat, and "appear when I say …" from the voiceover's own
   word times (21.8).
 - Identities on top of Creative DNA (26.3); covers with type (27.2).
@@ -590,3 +588,217 @@ so a shot whose light changes as it plays is matched as a whole. HDR
 footage is read from its SDR samples. Every limit is a first guess, and
 each use is recorded with its readings so they can be set from what is
 kept and what is undone.
+
+## 11. What was built: a mood per part
+
+`web/backend/moods.py`, the `set_mood` op, `Mood.tsx`,
+`tests/test_moods.py`. On the user's "Yes, per scene".
+
+It is not a different look per scene. A video that changes its look as it
+goes is one of the things this product exists to prevent ("one LUT, one
+font"). The video keeps its one look, and it can be leaned a little:
+
+- along three plain directions, two steps either way: cooler or warmer,
+  darker or brighter, softer or punchier;
+- at three levels that add up: the whole video, one part, one shot. A
+  part's own lean survives a change to the whole video;
+- with four shortcuts (Soft, Golden, Crisp, Moody) that are points on the
+  same three directions.
+
+Every lean is hers to make: in the Adjust tab, or by saying it while
+watching ("make this part warmer" is now one of the free review notes).
+Each is one undoable step. The player shows it at once and the export
+draws the same formula, after the match and before the look.
+
+**Verified**: each direction moves what it names and leaves the others;
+the levels add up and stop at a limit; a lean on one part reaches that
+part's shots only; the exported file differs from the same export without
+the lean by what the formula says. Walked through in the app
+(`design/eval/2026-11-30-mood-*.jpg`).
+
+**Not verified, not built**: real footage; faces under a strong lean. The
+app never picks a mood itself. The look's own colour still shows only in
+the exported file, so in the player a lean is seen against the footage as
+filmed. The chat can't set a mood. The step sizes are first guesses.
+
+## 11b. What was built: versions of a video
+
+`web/backend/versions.py`, `versions_api.py`, `/api/versions…`,
+`Versions.tsx`, `tests/test_versions.py`. The brief's section 24.
+
+- **Try another version…** on the Watch screen and in the name menu: a
+  name ("Short", "Cinematic", "Without music") and where it starts: this
+  edit as it is (or as it was before a step), made again in the other
+  frame, or made again with another look or "Cut it like" recipe. The
+  last two go through the two picks she already knows.
+- A version **shares the clips**. No footage, index or thumbnail is
+  copied. It starts from a copy of the edit's history, its brief and what
+  she told the Director; from there the two are separate edits. The first
+  video is the **Original**, and making a version writes nothing to it.
+- Her recordings (voiceover takes, spoken answers) get a second name in
+  the version's folder, not a second copy, so deleting one in one version
+  cannot silence the other. Exports are not carried: each version lists
+  only what was exported from it.
+- A chip next to the video's name switches version. Home shows a video
+  and its versions as **one card**.
+- **Compare**: the two side by side with what differs said in plain
+  words, read from the two edits: length, opening shot, scenes, look,
+  music, captions, frame. **Watch them in turn** plays either on the real
+  player and switches at the same moment of the story (the same seconds
+  of the same shot where both have it, else the same clip, the same
+  scene, the same way through). No scores.
+- **Bring a scene** from another version: its shots with their trims and
+  settings, as one step with its own Undo. This edit's captions, look and
+  music stay.
+- Rename, **use this one as the main version** (the one Home shows),
+  delete: never the last one, and the Original only after a clear yes.
+- Each export says which version made it (version, family, the state of
+  the edit), so a later record of how a post did can be tied to it.
+
+**Out of scope, on purpose**: re-edits per platform beyond what Make
+already does per frame, and the AI proposing versions by itself.
+
+**Verified**: the test checks, each against a control that differs in one
+respect, that a version has the same clip ids and that no footage or
+index file is written or copied; that her recording is the same bytes
+under a second name and still plays when the first name is gone; that
+editing either leaves the other's record byte for byte the same; that a
+version from an earlier step has that step's edit; main and delete; a
+scene across as one step that Undo reverses exactly; that the summary
+names the difference built in and none that wasn't; the same moment
+through a trim and a speed change; an export naming its version. Walked
+through in the app on a synthetic shoot: a copy, a remake in the other
+frame through the two picks, the switcher, compare, watching in turn
+with a switch while playing, a scene across, Home's card
+(`design/eval/2026-11-30-versions-*.jpg`).
+
+**Not verified, not built**: not tried on real footage or a long history.
+Rename, main and delete were exercised through the API, not clicked.
+"Made again with another look or recipe" shares the path of the other
+frame and was not walked separately. Comparing is one player switched,
+not two side by side, so a switch takes as long as opening a video. A
+scene across brings pictures only: captions hung on its shots in the
+other version stay there. A locked scene (the storyboard session's work)
+does not yet refuse a scene brought over it. A version made while the
+other is exporting was not tried.
+
+---
+
+# Part three: the studio (the redesign brief, 2026-11-30)
+
+The user's third brief the same day: "VibeCut UI/UX Redesign — Immersive AI
+Creative Studio". The talk about the footage "feels like a sequential
+questionnaire presented through modal dialogs"; it should be a persistent,
+video-first workspace, with four modes over one project.
+
+## 11c. What was built: the check of the rendered file
+
+`cutgrammar/rendered.py`, `web/backend/shipcheck.py`,
+`/api/export/{jid}/check`, `ShipCheck.tsx`, `tests/test_shipcheck.py`,
+`tests/test_shipcheck_api.py`. As soon as an export is saved, the Export
+dialog checks the file itself:
+
+- The file is read once, small, and held against what the export was
+  meant to be: the transitions it rendered, the mix it wrote, the caption
+  frames it was sent and where the browser drew each caption.
+- **Picture**: black or stuck where the edit has footage, a cut off its
+  frame, the wrong size, the wrong length.
+- **Sound**: too loud to hold (in the mix, or cut off in the file), a
+  dropout, loudness against what was asked, music close to or over a
+  voice, a hole or a click at a cut.
+- **Words**: a caption that isn't in the file, runs past the edge, sits in
+  the apps' margin, goes by too quickly, or shares space with another.
+- **Missing**: music or a voiceover that never reached the mix, a caption
+  with no frame, a blend that came out as a cut.
+- Each note has its time and its numbers, and a click plays that moment
+  of the saved file. What couldn't be checked is listed as not checked.
+- It never changes the edit. When the file is wrong and the edit is fine
+  it offers **Export it again**; the second file's check says whether the
+  fault is gone. Notes that are the edit's doing say what usually helps.
+- Every check is on the project's record (`ship_check`), which is what
+  the limits will be calibrated from.
+
+**Verified**: one edit really exported comes back clean, then 22 faults
+one at a time, each found at its second with the size that was built in
+(a 15-frame black hole as 0.50 s, cuts 2 frames late as 2, a mix 4.4 dB
+past full scale as 4.4, music raised 15 dB as a 15 dB smaller margin, a
+caption half past the edge as 50%); the app's own export of the default
+story is clean through the API; walked through in the app with a render
+deliberately broken once (12 frames of one shot blacked out before the
+join, by the walk-through's launcher, not by app code): found at 0:04,
+played from the saved file, exported again, said to be right
+(`design/eval/2026-11-30-shipcheck-*.jpg`).
+
+**It found a real fault first.** The first export it was run on in the
+app had a cut one frame early. A shot whose trim starts in the second
+half of a frame of its clip, or on a frame whose time printed rounded up,
+was rendered one frame short: about half of all trims at 30 fps, each one
+moving every later cut a frame earlier and the picture ahead of the
+sound. That is fixed in the export, with a test.
+
+**Not verified, not built**
+
+- Nothing has been run on real footage. Every limit is a first guess; the
+  `ship_check` records are there to set them from.
+- A caption is looked for at the middle of its time on screen, once. Its
+  entrance and exit frames are not checked.
+- Graphic animations are checked for being in the file, not for where
+  they sit: some are drawn to the frame's edge on purpose.
+- Small captions over a picture of the same tone can't be told from the
+  picture at the size the file is read at; they are listed as not
+  checked.
+- Music against a voice is measured in the mix, not in the file.
+- Mild clipping of low notes in the file alone is missed; the mix's own
+  measure is exact, but only for an export made in this sitting.
+- An export from an earlier sitting has no plan left: only size, length
+  and clipping are judged.
+- Exporting again is offered, not done by itself.
+- A sound strip whose file has been deleted (rather than damaged) still
+  stops the export with a raw error, before any check runs.
+
+## 12. What was built
+
+- **Four modes, one workspace** (Story · Style · Edit · Review, with Footage
+  in front), in the top bar. Story and Style lie over the editor, which
+  stays as it was underneath.
+- **Story** (`StoryStudio.tsx`; `Director.tsx` is gone): large footage,
+  a persistent conversation, a strip of every scene to pick freely, voice
+  as the first way in with real states, and the first cut from the
+  workspace at any time with no dialog in between.
+- **The story so far**: scene cards made of her footage, each with what it
+  is for, who said so (her / read from her words / only suggested), about
+  how long it gets, and her line on screen; editable by hand
+  (`/api/director/scenes/{id}`) or by talking. It replaces the "Here's what
+  I heard" dialog.
+- **Any scene can be talked about**, not only the few the talk picks.
+- **The studio palette and a sans interface face**, as one class.
+
+**Verified**: `tests/test_studio.py` (each claim against a control, and a
+Make that follows a hand-marked proposal); the four modes, the talk, the
+proposal and a first cut walked through in the app on a scratch cache with
+synthetic clips (`design/eval/2026-11-30-studio-*.jpg`).
+
+## 13. What the brief asks for that is not here, and why
+
+| Brief | State | Why |
+| --- | --- | --- |
+| A director that adapts its questions and follows up freely (2) | Part | the questions come from measurements; with AI agreed it reads an answer and may ask one more thing. A free conversation is decision 5 (a paid model per turn) |
+| Real-time talk while watching (3) | No | decision 8: a live model, frames and microphone streamed off the computer. Tap to talk, heard here, read back as words, is what exists; nothing live is pretended |
+| Reorder, rename, replace footage, pick clips in the proposal (5) | Part | before the first cut: purpose, leave out, the line and preview (Make cuts the day in order and has no input for another order). Once there is a cut, "Story so far" shows it as scenes to drag, rename and lock (section 5c). Replacing a scene's footage from the proposal is not built |
+| Typography and illustration suggestions (4) | Part | the caption style that will be used is said; illustrations would be generated (decision 2 / 6) |
+| Style mode: reference frames, font, caption and motion previews, before / after on her footage (7) | Part | Your style as built (swatches, traits, mixing, named styles); a reel keeps numbers only, so it has no frames; previews on her own footage are not built |
+| Review: markers, an edit queue, before / after (8) | Part | Review is the Watch screen with "Watch and tell me" as built in part two; not redesigned |
+| Edit: time-range selection (6) | Has | section 5d: Shift-drag along the top of the timeline in Edit |
+| A narrow / phone layout for Story (9) | No | two columns, desktop first |
+| Inter or Geist (9) | Part | the system sans is used: bundling a face means installing or downloading one, which wants a yes |
+
+## 14. Decisions this crosses
+
+10. **The palette and the type.** `CLAUDE.team.md` records "Bright UI" and
+    the heading serif for buttons and hints as sarah's. The brief asks for
+    a dark studio and a sans interface. It is done as one class on `<html>`
+    so either can stand; which one ships is the owner's call.
+11. **Which branch is the product.** Settled the same day: Scenes,
+    time-range selection, versions and the rendered-file check are all on
+    `main`, and the modes show them (Scenes in Edit and, once there is a
+    cut, in Story's "Story so far").

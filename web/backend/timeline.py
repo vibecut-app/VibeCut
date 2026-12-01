@@ -28,6 +28,8 @@ PRIORITY = {"shot": 4, "silence": 3, "beat": 2, "motion": 1, "word": 3}
 
 
 def layout(board: dict | None) -> list[dict]:
+    from . import moods
+    leans = moods.of(board)      # the look leaned for the video, the part and the shot, added up
     items, t, n = [], 0.0, 0
     for b in (board or {}).get("beats", []):
         for e in b["shots"]:
@@ -44,6 +46,7 @@ def layout(board: dict | None) -> list[dict]:
                 # the shot fixes (board.set_shot), only where set
                 **{f: e[f] for f in bd.SHOT_FX if f in e},
                 **({"tone": e["tone"]} if e.get("tone") else {}),     # matched to its scene (match.py)
+                **({"mood": moods.numbers(leans[bd.key(e)])} if bd.key(e) in leans else {}),   # the picture's lean, as numbers
                 **({"freeze": True} if bd.is_freeze(e) else {}),
             })
             t += d

@@ -49,6 +49,9 @@ os.environ.setdefault("VIBECUT_CACHE", tempfile.mkdtemp(prefix="vibecut-scenes-"
 os.environ.setdefault("VIBECUT_EXPORTS", os.path.join(os.environ["VIBECUT_CACHE"], "out"))
 os.environ.setdefault("VIBECUT_BED", "0")
 os.environ.setdefault("VIBECUT_TASTE", "0")
+# the lock is walked through on a part per stop (the scene grammar): the beat sheet joins
+# a thin shoot's stops into one chapter (beats.MIN_STORY), leaving nothing to lock beside it
+os.environ.setdefault("VIBECUT_BEATS", "0")
 sys.path.insert(0, os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 

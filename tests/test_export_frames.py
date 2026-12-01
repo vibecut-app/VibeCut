@@ -8,6 +8,13 @@ started one frame late, and with the segment's length capped it came out one
 frame short, so the whole export was one frame shorter than its timeline
 (found 2026-11-30: an edit of 359 frames exported as 358).
 
+Main fixed the same lost frame from the other end the same week: a segment's
+time now starts at its first frame (`setpts=PTS-STARTPTS`), so it is its full
+length wherever it began reading. With both in, a late seek no longer costs a
+frame of length; it costs a frame of *picture*: the segment starts on the
+next frame and every frame of it is one late. So the control looks at which
+source frame the segment opens on.
+
 The same shot rendered twice, differing only in how the seek time is written.
 
     python tests/test_export_frames.py
@@ -25,6 +32,8 @@ os.environ.setdefault("VIBECUT_CACHE", tempfile.mkdtemp(prefix="vibecut-export-f
 os.environ.setdefault("VIBECUT_EXPORTS", os.path.join(os.environ["VIBECUT_CACHE"], "out"))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+import numpy as np  # noqa: E402
+
 from web.backend import export  # noqa: E402
 
 TMP = Path(tempfile.mkdtemp(prefix="vibecut-export-frames-fx-"))
@@ -40,6 +49,19 @@ def check(name: str, cond: bool, got: str = "") -> None:
 def frames(path: Path) -> int:
     return int(subprocess.run(["ffprobe", "-v", "error", "-count_frames", "-select_streams", "v:0", "-show_entries",
                                "stream=nb_read_frames", "-of", "csv=p=0", str(path)], capture_output=True, text=True, check=True).stdout.strip())
+
+
+def picture(path: Path, n: int) -> np.ndarray:
+    """Frame `n` of a file, small and grey."""
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-vf", f"select=eq(n\\,{n}),scale=64:36,format=gray",
+                          "-frames:v", "1", "-f", "rawvideo", "-"], capture_output=True, check=True).stdout
+    return np.frombuffer(raw, np.uint8).astype(np.float32)
+
+
+def opens_on(seg: Path, clip: Path, around: int) -> int:
+    """Which frame of the source (near `around`) the segment's first frame is."""
+    first = picture(seg, 0)
+    return min(range(around - 3, around + 4), key=lambda k: float(np.abs(picture(clip, k) - first).mean()))
 
 
 def main() -> int:
@@ -60,6 +82,8 @@ def main() -> int:
     out = TMP / "seg.mov"
     export._shot(job, it, out, tr)
     check("60 frames and a 4-frame lead-in: 64 frames in the segment", frames(out) == 64, str(frames(out)))
+    # 2.0 s is frame 60 of the clip; four frames of lead-in open the segment on frame 56
+    check("and it opens on the frame the lead-in starts at (56)", opens_on(out, clip, 56) == 56, str(opens_on(out, clip, 56)))
     # control: the same render with the seek time written the old way, everything else alike
     real = export._seek
     export._seek = lambda t: f"{max(0.0, t):.4f}"
@@ -68,7 +92,9 @@ def main() -> int:
         export._shot(job, it, old, tr)
     finally:
         export._seek = real
-    check("control, the seek written to the nearest (1.8667): one frame is lost, so the fixture can tell", frames(old) == 63, str(frames(old)))
+    check("control, the seek written to the nearest (1.8667): the segment opens one frame late (57), so the fixture can tell",
+          opens_on(old, clip, 56) == 57, str(opens_on(old, clip, 56)))
+    check("...and is still its full length, since a segment's time starts at its first frame", frames(old) == 64, str(frames(old)))
     plain = TMP / "seg-plain.mov"
     export._shot(job, it, plain, {**tr, "head": 0})
     check("control, no lead-in (the seek is 2.0000 either way): 60 frames", frames(plain) == 60, str(frames(plain)))
