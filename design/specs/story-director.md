@@ -802,3 +802,161 @@ synthetic clips (`design/eval/2026-11-30-studio-*.jpg`).
     time-range selection, versions and the rendered-file check are all on
     `main`, and the modes show them (Scenes in Edit and, once there is a
     cut, in Story's "Story so far").
+
+## 15. A third part of the brief: reading how a reference is cut
+
+2026-11-30, later again. The user pasted "Reference Video Reverse
+Engineering & Editing Style Intelligence" (10 sections): learn not only
+what a reference looks like but how it was edited, designed, animated,
+paced and sound-designed, and carry that over as techniques. Same
+treatment: what exists, what doesn't, what needs a decision, the order,
+and one slice built (section 18).
+
+### What the repo already had
+
+| § | The brief asks for | State | What exists | The gap |
+| --- | --- | --- | --- | --- |
+| 1 | A reference read across its whole length, with times | Part | `taste/describe.from_video`: every shot's start, length, movement, face, voice, music, laughter; every join as cut, jump cut, dissolve, dip or flash; every caption's time, place and size. Used only to train the taste model on 101 vlogs, not for a creator's own reel, which kept summary numbers (`style.learn`) | speed changes, freeze frames, zooms, camera moves, split screen, masks are not read; a picture over a running picture is read only by `templates.layouts` |
+| 1 | Recurring patterns and where they appear | Part | `taste/editor.py`: a model's breakdown of each of the 101 vlogs, with 27 named techniques and the shots that show each | it is paid, and it existed for the training set only |
+| 2 | Typography as a system | Part | where words sit, how long, how large, capitals, first words (`style.text_style`); 15 open faces and word art to draw with | which face a reel uses is not read (and by rule, naming one is not a licence to draw it); letter and line spacing, colour, entrance and exit are not read |
+| 3 | Collage, polaroids, doodles, maps, chapter cards | Part | ten graphic pieces drawn in code, each its own layer; nothing of the kind is read from a reel | several pictures on screen (decision 10); generated drawings (decision 6) |
+| 4 | Sound design | Part | tempo, energy arc, timbre, cuts on the beat for a reel; voice, music, singing, laughter per second on this Mac (used for her clips and the 101, not for her reel) | where music enters and leaves in a reel, sound effects, silence as a choice, comedic timing |
+| 5 | Colour, correction apart from grading | Part | a reel's look as a grade fitted to her footage with capped shifts and before / after stills; Match my clips evens a scene first, opt-in | skin tone, grain and scene-by-scene grading are not read |
+| 6 | A library of executable techniques | **Built today** | — | see section 18 |
+| 7 | Transfer by principle, not by copying | Part → **built for three techniques** | a reel's pace, joins, beat, look, words and ending already go over as habits, never its footage, music or words | most techniques have no rule yet for where they belong in her edit |
+| 8 | Mixing references | Has | Your style: the colours from one reel, the pace from another, one supplier per kind (`dna.py`) | by typed words; techniques are not yet a kind that can be mixed |
+| 9 | A sample on her own footage first | Part | before / after stills for a look; "Which do you like better?" plays two versions one change apart; a technique now says where it would go before it is used | a short rendered sample of a whole style |
+| 10 | A capability registry, nothing promised that can't be done | **Built today** | — | the chat's prompt does not yet read it (see 18) |
+| 10 | Inspect the rendered result | Has | the check of the rendered file (11c); the AI's look at contact sheets of its own cut | "does it look like the reference" is not measured on a render |
+
+### Something found while auditing
+
+Seven modules that arrived on `main` with #63–#68 claim much of this
+brief and return fixed values. `deep_learn.py` gives every set of reels the
+same five colours, the same font counts ("Montserrat: 8"), the same motion
+counts and a music drop "at 8.5 s"; `emotional_analysis.py` reads fields
+`style.learn` never writes; `moment_detector.py` reports movement in a
+fixed 0–10 s span; `graphics_finder.py` returns a made-up image link;
+`animation_generator.py` carries a sample share price. `deep_learn` is
+reached from `vibes.learn_set` and served at `/api/vibes/{id}`, which the
+app never calls; the rest are imported by nothing that runs, as are
+`LearnVibe.tsx` and `BlueprintViewer.tsx`. None was touched here. They
+should be removed or rebuilt on real readings: as they stand, a later
+session could wire them in and the product would show invented facts
+about a creator's reel.
+
+## 16. Decisions this part crosses
+
+12. **Paying a model to read her reel.** The rules read seven techniques
+    well enough to say. The other thirty, and what a caption is *for*,
+    need an editor's eye, which in this repo is `taste/editor.py`: one
+    paid call per reel, frames sent off this computer while they exist.
+    The price-first rule is designed in already; whether her own reels
+    get that read is hers to say.
+13. **Naming a reel's typeface.** The standing rule is that recognising a
+    font is not a licence to render it. "Suggest a licensed look-alike"
+    fits the rule (the 15 open faces are the candidates) and needs a
+    reading the Mac's Vision does not give. Not started.
+14. **Several pictures at once** (collage, polaroids, picture in picture,
+    split screen, masks) is decision 10 again; **generated drawings** is
+    decision 6 again. The library lists all of them as "can't yet", with
+    what is missing.
+15. **The placeholder modules** above: delete, or rebuild.
+
+## 17. The plan for this part
+
+In order; each ends in something she can use.
+
+1. **The technique library, read for her own reel, placed by her own
+   shots** — built, section 18.
+2. **More techniques placed.** Each needs a rule for where it belongs:
+   signposts where a stop begins (the words already come only from what
+   the edit knows), a punch-in on talk, a held opening, a freeze on a
+   laugh, the place's own sound where nobody talks. The operations exist
+   for all five.
+3. **The chat reads the registry.** `techniques.for_model()` is written
+   and tested; putting it in `llm.SYSTEM` changes every chat request, so
+   it wants a run against the live model first.
+4. **Techniques in Your style**, as a kind beside colour, rhythm, words,
+   motion and sound, so "the cutting from this reel, the colour from that
+   one" covers them, and a named style keeps them.
+5. **Better readings**, each with its own pair of fixtures: a freeze
+   (the stuck-picture reading already exists in `cutgrammar/rendered.py`),
+   a speed change, a push in, a picture over a picture
+   (`templates.layouts`), where the music enters and leaves.
+6. **An editor's read of her reel**, priced first (decision 12): fills in
+   what the rules can't see, on the same library.
+7. **A sample before applying**: the stretch a technique lands on, before
+   and after, in the player ("Which do you like better?" already plays
+   two versions).
+8. Typeface look-alikes (decision 13); several pictures and generated
+   drawings wait on decisions 10 and 6.
+
+## 18. What was built: how a reel is cut
+
+`web/backend/techniques.py`, `/api/techniques`,
+`/api/references/{rid}/techniques…`, `HowItsCut.tsx` (in "Feel like a
+video you love"), `tests/test_techniques.py`,
+`design/research/calibration/2026-11-30-techniques.md`.
+
+- **A library of 37 techniques**, the 27 editors already named in the 101
+  breakdowns plus ten from the brief's design list. Each says what it is
+  for and whether VibeCut can do it: 22 it can, with the editing
+  operations that do it; 8 it comes close to, with what it does instead;
+  7 it can't, with what is missing. A test holds every named operation
+  against the board's own list, so the library can't promise one that
+  isn't there.
+- **Where editors use each one is measured**, not written: the kinds of
+  shot the 101 editors pointed at (a punch-in on talk, a signpost on a
+  shot that carries words, a kept laugh on a reaction).
+- **Her reel is read shot by shot** when it is learnt (the describer the
+  taste model uses, with the Mac's readers; numbers only, frames deleted)
+  and its techniques are read from that by rules, free, on this computer.
+- **The rules were held against the editors first.** Seven agree well
+  enough to use: jump cuts 0.90, kept laughs 0.87, the music stepping out
+  0.84, sound across the cut 0.83 are said plainly; plain cuts 0.74, a
+  teaser 0.70 and say-it-then-show-it 0.66 are said as "looks like", with
+  the number. Five more were written and dropped for scoring near a coin
+  toss (a held opening, signposts, subtitles, the place's own sound, a
+  punch-in); those techniques are listed as not read, with the score.
+- **Each technique shows where it is in the reel**, and a click plays the
+  reel there.
+- **Carrying one over uses her shots, not the reel's times.** Sound across
+  the cut goes at the end of each shot where someone talks to her camera,
+  leaves alone any cut she set by hand, and skips a cut where the sound
+  already carries. The music stepping out goes under her talk. Plain cuts
+  replace the transitions that are drawn. Each says where it would go
+  before anything changes, or why it has nowhere to go; ticked ones land
+  as one turn that Undo takes back.
+- **What VibeCut can't do is said**, with what is missing, and refused if
+  asked for.
+
+**Verified**: `tests/test_techniques.py` (39 checks): the library against
+the board; the agreement numbers recomputed; a pair of descriptions per
+rule, found in one with the count and seconds built in and not in the
+other; a real file with a quick opening, read by the describer; through
+the app, placed at the end of her talking shot and not at the reel's 12 s,
+one turn, undone, refused where nobody talks. Walked through in the app on
+a scratch cache: a 40 s reel made for the purpose (five quick shots, plain
+cuts, a spoken voice over three shots) was learnt in 8 s, its voice heard
+by the Mac's own reader, the reel played from a technique's time, plain
+cuts applied (`design/eval/2026-11-30-techniques-*.jpg`).
+
+**Not verified, not built**
+
+- No real reel and none of her footage: the walk-through's reel is
+  synthetic shapes with a computer voice, and its jump cuts (time skipped
+  in a test pattern) were not found, where the 101 real vlogs' are.
+- The limits were set on the same 101 vlogs they are scored on, and the
+  "editors" are a model's breakdowns. The numbers are a first measure,
+  not a held-out one.
+- Three techniques are placed. The other nineteen it can do are listed
+  with how, and are not chosen places for.
+- The chat does not read the registry yet (plan step 3).
+- Typography, graphics, colour by scene and sound effects in a reel are
+  not read at all; every one is listed as not read.
+- A reel learnt before today has no shot-by-shot reading; the card offers
+  to read it, which needs its file still on this computer.
+- Learning a reel now extracts its frames twice (once for the words, once
+  for the describer).
+- `TALK`, `ON_FACE`, `LAUGH` and how far the music steps out are priors.

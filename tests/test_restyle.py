@@ -203,9 +203,14 @@ def round_trip() -> None:
     styled, job = run(sty, "styled")
 
     mp, ms = media.load(plain), media.load(styled)
-    # Against the timeline itself, not one export against the other: two
-    # exports wrong by the same amount would agree.
-    want_n = round(items[-1]["seq_end"] * export.FPS)
+    # Each against the timeline itself, not against each other: this check
+    # once read "360 vs 479" with both files 360 frames long. The plain
+    # export's third and sixth shots kept their clips' colour tags, and
+    # media.load() read the frames up to that change twice
+    # (tests/test_media_joined.py); comparing the two exports couldn't say
+    # which was off, or that neither was. Counted from the file's own frames
+    # first, then as media.load() reads it back.
+    want_n = round(job.total * export.FPS)
     in_plain, in_styled = said(plain), said(styled)
     check("the export is exactly as long as the timeline",
           abs(len(in_styled) - want_n) <= LENGTH_TOL and abs(len(in_plain) - want_n) <= LENGTH_TOL,
@@ -214,8 +219,7 @@ def round_trip() -> None:
           f"styled {ms.n_frames}, plain {mp.n_frames} vs {want_n} frames")
     # the footage here disagrees about its colour (two sources tag theirs,
     # four don't): the export still has to be one stream with one description
-    filmed = {tuple(export._display(c["path"])["colour"].values()) for c in clips.values()}
-    check("the footage says different things about its colour (the premise)", len(filmed) > 1, str(sorted(map(str, filmed))))
+    # (tests/test_export_colour.py checks the colours themselves)
     check("each export says one thing about its colour, first frame to last",
           len(set(in_plain)) == 1 and len(set(in_styled)) == 1, f"plain {sorted(set(in_plain))}, styled {sorted(set(in_styled))}")
     got, base = style.learn(ms), style.learn(mp)

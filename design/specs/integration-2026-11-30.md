@@ -50,7 +50,20 @@ files. Where the two met and something had to be decided:
 - **The spec's section numbers** are `main`'s: 5c the storyboard, 5d a
   stretch of time; 5e is this integration.
 
-Looked at in the app after this merge (the built frontend on a scratch
+**Main again, the same afternoon** (`72356d5`: #71 one colour description
+for an export, #73 how a reel is cut). #71 is the same fix this branch had
+made for itself (`export.colour_of`, `Job.colour`), done more thoroughly
+on `main`: every shot converted to BT.709 SDR, an HDR shot tone-mapped, an
+untagged clip read as the browser reads it, measured in Chromium. Kept:
+`main`'s, whole. This branch's own colour code is gone from `export.py`;
+`media.load`'s `-reinit_filter 0` was the same line on both sides.
+`tests/test_restyle.py` keeps this branch's stricter length check (the
+file's own frame count and `media.load`'s, both against the timeline, no
+tolerance) and its "one description, first frame to last" check, now
+against `main`'s export; `tests/test_export_colour.py` (main's) checks the
+colours themselves.
+
+Looked at in the app after the first of these merges (the built frontend on a scratch
 cache, synthetic clips, no key): Home, a video opened into the studio's
 Edit workspace, a stretch marked with I and O and set to 2× (one turn, the
 note that everything after starts earlier, Undo back to 28 s), the Scenes

@@ -359,6 +359,15 @@ export type ExportJob = {
   style?: string | null; notes?: string[]; alt?: boolean   // a version in the other frame
 }
 
+/** One technique a reel uses (backend techniques.py): where it shows in the reel, whether VibeCut can do it
+ *  (`can`), comes close (`near`: `instead`) or can't (`cannot`: `missing`), and where it would go in the open edit. */
+export type TechniqueRow = { id: string; name: string; purpose: string; group: string; does: 'can' | 'near' | 'cannot'; when: 'edit' | 'make'
+  how?: string; instead?: string; missing?: string; needs?: string | null
+  note: string; n: number; at: { t: number; d: number; shots: number[] }[]; sure: boolean; agree: number | null
+  where: string | null; yours: string | null; places: number[]; why?: string | null; can_place: boolean }
+export type ReelTechniques = { state: 'read' | 'unread' | 'reading' | 'error'; error?: string; rows: TechniqueRow[]
+  not_read?: { id: string; name: string; why: string }[]; readings?: string[]; has_story?: boolean }
+
 /** What the browser tells the export it drew, so the finished file can be checked against it. */
 export type ShipTold = {
   drawn?: { id: string; what: 'words' | 'art'; kind: string; text: string; start: number; end: number
