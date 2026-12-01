@@ -1,7 +1,7 @@
 import type { SetupData } from './components/Setup'
 import type { FaceArea } from './overlayDraw'
 import type { MakeShow } from './makeShow'
-import type { FamilyFull, VersionCompare, VersionMoment, VersionScene, CaptionVoice, Habit, Capabilities, GraphicPiece, ProfileStart, StickerKind, Resource, ResourceFolder, ResourceKind, StartPicks, CutData, CutReport, ExportJob, ShipCheckState, ShipTold, Job, LengthSlider, LookFit, PrefClass, Project, ProjectMeta, RefCard, RefJob, RefSummary, Session, StyleAnswers, StyleQuestion, TalkState } from './types'
+import type { FamilyFull, VersionCompare, VersionMoment, VersionScene, CaptionVoice, Habit, Capabilities, GraphicPiece, ProfileStart, StickerKind, Resource, ResourceFolder, ResourceKind, StartPicks, CutData, CutReport, ExportJob, ShipCheckState, ShipTold, ReelTechniques, Job, LengthSlider, LookFit, PrefClass, Project, ProjectMeta, RefCard, RefJob, RefSummary, Session, StyleAnswers, StyleQuestion, TalkState } from './types'
 
 // songs to swap between (songs.py), transition sounds (sfx.py), a trending sound as a guide (trend.py)
 export type Song = { id: string; title: string; duration: number; bpm: number; in: number; credit: string | null; why: string; audio: string; in_use: boolean; score: number | null }
@@ -440,6 +440,10 @@ export const api = {
   refLearn: (source: string) => j<RefJob>(post('/api/references', { source })),
   refJob: (id: string) => j<RefJob>(fetch(`/api/references/jobs/${id}`)),
   refCard: (rid: string) => j<RefCard>(fetch(`/api/references/${rid}`)),
+  // how a reel is cut: its techniques, what VibeCut can do about each, where each would go in the open edit
+  refTechniques: (rid: string) => j<ReelTechniques>(fetch(`/api/references/${rid}/techniques`)),
+  refTechniquesRead: (rid: string) => j<ReelTechniques>(post(`/api/references/${rid}/techniques/read`, {})),
+  refTechniquesApply: (rid: string, ids: string[]) => j<Session>(post(`/api/references/${rid}/techniques/apply`, { ids })),
   refLook: (rid: string, strength: 'subtle' | 'full') => j<LookFit>(post(`/api/references/${rid}/look`, { strength })),
   refApply: (rid: string, traits: string[], strength: 'subtle' | 'full') =>
     j<Session>(post(`/api/references/${rid}/apply`, { traits, strength })),

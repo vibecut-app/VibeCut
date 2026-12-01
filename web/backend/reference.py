@@ -209,6 +209,15 @@ def _run(job: Job) -> None:
         src_now = str(tmp / Path(path).name) if is_url(job.source) else path
         style = st.learn(m, text=text_events(src_now, tmp / "text", min(m.duration, LIMIT_S)))
         (tmp / "style.json").write_text(json.dumps(style))
+        # how it is cut, shot by shot (techniques.py reads its techniques from this); numbers only
+        try:
+            from taste import describe
+            desc, extra = describe.from_video(src_now, id=job.rid, limit_s=LIMIT_S, loaded=m, log=lambda *_: None)
+            if extra.get("frames_dir"):
+                shutil.rmtree(extra["frames_dir"], ignore_errors=True)
+            (tmp / "description.json").write_text(json.dumps(desc))
+        except Exception:  # noqa: BLE001 -- the style stands without it; it can be read later
+            pass
         meta = {"rid": job.rid, "title": info.get("title") or "Reference", "uploader": info.get("uploader"),
                 "url": info.get("url"), "path": path, "downloaded": is_url(job.source),
                 "duration": round(m.duration, 2), "learnt_from_s": round(min(m.duration, LIMIT_S), 1),

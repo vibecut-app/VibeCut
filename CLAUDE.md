@@ -2123,6 +2123,49 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   gives one note at its cut with the built-in numbers, an evenly lit one
   none, moving the shot moves the note; captions; through the API, nothing
   changes).
+- **How a reel is cut** (2026-11-30, the brief's third part, "Reference
+  Video Reverse Engineering"; audit, decisions 12–15 and the plan in
+  `design/specs/story-director.md` sections 15–18; `web/backend/
+  techniques.py`, `/api/techniques`, `/api/references/{rid}/techniques`
+  `…/read` `…/apply` `…/video`, `HowItsCut.tsx` inside "Feel like a video
+  you love"). **The library**: 37 techniques (the 27 names of
+  `taste/editor.TECHNIQUES` plus ten from the brief's design list), each
+  with what it is for and `does`: `can` (22, with the board ops that do
+  it), `near` (8, with what VibeCut does instead) or `cannot` (7, with
+  what is missing: several pictures at once, more than one song,
+  generated drawings). This is the capability registry: a technique is
+  never offered beyond it, `for_model()` is the same list for a prompt
+  (**not yet in `llm.SYSTEM`**: that changes every chat request and wants
+  a live run first). `contexts()` reads where editors use each from the
+  101 breakdowns in `taste/descriptions` (roles at ≥ `ROLE_LIFT` 1.5× a
+  vlog's usual share). **Reading**: `reference._run` now also writes
+  `description.json` (`taste/describe.from_video`, the Mac's readers,
+  numbers only) and `techniques.read(desc)` finds techniques by rule with
+  their seconds; a reading the description lacks, or a technique with no
+  rule, is `not_read` with why, never absent. **Calibrated**:
+  `agreement()` scores each rule against the 101 (`AGREE`; record in
+  `design/research/calibration/2026-11-30-techniques.md`): ≥ `SURE` 0.8
+  said plainly (jump cuts, kept laughs, the music stepping out, sound
+  across the cut), ≥ `LIKELY` 0.65 said as "looks like" with the number
+  (plain cuts, a teaser, say it then show it), under it the rule is not
+  used (`TRIED`: held opening, signposts, subtitles, the place's own
+  sound, punch-in). Limits were set on the same vlogs, and the "editors"
+  are a model: a first measure, not held out. **Carrying over**:
+  `place()` picks places from *her* shots through `view()` (her board as
+  the same description, `describe.from_board`): sound across the cut at
+  the end of each shot where someone talks to her camera (never a cut she
+  set, never one that already carries), the music stepping out under her
+  talk (`TALK_OUT` 0.05), plain cuts over drawn transitions; each says
+  where or why not before anything changes; ticked ones are one `direct`
+  turn. Make-time techniques (teaser, kept laughs, wide then close) say
+  so. Only three are placed; the plan lists the next five. `tests/
+  test_techniques.py`. Not run on a real reel or her footage.
+  **Do not build on** `deep_learn.py`, `emotional_analysis.py`,
+  `moment_detector.py`, `graphics_finder.py`, `animation_generator.py`,
+  `intelligent_editing.py`, `web/backend/recipe.py` as they stand: they
+  return fixed values (the same palette, font counts and "drop at 8.5 s"
+  for every reel) and most are imported by nothing that runs (spec
+  section 15).
 - **The check of the rendered file** (2026-11-30, the Story Director brief's
   25.2; `cutgrammar/rendered.py`, `web/backend/shipcheck.py`,
   `ShipCheck.tsx` in the Export dialog, `POST` / `GET
