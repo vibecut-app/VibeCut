@@ -683,15 +683,14 @@ def _room(it: dict, clips: dict[str, dict], side: str, n: int) -> bool:
     return it["src_end"] + need <= float(c.get("duration") or 0) - 1 / FPS
 
 
-SEEK_BACK = 0.0005   # s
-
-
 def _seek(t: float) -> str:
-    """Where to start reading a clip for a shot that begins at `t`. A hair
-    early: a start that sits exactly on a frame (56/30 = 1.86666...) would
-    otherwise print rounded up past it (1.8667), and the shot would begin on
-    the next frame."""
-    return f"{max(0.0, float(t) - SEEK_BACK):.4f}"
+    """Where a segment starts reading its source, as ffmpeg's -ss takes it.
+    Rounded down, never up: 1.86666… written as 1.8667 is *after* the frame
+    at that time, so the segment started one frame late and, with its length
+    capped, came out one frame short -- and the export one frame short of its
+    timeline (a blend's lead-in lands on such a time for 2 starts in 3 at
+    30 fps; found 2026-11-30 on an edit of 359 frames exported as 358)."""
+    return f"{int(max(0.0, t) * 10000 + 1e-6) / 10000:.4f}"
 
 
 def _shot(job: Job, it: dict, out: Path, tr: dict | None = None) -> None:
@@ -720,7 +719,7 @@ def _shot(job: Job, it: dict, out: Path, tr: dict | None = None) -> None:
     head = ""
     steady = float(it.get("stabilize") or 0)
     if it.get("freeze"):
-        src = ["-ss", f"{it['src_start']:.4f}", "-t", "1", "-i", c["path"]]
+        src = ["-ss", _seek(it["src_start"]), "-t", "1", "-i", c["path"]]
         head, speed = "trim=end_frame=1,setpts=PTS-STARTPTS,", 1.0
     elif it.get("reverse"):
         from . import reverse, stable
@@ -858,8 +857,13 @@ def _dissolve_runs(job: Job, segs: list[Path], plan: list[dict], seg_dir: Path) 
         for n in range(1, len(run)):
             ov = plan[run[n - 1]]["tail"] + plan[run[n]]["head"]
             swipe = plan[run[n - 1]].get("blend") == "swipe"
+            # xfade starts blending at the first frame whose time is not before `offset`, and times are
+            # kept in microseconds: 7.8666… s printed as 7.866667 is *after* its own frame, so the blend
+            # began a frame late, ran out of the first shot a frame early, and the run came out one frame
+            # short of its shots (2 offsets in 3 round that way at 30 fps). Rounded down, never up.
+            start = int((length - ov) * 1_000_000 // FPS) / 1_000_000
             parts.append(f"{v}[v{n}]xfade={_xfade(plan[run[n - 1]].get('blend'))}:duration={ov / FPS:.6f}"
-                         f":offset={(length - ov) / FPS:.6f}[x{n}]")
+                         f":offset={start:.6f}[x{n}]")
             parts.append(f"{a}[a{n}]acrossfade=d={ov / FPS:.6f}:c1=tri:c2=tri[y{n}]")
             v, a = f"[x{n}]", f"[y{n}]"
             if swipe:

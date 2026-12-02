@@ -45,6 +45,7 @@ from . import audiomix, bed, brief, captionmem, cloud, cutnotes, defaults, direc
 from .preferences import PreferenceError, Preferences
 from .workflow import GATE, Workflow, WorkflowError
 from . import dna, graphics, mic, resources, reverse, show, transitions
+from . import narration
 from . import scenes
 from . import stretch
 
@@ -655,6 +656,8 @@ def _session() -> dict:
         "habits": MAKE.get("last_habits") or [],
         "prefer": _prefer_public(),
         "voiceover": _voiceover_public(),
+        # every voice on the video as one list, whichever way it came in (narration.py)
+        "narration": narration.assets(b),
         "director": _director_brief(),
         "review": _review_brief(),
         "storyboard": _storyboard(),
@@ -1362,6 +1365,17 @@ def _stretch_of(rng: list[float] | None, version: str | None) -> dict | None:
         raise HTTPException(409, str(e)) from e
 
 
+def _stretch_locked(ops: list[dict]) -> str | None:
+    """A plain sentence when a change on a stretch would alter a scene she
+    locked (worked out on a copy; nothing lands), else None."""
+    hurt = scenes.in_the_way(SESSION.board, copy.deepcopy(ops), CATALOG["cat"], SESSION.proposals)
+    if not hurt:
+        return None
+    names = overlays.what_list([f"“{n}”" for n in hurt])
+    return (f"{names} {'is' if len(hurt) == 1 else 'are'} locked, so these seconds stay as you left them. "
+            f"Unlock {'it' if len(hurt) == 1 else 'them'} under Scenes, above the timeline, to change them.")
+
+
 def _chat_gate(ai_ok: float | None) -> str | None:
     """Who answers this message, or a refusal. On OpenAI's course key ($25
     for the whole team) a message goes only when the box showed its cost."""
@@ -1486,7 +1500,12 @@ def api_chat(req: ChatReq) -> dict:
             # the change on the stretch itself: cuts at its two ends, then the ordinary ops on what is
             # between (stretch.py). First, so the model's other ops find the shots by the ids it read.
             try:
-                ops = stretch.ops(SESSION.board, cat, SESSION.proposals, over["a"], over["b"], out["stretch"]) + ops
+                mine = stretch.ops(SESSION.board, cat, SESSION.proposals, over["a"], over["b"], out["stretch"])
+                held = _stretch_locked(mine)
+                if held:
+                    said = held      # whatever the model said it did, it didn't: the scene is locked
+                else:
+                    ops = mine + ops
             except timeline.RangeError as e:
                 said = f"{said} {e}".strip()
         was = SESSION.board
@@ -2113,7 +2132,13 @@ def api_director_fact_drop(fid: str) -> dict:
     with LOCK:
         st, _scs, _shots = _director_now()
         director.drop(st, [fid])
-        return _director_public(st)
+        out = _director_public(st)
+        # its approved copy goes with it, unless the video is still playing it: then it is said
+        still = narration.sweep(pj.folder(PROJECT["p"].id), st["facts"], SESSION.board) if PROJECT["p"] is not None else []
+        if still:
+            out["note"] = ("That answer is forgotten. Your voice from it is still on the video: delete its strip on the "
+                           "timeline (or undo “" + VOICES_TEXT + "”) to take it out.")
+        return out
 
 
 @app.delete("/api/director")
@@ -2121,7 +2146,12 @@ def api_director_forget() -> dict:
     """Everything she said about this video, gone, recordings included."""
     with LOCK:
         st, _scs, _shots = _director_now()
-        return _director_public(director.forget(st))
+        out = _director_public(director.forget(st))
+        still = narration.sweep(pj.folder(PROJECT["p"].id), [], SESSION.board) if PROJECT["p"] is not None else []
+        if still:
+            out["note"] = ("Everything you said is forgotten. Your voice is still on the video where you approved it: "
+                           "delete its strip on the timeline (or undo “" + VOICES_TEXT + "”) to take it out.")
+        return out
 
 
 @app.post("/api/director/voice")
@@ -2202,13 +2232,15 @@ def _director_voices(st: dict, scs: list) -> tuple[list[dict], list[str], list[s
         if it is None or not os.path.isfile(a.get("path", "")):
             missed.append(f["id"])
             continue
+        # the video plays an approved copy, never the private recording itself (narration.py)
+        mine = narration.keep(pj.folder(PROJECT["p"].id), a["path"], f["id"])
         takes.append(voiceover.take(len(takes) + 1, a.get("rows") or [], float(it["seq_start"]), float(a["seconds"]),
-                                    a["path"], a.get("raw")))
+                                    mine, None))
         placed.append(f["id"])
     if takes:
         script = voiceover.script_of_takes(takes)
         caps, _doubted = voiceover.caption_ops(script)
-        ops_ = voiceover.strip_ops(script) + caps
+        ops_ = voiceover.strip_ops(script, source="talk") + caps
     return ops_, placed, missed
 
 
@@ -2680,6 +2712,15 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
                 # parts go by the names the Director gave their scenes (AI chapters name their own)
                 ops_[0] = {**ops_[0], "snapshot": copy.deepcopy(ops_[0]["snapshot"])}
                 scenes.name_parts(ops_[0]["snapshot"], d_scenes)
+            worn: list[dict] = []
+            if mine:
+                # their style, on the board those ops make: what it asks not to have added taken out, then its
+                # captions, transitions, effect and borrowed grade put on; same turn, same Undo
+                own_, worn, why_not = dna.dress(mine, ops_, lambda o: bd.applied(SESSION.board, o, CATALOG["cat"], SESSION.proposals),
+                                                CATALOG["cat"], style.get("format") == "wide")
+                job.result["ops"], ops_ = own_, list(own_)
+                job.result["reply"] += (" In your style." if mine["id"] == dna.CURRENT else f" In your style ({mine['name']}).") \
+                    + "".join(" " + w for w in why_not)
             kept_names: list[str] = []
             if bd.locked(SESSION.board):
                 try:
@@ -2690,14 +2731,11 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
                     return
             made_n = len(ops_)
             if mine:
-                # their style, on the board those ops make: what it asks not to have added taken out, then its
-                # captions, transitions, effect and borrowed grade put on; same turn, same Undo
-                own_, worn, why_not = dna.dress(mine, ops_, lambda o: bd.applied(SESSION.board, o, CATALOG["cat"], SESSION.proposals),
-                                                CATALOG["cat"], style.get("format") == "wide")
-                job.result["ops"], ops_ = own_, own_ + worn
-                made_n = len(own_)       # what her style put on is extra to the cut itself, like a recipe's dress
-                job.result["reply"] += (" In your style." if mine["id"] == dna.CURRENT else f" In your style ({mine['name']}).") \
-                    + "".join(" " + w for w in why_not)
+                # the style goes on after the locked scenes are back in: a shot a locked scene already
+                # shows was taken out of the new cut, so nothing of the style is put on it
+                there = {bd.key(e) for bt in (bd.applied(SESSION.board, ops_, CATALOG["cat"], SESSION.proposals) or {}).get("beats", [])
+                         for e in bt["shots"]} if kept_names else None
+                ops_ += [o for o in worn if there is None or o.get("op") != "set_shot" or o.get("shot") in there]
             elif caption_style:
                 ops_.append({"op": "overlay_style", **caption_style, "source": "defaults"})   # as last time
             if recipe:
@@ -4061,6 +4099,59 @@ def api_ops(req: OpsReq) -> dict:
         return _session()
 
 
+@app.get("/api/range")
+def api_range_read(a: float, b: float) -> dict:
+    """What lies under a stretch of the edit, read only: the shot pieces with
+    their source seconds, the scenes, words, graphics, sound and voice, which
+    of those scenes are locked, and the state of the edit this was read on.
+    Free; no model. What the chat is told about a selected stretch, for
+    anything else that needs to know what is at a time (a live assistant)."""
+    with LOCK:
+        if not SESSION.board:
+            raise HTTPException(409, "There's no video to select a stretch of yet.")
+        try:
+            over = timeline.under(SESSION.board, a, b)
+        except timeline.RangeError as e:
+            raise HTTPException(409, str(e)) from e
+        lk = set(bd.locked(SESSION.board))
+        return {**over, "version": _version(),
+                "locked": [{"id": x["id"], "title": x["title"], "holds": list(bd.lock_parts(SESSION.board, x["id"]))}
+                           for x in over["beats"] if x["id"] in lk],
+                "narration": [v for v in narration.assets(SESSION.board) if v["at"] < over["b"] and v["end"] > over["a"]]}
+
+
+class PreviewReq(BaseModel):
+    ops: list[dict]
+    ai: bool = False              # judge them as an AI's turn would be (it may not re-dress the whole video over a lock)
+    version: str | None = None    # the state they were written for; refused when the edit has moved on
+
+
+@app.post("/api/ops/preview")
+def api_ops_preview(req: PreviewReq) -> dict:
+    """What these ops would do, worked out on a copy: the same lines a turn
+    would show, what would be skipped and why, which locked scenes are in
+    the way, what would be left behind. Nothing is logged and nothing
+    changes; apply them with /api/ops (one undoable turn)."""
+    with LOCK:
+        if req.version is not None and req.version != _version()["rev"]:
+            raise HTTPException(409, "Your edit has changed since those changes were worked out, so they weren't tried. Work them out again.")
+        cat, was = CATALOG["cat"], SESSION.board
+        trial, skipped, hit = was, [], []
+        for k, op in enumerate(copy.deepcopy(req.ops)):
+            try:
+                trial, _ = bd.apply(trial, op, cat, SESSION.proposals, new_id=lambda k=k: f"preview{k}", whole_ok=not req.ai)
+            except bd.LockError as e:
+                skipped.append(str(e))
+                if e.scene not in hit:
+                    hit.append(e.scene)
+            except (bd.OpError, overlays.OverlayError) as e:
+                skipped.append(str(e))
+        lines = bd.describe(bd.diff(was, trial), was, trial, req.ops) if trial is not was else []
+        total = lambda b_: round(timeline.layout(b_)[-1]["seq_end"], 3) if b_ and timeline.layout(b_) else 0.0   # noqa: E731
+        return {"version": _version(), "lines": [{"kind": l["kind"], "text": l["text"]} for l in lines], "skipped": skipped,
+                "locked": hit, "seconds": [total(was), total(trial)], "changes": trial is not was and trial != was}
+
+
 class RangeReq(BaseModel):
     range: list[float]            # [from, to] in edit seconds
     version: str | None = None    # session.version.rev the stretch was dragged on
@@ -4068,6 +4159,7 @@ class RangeReq(BaseModel):
     # effect_amount, brightness, contrast, saturation, reverse, mirror, stabilize), `remove`, `caption`
     change: dict
     label: str | None = None
+    over_lock: bool = False       # her own yes to changing a scene she locked
 
 
 @app.post("/api/range")
@@ -4079,9 +4171,14 @@ def api_range(req: RangeReq) -> dict:
     with LOCK:
         over = _stretch_of(req.range, req.version)
         try:
-            ops = stretch.ops(SESSION.board, CATALOG["cat"], SESSION.proposals, over["a"], over["b"], req.change)
+            ops = stretch.ops(SESSION.board, CATALOG["cat"], SESSION.proposals, over["a"], over["b"], req.change,
+                              over_lock=req.over_lock)
         except timeline.RangeError as e:
             raise HTTPException(409, str(e)) from e
+        if not req.over_lock:
+            held = _stretch_locked(ops)
+            if held:
+                raise HTTPException(409, held)     # said before anything is cut: a half-applied stretch helps nobody
         was = SESSION.board
         turn = SESSION.add({"kind": "direct", "text": (req.label or f"You changed {stretch.name(over)}")[:160], "ops": ops},
                            CATALOG["cat"], _make_proposals)

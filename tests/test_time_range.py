@@ -363,6 +363,37 @@ def changing() -> None:
         check("control, an effect on the same held frame: it lands on the 2 s in the middle",
               len(lit) == 1 and abs(lit[0][0] - (held["seq_start"] + 0.5)) < 0.01 and abs(lit[0][1] - (held["seq_end"] - 0.5)) < 0.01, str(lit))
 
+        print("a stretch inside a scene she locked")
+        for t_ in list(s.turns):
+            if not t_.undone and t_.id > 2:
+                s.toggle(t_.id, cat, MK)
+        check("(back to the start)", s.board == start)
+        s.add({"kind": "direct", "text": "lock", "ops": [{"op": "lock_scene", "beat": "t1", "on": True}]}, cat, MK)
+        locked = copy.deepcopy(s.board)
+        n = len(s.turns)
+        e = refused(lambda: A.api_range(A.RangeReq(range=[14.0, 20.0], version=rev(), change={"speed": 2.0})))
+        check("Speed on it is refused before anything is cut, in a plain sentence naming the scene",
+              e is not None and e.status_code == 409 and "“Morning” is locked" in e.detail and "Unlock it under Scenes" in e.detail
+              and s.board == locked and len(s.turns) == n, e and e.detail)
+        e = refused(lambda: A.api_range(A.RangeReq(range=[30.0, 40.0], version=rev(), change={"effect": "glow"})))
+        check("a stretch that only runs into the locked scene is refused whole: no effect on the unlocked half either",
+              e is not None and "“Morning” is locked" in e.detail and s.board == locked, e and e.detail)
+        A.api_range(A.RangeReq(range=[40.0, 46.0], version=rev(), change={"speed": 2.0}))
+        check("control, a stretch of the unlocked scene after it: it lands, and the locked scene is as it was",
+              [x for x in shown(s.board) if x[3] != 1.0] == [(M0, 4.0, 10.0, 2.0, 40.0, 43.0)]
+              and [b for b in s.board["beats"] if b["id"] == "t1"] == [b for b in locked["beats"] if b["id"] == "t1"])
+        s.toggle(s.turns[-1].id, cat, MK)
+        oai.switch(True)
+        replies.append(answer({"speed": 0.5}, reply="Slowed it to half speed."))
+        A.api_chat(A.ChatReq(message="slow this down", ai_ok=0.05, range=[14.0, 20.0], version=rev()))
+        t = s.turns[-1]
+        check("asked by chat: nothing changes, and the reply is the lock, not the model's claim",
+              s.board == locked and not t.ops and "“Morning” is locked" in t.reply and "Slowed" not in t.reply, t.reply)
+        oai.switch(False)
+        A.api_range(A.RangeReq(range=[14.0, 20.0], version=rev(), change={"speed": 2.0}, over_lock=True))
+        check("with her own yes it lands, and the scene stays locked as she now has it",
+              [x for x in shown(s.board) if x[3] != 1.0] == [(H1, 14.0, 20.0, 2.0, 14.0, 17.0)] and bd.locked(s.board) == ["t1"])
+
         print("the model's answer, read")
         c = llm.stretch_change({**llm.STRETCH_KEEP})
         check("every field left alone: no change", c == {}, str(c))

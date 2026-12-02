@@ -163,9 +163,9 @@ class OpError(Exception):
 class LockError(OpError):
     """The op would have changed a scene the creator locked."""
 
-    def __init__(self, title: str) -> None:
-        super().__init__(locked_note(title))
-        self.scene = title
+    def __init__(self, title: str, part: str | None = None, whole: str | None = None) -> None:
+        super().__init__(locked_note(title, part, whole))
+        self.scene, self.part = title, part
 
 
 # --------------------------------------------------------------------------
@@ -178,14 +178,42 @@ class LockError(OpError):
 # check, a whole new Make -- has to leave it exactly as she left it, or she
 # has to re-check the whole video after every change and the tool reads as
 # random. So the lock is enforced here, where every op lands, not in each
-# feature: an op that would change a locked scene's shots, their order,
-# their trims, its name, its words on screen or its place among the other
-# locked scenes is refused and reported. What it does not hold: the look,
-# the music, a shot's volume, effect or colour -- dress, not the scene.
+# feature: an op that would change a locked scene is refused and reported.
+#
+# What a lock holds is the whole scene as she approved it, in the parts a
+# viewer would notice (LOCK_PARTS): its shots and cuts, her voice over it,
+# its sound, its colour, its words, its graphics, its effects and
+# transitions. That is the default (integration, 2026-11-30: "default to
+# preserving the complete approved creative result"); until then a lock held
+# only the shots and the words, and an every-shot effect, a colour match or a
+# new caption style went straight through it. A lock can be made narrower on
+# purpose (`lock_scene {keep: [...]}`: "only its shots and words").
+#
+# The look, the caption style, a borrowed style, one transition for every
+# cut and the music are one per video, so no op can change them for the
+# rest and leave a locked scene out. An AI's turn (a chat answer, its check
+# of its own edit) may not change them while a scene holds the part they
+# touch (WHOLE): it is refused and says why. The creator's own hand may --
+# picking a look or a song is her saying so for the whole video -- and so
+# may the turn that makes a new video, whose own dress goes on.
 # `over_lock` on an op is the creator's own yes to a hand edit ("this scene
 # is locked, change it anyway?"); it is recorded, so replay is exact.
 
+LOCK_PARTS = ("cuts", "voice", "sound", "colour", "type", "art", "motion")
+LOCK_NAMES = {"cuts": "its shots and cuts", "voice": "your voice over it", "sound": "its sound", "colour": "its colour",
+              "type": "its words", "art": "its graphics", "motion": "its effects and transitions"}
+# which part each field of a shot belongs to
 LOCK_ENTRY = ("id", "start", "end", "speed", "reverse", "freeze", "gap")
+ENTRY_PARTS = {"cuts": LOCK_ENTRY + ("rotate", "fill", "mirror", "aim", "backdrop", "stabilize"),
+               "sound": ("gain", "mute", "fade_in", "fade_out"),
+               "colour": ("brightness", "contrast", "saturation", "tone", "mood"),
+               "motion": ("effect", "effect_amount", "punch")}
+# whole-video ops, and the parts of a locked scene each would change
+WHOLE = {"set_look": ("colour", "type", "motion"), "overlay_style": ("type",), "apply_style": ("colour", "motion"),
+         "set_music": ("sound",), "set_transition": ("motion",), "set_mood": ("colour",)}
+WHOLE_NAMES = {"set_look": "the look", "overlay_style": "the caption style", "apply_style": "a borrowed style",
+               "set_music": "the music", "set_transition": "one transition for every cut",
+               "set_mood": "the mood of the whole video"}
 
 
 def locked(board: dict | None) -> list[str]:
@@ -200,43 +228,91 @@ def locked_keys(board: dict | None) -> set[str]:
     return {key(e) for bt in (board or {}).get("beats", []) if bt["id"] in lk for e in bt["shots"]}
 
 
-def _lock_sig(board: dict, bid: str):
-    """What the lock holds for one part: name, shots in order with their
-    trims and timing, and the words that hang off it."""
+def lock_parts(board: dict | None, bid: str) -> tuple[str, ...]:
+    """What the lock on one part holds: everything, unless she narrowed it."""
+    got = ((board or {}).get("lock_parts") or {}).get(bid)
+    return tuple(p for p in LOCK_PARTS if p in got) if got else LOCK_PARTS
+
+
+def _lock_sig(board: dict, bid: str) -> dict | None:
+    """What the lock holds for one part, by part: the name and shots in
+    order with their trims and timing; each shot's sound, colour and effect;
+    the words and graphics that hang off it; how its cuts are joined; the
+    sound taken off its shots and her voice over it, by where they sit in
+    the scene (not in the video: a scene that moves keeps what is over it)."""
     bt = next((x for x in board.get("beats", []) if x["id"] == bid), None)
     if bt is None:
         return None
     keys = {key(e) for e in bt["shots"]}
-    words = sorted(
-        (o.get("kind"), o.get("text"), o.get("sub") or "", o["anchor"].get("to"), o["anchor"].get("id"),
-         o.get("at"), o.get("dur"))
-        for o in board.get("overlays") or []
-        if (o["anchor"].get("to") == "beat" and o["anchor"].get("id") == bid)
-        or (o["anchor"].get("to") == "shot" and o["anchor"].get("id") in keys))
-    return (bt.get("title"), [(key(e),) + tuple(e.get(f) for f in LOCK_ENTRY) for e in bt["shots"]],
-            [tuple(str(x) for x in w) for w in words])
+    t0 = next((t for b_, i, t in _flat(board) if b_ is bt), 0.0)
+    t1 = t0 + sum(seq_dur(e) for e in bt["shots"])
+
+    def mine(o: dict) -> bool:
+        a = o.get("anchor") or {}
+        return (a.get("to") == "beat" and a.get("id") == bid) or (a.get("to") == "shot" and a.get("id") in keys)
+
+    def over(x: dict) -> bool:
+        return t0 - 1e-3 <= float(x.get("at") or 0.0) < t1 - 1e-3
+
+    def held(d: dict, drop: tuple = ()) -> list:
+        return sorted((k, repr(v)) for k, v in d.items() if k not in drop and v is not None)
+
+    snd = board.get("sound") or {}
+    sig: dict = {p: [(key(e),) + tuple(repr(e.get(f)) for f in fs) for e in bt["shots"]] for p, fs in ENTRY_PARTS.items()}
+    sig["cuts"] = [bt.get("title"), sig["cuts"]]
+    # the part's own lean of the look (moods.py) is its colour too; the whole video's lean is one
+    # per video, so it is held the way the look is (WHOLE), not here
+    sig["colour"] = [repr(bt.get("mood")), sig["colour"]]
+    words = [held(o, ("id", "unsure")) for o in board.get("overlays") or [] if mine(o)]
+    sig["type"] = sorted(words)
+    sig["art"] = sorted(held(g, ("id",)) for g in board.get("graphics") or [] if mine(g))
+    sig["motion"] = [sig["motion"], sorted((k, repr(v)) for k, v in (board.get("picture_joins") or {}).items() if k in keys)]
+    place = lambda x: [("at", round(float(x["at"]) - t0, 2))] + held(x, ("id", "at"))   # noqa: E731
+    sig["sound"] = [sig["sound"], sorted((k, repr(v)) for k, v in (board.get("joins") or {}).items() if k in keys),
+                    sorted(k for k in snd.get("off") or [] if k in keys),
+                    sorted(place(x) for x in snd.get("strips") or [] if x.get("role") != "voice" and (x.get("from") in keys or over(x)))]
+    sig["voice"] = sorted(place(x) for x in (snd.get("voice") or []) + [y for y in snd.get("strips") or [] if y.get("role") == "voice"]
+                          if over(x))
+    return sig
 
 
-def lock_broken(before: dict | None, after: dict | None) -> str | None:
-    """The title of a locked scene `after` no longer holds as `before` had
-    it (changed, gone, unlocked, or out of order among the locked), else None."""
+def lock_hurt(before: dict | None, after: dict | None) -> tuple[str, str | None] | None:
+    """(the title of a locked scene `after` no longer holds as `before` had
+    it, which part of it changed) -- changed, gone, unlocked, or out of order
+    among the locked -- else None."""
     ids = locked(before)
     if not ids:
         return None
     title = {bt["id"]: bt.get("title") or "that scene" for bt in before["beats"]}
     still = set((after or {}).get("locked") or [])
     for i in ids:
-        if after is None or i not in still or _lock_sig(before, i) != _lock_sig(after, i):
-            return title[i]
+        if after is None or i not in still:
+            return title[i], None
+        a, z = _lock_sig(before, i), _lock_sig(after, i)
+        if z is None:
+            return title[i], None
+        for p in lock_parts(before, i):
+            if a[p] != z[p]:
+                return title[i], p
     order = [bt["id"] for bt in after["beats"] if bt["id"] in ids]
     was = [bt["id"] for bt in before["beats"] if bt["id"] in ids]
     if order != was:
-        return title[next(i for i, j in zip(was, order) if i != j)]
+        return title[next(i for i, j in zip(was, order) if i != j)], None
     return None
 
 
-def locked_note(title: str) -> str:
-    return f"that scene is locked (“{title}” stays as you left it)"
+def lock_broken(before: dict | None, after: dict | None) -> str | None:
+    """The title of a locked scene `after` no longer holds as `before` had it, else None."""
+    hurt = lock_hurt(before, after)
+    return hurt[0] if hurt else None
+
+
+def locked_note(title: str, part: str | None = None, whole: str | None = None) -> str:
+    if whole:
+        # a whole-video change can't leave one scene out
+        return (f"that scene is locked (“{title}” stays as you left it, and {whole} is one for the whole video: "
+                "unlock it under Scenes, or lock only its shots and words)")
+    return f"that scene is locked (“{title}” stays as you left it{': ' + LOCK_NAMES[part] if part in LOCK_NAMES else ''})"
 
 
 # --------------------------------------------------------------------------
@@ -552,6 +628,8 @@ def _sound_op(b: dict, op: dict, kind: str, new_id) -> None:
                  "gain": round(max(0.0, min(AUDIO_GAIN_MAX, float(op.get("gain", 1.0)))), 3), "mute": False}
         if op.get("role"):
             strip["role"] = str(op["role"])
+        if op.get("source") in ("upload", "take", "talk"):
+            strip["source"] = op["source"]     # which way this voice came in (narration.py)
         snd["strips"].append(strip)
         return
     if kind == "extract_audio":
@@ -690,22 +768,126 @@ def _prune(board: dict) -> None:
 # apply
 # --------------------------------------------------------------------------
 
+# What moves when the picture gets longer or shorter (2026-11-30). Words and
+# graphics hang off a shot or a part, so they always move with it. A sound
+# strip, a recorded voice and the music sit at a place in the edit and stay
+# there (sarah, 2026-10-14: "unlinked, like CapCut") -- so after a trim, a
+# speed change or a cut earlier on, they are over a different picture. That
+# is never left unsaid (describe: "stayed where it was"). An op that carries
+# `ripple` asks for the other behaviour, CapCut's linkage: every strip and
+# voice rides with the shot it started over. The music never rides: moving
+# it would change what is heard under everything before the edit too.
+RIPPLE_OPS = ("drop_shot", "drop_beat", "drop_range", "trim", "set_shot", "set_pace", "add_shot", "move_shot",
+              "move_beat", "swap_shot", "duplicate_shot", "freeze_frame", "fill_gap", "open_with", "end_with")
+
+
+def _spans(board: dict | None) -> dict[str, tuple[float, float, float]]:
+    """entry key -> (edit start, edit end, speed)."""
+    return {key(b["shots"][i]): (t, t + seq_dur(b["shots"][i]), float(b["shots"][i].get("speed") or 1.0))
+            for b, i, t in _flat(board or {"beats": []})}
+
+
+def under_at(spans: dict[str, tuple[float, float, float]], at: float) -> str | None:
+    """The entry playing at edit second `at`."""
+    return next((k for k, (a, z, _) in spans.items() if a - 1e-6 <= at < z - 1e-6), None)
+
+
+def ride(before: dict | None, after: dict | None) -> dict | None:
+    """`after` with every sound strip and recorded voice moved to where the
+    shot it started over now plays: as far into that shot as it was (in the
+    shot's own seconds, so a speed change keeps it over the same moment). A
+    strip whose shot is gone stays where it is. Works on a copy."""
+    snd = (after or {}).get("sound") or {}
+    if not before or not (snd.get("strips") or snd.get("voice")):
+        return after
+    was, now = _spans(before), _spans(after)
+    out = copy.deepcopy(after)
+    for x in (out["sound"].get("strips") or []) + (out["sound"].get("voice") or []):
+        k = under_at(was, float(x["at"]))
+        if k is None or k not in now:
+            continue
+        a0, _z0, sp0 = was[k]
+        a1, _z1, sp1 = now[k]
+        x["at"] = round(max(0.0, a1 + (float(x["at"]) - a0) * sp0 / sp1), 3)
+    return out
+
+
+def left_behind(before: dict | None, after: dict | None) -> list[str]:
+    """What a change to the picture left where it was: the strips and voices
+    that are now over a different shot than before (by name), and the music
+    when the video got longer or shorter under it. Empty when nothing did."""
+    if not before or not after:
+        return []
+    was, now = _spans(before), _spans(after)
+    snd_b, snd_a = before.get("sound") or {}, after.get("sound") or {}
+    ids = {x["id"]: x for x in (snd_b.get("strips") or []) + (snd_b.get("voice") or [])}
+    moved: list[str] = []
+    for x in (snd_a.get("strips") or []) + (snd_a.get("voice") or []):
+        old = ids.get(x["id"])
+        if old is None or abs(float(old["at"]) - float(x["at"])) > 1e-3:
+            continue                      # new, or moved on purpose
+        k0, k1 = under_at(was, float(old["at"])), under_at(now, float(x["at"]))
+        if k0 is None or k0 not in now:
+            continue                      # the shot it was over is gone: nothing to stay with
+        off0, off1 = (float(old["at"]) - was[k0][0]) * was[k0][2], (float(x["at"]) - now[k0][0]) * now[k0][2]
+        if k0 != k1 or abs(off0 - off1) > FRAME:
+            moved.append("your voice" if "file" in x or x.get("role") == "voice" else "a sound strip")
+    total = lambda sp: max((z for _a, z, _s in sp.values()), default=0.0)   # noqa: E731
+    out: list[str] = []
+    if moved:
+        n_v, n_s = moved.count("your voice"), moved.count("a sound strip")
+        what = [f"your voice ({n_v} recordings)" if n_v > 1 else "your voice"] * bool(n_v) + \
+               [f"{n_s} sound strips" if n_s > 1 else "a sound strip"] * bool(n_s)
+        out.append(f"{ov.what_list(what)[:1].upper() + ov.what_list(what)[1:]} stayed where "
+                   f"{'it was' if len(moved) == 1 else 'they were'}, so the picture under {'it' if len(moved) == 1 else 'them'} is different now")
+    m0, m1 = before.get("music") or {}, after.get("music") or {}
+    if m1.get("track") and m0 == m1 and abs(total(now) - total(was)) > FRAME / 2:
+        out.append("The music stayed where it was, so cuts after the change may no longer land on its beat")
+    return out
+
+
+def whole_held(board: dict | None, op: dict) -> str | None:
+    """The title of a locked scene that holds a part this whole-video op
+    would change (the look, the caption style, a borrowed style, one
+    transition for every cut, the music), else None."""
+    kind = op.get("op")
+    if kind not in WHOLE or (kind in ("set_transition", "set_mood") and not op.get("all")):
+        return None
+    for bt in (board or {}).get("beats", []):
+        if bt["id"] in locked(board) and set(WHOLE[kind]) & set(lock_parts(board, bt["id"])):
+            return bt.get("title") or "that scene"
+    return None
+
+
 def apply(board: dict | None, op: dict, cat: Catalog, proposals: dict | None,
-          new_id: callable) -> tuple[dict | None, dict]:
+          new_id: callable, whole_ok: bool = True) -> tuple[dict | None, dict]:
     """Apply one op to a copy of `board`. Returns (board, op as recorded).
     An op that would change a locked scene raises LockError and changes
-    nothing, unless it carries the creator's own yes (`over_lock`)."""
+    nothing, unless it carries the creator's own yes (`over_lock`).
+    `whole_ok` False: the op comes from an AI's turn, so it may not change
+    what is one per video (the look, the caption style, the music) while a
+    locked scene holds that part. What is inside a locked scene is held
+    whoever asks."""
     out, rec = _apply(board, op, cat, proposals, new_id)
+    if op.get("ripple") and op.get("op") in RIPPLE_OPS and board is not None and out is not None:
+        out = ride(board, out)      # sound and voice ride with the shot they started over (asked for by the op)
     if board is not None and board.get("locked") and op.get("op") != "lock_scene":
         if not op.get("over_lock"):
             if op.get("op") == "move_beat" and op.get("beat") in locked(board):
                 raise LockError(_beat(board, op["beat"]).get("title") or "that scene")
-            hurt = lock_broken(board, out)
+            hurt = lock_hurt(board, out)
             if hurt is not None:
-                raise LockError(hurt)
-    if out is not None and "locked" in out:
+                raise LockError(*hurt)
+            held = None if whole_ok else whole_held(board, op)
+            if held is not None:
+                raise LockError(held, whole=WHOLE_NAMES[op["op"]])
+    if out is not None and ("locked" in out or "lock_parts" in out):
         # a lock goes with its part: cut or joined away by hand, it is gone too
         out["locked"] = locked(out)
+        parts = {i: v for i, v in (out.get("lock_parts") or {}).items() if i in out["locked"]}
+        out.pop("lock_parts", None)
+        if parts:
+            out["lock_parts"] = parts
         if not out["locked"]:
             del out["locked"]
     return out, rec
@@ -859,14 +1041,26 @@ def _apply(board: dict | None, op: dict, cat: Catalog, proposals: dict | None,
     if kind == "lock_scene":
         # Lock or unlock one part. The lock is board state, so it is undone
         # like any turn and survives a restart with the log.
+        # `keep`: the parts of it the lock holds (LOCK_PARTS); none given = all of
+        # it, the scene exactly as she approved it.
         beat = _beat(b, op.get("beat"))
         on = bool(op.get("on", True))
+        keep = op.get("keep")
+        if keep is not None and (not isinstance(keep, (list, tuple)) or not keep or any(p not in LOCK_PARTS for p in keep)):
+            raise OpError("a lock holds some of: " + ", ".join(LOCK_PARTS))
+        keep = tuple(p for p in LOCK_PARTS if p in (keep or LOCK_PARTS))
         now = [i for i in locked(b) if i != beat["id"]]
-        if on == (beat["id"] in locked(b)):
+        if on == (beat["id"] in locked(b)) and (not on or keep == lock_parts(b, beat["id"])):
             raise OpError("that scene is already locked" if on else "that scene isn't locked")
+        parts = {i: v for i, v in (b.get("lock_parts") or {}).items() if i != beat["id"]}
         if on:
             now.append(beat["id"])
+            if keep != LOCK_PARTS:
+                parts[beat["id"]] = list(keep)
         b["locked"] = [bt["id"] for bt in b["beats"] if bt["id"] in now]
+        b.pop("lock_parts", None)
+        if parts:
+            b["lock_parts"] = parts
         if not b["locked"]:
             del b["locked"]
         return b, op
@@ -1268,6 +1462,11 @@ def describe(d: dict, a: dict | None, b: dict | None, ops: list[dict] | None = N
             if o["op"] == "lock_scene" and bid in title and (bid in la) != (bid in lb):
                 lines.append({"kind": "locked", "beat": bid, "text": (
                     f"Locked “{title[bid]}”: later edits leave it as it is" if bid in lb else f"Unlocked “{title[bid]}”")})
+            elif o["op"] == "lock_scene" and bid in title and bid in lb and lock_parts(a, bid) != lock_parts(b, bid):
+                held = lock_parts(b, bid)
+                lines.append({"kind": "locked", "beat": bid, "text": (
+                    f"“{title[bid]}” is locked as a whole again" if held == LOCK_PARTS
+                    else f"“{title[bid]}” now holds only " + ov.what_list([LOCK_NAMES[p] for p in held]))})
             elif o["op"] == "split_beat" and o.get("id") in title and o["id"] not in {x["id"] for x in a["beats"]}:
                 at = [x["id"] for x in b["beats"]].index(o["id"])
                 src = b["beats"][at - 1]["title"] if at else "a scene"
@@ -1364,6 +1563,9 @@ def describe(d: dict, a: dict | None, b: dict | None, ops: list[dict] | None = N
     lines += transitions.describe(a, b)
     from . import graphics
     lines += graphics.describe(a, b)
+    if lines and not any(o.get("op") == "choose_option" for o in ops or []):
+        # a change to the picture that left sound where it was: said, never left to be found by ear
+        lines += [{"kind": "sound", "text": t} for t in left_behind(a, b)]
     if not lines:
         lines.append({"kind": "none", "text": "No change"})
     return lines
@@ -1533,18 +1735,23 @@ class Session:
                 proposals = make_proposals(t.direction)
             before = board
             recorded = []
-            refused = False
+            refused = made = False
+            met: set[str] = set()
             for k, op in enumerate(t.ops):
                 if refused:
                     recorded.append(op)     # the music, look and words of a video that wasn't made
                     continue
                 try:
-                    board, rec = apply(board, op, cat, proposals,
-                                       new_id=lambda k=k, t=t: f"n{t.id}{chr(97 + k)}")
+                    # an AI's turn may not re-dress the whole video over a locked scene; her own hand
+                    # may, and so may the rest of a turn that made a new video
+                    board, rec = apply(board, op, cat, proposals, new_id=lambda k=k, t=t: f"n{t.id}{chr(97 + k)}",
+                                       whole_ok=made or t.kind not in ("chat", "check"))
                     recorded.append(rec)
+                    made = made or op.get("op") == "choose_option"
                 except LockError as e:
-                    # one line however many ops met the lock ("Skipped: that scene is locked")
-                    if str(e) not in t.skipped:
+                    # one line per locked scene, however many ops met it ("Skipped: that scene is locked")
+                    if e.scene not in met:
+                        met.add(e.scene)
                         t.skipped.append(str(e))
                     recorded.append(op)
                     # a whole new video refused for a locked scene: nothing of that turn lands

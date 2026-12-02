@@ -1550,11 +1550,13 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   as `matched=`. The Adjust tab shows them as Colour of every shot · Mood,
   part by part · Match my clips · Look; a mood's light and punch overlap
   the sliders (the mood adds warmth, the part level, and levels that add
-  up), which is hers to prune. **A lock holds the cut, not the colour**
-  (`board.LOCK_ENTRY`: shots, order, trims, words): a match, a mood and
-  the sliders still land on a locked scene; a review note that would cut
-  into one is refused by the board and the note says the scene is locked
-  (`api_review_apply` reads `turn.skipped`). The Director's dialog
+  up), which is hers to prune. **A lock holds the colour too** (since the
+  integration below; as first merged it held only the cut): a match, a
+  part's or a shot's mood and the sliders are refused on a scene locked
+  whole and land on one narrowed to its shots and words; a review note
+  that would cut into or lean a locked scene is refused by the board and
+  the note says the scene is locked (`api_review_apply` reads
+  `turn.skipped`). The Director's dialog
   (`Director.tsx`) is gone: the studio's Story workspace
   (`StoryStudio.tsx`) is the same talk on the same endpoints, and the
   Scenes cards read "what it is for" from the Director's facts.
@@ -1672,6 +1674,64 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   previews of a change, echo cancellation. Not tried: the microphone in a
   real browser; the AI path beyond stand-in answers. The rules read
   English. `tests/test_review.py`; `design/eval/2026-11-30-review-*.jpg`.
+- **Integration, 2026-11-30** (branch `claude/integration-story-director`;
+  the full account, the test report and the commands are in
+  `design/specs/integration-2026-11-30.md`). The Director, Your style,
+  scenes and locks, a stretch of time, both voiceovers, the review pass and
+  Match my clips in one branch on top of `origin/main` c801d9a. What changed
+  in how things work, beyond merging:
+  - **A lock holds the whole scene** (`board.LOCK_PARTS`: cuts, voice,
+    sound, colour, type, art, motion; `_lock_sig` by part). Default = all of
+    it; `lock_scene {keep}` narrows it (the card's "Locked: all of it /
+    shots and words only"). An AI's turn (`kind` chat or check) may not
+    change what is one per video (look, caption style, borrowed style, one
+    transition for every cut, music: `board.WHOLE`) while a locked scene
+    holds that part; her own hand and a new Make may. A stretch of time
+    that would change a locked scene is refused before anything is cut
+    (`/api/range` 409, the chat's reply), with "Change it anyway"
+    (`over_lock`) beside the control.
+  - **What moves when the picture changes length.** Words and graphics
+    hang off a shot, so they move. Sound strips, recorded voice and the
+    music stay at their place in the edit (sarah, 2026-10-14) and every
+    turn that leaves one over a different picture says so
+    (`board.left_behind`, in the turn's own lines). An op carrying
+    `ripple: true` moves strips and voice with the shot they started over
+    (`board.ride`; the music never rides). Nothing sets `ripple` by default:
+    that is the owner's decision, still open.
+  - **Her voice as one list** (`web/backend/narration.py`,
+    `session.narration`): `add_voice` takes and `add_audio` voice strips
+    read as the same record (file, source seconds, place, scene, level;
+    `source` upload / take / talk). Both ops stay, so old projects replay.
+    A spoken answer approved for the video is copied to the project's
+    `narration/` folder; no board path leads into `director/`. The two
+    mixer rules (a recorded take ducks the music where she speaks at
+    `mic.VOICE_DUCK`; a voice strip ducks it for its whole length at
+    `bed.TALK_DUCK`) were left as they are: one rule is a decision.
+  - **An export is as long as its timeline, to the frame**
+    (`export._seek` rounds a segment's seek time down; it was rounding up
+    past the frame and losing one). An export is written in **one colour
+    description** (main's #71: BT.709 SDR, `export.ONE` / `colour_of`; this
+    branch's own version of that fix was dropped for it), and `media.load`
+    reads a file whose tags change part-way at its true length
+    (`-reinit_filter 0`).
+  - **A Make says done only once its turn is on the edit**
+    (`make.Job.landed`, stage `landing` until then).
+  - **Read-only tools** for anything that reasons about the edit live:
+    `GET /api/range?a=&b=` and `POST /api/ops/preview` (nothing logged).
+  - `design/eval/time_range_live.py` is the live-model check for a stretch
+    of time: a dry run unless `--spend`, which needs the owner's yes.
+  - **Main as of 2026-12-01 is merged in** (#63–#73: the studio and Story
+    workspace, moods, versions, the check of the rendered file, templates,
+    the story plan). Where the two met: a part's and a shot's mood are
+    colour a lock holds (`ENTRY_PARTS`, `_lock_sig`), and the whole video's
+    mood is one per video (`board.WHOLE`), so an AI's turn may not change
+    it while a scene holds its colour; `export._seek` is this branch's
+    (rounded down; main's `SEEK_BACK` fixed the same lost frame another
+    way); the export chain is match → her sliders → mood → fades → look,
+    then the one colour description.
+  Tests added: `test_narration`, `test_live_tools`, `test_media_tags`,
+  `test_export_frames`; `test_scene_lock`, `test_time_range`,
+  `test_director`, `test_story`, `test_restyle`, `test_make` extended.
 - **Scenes: the storyboard as the shared workspace** (`web/backend/
   scenes.py`, `board.SCENE_OPS`, `Scenes.tsx`; the Story Director plan's P0
   item 4, 2026-11-30). A **Timeline · Scenes** switch sits above the
@@ -1700,9 +1760,11 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   to the part or its shots: text, sub, moment, length), its place among
   the locked parts, or move it (`move_beat`) raises `LockError` and
   changes nothing; the turn reports it once ("Skipped: that scene is
-  locked (“…” stays as you left it)"). What the lock does **not** hold:
-  the look, music, a shot's volume / effect / colour, caption style (dress,
-  not the scene). `over_lock: true` on an op is her own yes and is
+  locked (“…” stays as you left it)"). **Since the integration of 2026-11-30 the lock
+  holds the whole scene** (see "Integration" below): its shots and cuts,
+  her voice over it, its sound, colour, words, graphics, effects and
+  transitions; `lock_scene {keep: ["cuts", "type"]}` is the old, narrower
+  lock, one click on the card. `over_lock: true` on an op is her own yes and is
   recorded, so replay is exact; `/api/ops` asks first (`locked_ask`: the
   scenes named, nothing landed, no turn) and the app shows "This scene is
   locked — Change it anyway?"; it stays locked afterwards as she leaves it.
