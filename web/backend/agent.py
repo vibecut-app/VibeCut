@@ -52,13 +52,15 @@ MIN_KEEP = {"short": 0.5, "tall": 1.2, "wide": 1.2}     # no shot left shorter [
 LONG = 1.3               # a shot held this many times the edit's median is a trim candidate [prior]
 TRIM_SHARE = 0.25        # a trim takes about this much off [prior]
 MIDDLE_MIN_S = 4.0       # a shot this long may lose its middle third (a jump cut) [prior]
+MAX_HOLD = {"short": 3.5}  # a short holds no moment longer (brief.SHORT_CAP_S) [prior]
+EXTEND_MAX = 1.15        # a change may make the video at most this much longer than the first cut [prior]
 REPLACE_MAX = 6          # Replace is tried on at most this many shots a round [prior]
 
 TOOLS = ("trim", "split", "delete", "move", "replace")
 SAYS = {"trim_out": "Trimming the end of shot {n}", "trim_in": "Trimming the start of shot {n}",
-        "middle": "Cutting the slow middle out of shot {n}", "delete": "Deleting shot {n}",
+        "middle": "Cutting the slow middle out of shot {n}", "extend": "Letting shot {n} run longer", "delete": "Deleting shot {n}",
         "move": "Moving shot {n} one later", "replace": "Replacing shot {n} with a better take"}
-TOOL_OF = {"trim_out": "trim", "trim_in": "trim", "middle": "split", "delete": "delete", "move": "move",
+TOOL_OF = {"trim_out": "trim", "trim_in": "trim", "extend": "trim", "middle": "split", "delete": "delete", "move": "move",
            "replace": "replace"}
 
 
@@ -145,6 +147,16 @@ def candidates(board: dict, clips: dict, cat, fmt: str, period: float | None,
                                                                           "to": round(e["end"] - cut, 3)}]})
                     trims.append({"move": "trim_in", "key": k, "ops": [{"op": "trim", "shot": k, "edge": "in",
                                                                          "to": round(e["start"] + cut, 3)}]})
+            try:
+                room = cat.get(e["id"]).end - e["end"] if cat is not None else 0.0
+            except Exception:  # noqa: BLE001
+                room = 0.0
+            grow = min(room, _round_to(TRIM_SHARE * d, step))
+            if grow >= (step or 0.3) - 1e-6 and d + grow <= MAX_HOLD.get(fmt, 1e9):
+                # an editor lets a shot breathe as often as they cut one short: a held
+                # moment after a quick run is what good vlogs do (the taste model's run_then_hold)
+                trims.append({"move": "extend", "key": k, "ops": [{"op": "trim", "shot": k, "edge": "out",
+                                                                    "to": round(e["end"] + grow, 3)}]})
             if d >= MIDDLE_MIN_S:
                 third = _round_to(d / 3, step)
                 a = round(e["start"] + third, 3)
@@ -254,6 +266,7 @@ def run(board: dict, clips: dict, cat, fmt: str, model, want_s: float = 0.0, per
     keep_min = MIN_KEEP.get(fmt, 1.2)
     total0 = bd._total(board)
     floor = 0.0 if fmt == "short" or not want_s else min(total0 - 0.5, 0.9 * want_s)
+    ceiling = EXTEND_MAX * max(total0, want_s if fmt != "short" else 0.0)
 
     def read(b: dict) -> tuple[dict, float]:
         d = ds.from_board(b, clips, cat, fmt, track=track)
@@ -277,7 +290,7 @@ def run(board: dict, clips: dict, cat, fmt: str, model, want_s: float = 0.0, per
             if got is None:
                 continue
             b, rec = got
-            if _words(b) < words or bd._total(b) < floor - 1e-3:
+            if _words(b) < words or bd._total(b) < floor - 1e-3 or bd._total(b) > ceiling + 1e-3:
                 continue
             if any(it["kind"] == "shot" and it["seq_end"] - it["seq_start"] < keep_min - 1e-3
                    for it in timeline.layout(b) if it["key"] in {r.get("shot") for r in rec} | {c["key"]}):

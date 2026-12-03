@@ -2779,7 +2779,8 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
                 pace_ = make.pace_of(fp_)
                 pr_.brief = {**pr_.brief,
                              "style": {**(pr_.brief.get("style") or {}), "pace": pace_,
-                                       "seconds": round(job.result["plan"].duration, 1)},
+                                       # as it landed: the editor pass may have made it a little longer or shorter
+                                       "seconds": round(bd._total(SESSION.board) if SESSION.board else job.result["plan"].duration, 1)},
                              "tempo": f"{tempo.NAMES[pace_]}: about {fp_['median_s']:.1f} s a shot, "
                                       + ("from your reels." if fp_.get("refs_used") else "the way a short is cut." if fp_["median_s"] < 1.3 else "the way a vlog breathes.")}
             if PROJECT["p"] is not None:

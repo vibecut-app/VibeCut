@@ -104,7 +104,8 @@ def _edit_steps(now: dict, turn: bd.Turn | None, ed: dict, cat, proposals) -> tu
                     "at": round(at, 3)})
         now = _apply(now, list(enumerate(ops[a:z], a)), turn.id, cat, proposals) if turn is not None else now
         used = z
-        why = (m.get("why") or "").rstrip(".")
+        # the model's own words for what it gained, without its numbers: "held shots land after a quick run"
+        why = (m.get("why") or "").split(" (")[0].rstrip(".")
         out.append({**tool, "kind": "tool", "phase": "done", "score": m["score"], "board": now,
                     "say": f"Better: {why[0].lower() + why[1:]}" if why else "That reads better",
                     "shot": m["key"] if any(x["key"] == m["key"] for x in timeline.layout(now)) else None,

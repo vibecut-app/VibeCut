@@ -135,12 +135,12 @@ def main() -> int:
     r2 = agent.run(board, clips, cat, "tall", Holds(1.0), want)
     b2 = bd.applied(board, r2["ops"], cat, None)
     check("a model against long holds trims or cuts the long shots it may touch", held(b2) < held(board) - 0.5
-          and all(m["tool"] in ("trim", "split", "delete") for m in r2["moves"]),
+          and all(m["move"] in ("trim_out", "trim_in", "middle", "delete") for m in r2["moves"]),
           f"{held(board):.1f} -> {held(b2):.1f} s past 3 s, {[m['say'] for m in r2['moves']]}")
     r3 = agent.run(board, clips, cat, "tall", Holds(-1.0), want)
     b3 = bd.applied(board, r3["ops"], cat, None)
     check("…the same model the other way round never trims a long hold", held(b3) >= held(board) - 1e-3
-          and not any(m["tool"] in ("trim", "split") for m in r3["moves"]), str([m["say"] for m in r3["moves"]]))
+          and not any(m["move"] in ("trim_out", "trim_in", "middle") for m in r3["moves"]), str([m["say"] for m in r3["moves"]]))
     flat = tp.only(model, {})
     r4 = agent.run(board, clips, cat, "tall", flat, want)
     check("a model with no opinion changes nothing", not r4["ops"] and not r4["moves"], agent.reply(r4))
