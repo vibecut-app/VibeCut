@@ -78,14 +78,56 @@ def _start(board: dict, key: str | None) -> float:
     return 0.0
 
 
+def _edit_steps(now: dict, turn: bd.Turn | None, ed: dict, cat, proposals) -> tuple[dict, list[dict]]:
+    """The editor pass (agent.py) as an editor working: it watches the cut
+    back, then each change it kept twice over -- the tool picked up and the
+    shot it acts on (`phase` aim, the board before), then the board after
+    with the score it gained -- and how it stopped. `score` is the taste
+    model's reading at that moment, `base` the first cut's."""
+    out: list[dict] = []
+    base = ed.get("start")
+    out.append({"kind": "check", "say": "Watching the cut back and scoring it with the taste model",
+                "board": now, "score": base, "base": base, "at": 0.0})
+    ops = turn.ops if turn is not None else []
+    used = 0
+    for m in ed.get("moves") or []:
+        a, z = m["ops"]
+        it = next((x for x in timeline.layout(now) if x["key"] == m["key"]), None)
+        at = it["seq_start"] if it else 0.0
+        first = ops[a] if a < len(ops) else {}
+        if it and m["move"] == "trim_out":
+            at = it["seq_start"] + max(0.0, float(first.get("to", it["src_end"])) - it["src_start"])
+        elif it and m["move"] == "middle":
+            at = it["seq_start"] + max(0.0, float(first.get("at", it["src_start"])) - it["src_start"])
+        tool = {"move": m["move"], "tool": m["tool"], "key": m["key"], "score": m["before"], "base": base}
+        out.append({**tool, "kind": "tool", "phase": "aim", "say": m["say"], "board": now, "shot": m["key"],
+                    "at": round(at, 3)})
+        now = _apply(now, list(enumerate(ops[a:z], a)), turn.id, cat, proposals) if turn is not None else now
+        used = z
+        why = (m.get("why") or "").rstrip(".")
+        out.append({**tool, "kind": "tool", "phase": "done", "score": m["score"], "board": now,
+                    "say": f"Better: {why[0].lower() + why[1:]}" if why else "That reads better",
+                    "shot": m["key"] if any(x["key"] == m["key"] for x in timeline.layout(now)) else None,
+                    "at": round(at, 3)})
+    if turn is not None and used < len(ops):
+        now = _apply(now, list(enumerate(ops[used:], used)), turn.id, cat, proposals)   # the music's dips, moved with the shots
+    n = len(ed.get("moves") or [])
+    tried = ed.get("tried", 0)
+    said = (f"Tried {tried} changes and kept {n}. Nothing else made it read better" if n
+            else f"Tried {tried} changes. None made it read better, so the cut stays as made")
+    out.append({"kind": "check", "say": said, "board": now, "score": ed.get("score"), "base": base, "at": 0.0})
+    return now, out
+
+
 def steps(make: bd.Turn, later: list[bd.Turn], cat, proposals=None, raw: dict | None = None,
-          clips: int = 0, names: dict | None = None) -> list[dict]:
+          clips: int = 0, names: dict | None = None, edit: dict | None = None) -> list[dict]:
     """The moves, in order. Each: kind (what the editor shows), say (the one
     line), board, and where to look: `reveal` (the first n shots of a board
     being laid), `shot` / `overlay` / `join` to pick, `at` for the playhead.
     `raw`: shot id → the window picked before the music cut it to the beat.
-    `names`: {"track": its title, "look": its name}. [] when the turn isn't a
-    Make with its board (nothing to play back)."""
+    `names`: {"track": its title, "look": its name}. `edit`: the editor
+    pass's record (agent.run, with its "turn" and "make_turn"). [] when the
+    turn isn't a Make with its board (nothing to play back)."""
     ops = make.ops or []
     if not ops or ops[0].get("op") != "choose_option" or not ops[0].get("snapshot"):
         return []
@@ -245,8 +287,15 @@ def steps(make: bd.Turn, later: list[bd.Turn], cat, proposals=None, raw: dict | 
     if groups["other"]:
         now = _apply(now, groups["other"], make.id, cat, proposals)
         out.append({"kind": "other", "say": "Finishing touches", "board": now})
+    if edit and edit.get("make_turn") == make.id and edit.get("turn") is None:
+        now, more = _edit_steps(now, None, edit, cat, proposals)        # watched back, nothing kept
+        out += more
     for t in later:
         if t.undone or not t.ops:
+            continue
+        if edit and t.id == edit.get("turn"):
+            now, more = _edit_steps(now, t, edit, cat, proposals)
+            out += more
             continue
         now = _apply(now, list(enumerate(t.ops)), t.id, cat, proposals)
         said = "Checking its own edit" if t.kind == "check" else LATER.get(t.text, t.text)
