@@ -36,12 +36,14 @@ behind it. Music never comes from a platform library (CLAUDE.md).
 from __future__ import annotations
 
 import copy
+import os
 import threading
 import time
 
 import numpy as np
 
 from cutgrammar import ccmixter as ccm
+from cutgrammar import songlibrary
 from cutgrammar import music as mu
 from cutgrammar import openverse as ov
 from cutgrammar import songpack
@@ -97,6 +99,8 @@ def fingerprint(board: dict, cat, pace: str | None) -> dict:
 
 
 ONLINE = "the free catalogues (Openverse and ccMixter, credited)"
+LIBRARY = "VibeCut's song library (FreePD, Free Music Archive, Tanner Helland; credited)"
+BOTH = "VibeCut's song library and the free catalogues (credited)"
 PACK = "VibeCut's own songs"
 
 
@@ -121,9 +125,22 @@ def candidates(pace: str, own: list[mu.Track] | None, progress=None) -> tuple[li
     if own:
         return list(own), "your music folder"
     pool = online(pace, progress)
-    if pool:
-        return pool, ONLINE
+    lib = library(pace, progress)
+    if pool and lib:
+        return pool + lib, BOTH
+    if pool or lib:
+        return pool or lib, ONLINE if pool else LIBRARY
     return fallback(pace, progress), PACK
+
+
+def library(pace: str, progress=None) -> list[mu.Track]:
+    """The library's songs for this pace already on this computer
+    (songlibrary.py). Never downloads inside a Make: songlibrary.warm does
+    that in the background from the first start, so a Make waits on nothing."""
+    try:
+        return songlibrary.LibrarySource(pace, progress=progress, fetch_missing=False).list()
+    except Exception:  # noqa: BLE001 -- an unreadable cache is an empty one
+        return []
 
 
 def fallback(pace: str | None, progress=None) -> list[mu.Track]:
@@ -144,6 +161,8 @@ def prefetch(pace: str | None, others: bool = True) -> None:
     requests, not three at once. Fire and forget; one at a time per pace;
     nothing is chosen here."""
     pace = pace if pace in MOODS else "balanced"
+    if os.environ.get("VIBECUT_BED", "1") != "0":
+        songlibrary.warm(pace)       # the library's songs, this pace first (one run at a time)
     order = [pace] + [p for p in MOODS if p != pace] if others else [pace]
     with _warm_lock:
         todo = [p for p in order if p not in _warming]
