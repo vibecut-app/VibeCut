@@ -106,6 +106,19 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   download stalled on YouTube and failed on Bilibili), and
   `taste.collect --only tutorials --ids T001,T006` re-reads chosen ones.
   `tests/test_tutorial.py`.
+  **A network that keeps learning** (sarah 2026-12-03, "Build"; `taste/
+  net.py`, `eye.py`, `review.py`, `nightly.py`; README section of that
+  name): a pretrained eye (SigLIP 2 on her Mac, numbers per shot only)
+  under a small judge trained by gradient descent on pairs (broken, likes,
+  ordinary, small, her review marks ×3, her card picks, VibeCut's own
+  edits), knobs in `taste/net-settings.json`, each round scored on unseen
+  creators against today's model in `taste/rounds/`. The collector
+  searches YouTube itself and lists each creator's weakest vlog; a launchd
+  job runs it all nightly; her Good / Not good on its top picks is
+  Profile › Teach the taste model (`#/taste-review`). The taste work may
+  use PyTorch (her decision, 2026-12-03); the app stays numpy. Make
+  doesn't use the network yet. Anything paid (Claude as a teacher) waits
+  for her yes on a price sheet. `tests/test_taste_net.py`.
 - `web/` — the app (FastAPI + Vite/React). Built at the user's explicit
   request despite the "no web UI" non-goal below; scope is deliberately one
   path: **Projects → Footage → (style questions) → Story → Export**, the rough trim automatic

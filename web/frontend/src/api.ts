@@ -138,6 +138,17 @@ export type NamedStyle = {
   id: string; name: string; line: string; traits: number; kind: 'current' | 'named'
   dress: { look: string | null; music: boolean | null }; limits: StyleLimits; groups: Record<string, string[]>
 }
+// Teach the taste model (taste/review.py): the network's highest rated vlogs, for her to mark
+export type TasteReviewItem = {
+  id: string; group: 'long' | 'short' | string; title: string; creator: string
+  url: string | null; thumb: string | null; score: number; rank: number; of: number
+  why: 'top' | 'unsure'; set_says: string; judge: string; round: number | null
+}
+export type TasteReviewPage = {
+  items: TasteReviewItem[]; marked: number; built: string | null
+  agreement: Record<string, { net: number | null; pairs: number | null; round: number; date: string } | null>
+}
+
 export type StylePage = {
   groups: { id: string; name: string; traits: StyleTrait[] }[]
   refused: { id: string; group: string | null; text: string; line: string; back: boolean }[]
@@ -316,6 +327,10 @@ export const api = {
   make: (picks: { format: string; look: string; music?: boolean; vibe?: string | null; dna?: string | null; ai_ok?: number | null }) => j<MakeJob>(post('/api/make', picks)),
   // Your style (dna.py)
   style: () => j<StylePage>(fetch('/api/dna')),
+  // Teach the taste model (taste_review_api.py): free, nothing leaves the computer
+  tasteReview: () => j<TasteReviewPage>(fetch('/api/taste/review')),
+  tasteMark: (id: string, mark: 'good' | 'not' | 'skip') => j<TasteReviewPage>(sendAs('POST', '/api/taste/review/mark', { id, mark })),
+  tasteReviewBuild: () => j<TasteReviewPage>(sendAs('POST', '/api/taste/review/build', {})),
   styleTrait: (body: { id: string; verdict?: 'approved' | 'rejected' | 'clear'; scope?: 'always' | 'video'; strength?: number }) =>
     j<StylePage>(post('/api/dna/trait', body)),
   styleSave: (name: string) => j<StylePage & { saved: string; replaced: boolean }>(post('/api/dna/styles', { name })),
