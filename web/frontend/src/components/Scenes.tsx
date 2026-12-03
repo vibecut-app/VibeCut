@@ -47,7 +47,7 @@ export function Scenes({ board, height, onSeek, onRun }: {
     <section className="flex min-h-0 shrink-0 flex-col font-sans" style={{ height }} aria-label="Scenes">
       <header className="flex shrink-0 items-baseline gap-3 px-4 pb-1 pt-2.5 text-[12px] text-muted">
         <span className="text-zinc-300">{cards.length} scene{cards.length === 1 ? '' : 's'} · {mmss(total)}</span>
-        {locked > 0 && <span className="inline-flex items-center gap-1"><Lock on size={12} />{locked} locked: Make, chat and the sliders leave {locked === 1 ? 'it' : 'them'} as {locked === 1 ? 'it is' : 'they are'}</span>}
+        {locked > 0 && <span className="inline-flex items-center gap-1"><Lock on size={12} />{locked} locked: Make, chat and the sliders leave {locked === 1 ? 'it' : 'them'} as {locked === 1 ? 'it is' : 'they are'}, sound and colour included</span>}
         {board.story && <span className="min-w-0 truncate" title={board.story}>You said: “{board.story}”</span>}
         <span className="ml-auto shrink-0">Click a scene to go there · drag to reorder · lock one when it’s right</span>
       </header>
@@ -123,13 +123,30 @@ function Card({ c, n, now, naming, onName, onSeek, onRun }: {
               onDoubleClick={(e) => { e.stopPropagation(); onName(true) }}>{c.title}</h3>
         )}
         <button type="button" aria-pressed={c.locked}
-                title={c.locked ? 'Locked: Make, chat, Length, Smoother cuts and a new song leave this scene as it is. Click to unlock.'
-                  : 'Lock this scene: later edits that aren’t your own hand leave its shots, order, trims and words as they are'}
+                title={c.locked ? (c.holds === 'all' || !c.holds
+                  ? 'Locked, all of it: its shots, your voice, its sound, colour, words, graphics and effects stay as they are. Make, chat, Length, Smoother cuts and an effect or colour for every shot leave it alone, and the AI can’t change the look, the caption style or the music while it is locked. Click to unlock.'
+                  : 'Locked: only its shots and words. Its colour, effects and sound can still change with the rest of the video. Click to unlock.')
+                  : 'Lock this scene: later edits that aren’t your own hand leave it exactly as it is now'}
                 onClick={(e) => { e.stopPropagation(); onRun([{ op: 'lock_scene', beat: c.id, on: !c.locked }], `You ${c.locked ? 'unlocked' : 'locked'} “${c.title}”`) }}
                 className={cx('grid size-6 shrink-0 place-items-center rounded-md', c.locked ? 'bg-accent/15 text-accent' : 'text-muted hover:bg-raised hover:text-zinc-100')}>
           <Lock on={c.locked} />
         </button>
       </div>
+      {c.locked && (
+        // what the lock holds, said on the card; one click narrows it or widens it again
+        <button type="button" onClick={(e) => {
+                  e.stopPropagation()
+                  const all = c.holds === 'all' || !c.holds
+                  onRun([{ op: 'lock_scene', beat: c.id, on: true, ...(all ? { keep: ['cuts', 'type'] } : {}) }],
+                    all ? `“${c.title}” now keeps only its shots and words locked` : `“${c.title}” is locked as a whole again`)
+                }}
+                title={c.holds === 'all' || !c.holds
+                  ? 'Everything in this scene is held. Click to hold only its shots and words, so colour, effects and sound can change with the rest of the video.'
+                  : 'Only its shots and words are held. Click to hold everything in it again.'}
+                className="-mt-0.5 self-start rounded px-1 text-left text-[10.5px] leading-tight text-muted hover:bg-raised hover:text-zinc-100">
+          {c.holds === 'all' || !c.holds ? 'Locked: all of it' : 'Locked: shots and words only'}
+        </button>
+      )}
 
       <div className="flex items-center gap-1 whitespace-nowrap text-[11px] tabular-nums text-muted">
         <span title="Where it starts in the video">{mmss(c.start)}</span><span aria-hidden>·</span>

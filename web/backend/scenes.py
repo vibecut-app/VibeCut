@@ -157,6 +157,9 @@ def cards(board: dict | None, cat, scs: list[dict] | None = None, facts: list[di
             "lines": [o["text"].strip() for o in on_screen[:LINES_MAX]], "more_lines": max(0, len(on_screen) - LINES_MAX),
             "voice": bool(voice), "purpose": purpose(clips, facts, scs),
             "locked": bt["id"] in lk,
+            # what the lock holds: "all" (the scene as she approved it), or the parts she narrowed it to
+            "holds": (None if bt["id"] not in lk else "all" if bd.lock_parts(board, bt["id"]) == bd.LOCK_PARTS
+                      else list(bd.lock_parts(board, bt["id"]))),
         })
         t = z
     return out

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { HowItsCut } from './HowItsCut'
 import { api } from '../api'
 import { applyAll, learnRef } from '../borrow'
 import { fromDataTransfer } from '../drop'
@@ -198,6 +199,7 @@ function Card({ card, onBack, onApplied, onReload }: { card: RefCard; onBack: ()
           )}
         </Trait>)}
       </ul>
+      <HowItsCut rid={ref.rid} onApplied={onApplied} />
       {error && <Notice tone="bad">{error}</Notice>}
       <div className="flex flex-wrap items-center gap-3 border-t border-line pt-3">
         <p className="min-w-0 flex-1 text-[11px] text-muted">One change in your edit history — Undo takes all of it back. Transitions and bars show as you play; the grade appears in the export.</p>

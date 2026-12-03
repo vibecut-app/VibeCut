@@ -162,8 +162,16 @@ def load(path: str, verbose: bool = False, limit_s: float | None = None) -> Medi
     # The grid starts at the file's zero, not at the first picture: a picture
     # that starts a frame after the sound (concat's audio priming) is held
     # over that frame, as before, so cuts and sound stay lined up.
+    # One grid for the whole file (`-reinit_filter 0`): a file joined from
+    # shots that don't share a colour description or a size (an export whose
+    # clips came from different cameras, a reel stitched in an app) changes
+    # its frame properties at a cut. ffmpeg then rebuilds the filter chain,
+    # and the new grid starts at zero again: it held the first frame after
+    # the change all the way back to the start, so a 360-frame export read
+    # as 479 and every cut after the change sat 4 s late. Kept, the chain
+    # converts each frame by its own description and size, as before.
     raw = _run([
-        "ffmpeg", "-v", "error", "-i", path, *head,
+        "ffmpeg", "-v", "error", "-reinit_filter", "0", "-i", path, *head,
         "-f", "rawvideo", "-pix_fmt", "rgb24",
         "-vf", f"fps={_rate(v) or f'{fps:.6f}'}:start_time=0,scale={FRAME_W}:{FRAME_H}",
         "-fps_mode", "passthrough",
@@ -414,7 +422,18 @@ def to_sdr(images: np.ndarray, meta: dict) -> np.ndarray:
         return images
     if images.ndim == 4 and len(images) > 16:   # a clip's worth of float32 is too much at once
         return np.concatenate([to_sdr(images[i:i + 16], meta) for i in range(0, len(images), 16)])
-    e = images.astype(np.float32) / 255.0
+    return np.clip(sdr_signal(images.astype(np.float32) / 255.0, meta) * 255.0 + 0.5, 0, 255).astype(np.uint8)
+
+
+def sdr_signal(e: np.ndarray, meta: dict) -> np.ndarray:
+    """The same mapping on the signal itself: HDR-coded (..., 3) RGB in 0..1
+    -> SDR (sRGB-coded) RGB in 0..1. `to_sdr` is this, rounded to 8 bits; the
+    export builds its 3D table from it (export.sdr_lut), so a shot tone-mapped
+    in a video is the picture its thumbnail showed."""
+    kind = HDR_TRANSFERS.get(meta.get("transfer") or "")
+    if kind is None:
+        return e
+    e = np.asarray(e, dtype=np.float32)
     if kind == "hlg":
         # Inverse OETF to scene light, then the BT.2100 OOTF for a 1000-nit display.
         scene = np.where(e <= 0.5, e * e / 3.0,
@@ -437,8 +456,7 @@ def to_sdr(images: np.ndarray, meta: dict) -> np.ndarray:
     x, w = (peak - knee) / (1 - knee), (top - knee) / (1 - knee)
     rolled = knee + (1 - knee) * x * (1 + x / (w * w)) / (1 + x)
     lin = lin * np.where(peak > knee, rolled / np.maximum(peak, 1e-6), 1.0)
-    srgb = np.where(lin <= 0.0031308, 12.92 * lin, 1.055 * np.power(np.clip(lin, 0, 1), 1 / 2.4) - 0.055)
-    return np.clip(srgb * 255.0 + 0.5, 0, 255).astype(np.uint8)
+    return np.where(lin <= 0.0031308, 12.92 * lin, 1.055 * np.power(np.clip(lin, 0, 1), 1 / 2.4) - 0.055)
 
 
 def loudness_lufs(path: str) -> float | None:

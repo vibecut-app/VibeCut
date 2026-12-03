@@ -249,10 +249,16 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   `design/eval/2026-11-30-studio-*.jpg` (synthetic clips). Not built from
   the brief, each said in `design/specs/story-director.md` part three: a
   conversation that adapts (needs a model; decision 5), real-time voice
-  (decision 8), reordering / renaming / replacing footage in the proposal
-  (the lockable Scenes storyboard is on `claude/lucid-chaplygin-c76e13`),
-  the Style mode's reference frames and previews on her own footage, a
-  redesigned Review, a narrow layout. Not tried on real footage or with a
+  (decision 8), reordering or replacing footage *before* the first cut (Make
+  cuts the day in order), the Style mode's reference frames and previews on
+  her own footage, a redesigned Review, a narrow layout. **With the lockable
+  Scenes storyboard and the time-range selection** (merged the same day, the
+  user: "Merge them here"): once there is a cut, "Story so
+  far" shows it first as "The cut you have" (`Scenes.tsx`: drag to reorder,
+  rename, lock), above the cards "For the next cut"; Edit has the Timeline |
+  Scenes tabs and the stretch of time on the timeline's top. In a Make, a
+  locked scene is carried over (`scenes.carry`) before the creator's style
+  is put on (`dna.dress`). Not tried on real footage or with a
   real microphone (the Browser pane blocks it).
 - **Your style** (the brief's "Creative DNA", `design/specs/story-director.md`
   plan item 3; 2026-11-30; `web/backend/dna.py`, `dna_api.py`, `/api/dna`,
@@ -1222,6 +1228,52 @@ The promise to a user is therefore *not* "this will be beautiful." It is
 - HDR (HLG/PQ) footage: thumbnails and samples are tone-mapped to SDR in
   `media.to_sdr` so they look like the phone showed them; measurement frames
   are untouched. `tests/test_hdr.py`.
+- **One colour description per export** (2026-11-30; `export.ONE`,
+  `colour_of`, `hdr_as_filmed`, `sdr_lut`; `tests/test_export_colour.py`).
+  The export converted no colour: each shot kept its clip's matrix and range
+  through the stream-copy join. Measured on one picture encoded five ways
+  (BT.709, BT.601, untagged HD, full range, untagged SD): the file changed
+  description at the cuts and its header named the first shot's; the same
+  patch came out up to 50 (of 255) apart from shot to shot as ffmpeg reads
+  it (its decoder carries the last description into an untagged shot), 27
+  read by the header alone, 21 in Chromium (which follows the frames; its
+  miss was the untagged SD clip, BT.601 in the preview and BT.709 once
+  scaled to 1080p). With captions on (one more encode, tagged as its first
+  shot) it was worse: an SDR shot after an HLG one played as HLG, about 40
+  off, and the caption layer vanished after the first cut where the
+  description changed. **Now** every shot is brought to BT.709, limited
+  range, 8-bit 4:2:0 as it is scaled (the conversion rides on the first
+  scale, no extra pass), held again after the effects, and every segment,
+  gap, dissolve run and the final encode carry the same four tags: within 2
+  of the picture in every shot, read frame by frame or by the header.
+  **A clip that doesn't say** is read as the preview read it, since
+  converting it changes its pixels: Chromium on this Mac, read back from a
+  canvas at 25 sizes, takes it as BT.709 from 720 wide or 576 high as stored
+  and BT.601 below, limited range (`UNTAGGED_709`; ffmpeg's own default is
+  BT.601 at every size). The true thresholds lie somewhere in 660–720 wide
+  and 500–576 high; Safari wasn't measured. **HDR**: all 119 real clips on
+  this Mac are iPhone HLG, so this is the common case. An edit whose every
+  shot is the same HDR is left exactly as it was (`hdr_as_filmed`): HLG on
+  every frame, 8-bit H.264, the look's table applied to HLG-coded pixels.
+  Whether an HDR shoot should come out SDR is the creator's decision and
+  wasn't made here. An HDR shot among SDR ones can't keep its own
+  description, so it goes through the thumbnails' tone map
+  (`media.sdr_signal`, the float core of `to_sdr`, as a 65-point table
+  applied in 10 bits; on a real 4K frame within 1.4 on average of `to_sdr`
+  of that frame) and the export notes "N shots filmed in HDR are shown in
+  standard range…"; those shots take about twice as long to render. Also:
+  `stable.py`'s numpy path wrote untagged BT.601 files at any size (a
+  steadied HD shot was about 20 off in the browser, preview and export, and
+  an HLG one lost its HLG); it now writes its clip's own description (cache
+  key `numpy2`). Captions take the file's matrix. Not done: primaries and
+  gamma between SDR standards aren't converted (a BT.601 clip is tagged with
+  BT.709's; a few units at most, not measured); a 10-bit SDR clip is 8-bit
+  before the grade, not after; Chromium shows a pure HLG clip darker than
+  `to_sdr` does (mid-grey 99 against 137), so in a mixed edit the mapped
+  shot matches its thumbnail, not the player. Two older tests read their
+  files through ffmpeg's quick conversions, which shift with the tags; they
+  now read properly (`test_export.py`, `test_clip_tools.py`; both pass on
+  the old export too).
 
 - **The vlog grammar** (`web/backend/vlog.py`; 2026-10-19, after the creator
   watched a made video: "the cut is too random, not those pretty vlogs on
@@ -1510,11 +1562,13 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   as `matched=`. The Adjust tab shows them as Colour of every shot · Mood,
   part by part · Match my clips · Look; a mood's light and punch overlap
   the sliders (the mood adds warmth, the part level, and levels that add
-  up), which is hers to prune. **A lock holds the cut, not the colour**
-  (`board.LOCK_ENTRY`: shots, order, trims, words): a match, a mood and
-  the sliders still land on a locked scene; a review note that would cut
-  into one is refused by the board and the note says the scene is locked
-  (`api_review_apply` reads `turn.skipped`). The Director's dialog
+  up), which is hers to prune. **A lock holds the colour too** (since the
+  integration below; as first merged it held only the cut): a match, a
+  part's or a shot's mood and the sliders are refused on a scene locked
+  whole and land on one narrowed to its shots and words; a review note
+  that would cut into or lean a locked scene is refused by the board and
+  the note says the scene is locked (`api_review_apply` reads
+  `turn.skipped`). The Director's dialog
   (`Director.tsx`) is gone: the studio's Story workspace
   (`StoryStudio.tsx`) is the same talk on the same endpoints, and the
   Scenes cards read "what it is for" from the Director's facts.
@@ -1632,6 +1686,64 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   previews of a change, echo cancellation. Not tried: the microphone in a
   real browser; the AI path beyond stand-in answers. The rules read
   English. `tests/test_review.py`; `design/eval/2026-11-30-review-*.jpg`.
+- **Integration, 2026-11-30** (branch `claude/integration-story-director`;
+  the full account, the test report and the commands are in
+  `design/specs/integration-2026-11-30.md`). The Director, Your style,
+  scenes and locks, a stretch of time, both voiceovers, the review pass and
+  Match my clips in one branch on top of `origin/main` c801d9a. What changed
+  in how things work, beyond merging:
+  - **A lock holds the whole scene** (`board.LOCK_PARTS`: cuts, voice,
+    sound, colour, type, art, motion; `_lock_sig` by part). Default = all of
+    it; `lock_scene {keep}` narrows it (the card's "Locked: all of it /
+    shots and words only"). An AI's turn (`kind` chat or check) may not
+    change what is one per video (look, caption style, borrowed style, one
+    transition for every cut, music: `board.WHOLE`) while a locked scene
+    holds that part; her own hand and a new Make may. A stretch of time
+    that would change a locked scene is refused before anything is cut
+    (`/api/range` 409, the chat's reply), with "Change it anyway"
+    (`over_lock`) beside the control.
+  - **What moves when the picture changes length.** Words and graphics
+    hang off a shot, so they move. Sound strips, recorded voice and the
+    music stay at their place in the edit (sarah, 2026-10-14) and every
+    turn that leaves one over a different picture says so
+    (`board.left_behind`, in the turn's own lines). An op carrying
+    `ripple: true` moves strips and voice with the shot they started over
+    (`board.ride`; the music never rides). Nothing sets `ripple` by default:
+    that is the owner's decision, still open.
+  - **Her voice as one list** (`web/backend/narration.py`,
+    `session.narration`): `add_voice` takes and `add_audio` voice strips
+    read as the same record (file, source seconds, place, scene, level;
+    `source` upload / take / talk). Both ops stay, so old projects replay.
+    A spoken answer approved for the video is copied to the project's
+    `narration/` folder; no board path leads into `director/`. The two
+    mixer rules (a recorded take ducks the music where she speaks at
+    `mic.VOICE_DUCK`; a voice strip ducks it for its whole length at
+    `bed.TALK_DUCK`) were left as they are: one rule is a decision.
+  - **An export is as long as its timeline, to the frame**
+    (`export._seek` rounds a segment's seek time down; it was rounding up
+    past the frame and losing one). An export is written in **one colour
+    description** (main's #71: BT.709 SDR, `export.ONE` / `colour_of`; this
+    branch's own version of that fix was dropped for it), and `media.load`
+    reads a file whose tags change part-way at its true length
+    (`-reinit_filter 0`).
+  - **A Make says done only once its turn is on the edit**
+    (`make.Job.landed`, stage `landing` until then).
+  - **Read-only tools** for anything that reasons about the edit live:
+    `GET /api/range?a=&b=` and `POST /api/ops/preview` (nothing logged).
+  - `design/eval/time_range_live.py` is the live-model check for a stretch
+    of time: a dry run unless `--spend`, which needs the owner's yes.
+  - **Main as of 2026-12-01 is merged in** (#63–#73: the studio and Story
+    workspace, moods, versions, the check of the rendered file, templates,
+    the story plan). Where the two met: a part's and a shot's mood are
+    colour a lock holds (`ENTRY_PARTS`, `_lock_sig`), and the whole video's
+    mood is one per video (`board.WHOLE`), so an AI's turn may not change
+    it while a scene holds its colour; `export._seek` is this branch's
+    (rounded down; main's `SEEK_BACK` fixed the same lost frame another
+    way); the export chain is match → her sliders → mood → fades → look,
+    then the one colour description.
+  Tests added: `test_narration`, `test_live_tools`, `test_media_tags`,
+  `test_export_frames`; `test_scene_lock`, `test_time_range`,
+  `test_director`, `test_story`, `test_restyle`, `test_make` extended.
 - **Scenes: the storyboard as the shared workspace** (`web/backend/
   scenes.py`, `board.SCENE_OPS`, `Scenes.tsx`; the Story Director plan's P0
   item 4, 2026-11-30). A **Timeline · Scenes** switch sits above the
@@ -1660,9 +1772,11 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   to the part or its shots: text, sub, moment, length), its place among
   the locked parts, or move it (`move_beat`) raises `LockError` and
   changes nothing; the turn reports it once ("Skipped: that scene is
-  locked (“…” stays as you left it)"). What the lock does **not** hold:
-  the look, music, a shot's volume / effect / colour, caption style (dress,
-  not the scene). `over_lock: true` on an op is her own yes and is
+  locked (“…” stays as you left it)"). **Since the integration of 2026-11-30 the lock
+  holds the whole scene** (see "Integration" below): its shots and cuts,
+  her voice over it, its sound, colour, words, graphics, effects and
+  transitions; `lock_scene {keep: ["cuts", "type"]}` is the old, narrower
+  lock, one click on the card. `over_lock: true` on an op is her own yes and is
   recorded, so replay is exact; `/api/ops` asks first (`locked_ask`: the
   scenes named, nothing landed, no turn) and the app shows "This scene is
   locked — Change it anyway?"; it stays locked afterwards as she leaves it.
@@ -2083,6 +2197,49 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   gives one note at its cut with the built-in numbers, an evenly lit one
   none, moving the shot moves the note; captions; through the API, nothing
   changes).
+- **How a reel is cut** (2026-11-30, the brief's third part, "Reference
+  Video Reverse Engineering"; audit, decisions 12–15 and the plan in
+  `design/specs/story-director.md` sections 15–18; `web/backend/
+  techniques.py`, `/api/techniques`, `/api/references/{rid}/techniques`
+  `…/read` `…/apply` `…/video`, `HowItsCut.tsx` inside "Feel like a video
+  you love"). **The library**: 37 techniques (the 27 names of
+  `taste/editor.TECHNIQUES` plus ten from the brief's design list), each
+  with what it is for and `does`: `can` (22, with the board ops that do
+  it), `near` (8, with what VibeCut does instead) or `cannot` (7, with
+  what is missing: several pictures at once, more than one song,
+  generated drawings). This is the capability registry: a technique is
+  never offered beyond it, `for_model()` is the same list for a prompt
+  (**not yet in `llm.SYSTEM`**: that changes every chat request and wants
+  a live run first). `contexts()` reads where editors use each from the
+  101 breakdowns in `taste/descriptions` (roles at ≥ `ROLE_LIFT` 1.5× a
+  vlog's usual share). **Reading**: `reference._run` now also writes
+  `description.json` (`taste/describe.from_video`, the Mac's readers,
+  numbers only) and `techniques.read(desc)` finds techniques by rule with
+  their seconds; a reading the description lacks, or a technique with no
+  rule, is `not_read` with why, never absent. **Calibrated**:
+  `agreement()` scores each rule against the 101 (`AGREE`; record in
+  `design/research/calibration/2026-11-30-techniques.md`): ≥ `SURE` 0.8
+  said plainly (jump cuts, kept laughs, the music stepping out, sound
+  across the cut), ≥ `LIKELY` 0.65 said as "looks like" with the number
+  (plain cuts, a teaser, say it then show it), under it the rule is not
+  used (`TRIED`: held opening, signposts, subtitles, the place's own
+  sound, punch-in). Limits were set on the same vlogs, and the "editors"
+  are a model: a first measure, not held out. **Carrying over**:
+  `place()` picks places from *her* shots through `view()` (her board as
+  the same description, `describe.from_board`): sound across the cut at
+  the end of each shot where someone talks to her camera (never a cut she
+  set, never one that already carries), the music stepping out under her
+  talk (`TALK_OUT` 0.05), plain cuts over drawn transitions; each says
+  where or why not before anything changes; ticked ones are one `direct`
+  turn. Make-time techniques (teaser, kept laughs, wide then close) say
+  so. Only three are placed; the plan lists the next five. `tests/
+  test_techniques.py`. Not run on a real reel or her footage.
+  **Do not build on** `deep_learn.py`, `emotional_analysis.py`,
+  `moment_detector.py`, `graphics_finder.py`, `animation_generator.py`,
+  `intelligent_editing.py`, `web/backend/recipe.py` as they stand: they
+  return fixed values (the same palette, font counts and "drop at 8.5 s"
+  for every reel) and most are imported by nothing that runs (spec
+  section 15).
 - **The check of the rendered file** (2026-11-30, the Story Director brief's
   25.2; `cutgrammar/rendered.py`, `web/backend/shipcheck.py`,
   `ShipCheck.tsx` in the Export dialog, `POST` / `GET
@@ -2329,6 +2486,13 @@ grid derived in memory. It exists because full-rate decode of 4K60 HEVC is
 use `load()`; index mode is for shots, thumbnails (`bestframe.py`) and
 storyboards, where ±1s cut accuracy is fine.
 
+`load()` reads a file on one frame grid from start to end, also when the
+file changes colour description or size at a cut (`-reinit_filter 0`;
+2026-11-30). Left to rebuild its filters there, ffmpeg restarted the grid
+and held the first frame after the change back to zero: VibeCut's own
+export of clips from two cameras read 119 frames too long, every later cut
+late. `tests/test_media_joined.py`.
+
 ```
 media.load()   ffprobe metadata + tiny frames + audio
   └ shots.detect()      histogram distance, adaptive threshold
@@ -2397,3 +2561,19 @@ Every new rule ships with a discrimination test or it does not ship.
 3. No face detection: shot size and subtitle-over-face unmeasured.
 4. No beat tracking: cut-to-music alignment unmeasured.
 5. Shot detection misses dissolves and fades (TransNetV2 is the fix).
+6. An all-HDR shoot is exported as filmed. Since 2026-11-30
+   an export has one colour description on every frame and in its header
+   (Status, "One colour description per export"): BT.709 SDR whenever any
+   shot is SDR, HDR shots in such an edit tone-mapped as their thumbnails
+   are. But an edit whose every shot is the same HDR (every real clip on
+   this Mac: iPhone HLG) still comes out HLG-tagged in 8-bit H.264, with
+   the look's table, the sliders and the match applied to HLG-coded pixels
+   although all three are worked out on SDR pictures. **Decided
+   2026-11-30 (barbie, asked "should an all-HDR shoot also come out as
+   standard range?"): keep as filmed.** So don't switch it; the mismatch
+   between the grade and the HLG pixels stays a known limit. If it is
+   reopened: SDR for every export is one flag (`hdr_as_filmed` returning
+   False sends those shots through the same tone map; not judged on real
+   footage at video length), real HDR means 10-bit HEVC and the grade
+   moved into that space. The rule for clips that don't say their colour
+   was measured on Chromium only.

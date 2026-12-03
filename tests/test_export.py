@@ -158,7 +158,10 @@ def main() -> int:
     export.start(job2, sched)
     while job2.stage not in ("done", "error"):
         time.sleep(0.2)
-    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", job2.path, "-frames:v", "30", "-vf", "scale=64:36",
+    # read with proper rounding: ffmpeg's quick scale-to-RGB alone reads every
+    # level 2 low, which left this check one level of room (test_export_colour.py)
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", job2.path, "-frames:v", "30", "-vf",
+                          "scale=64:36:flags=accurate_rnd+full_chroma_int",
                           "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True, check=True).stdout
     got = np.frombuffer(raw, np.uint8).reshape(-1, 36, 64, 3)[:, 18, 32, 1].astype(int)
     want = np.array([40 + 6 * k for k in range(len(got))])

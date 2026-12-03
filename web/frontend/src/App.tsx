@@ -721,10 +721,15 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
 
   // A change on the selected stretch from the app's own controls (no AI): the backend cuts at its two
   // ends and changes only what's between, one undoable turn; what reached outside it is said.
-  const runStretch = async (change: Record<string, unknown>, label: string) => {
+  // why the last change on the stretch didn't land (a locked scene, an empty space), said beside the control
+  // that asked for it; for a lock, with what was asked, so "Change it anyway" can send it again with her yes
+  const [stretchSaid, setStretchSaid] = useState<{ text: string; again?: { change: Record<string, unknown>; label: string } } | null>(null)
+  useEffect(() => { setStretchSaid(null) }, [marks.in, marks.out])
+  const runStretch = async (change: Record<string, unknown>, label: string, overLock = false) => {
     if (!stretch) return null
     try {
-      const s = await api.range(stretch, change, label)
+      const s = await api.range(stretch, change, label, overLock)
+      setStretchSaid(null)
       setSession(s)
       offerUndo(s)
       if (change.remove) { setMarks({ in: null, out: null }); transport.seek(stretch.a) }
@@ -735,7 +740,8 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
       if (last?.reply && !last.skipped.length) setUndoable({ turn: last.id, text: last.reply })
       return s
     } catch (e) {
-      note((e as Error).message)
+      const text = (e as Error).message
+      setStretchSaid({ text, again: /is locked|are locked/.test(text) ? { change, label } : undefined })
       return null
     }
   }
@@ -1728,6 +1734,8 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                  onSound: (patch, label) => runStretch(patch, label),
                  onDelete: () => runStretch({ remove: true }, `You removed ${stretchName}`),
                  onClear: () => setMarks({ in: null, out: null }),
+                 said: stretchSaid?.text ?? null,
+                 onAnyway: stretchSaid?.again ? () => runStretch(stretchSaid.again!.change, stretchSaid.again!.label, true) : null,
                } : null}
                onCaptionWatch={() => ovSel && watchOverlay(ovSel)}
                onCaptionDone={() => setSelOverlay(null)}
@@ -1991,6 +1999,11 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
         {directing && (
           <div className="absolute inset-0 z-40 bg-ink">
             <StoryStudio locale={voLocale} ai={ai} made={!!session?.board} note={note} onMore={openSetup}
+                         cut={session?.storyboard?.cards.length ? (
+                           <Scenes board={session.storyboard} height={300}
+                                   onSeek={(t) => { goMode('review'); snapStore.set(null); transport.seek(Math.min(t + 0.001, Math.max(0, tl.total - 0.03))) }}
+                                   onRun={(ops, label) => { run(ops, label) }} />
+                         ) : undefined}
                          onMake={(p, tell) => makeIt(p.format, p.look, p.music, p.vibe, null, p.style, tell)} />
           </div>
         )}

@@ -1,7 +1,7 @@
 import type { SetupData } from './components/Setup'
 import type { FaceArea } from './overlayDraw'
 import type { MakeShow } from './makeShow'
-import type { FamilyFull, VersionCompare, VersionMoment, VersionScene, CaptionVoice, Habit, Capabilities, GraphicPiece, ProfileStart, StickerKind, Resource, ResourceFolder, ResourceKind, StartPicks, CutData, CutReport, ExportJob, ShipCheckState, ShipTold, Job, LengthSlider, LookFit, PrefClass, Project, ProjectMeta, RefCard, RefJob, RefSummary, Session, StyleAnswers, StyleQuestion, TalkState } from './types'
+import type { FamilyFull, VersionCompare, VersionMoment, VersionScene, CaptionVoice, Habit, Capabilities, GraphicPiece, ProfileStart, StickerKind, Resource, ResourceFolder, ResourceKind, StartPicks, CutData, CutReport, ExportJob, ShipCheckState, ShipTold, ReelTechniques, Job, LengthSlider, LookFit, PrefClass, Project, ProjectMeta, RefCard, RefJob, RefSummary, Session, StyleAnswers, StyleQuestion, TalkState } from './types'
 
 // songs to swap between (songs.py), transition sounds (sfx.py), a trending sound as a guide (trend.py)
 export type Song = { id: string; title: string; duration: number; bpm: number; in: number; credit: string | null; why: string; audio: string; in_use: boolean; score: number | null }
@@ -259,8 +259,9 @@ export const api = {
     j<ChatResult>(post('/api/chat', { message, style: style ?? null, ai_ok: ai_ok ?? null, t: t ?? null, rid: rid ?? null,
       range: stretch ? [stretch.a, stretch.b] : null, version: stretch?.rev ?? null })),
   // a change on a stretch from the app's own controls (no AI): cut at its two ends, change only what's between, one turn
-  range: (stretch: StretchOf, change: Record<string, unknown>, label: string) =>
-    j<Session & { stretch?: [number, number] }>(post('/api/range', { range: [stretch.a, stretch.b], version: stretch.rev, change, label })),
+  // overLock: her own yes to changing a scene she locked (asked for where the change was refused)
+  range: (stretch: StretchOf, change: Record<string, unknown>, label: string, overLock = false) =>
+    j<Session & { stretch?: [number, number] }>(post('/api/range', { range: [stretch.a, stretch.b], version: stretch.rev, change, label, over_lock: overLock })),
   chatStop: (rid: string) => j<{ ok: boolean }>(post('/api/chat/stop', { rid })),
   chatEstimate: (t?: number | null) => j<ChatEstimate>(fetch(t == null ? '/api/chat/estimate' : `/api/chat/estimate?t=${t.toFixed(3)}`)),
   autoBrief: (picks?: { format: string; look: string }) => j<Session>(post('/api/brief/auto', picks ?? {})),
@@ -440,6 +441,10 @@ export const api = {
   refLearn: (source: string) => j<RefJob>(post('/api/references', { source })),
   refJob: (id: string) => j<RefJob>(fetch(`/api/references/jobs/${id}`)),
   refCard: (rid: string) => j<RefCard>(fetch(`/api/references/${rid}`)),
+  // how a reel is cut: its techniques, what VibeCut can do about each, where each would go in the open edit
+  refTechniques: (rid: string) => j<ReelTechniques>(fetch(`/api/references/${rid}/techniques`)),
+  refTechniquesRead: (rid: string) => j<ReelTechniques>(post(`/api/references/${rid}/techniques/read`, {})),
+  refTechniquesApply: (rid: string, ids: string[]) => j<Session>(post(`/api/references/${rid}/techniques/apply`, { ids })),
   refLook: (rid: string, strength: 'subtle' | 'full') => j<LookFit>(post(`/api/references/${rid}/look`, { strength })),
   refApply: (rid: string, traits: string[], strength: 'subtle' | 'full') =>
     j<Session>(post(`/api/references/${rid}/apply`, { traits, strength })),

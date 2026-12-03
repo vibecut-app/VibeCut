@@ -129,6 +129,9 @@ export type SceneCard = {
   from: string | null; start: number; end: number; seconds: number
   shots: { key: string; thumb: string; seconds: number; gap: boolean }[]; clips: string[]
   lines: string[]; more_lines: number; voice: boolean; locked: boolean
+  // what its lock holds: 'all' = the whole scene as approved (shots, voice, sound, colour, words, graphics, effects),
+  // or the parts it was narrowed to (board.LOCK_PARTS); null when it isn't locked
+  holds?: 'all' | string[] | null
   // what it is for, only from what she said in the talk: her words and / or the answer she tapped
   purpose: { text: string; tag: string | null; fact: string; said: string | null; read: string | null } | null
 }
@@ -355,6 +358,15 @@ export type ExportJob = {
   size: { w: number; h: number }; total: number; overlays: number; music: boolean; elapsed: number
   style?: string | null; notes?: string[]; alt?: boolean   // a version in the other frame
 }
+
+/** One technique a reel uses (backend techniques.py): where it shows in the reel, whether VibeCut can do it
+ *  (`can`), comes close (`near`: `instead`) or can't (`cannot`: `missing`), and where it would go in the open edit. */
+export type TechniqueRow = { id: string; name: string; purpose: string; group: string; does: 'can' | 'near' | 'cannot'; when: 'edit' | 'make'
+  how?: string; instead?: string; missing?: string; needs?: string | null
+  note: string; n: number; at: { t: number; d: number; shots: number[] }[]; sure: boolean; agree: number | null
+  where: string | null; yours: string | null; places: number[]; why?: string | null; can_place: boolean }
+export type ReelTechniques = { state: 'read' | 'unread' | 'reading' | 'error'; error?: string; rows: TechniqueRow[]
+  not_read?: { id: string; name: string; why: string }[]; readings?: string[]; has_story?: boolean }
 
 /** What the browser tells the export it drew, so the finished file can be checked against it. */
 export type ShipTold = {

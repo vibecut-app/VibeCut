@@ -247,8 +247,23 @@ def api() -> None:
             check("a note that would cut into it is refused by the board, and says the scene is locked",
                   by_text["remove this shot"]["state"] == "skipped" and "locked" in by_text["remove this shot"]["reason"]
                   and held["key"] in [it["key"] for it in its_now], by_text["remove this shot"]["reason"])
-            check("its colour is not what the lock holds: the lean lands",
-                  by_text["make this part warmer"]["state"] == "applied" and next(it for it in its_now if it["key"] == held["key"]).get("mood", {}).get("r", 1) > 1)
+            # a lock holds the whole scene as she approved it, its colour too (integration, 2026-11-30)...
+            check("a note that would lean its colour is refused the same way, and the picture is as it was",
+                  by_text["make this part warmer"]["state"] == "skipped" and "locked" in by_text["make this part warmer"]["reason"]
+                  and not next(it for it in its_now if it["key"] == held["key"]).get("mood"), by_text["make this part warmer"].get("reason"))
+            c.post("/api/review/done")
+            # ...unless she narrowed the lock to its shots and words: then the same note lands (the control)
+            r = c.post("/api/ops", json={"ops": [{"op": "lock_scene", "beat": held["beat_id"], "on": True, "keep": ["cuts", "type"]}], "label": "lock"})
+            check("the lock is narrowed to its shots and words", r.status_code == 200, r.text[:120])
+            c.post("/api/review/start")
+            c.post("/api/review/note", json={"text": "make this part warmer", "t0": mid(held)})
+            c.post("/api/review/apply", json={})
+            d = settle(c)
+            by_text = {n["text"]: n for n in d["review"]["notes"]}
+            its_now = c.get("/api/session").json()["timeline"]["items"]
+            check("on a scene locked for its shots and words only, the lean lands",
+                  by_text["make this part warmer"]["state"] == "applied" and next(it for it in its_now if it["key"] == held["key"]).get("mood", {}).get("r", 1) > 1,
+                  json.dumps(by_text["make this part warmer"])[:200])
             c.post("/api/review/done")
             c.post("/api/ops", json={"ops": [{"op": "lock_scene", "beat": held["beat_id"], "on": False}], "label": "unlock"})
             c.post("/api/ops", json={"ops": [{"op": "set_mood", "beat": held["beat_id"]}], "label": "as the look has it"})

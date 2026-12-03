@@ -52,10 +52,14 @@ def clean(change: dict | None) -> dict:
     return c
 
 
-def ops(board: dict | None, cat, proposals: dict | None, a: float, b: float, change: dict) -> list[dict]:
+def ops(board: dict | None, cat, proposals: dict | None, a: float, b: float, change: dict,
+        over_lock: bool = False) -> list[dict]:
     """The board ops that make `change` on the stretch [a, b] and nowhere
     else. Raises tl.RangeError (in the creator's words) when there is nothing
-    under it the change could go on."""
+    under it the change could go on. `over_lock`: her own yes to changing a
+    scene she locked; every op carries it, and the pieces are found on the
+    board as those ops really leave it (a refused cut makes no piece)."""
+    yes = {"over_lock": True} if over_lock else {}
     change = clean(change)
     if not change:
         raise tl.RangeError("Nothing to change on that stretch.")
@@ -65,20 +69,20 @@ def ops(board: dict | None, cat, proposals: dict | None, a: float, b: float, cha
         # the whole stretch out, empty spaces in it too; drop_range cuts at both ends itself
         first, last = u["pieces"][0], u["pieces"][-1]
         return [{"op": "drop_range", "from_shot": first["key"], "from_at": round(first["at"][0], 3),
-                 "to_shot": last["key"], "to_at": round(last["at"][1], 3)}]
+                 "to_shot": last["key"], "to_at": round(last["at"][1], 3), **yes}]
     if not shots:
         raise tl.RangeError("That stretch is an empty space: there's no picture in it to change.")
     out: list[dict] = []
     fx = {k: v for k, v in change.items() if k in FIELDS}
     a2, b2 = u["a"], u["b"]
     if fx:
-        out += u["splits"]
+        out += [{**o, **yes} for o in u["splits"]]
         cut = bd.applied(board, out, cat, proposals)
         keys = []
         for p in tl.under(cut, a, b)["pieces"]:
             one = {k: v for k, v in fx.items() if not (p.get("freeze") and k in STILL)}
             if p["kind"] == "shot" and one:
-                out.append({"op": "set_shot", "shot": p["key"], **one})
+                out.append({"op": "set_shot", "shot": p["key"], **one, **yes})
             keys.append(p["key"])
         if not any(o["op"] == "set_shot" for o in out):
             raise tl.RangeError("That stretch is a held frame: it doesn't move, so there's nothing there to "
@@ -91,7 +95,7 @@ def ops(board: dict | None, cat, proposals: dict | None, a: float, b: float, cha
     if change.get("caption"):
         # words over the stretch for as long as it lasts, hung off the shot it starts in
         out.append({"op": "add_overlay", "kind": "caption", "text": change["caption"],
-                    "start": round(a2, 3), "dur": round(max(0.5, b2 - a2), 3)})
+                    "start": round(a2, 3), "dur": round(max(0.5, b2 - a2), 3), **yes})
     return out
 
 

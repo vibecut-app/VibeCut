@@ -45,11 +45,30 @@ from test_style import build  # noqa: E402
 
 failures: list[str] = []
 
+# How many frames an export may differ from its timeline: none. Export counts
+# frames, never seconds -- each shot is rendered to the frame count the
+# timeline's own layout gives it (export.spans, -frames:v) and the join is a
+# stream copy -- so there is nothing to round. Measured 0 with both encoders
+# (h264_videotoolbox, libx264), cuts and dissolves. A reader that counts more
+# is counting a stream that changes under it (see `said` below).
+LENGTH_TOL = 0
+
 
 def check(name: str, cond: bool, got: str) -> None:
     print(f"  {'PASS' if cond else 'FAIL'}  {name}: {got}")
     if not cond:
         failures.append(name)
+
+
+def said(path: str) -> list[str]:
+    """What each picture of a file says about its colour (matrix, range,
+    transfer, primaries), in order. A file is one stream and should say one
+    thing: where that changed at a cut, ffmpeg started its filters over and
+    media.load() read a 360-frame export back as 479."""
+    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                          "frame=pix_fmt,color_space,color_range,color_transfer,color_primaries",
+                          "-of", "csv=p=0", path], capture_output=True, text=True, check=True).stdout
+    return [",".join(line.split(",")[:5]) for line in out.splitlines() if line.strip()]
 
 
 def seq(board: dict) -> list[float]:
@@ -184,8 +203,25 @@ def round_trip() -> None:
     styled, job = run(sty, "styled")
 
     mp, ms = media.load(plain), media.load(styled)
-    check("the export is exactly as long as the timeline", abs(ms.n_frames - mp.n_frames) <= 1,
-          f"{ms.n_frames} vs {mp.n_frames} frames")
+    # Each against the timeline itself, not against each other: this check
+    # once read "360 vs 479" with both files 360 frames long. The plain
+    # export's third and sixth shots kept their clips' colour tags, and
+    # media.load() read the frames up to that change twice
+    # (tests/test_media_joined.py); comparing the two exports couldn't say
+    # which was off, or that neither was. Counted from the file's own frames
+    # first, then as media.load() reads it back.
+    want_n = round(job.total * export.FPS)
+    in_plain, in_styled = said(plain), said(styled)
+    check("the export is exactly as long as the timeline",
+          abs(len(in_styled) - want_n) <= LENGTH_TOL and abs(len(in_plain) - want_n) <= LENGTH_TOL,
+          f"styled {len(in_styled)}, plain {len(in_plain)} vs {want_n} frames")
+    check("  and reads back that long", abs(ms.n_frames - want_n) <= LENGTH_TOL and abs(mp.n_frames - want_n) <= LENGTH_TOL,
+          f"styled {ms.n_frames}, plain {mp.n_frames} vs {want_n} frames")
+    # the footage here disagrees about its colour (two sources tag theirs,
+    # four don't): the export still has to be one stream with one description
+    # (tests/test_export_colour.py checks the colours themselves)
+    check("each export says one thing about its colour, first frame to last",
+          len(set(in_plain)) == 1 and len(set(in_styled)) == 1, f"plain {sorted(set(in_plain))}, styled {sorted(set(in_styled))}")
     got, base = style.learn(ms), style.learn(mp)
     check("the styled export reads back as dissolves", "mostly dissolves" in got["transitions"]["words"],
           f"{got['transitions']['counts']} (plain: {base['transitions']['counts']})")
