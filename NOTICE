@@ -113,3 +113,159 @@ Regular 2026-11-24), are
 licensed under the SIL Open Font License 1.1; Luckiest Guy and
 Permanent Marker under the Apache License 2.0. Files from Fontsource
 (https://fontsource.org), unmodified; each folder carries its licence.
+
+
+Song library — cutgrammar/songlibrary.json (no audio in this repository)
+127 songs VibeCut downloads once onto the creator's computer and may put
+under a video. Chosen 2026-12-03 by measurement (tempo, a steady beat,
+brightness, a filled sound) from:
+
+- FreePD (https://freepd.com), released under CC0 1.0 (public domain):
+  46 songs. No credit is required; it is given.
+- Free Music Archive tracks their artists released under CC0 1.0
+  (https://freemusicarchive.org): 59 songs, each by the artist named.
+  No credit is required; it is given.
+  Both of the above are fetched from the SoundSafari/CC0-1.0-Music mirror
+  (https://github.com/SoundSafari/CC0-1.0-Music, commit 655388f), which
+  collects them with their CC0 dedication.
+- Tanner Helland, free-music (https://github.com/tannerhelland/free-music,
+  commit f6bfe16): 22 of his own compositions, licensed under the Creative
+  Commons Attribution 4.0 International License. Music by Tanner Helland
+  (https://tannerhelland.com). His arrangements of other composers' game
+  and film themes are not included.
+
+Every exported video that uses one of these songs carries its credit line
+next to the file. The songs:
+
+FreePD (CC0 1.0):
+  “3 am West End” by FreePD
+  “After the End” by FreePD
+  “Alls Fair In Love” by FreePD
+  “And Just Like That” by FreePD
+  “Arpent” by FreePD
+  “Barnville” by FreePD
+  “Be Chillin” by FreePD
+  “Big Eyes” by FreePD
+  “Burning Trapezoid of Fire” by FreePD
+  “Busybody” by FreePD
+  “Circuit” by FreePD
+  “Cornfield Chase” by FreePD
+  “Dancing at the Inn” by FreePD
+  “Del Rio Bravo” by FreePD
+  “Downtown Boogie” by FreePD
+  “Dreams of Vain” by FreePD
+  “Energizing” by FreePD
+  “Eye of Forgiveness” by FreePD
+  “Finally See The Light” by FreePD
+  “From Page to Practice” by FreePD
+  “Gotta Keep On Movin” by FreePD
+  “Groovin” by FreePD
+  “Happy Whistling Ukulele” by FreePD
+  “Hear What They Say” by FreePD
+  “Heroic Adventure” by FreePD
+  “Hit n Smash” by FreePD
+  “Hold Me, Love Me” by FreePD
+  “Hold on a Sec” by FreePD
+  “Horns” by FreePD
+  “Jethro on the Run” by FreePD
+  “Limit 70” by FreePD
+  “Maple 100” by FreePD
+  “Night in Venice” by FreePD
+  “One Step Closer” by FreePD
+  “Rulers of Our Lands” by FreePD
+  “Rural Industry” by FreePD
+  “Shenzhen Nightlife” by FreePD
+  “Slice of Life” by FreePD
+  “Still Pickin” by FreePD
+  “Stunted Adventure” by FreePD
+  “Take the Ride” by FreePD
+  “The Britons” by FreePD
+  “The Drama” by FreePD
+  “Trip Up North” by FreePD
+  “Ukulele Song” by FreePD
+  “Windy Old Weather - thin” by FreePD
+
+Free Music Archive (CC0 1.0):
+  “The Strike” by The Wanderer
+  “Own It” by SUPERARE
+  “Families” by HoliznaCC0
+  “A Cloud Abouv the Frozen Tundra” by HoliznaCC0
+  “Detour” by Zane Little
+  “Rising Hero” by HoliznaCC0
+  “Billions” by Tadz
+  “BILLboard” by SUPERARE
+  “Chicken John” by TRG Banks
+  “Grunge” by HoliznaCC0
+  “Like Money” by SUPERARE
+  “Recluse” by HoliznaCC0
+  “Relax A While” by HoliznaCC0
+  “Cellar Door” by HoliznaCC0
+  “Beyond” by Pablo Perez
+  “Fashion Coat for the Son of Scorpio” by Patrick Kilpatrick
+  “Speak Low” by Patrick Kilpatrick
+  “Visa” by SUPERARE
+  “URBAN WARRIOR 9” by Soundtrack 4 Life
+  “Smooth jacket” by TRG Banks
+  “Make Money” by HoliznaCC0
+  “Aquatic Vision” by Keith Jars
+  “Above Birmingham” by TRG Banks
+  “Picnic On The Seine” by John Bartmann
+  “Party Next Door” by SUPERARE
+  “Dreams Of Lilith” by HoliznaCC0
+  “Retro Synths” by HoliznaCC0
+  “Upside Down” by SUPERARE
+  “Pretty Little Lies” by HoliznaCC0
+  “Boy Meets Girl” by TRG Banks
+  “Ordination” by TRG Banks
+  “Midnight Cruiser” by Zane Little
+  “Astronaut Part2” by HoliznaCC0
+  “Lost On The Freeway” by HoliznaCC0
+  “Look Mommy Look!” by SUPERARE
+  “Vigor” by SUPERARE
+  “Coming Home” by Twelvety9
+  “Decent Person” by HoliznaCC0
+  “Always and Forever” by Zane Little
+  “City” by TRG Banks
+  “Millionaires” by SUPERARE
+  “Interstellar Soap Opra” by HoliznaCC0
+  “140 in the forrest” by Bauchamp
+  “Cigar” by TRG Banks
+  “Make Funk” by HoliznaCC0
+  “ICE temple” by HoliznaCC0
+  “Make A Call” by FlowForRhythm
+  “Barriers” by Zane Little
+  “Flipping In” by Wax Lyricist
+  “CUTE MELODIES 4” by Soundtrack 4 Life
+  “Couple Goals” by Tadz
+  “NEON PALMS 7” by Soundtrack 4 Life
+  “URBAN WARRIOR 8” by Soundtrack 4 Life
+  “This train doesn't stop at Rugby” by TRG Banks
+  “Last Train To Earth” by HoliznaCC0
+  “Ancient Memories” by HoliznaCC0
+  “All The Fight Left” by HoliznaCC0
+  “Section” by SUPERARE
+  “Hanging Out & Hangovers” by SUPERARE
+
+Tanner Helland (CC BY 4.0):
+  “A Memory Away” by Tanner Helland
+  “Crossroads” by Tanner Helland
+  “Daybreak” by Tanner Helland
+  “Deeper” by Tanner Helland
+  “Defiance” by Tanner Helland
+  “Deserve to be Loved” by Tanner Helland
+  “Destiny” by Tanner Helland
+  “Faith (love remix)” by Tanner Helland
+  “Faith” by Tanner Helland
+  “Familiar Roads” by Tanner Helland
+  “Fate” by Tanner Helland
+  “Find You” by Tanner Helland
+  “Home” by Tanner Helland
+  “King of the Desert” by Tanner Helland
+  “Lost Islands” by Tanner Helland
+  “Now or Never” by Tanner Helland
+  “Remember” by Tanner Helland
+  “Syntheticity” by Tanner Helland
+  “The Forest Awakes” by Tanner Helland
+  “The Journey (Kroc's Theme)” by Tanner Helland
+  “Unknown” by Tanner Helland
+  “Wild Waters” by Tanner Helland

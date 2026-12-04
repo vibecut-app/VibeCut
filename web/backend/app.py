@@ -61,8 +61,11 @@ async def lifespan(_: FastAPI):
     # before, the first time the free catalogues failed the creator waited
     # a minute while the bed rendered them inside its job.
     if os.environ.get("VIBECUT_BED", "1") != "0":
-        from cutgrammar import songpack
+        from cutgrammar import songlibrary, songpack
         songpack.warm()
+        # the song library (FreePD, Free Music Archive, Tanner Helland), ~5 MB a song,
+        # fetched once in the background; a Make only uses what has arrived
+        songlibrary.warm()
     # What the mirror knows that this Mac doesn't yet (cloud.py): defaults and
     # rules newer than the local copies. In a thread: start must not wait on the net.
     threading.Thread(target=_cloud_pull, daemon=True).start()
@@ -5240,6 +5243,11 @@ def api_music_swap(req: SwapReq) -> dict:
         if ops and ops[0].get("op") == "choose_option":
             PREFER["deck"] = None          # the cards were cut on the old song
         songs.remember(t, [x["track"] for x in SONGS["list"]])
+        try:      # the creator's own layer of the song chooser learns from the swap (taste.musicfit)
+            from taste import musicfit
+            musicfit.learn_pick(mx.get("footage"), t, [x["track"] for x in SONGS["list"]])
+        except Exception:  # noqa: BLE001 -- a lesson missed is not a swap failed
+            pass
         if PROJECT["p"] is not None:
             PROJECT["p"].events.append({"kind": "song_swap", "at": time.time(), "to": t.id,
                                         "from": before.id if before else None, "rank": SONGS["list"].index(mx),

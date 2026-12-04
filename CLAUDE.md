@@ -1982,6 +1982,36 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   cache with synthetic clips and cached Openverse songs; the trending path
   was tried with a saved file, not a live TikTok link. Every weight and
   gain is a prior.
+- **The song library and the song chooser** (2026-12-03, sarah: "find
+  some music libraries on github … do we have a model to smartly choose
+  music", then "build everything"). **Library** (`cutgrammar/songlibrary.py`,
+  list in `songlibrary.json`, no audio in the repo): 127 recorded songs, 46
+  FreePD (CC0) and 59 Free Music Archive tracks their artists released as
+  CC0 (both through the SoundSafari/CC0-1.0-Music mirror) and 22 of Tanner
+  Helland's own compositions (CC BY 4.0; his arrangements of game / film
+  themes left out), each link pinned to a commit with its size. Chosen from
+  ~1,000 by VibeCut's own reader (steady beat, 60–140 BPM, 1–7 min, a filled
+  sound) and a title filter (horror, battles, holidays, joke cues); nobody
+  has listened to all of them. `songlibrary.warm()` fetches them once in the
+  background from the first start (and `bed.prefetch`), urllib then the
+  system's curl; a Make uses only what has arrived (`bed.library`,
+  `fetch_missing=False`), pooled with the free catalogues (`bed.BOTH`), the
+  composed pack only when both are empty. Credited in NOTICE, song by song;
+  the export's credit line as for the catalogues. `tests/test_songlibrary.py`.
+  **Chooser** (`taste/musicfit.py`): the Learning-to-Cut method on songs: a
+  pro vlog's footage (median shot, motion, voice, faces, laughter, outdoors,
+  short) chose its music (tempo folded to 70–140, brightness, fill, swell,
+  read from the seconds the Mac's classifier hears music and no voice);
+  other creators' songs are the negatives; a conditional logit over music,
+  music² and footage × music, tested leave-one-creator-out against the tempo
+  rule. `taste.collect --only music` on her Mac (sound only, deleted after;
+  records `taste/music/<id>.json`), then `train`; **not run yet**, so Make
+  keeps the rules. Once `trusted` (≥ 40 vlogs, 8 creators, bootstrap low end
+  > 0) `make.song_lean` adds ≤ `MODEL_W` 0.15 to a song's score; her swaps
+  in the Music panel teach a personal layer (`learn_pick`,
+  `$VIBECUT_CACHE/music-fit.json`) that acts from `MIN_PICKS` 3 at ≤ `MINE_W`
+  0.08. `VIBECUT_MUSICFIT=0` = rules only. On made-up pros: 84% vs the rule's
+  62%, shuffled songs at chance. `tests/test_musicfit.py`. Priors.
 - **Sound as glue** (`web/backend/audiomix.py`; research
   `design/research/08-fluency-and-motion-ux.md`, P0/P1). One numpy mixer builds the
   edit's whole sound; the preview plays it (picture muted, rate-nudged to
