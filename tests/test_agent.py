@@ -141,6 +141,14 @@ def main() -> int:
     b3 = bd.applied(board, r3["ops"], cat, None)
     check("…the same model the other way round never trims a long hold", held(b3) >= held(board) - 1e-3
           and not any(m["move"] in ("trim_out", "trim_in", "middle") for m in r3["moves"]), str([m["say"] for m in r3["moves"]]))
+    r5 = agent.run(board, clips, cat, "tall", model, want, keep_order=True)
+    check("asked for filming order: no Move and no Replace", not any(m["move"] in ("move", "replace") for m in r5["moves"]),
+          str([m["say"] for m in r5["moves"]]))
+    redo5 = bd.applied(board, r5["ops"], cat, None)
+    order = lambda b: [bd.key(e) for bt in b["beats"] for e in bt["shots"]]
+    kept5 = set(order(redo5))
+    check("…and the shots that stay keep their order", [k for k in order(board) if k in kept5]
+          == [k for k in order(redo5) if k in set(order(board))])
     flat = tp.only(model, {})
     r4 = agent.run(board, clips, cat, "tall", flat, want)
     check("a model with no opinion changes nothing", not r4["ops"] and not r4["moves"], agent.reply(r4))

@@ -256,12 +256,14 @@ def _retime_music(before: dict, after: dict) -> dict | None:
 
 
 def run(board: dict, clips: dict, cat, fmt: str, model, want_s: float = 0.0, period: float | None = None,
-        track=None, budget: float = BUDGET_S, avoid: set[str] | None = None) -> dict:
+        track=None, budget: float = BUDGET_S, avoid: set[str] | None = None, keep_order: bool = False) -> dict:
     """The editor's loop on a copy of `board`. Returns {"ops" (the turn's,
     as recorded), "moves" (each kept change: move, tool, key, say, ops as
     [first, last) into "ops", score before / after, why), "start", "score",
     "tried", "rounds", "elapsed", "stopped" (why it stopped)}. Nothing on
-    `board` changes."""
+    `board` changes. `keep_order`: she asked for the day in the order it was
+    filmed (the Story talk's order "time"), so no Move and no Replace, which
+    could bring in a take from another hour."""
     t0 = time.time()
     keep_min = MIN_KEEP.get(fmt, 1.2)
     total0 = bd._total(board)
@@ -283,6 +285,8 @@ def run(board: dict, clips: dict, cat, fmt: str, model, want_s: float = 0.0, per
         best = None
         words = _words(now)
         for c in candidates(now, clips, cat, fmt, period, avoid):
+            if keep_order and c["move"] in ("move", "replace"):
+                continue
             if time.time() - t0 > budget:
                 stopped = "out of time"
                 break

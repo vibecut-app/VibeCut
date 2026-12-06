@@ -863,7 +863,8 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
                         if board_:
                             avoid = {s.split(":")[0] for s in (cut[0] if cut else set())}
                             edited = agent.run(board_, clips, cat_, fmt, m_, float(fp.get("duration") or 0.0),
-                                               mx["period"] if mx else None, mx["track"] if mx else None, avoid=avoid)
+                                               mx["period"] if mx else None, mx["track"] if mx else None, avoid=avoid,
+                                               keep_order=(told or {}).get("order") == "time")
                 except Exception as e:  # noqa: BLE001 -- the first cut stands, as made
                     print(f"agent: {e!r}; the first cut stands", file=sys.stderr)
                     edited = None
