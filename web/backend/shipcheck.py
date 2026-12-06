@@ -52,11 +52,13 @@ ENV_S = 0.05            # the mix's level is kept in windows this long
 # ---- limits, all priors ---------------------------------------------------
 LENGTH_TOL = 2          # frames the file may differ from the edit by
 AV_TOL_S = 0.1          # how far the sound's length may be from the picture's
+DARK_FILMED = 0.6       # the clip this dark there: a darker frame is its own night, graded [prior]
 FROZEN_MIN = 8          # frames a picture must stick for before it's a fault (~1/4 s)
 STILL_SRC = 0.5         # a source stretch that changes less than this is a still scene
 SEP_MIN = 8.0           # two shots less different than this (0-255) can't be told apart at a cut
 SOUND_ON_DB = -50.0     # the mix louder than this: the edit has sound here
 SILENT_S = 0.3          # digital silence this long where the edit has sound
+OVER_OK_DB = 1.0        # the mix this far past full scale bends under it unheard; past it, squashed [prior]
 CLIP_FEW = 6            # clipped samples under this aren't heard
 CLIP_MANY = 200         # ...over this they are a crackle
 LOUD_TARGET = -14.0     # what a levelled mix asks for (audiomix.write_wav)
@@ -111,12 +113,15 @@ def expect(job, drawn: list[dict] | None, left: dict | None, safe: dict | None =
                   "safe": {k: float(v) for k, v in (safe or {}).items() if k in ("l", "t", "r", "b")} or None}
 
 
-def keep(job, plan: list[dict], buf: np.ndarray, wav: Path, stems: dict | None) -> None:
+def keep(job, plan: list[dict], buf: np.ndarray, wav: Path, stems: dict | None,
+         raw: np.ndarray | None = None) -> None:
     """Called by the export while its working folder still exists. Never
     raises: a check that can't be prepared must not cost the creator the
-    export."""
+    export. `buf` is the mix as written; `raw` the mix before its peaks were
+    kept under full scale (audiomix.safe_peak), where the edit's own overs
+    are read."""
     try:
-        job.ship = _keep(job, plan, buf, wav, stems or {})
+        job.ship = _keep(job, plan, buf, wav, stems or {}, raw)
     except Exception as e:  # noqa: BLE001
         job.ship = {"error": str(e)}
 
@@ -130,7 +135,7 @@ def _env(x: np.ndarray) -> np.ndarray:
     return np.sqrt((x[:k * w].astype(np.float64) ** 2).reshape(k, w, -1).mean(axis=(1, 2))).astype(np.float32)
 
 
-def _keep(job, plan: list[dict], buf: np.ndarray, wav: Path, stems: dict) -> dict:
+def _keep(job, plan: list[dict], buf: np.ndarray, wav: Path, stems: dict, raw: np.ndarray | None = None) -> dict:
     sr = audiomix.SR
     ship: dict = {"plan": [{k: p.get(k) for k in ("head", "tail", "fade_in", "fade_out", "blend")} for p in plan],
                   "level": bool((job.mix or {}).get("level")) and bool(job.music)}
@@ -139,10 +144,15 @@ def _keep(job, plan: list[dict], buf: np.ndarray, wav: Path, stems: dict) -> dic
     from cutgrammar.media import loudness_lufs
     ship["mix_lufs"] = loudness_lufs(str(wav))
     # where the mix itself ran past full scale (write_wav cuts it off there)
-    over = np.abs(buf).max(axis=1) > 1.0 if len(buf) else np.zeros(0, bool)
+    # Since 2026-12-06 the export bends peaks under full scale, so the file
+    # never crackles from them; an edit that pushes OVER_OK_DB past it is
+    # still squashed audibly, so those overs are read from the mix before.
+    src = raw if raw is not None and len(raw) == len(buf) else buf
+    line = 10 ** (OVER_OK_DB / 20) if raw is not None else 1.0
+    over = np.abs(src).max(axis=1) > line if len(src) else np.zeros(0, bool)
     ship["over"] = []
     for a, b in rd._runs(over):
-        ev = {"start": a / sr, "end": b / sr, "samples": b - a, "over_db": rd.db(float(np.abs(buf[a:b]).max()))}
+        ev = {"start": a / sr, "end": b / sr, "samples": b - a, "over_db": rd.db(float(np.abs(src[a:b]).max()))}
         if ship["over"] and ev["start"] - ship["over"][-1]["end"] <= 0.05:
             last = ship["over"][-1]
             last.update(end=ev["end"], samples=last["samples"] + ev["samples"], over_db=max(last["over_db"], ev["over_db"]))
@@ -520,8 +530,12 @@ def _picture(o: _Report) -> None:
             continue
         clip = job.clips.get(it.get("clip_id") or "")
         src = _source_gray(clip, _src_time(it, (a + b) // 2 - starts[k])) if clip and not it.get("freeze") else None
-        if src is not None and float((src[0] <= rd.BLACK).mean()) >= rd.BLACK_SHARE:
-            in_clip += 1      # the footage is black there: it's what was filmed
+        if src is not None and float((src[0] <= rd.BLACK).mean()) >= DARK_FILMED:
+            # the footage is (nearly) black there: what was filmed. A look's grade
+            # takes a dark night a little darker, so the clip is held to a lower
+            # line than the file (bench 2026-12-06: a fire pit at night, 0.86-0.93
+            # of the graded picture black, was told "a flash of black").
+            in_clip += 1
             continue
         found += 1
         blacked.append((a, b))
@@ -630,9 +644,10 @@ def _sound(o: _Report) -> None:
         said.append((ev["start"] - 0.1, ev["end"] + 0.1))
         ms = (ev["end"] - ev["start"]) * 1000
         o.note(ev["start"], "sound", "clipping", "bad" if ev["samples"] >= CLIP_MANY else "warn",
-               "The sound is too loud and crackles",
-               [f"For {ms:.0f} ms the mix runs {ev['over_db']:.1f} dB past the loudest a file can hold, "
-                f"so {ev['samples']} samples were cut off flat."], "edit",
+               "The sound is too loud and gets squashed",
+               [f"For {ms:.0f} ms the mix runs {ev['over_db']:.1f} dB past the loudest a file can hold. "
+                f"The export bent those {ev['samples']} samples under it so they don't crackle, "
+                "but that much flattens the sound there."], "edit",
                "Turn down the loudest thing playing there: the shot's Volume, or the music.",
                value=ev["over_db"], unit="dB over")
     for ev in rd.clip_runs(r):

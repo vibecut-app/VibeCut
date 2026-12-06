@@ -2,7 +2,14 @@
 
 ## End to end: raw clips -> Make -> export -> the file (`bench/e2e.py`)
 
-    python -m bench.e2e --clips <folder> --format wide|tall|short --look <look> --name <n> --out bench/results
+    python -m bench.e2e --clips <folder> --format wide|tall|short --look <look> --name <n> --out bench/results [--ui]
+
+`--ui` (since cycle 2) exports through the real app in headless Chromium
+(`bench/export_ui.cjs`, Playwright from Node; build `web/frontend/dist`
+first with `npx vite build`), so the browser draws the captions and the
+file check judges them. Every run also scores the file with the critic
+(`bench/critic.py`: the taste model on `taste/describe.from_video` of the
+export, against the pros' own descriptions in `taste/descriptions`).
 
 Headless (FastAPI TestClient, no browser). Measured **on the rendered file**:
 the app's own file check (`shipcheck`), plus independently with ffmpeg:
@@ -37,12 +44,26 @@ classifier, no Openverse; the song library downloaded). Results
 Before any of this, an export on this machine failed outright
 (ffmpeg 6), and with only the composed songs reachable a Make had no music.
 
-Not yet measured: editorial quality of the file, baselines, the other case
+Cycle 2 (same day, `--ui`, results now in `bench/results/london-*.json`):
+
+| Run | wide / cozy | short / hype |
+| --- | --- | --- |
+| hard fails | none (a middle run had true peak +0.4 dBFS, fixed) | none |
+| length, shots, captions | 55.5 s, 24 shots, title drawn | 16.6 s (was 10 s), 20 shots, title drawn |
+| loudness / true peak | -15.8 LUFS / -2.0 dBTP | -14.4 LUFS / -1.5 dBTP |
+| song in the file | 82% of windows | 100% |
+| scene changes on the beat | median 0.8 ms | half-beat grid, median 1.4 ms |
+| file check notes (excl. transition fallbacks) | 3: quieter than its mix, a stray frame at 0:22, one clipping (song master) | 3 clipping (song master) |
+| critic (pros min / median / max) | -1.1 (-3.8 / 8.1 / 18.5), above 6% of 54 | -2.4 (-10.8 / 4.4 / 13.6), above 20% of 50 |
+| furthest from pros | grammar_kind, grammar_role, order_kind | lengths_on_grid 1.0 vs 0.20, far_joins_effect |
+| time: make / export (UI) | 72 / 218 s | 74 / 96 s |
+
+Not yet measured: baselines, the other case
 types of the protocol's section 13.
 
 ## Test suite (scripts, `python tests/test_x.py`)
 
-2026-12-06 on Linux: 131 scripts; 104 passed on main as cloned (+ the music
+2026-12-06 on Linux: 131 scripts (cycle 2 adds test_picker_floor, test_stop_hour and checks in test_loudness, test_fill_aim, test_remix, test_teaser, test_make); 104 passed on main as cloned (+ the music
 branch); after the fixes 117 pass. The 14 that fail here: Mac-only helpers
 (`swiftc`, `say`, Vision: test_frontdoor, test_remix, test_voiceover_app,
 test_voiceover_record, test_habits, test_techniques), ffmpeg 6 behaviour

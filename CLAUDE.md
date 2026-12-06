@@ -37,7 +37,9 @@ The promise to a user is therefore *not* "this will be beautiful." It is
 in the priority order of her protocol, section 15. The audit and the map are
 in `ARCHITECTURE.md`; open work in `TASKS.md`; the end-to-end benchmark
 (`python -m bench.e2e`, real clips through import, Make, export and the
-rendered-file check) in `BENCHMARKS.md`; what was tried in `EXPERIMENTS.md`;
+rendered-file check; `--ui` exports through the real app in headless
+Chromium so captions are drawn, and `bench/critic.py` scores the file
+against the pros) in `BENCHMARKS.md`; what was tried in `EXPERIMENTS.md`;
 known defects in `KNOWN_ISSUES.md`; decisions in `DECISIONS.md`. Never claim
 a feature works without a test or a benchmark run behind it.
 

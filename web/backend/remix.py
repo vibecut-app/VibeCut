@@ -165,11 +165,17 @@ def plan_shots(clips: dict[str, dict], fp: dict, length: float | None = None, ho
     if judge is not False and os.environ.get("VIBECUT_REMIX_JUDGE", "1") != "0":
         plan = sel.judge(plan, shots, clips, ask=judge if callable(judge) else None, taste=taste)
     plan.notes = notes + plan.notes
+    time_plan(plan, clips, fp)
+    return plan
+
+
+def time_plan(plan: sel.Plan, clips: dict[str, dict], fp: dict, scale: float = 1.0) -> None:
+    """Every pick's window from the fingerprint's pace; `scale` holds the
+    body's moments that much longer (a short that ran out of moments)."""
     n_body = sum(len(s) for s in plan.sessions)
-    targets = [fp["median_s"] * _curve_at(fp["curve"], (k + 0.5) / max(n_body, 1)) * _spread(fp, k)
+    targets = [scale * fp["median_s"] * _curve_at(fp["curve"], (k + 0.5) / max(n_body, 1)) * _spread(fp, k)
                for k in range(n_body)]
     sel.time_windows(plan, clips, targets, fp["hook_s"])
-    return plan
 
 
 def _spread(fp: dict, k: int) -> float:
@@ -396,6 +402,9 @@ def quantise(plan: sel.Plan, clips: dict[str, dict], period: float) -> None:
 # the board and its words
 # --------------------------------------------------------------------------
 
+READ_PAD = 0.25   # s a title stays up past its reading time, for the entrance [prior]
+
+
 def teaser_key(p: sel.Pick, i: int) -> str:
     """A teaser glimpse's board key: its shot appears again later in the edit."""
     return f"{p.shot.id}~t{i}"
@@ -438,9 +447,19 @@ def captions(plan: sel.Plan, title: str | None, sub: str | None, hold_s: float |
     hook_end = tease + sum(p.duration for p in plan.hook)
     first = next((p.shot.when for p in plan.picks if p.shot.when), None)
     if plan.hook and with_title:
-        out.append({"kind": "title", "text": title or TAG_TEXT,
-                    "sub": sub or (first.strftime("%A, %B %-d") if first else ""),
-                    "start": round(tease, 3), "end": hook_end, "anim": "pop"})
+        # the date only when the whole edit is one day: a trip read "Thursday,
+        # November 26" over footage from three weeks (bench 2026-12-06)
+        days = {p.shot.when.date() for p in plan.picks if p.shot.when}
+        text = title or TAG_TEXT
+        sub_ = sub or (first.strftime("%A, %B %-d") if first and len(days) == 1 else "")
+        # held long enough to read (overlays.read_time), past the hook if it must:
+        # a short's 1.1 s hook flashed a 34-letter title (the file check's
+        # "too quick to read", bench 2026-12-06)
+        from . import overlays as ov
+        # plus READ_PAD: its entrance's first frames are still empty (the check read 97% of 1.3 s)
+        end = min(plan.duration, max(hook_end, tease + READ_PAD + ov.read_time(" ".join(x for x in (text, sub_) if x))))
+        out.append({"kind": "title", "text": text, "sub": sub_,
+                    "start": round(tease, 3), "end": round(end, 3), "anim": "pop"})
         t = hook_end
     total = plan.duration
     if total > hook_end + 1:

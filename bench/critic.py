@@ -1,0 +1,88 @@
+"""Judge a finished file the way the taste model judges a pro's vlog.
+
+Every other check in the benchmark is technical (length, sound, black
+frames, the beat). This one is editorial: the rendered file is read by the
+same reader the 87 pro vlogs were read with (taste/describe.from_video,
+without the Mac's Vision and sound classifier here), scored by the trained
+model for its group, and set against the pros' own scores. It also names
+the readings furthest from the pros' middle, in the pros' own spread, as
+the next thing to look at. It never changes the edit.
+
+    python -m bench.critic <file.mp4> --format wide|tall|short
+"""
+
+from __future__ import annotations
+
+import argparse
+import glob
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from taste import describe as ds  # noqa: E402
+from taste import model as tm  # noqa: E402
+
+FAR = 5   # readings named as furthest from the pros
+
+
+def pros(group: str) -> list[dict]:
+    out = []
+    for f in sorted(glob.glob(str(ROOT / "taste" / "descriptions" / "*.json"))):
+        d = ds.load(f)
+        if d.get("group") == group:
+            out.append(d)
+    return out
+
+
+def judge(path: str, fmt: str) -> dict:
+    group = ds.GROUP_OF_FORMAT.get(fmt, "long")
+    model = tm.load(group, personal=False)
+    if model is None:
+        return {"group": group, "error": "no trained model for this group"}
+    desc, _ = ds.from_video(path, group=group, mac=False, log=lambda *a, **k: None)
+    score = model.score(desc)
+    good = []
+    feats = []
+    for d in pros(group):
+        try:
+            good.append(model.score(d))
+            feats.append(model.features(d))
+        except Exception:  # noqa: BLE001 -- a description the model can't read is skipped
+            pass
+    mine = model.features(desc)
+    far = []
+    for k, v in mine.items():
+        xs = np.array([f[k] for f in feats if k in f and f[k] is not None], float)
+        xs = xs[np.isfinite(xs)]
+        if len(xs) < 8 or v is None or not np.isfinite(v):
+            continue
+        mid, spread = float(np.median(xs)), float(np.percentile(xs, 75) - np.percentile(xs, 25))
+        if spread <= 1e-9:
+            continue
+        far.append({"reading": k, "ours": round(float(v), 3), "pros_middle": round(mid, 3),
+                    "pros_middle_half": [round(float(np.percentile(xs, 25)), 3), round(float(np.percentile(xs, 75)), 3)],
+                    "off": round((float(v) - mid) / spread, 2)})
+    far.sort(key=lambda x: -abs(x["off"]))
+    return {"group": group, "score": round(float(score), 2),
+            "pros": [round(min(good), 2), round(float(np.median(good)), 2), round(max(good), 2)] if good else None,
+            "above_share_of_pros": round(sum(g < score for g in good) / len(good), 2) if good else None,
+            "n_pros": len(good), "read_without": ["vision", "sound classifier"],
+            "furthest": far[:FAR]}
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("file")
+    ap.add_argument("--format", default="wide")
+    a = ap.parse_args()
+    print(json.dumps(judge(a.file, a.format), indent=1))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

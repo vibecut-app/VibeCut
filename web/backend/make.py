@@ -148,6 +148,20 @@ def time_of_day(when) -> str:
             else "afternoon" if h < 17 else "evening" if h < 20 else "night")
 
 
+def stop_hour(picks: list) -> str:
+    """The stop's time of day, only when all of it was filmed then, that day.
+    A part can hold shots from different days (a short's parts are cut by
+    count, select.sessions_of): her London-and-New-York upload had "night
+    time" over a 3 am street, a noon museum and an 8 pm walk (bench
+    2026-12-06). A stop that isn't one time says no hour."""
+    whens = [p.shot.when for p in picks if getattr(p.shot, "when", None)]
+    if not whens:
+        return ""
+    hours = {time_of_day(w) for w in whens}
+    days = {w.date() for w in whens}
+    return hours.pop() if len(hours) == 1 and len(days) == 1 else ""
+
+
 def stop_places(plan: sel.Plan, found: dict | None) -> list[str | None]:
     """Each stop's place name, from its clips' GPS through Apple's geocoder
     (places.py); None where nothing was found. The venue itself ("Joe
@@ -211,7 +225,7 @@ def plain_lines(plan: sel.Plan, found: dict | None, memory=None, fmt: str | None
             continue
         if not mem.keep_place():
             arrived = None                # she takes the place line off every time
-        hour = time_of_day(picks[0].shot.when)
+        hour = stop_hour(picks)
         labels: dict[str, float] = {}
         for p in picks[:4]:
             for k, v in (getattr(p.shot, "labels", None) or {}).items():
@@ -511,6 +525,18 @@ def opening_s(plan: sel.Plan, fp: dict | None = None) -> float:
     return sum(p.duration for p in plan.hook) or float((fp or {}).get("hook_s") or 0.0)
 
 
+FILL_BARS = 0.08   # a shot that would leave more of the frame than this as bars fills it [prior]
+
+
+def bars_share(w: float, h: float, W: float, H: float) -> float:
+    """How much of a W x H frame a w x h picture fitted whole leaves empty.
+    The rule used to be "filmed the other way up"; a 4:3 Live Photo in a 9:16
+    short is the same way up and still left a quarter of the frame black
+    (bench 2026-12-06, her London clips)."""
+    a, A = w / h, W / H
+    return 1.0 - min(a / A, A / a)
+
+
 def fill_ops(plan: sel.Plan, clips: dict[str, dict] | None, fmt: str) -> list[dict]:
     """Shots filmed the other way to the frame fill it, the crop kept on the
     people in them (aim.py), as `set_shot {fill, aim}` -- board state, so the
@@ -539,7 +565,7 @@ def fill_ops(plan: sel.Plan, clips: dict[str, dict] | None, fmt: str) -> list[di
                 w, h = d["w"], d["h"]
             except Exception:  # noqa: BLE001 -- a size we can't read is left as it is
                 continue
-        if (h > w) != tall:
+        if (h > w) != tall or bars_share(w, h, W, H) > FILL_BARS:
             todo.append((p, c, w, h))
     if not todo:
         return []

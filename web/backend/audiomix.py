@@ -590,9 +590,64 @@ def write_wav(buf: np.ndarray, path: Path, level: bool = False) -> None:
     if level:
         # loudnorm works (and would output) at 192 kHz; players expect 48 kHz
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-nostdin", "-i", str(target),
-                        "-af", f"loudnorm=I=-14:TP=-1.5:LRA=11,aresample={SR}",
+                        "-af", f"loudnorm=I=-14:TP={LEVEL_TP}:LRA=11,aresample={SR}",
                         "-c:a", "pcm_s16le", str(path)], check=True, capture_output=True)
         target.unlink(missing_ok=True)
+        # loudnorm's one-pass limiter can let a peak through (bench 2026-12-06: a wide
+        # Make's file at +0.4 dBTP, its tops cut flat by the AAC decoder). Measured,
+        # and turned down whole to LEVEL_TP if it did: a little quieter, never clipped.
+        cap_true_peak(path)
+
+
+LEVEL_TP = -1.5     # dBTP the levelled mix may reach; AAC adds up to about 1 dB on top [prior]
+TP_SLACK = 0.3      # loudnorm landing this far over it is left alone
+
+
+def cap_true_peak(path: Path, limit: float = LEVEL_TP) -> float | None:
+    """Turn a WAV down whole so its true peak is at most `limit`; returns the
+    dB taken off (None when nothing was)."""
+    tp = true_peak(path)
+    if tp is None or tp <= limit + TP_SLACK:
+        return None
+    tmp = path.with_suffix(".tp.wav")
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-nostdin", "-i", str(path),
+                    "-af", f"volume={limit - tp:.2f}dB", "-c:a", "pcm_s16le", str(tmp)],
+                   check=True, capture_output=True)
+    tmp.replace(path)
+    return round(tp - limit, 2)
+
+
+SHIP_TP = -1.0      # dBTP the exported file may reach, as the platforms ask [their own numbers]
+
+
+def ship_peak(video: Path, wav: Path, total: float, limit: float = SHIP_TP) -> float | None:
+    """Measure the exported file itself; if its AAC came out past `limit`
+    (the encoder rings over a peak the WAV kept under it: bench 2026-12-06,
+    a wide video's mix at -1.5 dBTP came out +0.4), encode the sound again
+    from the same WAV turned down by the difference, the picture copied.
+    Returns the dB taken off, None when the file was already under."""
+    tp = true_peak(video)
+    if tp is None or tp <= limit:
+        return None
+    cut = round(tp - limit + 0.2, 2)
+    tmp = video.with_name(video.stem + ".tp" + video.suffix)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-nostdin", "-i", str(video), "-i", str(wav),
+                    "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-af", f"volume={-cut:.2f}dB",
+                    "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-t", f"{total:.6f}",
+                    "-movflags", "+faststart", str(tmp)], check=True, capture_output=True)
+    tmp.replace(video)
+    return cut
+
+
+def true_peak(path: Path) -> float | None:
+    """The file's true peak, dBTP (ffmpeg's EBU R128 meter, 4x oversampled)."""
+    r = subprocess.run(["ffmpeg", "-nostdin", "-i", str(path), "-af", "ebur128=peak=true", "-f", "null", "-"],
+                       capture_output=True, text=True)
+    lines = [l for l in r.stderr.splitlines() if "Peak:" in l]
+    try:
+        return float(lines[-1].split("Peak:")[1].split()[0]) if lines else None
+    except (ValueError, IndexError):
+        return None
 
 
 # --------------------------------------------------------------------------

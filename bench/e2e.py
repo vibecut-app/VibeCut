@@ -129,7 +129,7 @@ def on_beat(cuts: list[float], grid: dict | None, in_s: float) -> dict:
             "half_beat_within_40ms": round(float(np.mean([x <= 0.04 for x in h])), 3)}
 
 
-def run(clips: list[str], fmt: str, look: str, name: str, out: Path, music: bool = True) -> dict:
+def run(clips: list[str], fmt: str, look: str, name: str, out: Path, music: bool = True, ui: bool = False) -> dict:
     os.environ.setdefault("VIBECUT_CACHE", tempfile.mkdtemp(prefix="vibecut-bench-"))
     os.environ.setdefault("VIBECUT_EXPORTS", str(out / "files"))
     from fastapi.testclient import TestClient
@@ -195,6 +195,22 @@ def run(clips: list[str], fmt: str, look: str, name: str, out: Path, music: bool
         row["scene_changes_on_beat"] = on_beat(scene, m.get("grid"), float(m.get("in") or 0))
 
         t2 = time.time()
+        if ui:
+            # the creator's path: the real app in a browser draws the captions and graphics
+            pid = getattr(backend.PROJECT["p"], "id", None)
+            row["export_ui"], job, st = ui_export(pid)
+            row["export_s"] = round(time.time() - t2, 1)
+            if not job or job.get("stage") != "done":
+                row["stage"] = "export failed"
+                row["export_error"] = (job or {}).get("error") or row["export_ui"]
+                return row
+            row["file"] = job["path"]
+            rep = st.get("report") or {}
+            row["shipcheck"] = {"verdict": rep.get("verdict"), "headline": rep.get("headline"),
+                                "notes": [{"at": n.get("at"), "check": n.get("check"), "level": n.get("level") or n.get("verdict"),
+                                           "title": n.get("title")} for n in rep.get("notes", [])],
+                                "unchecked": [u.get("label") for u in rep.get("unchecked", [])]}
+            return finish(row, music, spec, fmt, t0)
         job = c.post("/api/export", json={"music": music}).json()
         job = c.post(f"/api/export/{job['id']}/start", json={
             "schedule": [], "drawn": [], "left": {"words": row["overlays"], "art": len(b.get("graphics") or []), "music": False},
@@ -221,6 +237,57 @@ def run(clips: list[str], fmt: str, look: str, name: str, out: Path, music: bool
                             "notes": [{"at": n.get("at"), "check": n.get("check"), "level": n.get("level") or n.get("verdict"),
                                        "title": n.get("title")} for n in rep.get("notes", [])],
                             "unchecked": [u.get("label") for u in rep.get("unchecked", [])]}
+    return finish(row, music, spec, fmt, t0)
+
+
+def ui_export(pid: str) -> tuple[dict, dict | None, dict]:
+    """Export through the app in a browser (bench/export_ui.cjs) against a
+    server on the same cache, then the check of the file on that server."""
+    import json as _json
+    import socket
+    import subprocess
+    import urllib.request
+    with socket.socket() as sk:
+        sk.bind(("127.0.0.1", 0))
+        port = sk.getsockname()[1]
+    base = f"http://127.0.0.1:{port}"
+    srv = subprocess.Popen([sys.executable, "-m", "uvicorn", "web.backend.app:app", "--port", str(port)],
+                           cwd=str(ROOT), env=dict(os.environ), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def get(path: str, body: dict | None = None) -> dict:
+        req = urllib.request.Request(base + path, data=None if body is None else _json.dumps(body).encode(),
+                                     headers={"content-type": "application/json"}, method="GET" if body is None else "POST")
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return _json.loads(r.read())
+    try:
+        for _ in range(120):
+            try:
+                get("/api/projects")
+                break
+            except Exception:  # noqa: BLE001 -- not up yet
+                time.sleep(0.5)
+        npm_root = subprocess.run(["npm", "root", "-g"], capture_output=True, text=True).stdout.strip()
+        r = subprocess.run(["node", str(ROOT / "bench" / "export_ui.cjs"), base, pid], capture_output=True, text=True,
+                           env={**os.environ, "NODE_PATH": npm_root}, timeout=3600)
+        line = (r.stdout.strip().splitlines() or ["{}"])[-1]
+        extra = _json.loads(line) if line.startswith("{") else {"error": (r.stderr or r.stdout)[-500:]}
+        jid = extra.get("job")
+        if not jid:
+            return extra, None, {}
+        job = get(f"/api/export/{jid}")
+        st = get(f"/api/export/{jid}/check", {})
+        for _ in range(2400):
+            if st.get("stage") != "checking":
+                break
+            time.sleep(0.5)
+            st = get(f"/api/export/{jid}/check")
+        return extra, job, st
+    finally:
+        srv.terminate()
+        srv.wait(timeout=30)
+
+
+def finish(row: dict, music: bool, spec, fmt: str, t0: float) -> dict:
     meas = ff_measure(row["file"])
     row["file_measure"] = meas
     row["length_error_s"] = round(meas["video_s"] - row["timeline_s"], 3)
@@ -242,6 +309,12 @@ def run(clips: list[str], fmt: str, look: str, name: str, out: Path, music: bool
     if row["same_seconds_twice"] or row["identical_files_used"]:
         fails.append(f"repeated footage ({row['same_seconds_twice']} same seconds, {row['identical_files_used']} identical files)")
     row["hard_fails"] = fails
+    # editorial: the file judged as the pros' vlogs were (bench/critic.py)
+    try:
+        from bench import critic
+        row["critic"] = critic.judge(row["file"], fmt)
+    except Exception as e:  # noqa: BLE001 -- the critic must not cost the technical result
+        row["critic"] = {"error": str(e)}
     row["stage"] = "done"
     return row
 
@@ -254,13 +327,14 @@ def main() -> int:
     ap.add_argument("--name", required=True)
     ap.add_argument("--out", default=str(ROOT / "bench" / "results"))
     ap.add_argument("--no-music", action="store_true")
+    ap.add_argument("--ui", action="store_true", help="export through the app in a browser (captions drawn)")
     a = ap.parse_args()
     d = Path(a.clips)
     clips = sorted(str(p) for p in d.iterdir() if p.suffix.lower() in (".mov", ".mp4", ".m4v")) if d.is_dir() else \
         [x.strip() for x in d.read_text().splitlines() if x.strip()]
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
-    row = run(clips, a.format, a.look, a.name, out, music=not a.no_music)
+    row = run(clips, a.format, a.look, a.name, out, music=not a.no_music, ui=a.ui)
     (out / f"{a.name}.json").write_text(json.dumps(row, indent=1, default=str))
     print(json.dumps({k: row.get(k) for k in ("name", "stage", "timeline_s", "shots", "music", "music_heard", "cuts_on_beat",
                                               "scene_changes_on_beat", "length_error_s", "hard_fails", "total_s")}, indent=1, default=str))

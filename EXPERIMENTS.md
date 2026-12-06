@@ -10,3 +10,6 @@ Model training and evaluation runs. The taste model's own history is in
 | 2026-12-03 | Taste network round one (numpy net) | same | level with the logistic model; < 50% on unseen damage types | Not in Make |
 | 2026-12-03 | Song chooser (taste/musicfit) | made-up pros only | 84% vs rule 62% on synthetic | Untrained on real vlogs |
 | 2026-12-06 | Clipped-master detector (music.clipped_rate) | 127 library songs | ranges 0 to ~235 tops/min at 16 kHz; sine 0, clipped sine 26,400 | Ranking signal (priors CLIP_*) |
+| 2026-12-06 | Stretch a short's shots to reach its length (SHORT_STRETCH_MAX) | london, 31 clips | reached more seconds but broke test_make / test_tastepick and held shots past the short's pace | Rejected; fixed the picker's floor and look-alike lines instead |
+| 2026-12-06 | ffmpeg alimiter after loudnorm | london wide | true peak got worse (+2.8 dBFS) | Rejected; measure the encoded file and turn it down whole |
+| 2026-12-06 | File critic (taste model on the export) | london short / wide vs 50 / 54 pro descriptions | short -2.38 (above 20% of pros), wide -1.1 (above 6%) | Benchmark metric |

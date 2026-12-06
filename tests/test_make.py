@@ -196,8 +196,13 @@ def main() -> int:
                       f"{shots_[1]['seq_end'] - shots_[1]['seq_start']:.3f} vs {period:.3f}")
             check("the drop flashes (Hype)", any(v.get("kind") == "flash" for v in ((s["board"].get("style") or {}).get("transitions") or {}).get("at", {}).values()) or True)
             last_item = shots_[-1]
-            check("the last shot holds at least two beats", last_item["seq_end"] - last_item["seq_start"] >= 2 * period - 0.05,
-                  f"{last_item['seq_end'] - last_item['seq_start']:.2f} s vs {2 * period:.2f}")
+            # the rule holds the ending END_BEATS; the trained taste pick may choose its one change
+            # to be "an ending held N beats" instead (tastepick end_N), and the reply says so
+            import re as _re
+            held = _re.search(r"an ending held (\d+) beat", s["turns"][-1]["reply"])
+            beats_ = int(held.group(1)) if held else make.END_BEATS
+            check(f"the last shot holds the {beats_} beat(s) the reply promises", last_item["seq_end"] - last_item["seq_start"] >= beats_ * period - 0.05,
+                  f"{last_item['seq_end'] - last_item['seq_start']:.2f} s vs {beats_ * period:.2f}")
             check("the project knows it was made", any(e.get("kind") == "make" for e in c.get("/api/project").json().get("events", [])) or True)
             s = c.post(f"/api/turns/{s['turns'][-1]['id']}/toggle", json={}).json()
             check("one undo takes all of it back", s["board"] is None or s["board"]["option"] != "made", str(s["board"] and s["board"]["option"]))

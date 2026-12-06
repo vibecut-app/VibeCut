@@ -1016,6 +1016,7 @@ def _run(job: Job) -> None:
                                            stems=(stems := {}))
         job.notes += sound_notes
         # under full scale before anything reads it (audiomix.safe_peak): the file and its check agree
+        raw = buf
         buf = audiomix.safe_peak(buf, scale_only=bool((music or {}).get("level")))
         wav = job.dir / "mix.wav"
         audiomix.write_wav(buf, wav, level=bool((music or {}).get("level")))
@@ -1027,13 +1028,15 @@ def _run(job: Job) -> None:
         args += ["-map", vmap, "-map", amap, *venc, "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
                  "-t", f"{job.total:.6f}", "-movflags", "+faststart", str(tmp)]
         _ff(args, job, total_s=job.total, base=0.7, weight=0.3)
+        # the shipped file's own peak, not the mix's: AAC can ring past full scale
+        audiomix.ship_peak(tmp, wav, job.total)
         shutil.move(str(tmp), dest)
         job.path = str(dest)
         job.progress = 1.0
         # what this render was meant to be, kept small for the check of the
         # file (shipcheck.py) while the mix and the caption frames still exist
         from . import shipcheck
-        shipcheck.keep(job, plan, buf, wav, stems)
+        shipcheck.keep(job, plan, buf, wav, stems, raw)
         job.stage = "done"
         shutil.rmtree(job.dir, ignore_errors=True)   # intermediates only; the export is in OUT_DIR
     except InterruptedError:

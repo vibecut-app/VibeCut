@@ -28,3 +28,18 @@ Architecture decisions with their reason. Product decisions are in
   sarah's) is merged into this work**: it is the music bank the protocol
   asks to repair, and the cloud sandbox can reach it (GitHub) when it
   can't reach Openverse.
+- **2026-12-06 Picker lines follow what the vector is**: Vision's
+  embeddings and the colour histogram (no Vision) get different "same
+  shot" lines (0.95 for histograms, measured: unrelated pairs median 0.74,
+  p90 0.93, near pairs 0.98); the score floor is never above the shoot's
+  own 25th percentile, so a shoot is never mostly "too weak".
+- **2026-12-06 The shipped file's peak is measured, not the mix's**: AAC
+  rings past a mix kept at -1.5 dBTP, so after encoding, a file past -1
+  dBTP is re-encoded lower. Quieter beats crackle; two-pass levelling is
+  the next step.
+- **2026-12-06 The benchmark exports through the real app** in a headless
+  browser, so captions are checked as she would get them; no server-side
+  text renderer was added (CLAUDE.md: don't move text rendering server-side).
+- **2026-12-06 A title is held for its reading time** past a short hook,
+  and its date line only when the clips are all one day; a caption names a
+  time of day only when its shots share one day and one time of day.
