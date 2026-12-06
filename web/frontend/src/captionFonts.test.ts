@@ -57,7 +57,8 @@ test('a picked font letters every caption line, place name included', () => {
     for (const d of lines) assert.ok(d.font.includes(f.family.split(',')[0]) && d.font.startsWith(`${f.weight} `), `${f.id}: ${d.font}`)
   }
   const own = draw(BASE, ov('caption', 'coffee run'))
-  assert.ok(!own[0].font.includes('"VC '), 'no font picked: the style keeps its own')
+  // no font picked: the quiet default face, a bundled one, never the Mac's own
+  assert.ok(own[0].font.includes('"VC Inter"') && own[0].font.startsWith('300 '), own[0].font)
 })
 
 test('the box a caption is typed into uses the picked font', () => {

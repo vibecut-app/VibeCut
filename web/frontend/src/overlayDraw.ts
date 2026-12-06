@@ -143,10 +143,10 @@ export function busyFrames(items: Overlay[], fps: number, total: number): number
 const FAMILY: Record<OverlayStyle['font'], string> = {
   Clean: 'system-ui, -apple-system, "Helvetica Neue", "PingFang SC", "Hiragino Sans", sans-serif',
   Editorial: '"EB Garamond", "Songti SC", "Hiragino Mincho ProN", serif',
-  Rounded: '"Nunito", "PingFang SC", "Hiragino Maru Gothic ProN", sans-serif',
+  Rounded: '"VC Nunito", "Nunito", "PingFang SC", "Hiragino Maru Gothic ProN", sans-serif',
   // Film's typewriter and Hype's condensed caps, from fonts every Mac has
-  Mono: '"Courier Prime", "Courier New", ui-monospace, Menlo, "PingFang SC", monospace',
-  Condensed: '"Anton", Impact, "Arial Narrow", "Helvetica Neue", "PingFang SC", sans-serif',
+  Mono: '"VC Courier Prime", "Courier Prime", "Courier New", ui-monospace, Menlo, "PingFang SC", monospace',
+  Condensed: '"VC Anton", "Anton", Impact, "Arial Narrow", "Helvetica Neue", "PingFang SC", sans-serif',
 }
 const WEIGHT: Record<OverlayStyle['font'], { bold: number; regular: number }> = {
   Clean: { bold: 700, regular: 500 }, Editorial: { bold: 600, regular: 500 }, Rounded: { bold: 800, regular: 600 },
@@ -164,7 +164,7 @@ export async function ensureFonts(style: OverlayStyle): Promise<void> {
   const face = fontById(style.typeface)
   const fonts = [fontCss(style, 40, true), fontCss(style, 40, false), ...(tpl ? [`${tpl.weight} 40px ${tpl.family}`] : []),
     ...Object.values(HEADINGS).flatMap((h) => [`${h.weight} 40px ${h.family}`, `${h.italic ? 'italic ' : ''}${h.sub.weight} 40px ${h.sub.family}`]),
-    ...(face ? [`${face.weight} 40px ${face.family}`] : [])]
+    ...(face ? [`${face.weight} 40px ${face.family}`] : []), `${softFace(style).weight} 40px ${softFace(style).family}`]
   await Promise.all(fonts.map((f) => document.fonts.load(f).catch(() => [])))
 }
 
@@ -329,9 +329,19 @@ const tplFor = (style: OverlayStyle): Tpl | null => style.template ? dress(TEMPL
 // off to one side, so the picture stays the hero). The look's own lettering
 // and the colour ink.py picked so it reads over the frame; anything set by
 // hand (outline, shadow, background) lays over it.
+//
+// The lettering is one of the bundled quiet faces, never the look's system
+// font (sarah, 2026-12-06: "why are the fonts still the ugly default imovie
+// ones": the look's Editorial / Clean families are EB Garamond and the Mac's
+// own sans, which aren't shipped, so the default caption drew in Times or
+// San Francisco while the quiet set sat unused in the picker).
+const SOFT_FACE: Record<OverlayStyle['font'], string> = {
+  Clean: 'inter-light', Editorial: 'inter-light', Rounded: 'nunito', Mono: 'courier-prime', Condensed: 'montserrat-light',
+}
+export const softFace = (style: OverlayStyle) => fontById(SOFT_FACE[style.font] ?? 'inter-light')!
 const SOFT_SHADOW = { color: 'rgba(0,0,0,0.5)', blur: 0.35, dist: 0.04 }
 export const softTpl = (o: Overlay, style: OverlayStyle): Tpl => ({
-  family: FAMILY[style.font], weight: WEIGHT[style.font].regular, size: 0.05, color: o.ink || style.color,
+  family: softFace(style).family, weight: softFace(style).weight, size: 0.05 * softFace(style).size, color: o.ink || style.color,
   case: 'lower', shadow: SOFT_SHADOW, softSub: true, side: 'left',
 })
 
