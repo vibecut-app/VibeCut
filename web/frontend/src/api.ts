@@ -39,12 +39,17 @@ export type DirectorFact = {
   kind: string | null       // 'story': found by AI in the story she told, not asked about
   line: string              // with AI: the words of hers it picked for the screen
   more: { q: string; text: string }[]   // what it asked next, and what she said
+  does: string | null       // what this answer does to the cut, said back under it (or that it changes nothing)
+  want: string | null       // it was only about the whole video (wants): not read again as about its scene
 }
+/** something she said about the whole video ("keep it in the order I filmed it"), with what it does */
+export type DirectorWant = { what: 'order'; value: 'time' | 'free'; text: string; fact: string | null; says: string }
 export type DirectorData = {
   opening: string; mode: 'tell' | 'talk' | 'surprise' | null; done: boolean
   scenes: { id: string; n: number; title: string; place: string | null; time: string; seconds: number; labels: string[]; thumb: string; clips: number }[]
   asks: DirectorAsk[]; moments: DirectorMoment[]; facts: DirectorFact[]
   story: { text: string; said: 'typed' | 'spoken'; voice: DirectorVoice | null } | null
+  wants: DirectorWant[]   // what she said about the whole video
   will: string[]          // what Make will do with it, in plain words
   can_hear: boolean; ai: boolean; made: boolean
   // with the AI switch on: what a talk read by AI costs (dollars an answer, and at most), and where an agreed one stands
@@ -298,6 +303,7 @@ export const api = {
   directorSkip: (ask: string) => j<DirectorData>(post('/api/director/skip', { ask })),
   directorFact: (id: string, req: { text?: string; means?: Record<string, unknown>; use_voice?: boolean; line?: string }) => j<DirectorData>(post(`/api/director/facts/${id}`, req)),
   directorDrop: (id: string) => j<DirectorData>(fetch(`/api/director/facts/${id}`, { method: 'DELETE' })),
+  directorUnwant: (what: string) => j<DirectorData>(post('/api/director/unwant', { what })),
   directorForget: () => j<DirectorData>(fetch('/api/director', { method: 'DELETE' })),
   // a spoken answer: heard on this Mac and handed back as words to confirm; not an answer until confirmed
   directorVoice: (take: Blob, locale: string) =>

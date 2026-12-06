@@ -37,6 +37,7 @@ from cutgrammar import grade
 from cutgrammar import music as mu
 
 from . import board as bd
+from . import chrono
 from . import projects as pj
 from . import shipcheck
 from . import techniques
@@ -2017,17 +2018,32 @@ def api_director_answer(req: DirectorSayReq) -> dict:
         if req.audio and req.audio not in st["audio"]:
             raise HTTPException(404, "That recording is gone. Say it again.")
         fid = None
+        # words about the whole video ("keep it in the order I filmed it"), wherever she says them: heard
+        # and said back at once, and acted on now when there is a cut (sarah, 2026-12-06)
+        wants = director.read_wants(req.text) if (req.text or "").strip() else {}
+        only = False
         if req.ask is None:
             director.tell(st, req.text, req.audio)
             if not st["story"]:
                 director.drop(st, [f["id"] for f in st["facts"] if f.get("kind") == "story"])
+            only = bool(wants) and len((req.text or "").split()) <= WANT_ONLY_WORDS
         else:
             try:
-                fid = director.answer(st, _director_ask(scs, req.ask), req.text, req.chip, req.audio)["id"]
+                fact = director.answer(st, _director_ask(scs, req.ask), req.text, req.chip, req.audio)
             except ValueError as e:
                 raise HTTPException(422, str(e)) from e
+            fid = fact["id"]
+            if wants and not fact["means"]:
+                fact["want"] = next(iter(wants))     # only that: not read again as about its scene
+                only = True
+        if wants:
+            director.want(st, wants, req.text, fid or "story")
+            if director.order_of(st) == "time" and SESSION.board:
+                st["wants"]["order"]["cut"] = _in_filmed_order()
         pr.director = st
-        told = (st.get("story") or {}).get("text") if req.ask is None else None
+        if only:
+            fid = None                     # an instruction, heard by the rules: nothing for AI to read, nothing spent
+        told = (st.get("story") or {}).get("text") if req.ask is None and not only else None
         story_ai = bool(told) and st.get("ai") is not None and director.can_spend(st, len(director.asks(scs)))
         if told and st.get("ai") is not None and not story_ai:
             note = "The amount you agreed for AI in this talk is used up, so your story is kept as you told it."
@@ -2051,6 +2067,42 @@ def api_director_answer(req: DirectorSayReq) -> dict:
         if PROJECT["p"] is not pr:
             raise HTTPException(409, "Another video is open now.")
         return {**_director_public(director.state_of(pr)), "note": note}
+
+
+WANT_ONLY_WORDS = 15     # a whole-video word in a story this short is all the story says: AI isn't asked to read it
+
+
+def _in_filmed_order() -> str:
+    """The cut there is, put in the order it was filmed, as one turn she
+    can undo (chrono.ops). -> what happened, in a sentence."""
+    ops_, said = chrono.ops(SESSION.board, CATALOG["cat"])
+    if not ops_:
+        return said
+    try:
+        SESSION.add({"kind": "direct", "text": ORDER_TEXT, "ops": ops_, "reply": said + " Undo puts it back."},
+                    CATALOG["cat"], _make_proposals)
+    except Exception as e:  # noqa: BLE001 -- the next Make still follows it; said, not hidden
+        return f"I couldn't reorder the cut you have ({str(e)[:120]}); the next Make will follow it."
+    return said + " Undo puts it back."
+
+
+ORDER_TEXT = "In the order you filmed it"
+
+
+class DirectorWantReq(BaseModel):
+    what: str = "order"
+
+
+@app.post("/api/director/unwant")
+def api_director_unwant(req: DirectorWantReq) -> dict:
+    """'Not what I meant' on something read as about the whole video: it
+    goes, and the answer it came in is an ordinary answer again. A cut
+    already reordered stays as it is (Undo takes that back)."""
+    with LOCK:
+        st, _scs, _shots = _director_now()
+        if not director.unwant(st, req.what):
+            raise HTTPException(404, "That's already gone.")
+        return _director_public(st)
 
 
 class DirectorFollowReq(BaseModel):
@@ -2819,7 +2871,8 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
                                             "director": {"mode": d_state["mode"], "facts": len(d_state["facts"]),
                                                          "skipped": len(d_state["skipped"]), "story": bool(d_state["story"]),
                                                          "highlight": bool(told["boost"]), "left_out": len(told["skip"]),
-                                                         "lines": len(set(told["lines"].values())), "voices": len(told["voices"])},
+                                                         "lines": len(set(told["lines"].values())), "voices": len(told["voices"]),
+                                                         "order": told.get("order")},
                                             "elapsed": round(time.time() - job.started, 1)})
         _save()
 

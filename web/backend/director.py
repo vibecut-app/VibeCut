@@ -135,10 +135,32 @@ _HIGH = re.compile(r"\b(highlight|best part|best bit|favou?rite|main (event|thin
                    r"most important|so proud|loved (it|this|that)|the reason)\b", re.I)
 _QUIET = re.compile(r"\b(quiet|no words|nothing to say|let (it|the (visuals?|picture)) speak|silent(ly)?)\b", re.I)
 
+# Words about the whole video, not one moment (sarah, 2026-12-06, typed under
+# a question about one night scene: "can you not just follow chronological
+# order"; the talk read nothing in it and moved on). Said anywhere in the
+# talk, they are heard as said. "In order" is the order it was filmed; "in
+# order to" isn't about order at all; "why is it out of order" is a
+# complaint, so it asks for the order too. Only saying outright that it
+# doesn't need to be in order gives the order back to the cut (checked
+# first: it names the same words).
+_ANY_ORDER = re.compile(
+    r"\b(any order|(doesn'?t|does not|don'?t|do not) (need|have) to be (in (time |filming )?order|chrono\w*)|"
+    r"no need (for it )?to be (in order|chrono\w*)|"
+    r"(?<!don't )(?<!dont )(?<!do not )(mix|shuffle) (it|them|things|the clips) (up|around))\b", re.I)
+_IN_ORDER = re.compile(
+    r"\b(chrono\w*|out of order|time ?line order|(filming|filmed|recording|recorded|time|date|real[- ]time) order|in order(?! to\b)|"
+    r"(the )?order (i|we|it|they|things|everything|stuff) (filmed|shot|took|recorded|happened)|"
+    r"(don'?t|do not|never) (shuffle|jumble|reorder|rearrange|mix)\w*)", re.I)
+# what each whole-video word does, said back to her the moment she says it
+WANT_SAYS = {("order", "time"): "Got it: your clips stay in the order you filmed them, start to finish.",
+             ("order", "free"): "Got it: I'll order it the way that tells the day best again, the strongest moment first."}
+
 
 def new_state() -> dict:
     # ai: None = this talk is read by the rules; else {"ok": the most she agreed to, "spent", "calls"}
-    return {"v": VERSION, "mode": None, "story": None, "facts": [], "skipped": [], "audio": {}, "done": False, "ai": None}
+    # wants: what she said about the whole video, by what it is about ({"order": {value, text, fact, at, cut}})
+    return {"v": VERSION, "mode": None, "story": None, "facts": [], "skipped": [], "audio": {}, "done": False, "ai": None,
+            "wants": {}}
 
 
 def state_of(project) -> dict:
@@ -370,6 +392,49 @@ def chip_means(kind: str, chip: str | None) -> dict | None:
     return next((dict(m) for c, _, m in CHIPS.get(kind, []) if c == chip), None)
 
 
+def read_wants(text: str) -> dict:
+    """What free words say about the whole video, or {}: {"order": "time"}
+    for "keep it in the order I filmed it", {"order": "free"} for "it doesn't
+    have to be in order"."""
+    text = text or ""
+    if _ANY_ORDER.search(text):
+        return {"order": "free"}
+    if _IN_ORDER.search(text):
+        return {"order": "time"}
+    return {}
+
+
+def want(state: dict, wants: dict, text: str, fact: str | None) -> list[str]:
+    """Keep what she said about the whole video, with her words and the
+    answer they came in (`fact`: its id, "story", or None). A fact that was
+    only this instruction is marked, so it isn't also read as something
+    about its scene (a caption, a story line). -> what to say back."""
+    out = []
+    for what, value in wants.items():
+        state.setdefault("wants", {})[what] = {"value": value, "text": " ".join((text or "").split())[:300],
+                                               "fact": fact, "at": time.time(), "cut": ""}
+        out.append(WANT_SAYS.get((what, value), "Got it."))
+    return out
+
+
+def unwant(state: dict, what: str) -> bool:
+    """'Not what I meant': the instruction goes, and the answer it came in is
+    an ordinary answer again."""
+    w = (state.get("wants") or {}).pop(what, None)
+    if not w:
+        return False
+    for f in state.get("facts", []):
+        if f["id"] == w.get("fact"):
+            f.pop("want", None)
+    return True
+
+
+def order_of(state: dict) -> str | None:
+    """"time" when she asked for the order it was filmed, else None."""
+    w = (state.get("wants") or {}).get("order") or {}
+    return "time" if w.get("value") == "time" else None
+
+
 def read_means(text: str, kind: str | None = None) -> dict:
     """What free words plainly say, or {}. Leaving out wins over praise ("the
     best part was leaving, skip this")."""
@@ -471,8 +536,10 @@ def clips_of(fact: dict, scs: list[dict]) -> list[str]:
 def effects(state: dict, scs: list[dict], shots: list, ai: bool = False) -> dict:
     """What the talk changes in the cut, and each change in plain words.
     -> {boost {shot id: w}, skip (clip ids), bias {label: w}, lines {clip id:
-    her line}, quiet_end, context (her words, for the story planner), said
-    [what Make will do], voices [fact ids she approved]}."""
+    her line}, quiet_end, order ("time": the order it was filmed), context
+    (her words, for the story planner), said [what Make will do], voices
+    [fact ids she approved], does {fact id: what this answer does, said
+    back under it}}."""
     by_id = {s["id"]: s for s in scs}
     boost: dict[str, float] = {}
     skip: set[str] = set()
@@ -485,6 +552,8 @@ def effects(state: dict, scs: list[dict], shots: list, ai: bool = False) -> dict
 
     twice = {t for t in (s["title"] for s in scs) if sum(x["title"] == t for x in scs) > 1}
     stars: list[str] = []
+    does: dict[str, str] = {}
+    order = order_of(state)
 
     def name(f: dict) -> str:
         sc = by_id.get(f["scene"]) or next((s for s in scs if f["src"][0] in s["clips"]), None)
@@ -493,6 +562,11 @@ def effects(state: dict, scs: list[dict], shots: list, ai: bool = False) -> dict
         t = sc["title"] if sc["place"] == sc["title"] else sc["title"].lower()
         # two scenes with one name (two "evening"s): the hour tells them apart
         return f"{t} at {sc['time']}" if sc["title"] in twice and sc["time"] else t
+
+    def label(f: dict) -> str:
+        # said back under one answer: the scene as the strip shows it, "Night (9:29 pm)"
+        sc = by_id.get(f["scene"]) or next((s for s in scs if f["src"][0] in s["clips"]), None)
+        return "that part" if not sc else f"{sc['title']} ({sc['time']})" if sc["time"] else sc["title"]
 
     def when(f: dict) -> str:
         sc = by_id.get(f["scene"])
@@ -507,6 +581,7 @@ def effects(state: dict, scs: list[dict], shots: list, ai: bool = False) -> dict
         if m.get("leave_out"):
             skip |= set(cs)
             said.append(f"Left out {name(f)}, as you said.")
+            does[f["id"]] = f"Left out {label(f)}."
             ctx.append(f"- The part {when(f)} ({name(f)}): they want it LEFT OUT." + (f' They said: "{text}"' if text else ""))
             continue
         if m.get("highlight"):
@@ -514,13 +589,19 @@ def effects(state: dict, scs: list[dict], shots: list, ai: bool = False) -> dict
                 if s.clip_id in cs:
                     boost[s.id] = HIGHLIGHT_W
             stars.append(name(f))
+            does[f["id"]] = (f"{label(f)} is the highlight: it gets more of the video"
+                             + (", in its place in the day." if order else " and opens it."))
         if m.get("ending") == "quiet":
             quiet = True
             said.append("A quiet ending: the last shot holds, with no words over it.")
+            does[f["id"]] = "A quiet ending: the last shot holds, with no words over it."
         used = bool((f.get("audio") or {}).get("use"))
         if used:
             voices.append(f["id"])
             said.append(f"Your own voice plays over {name(f)}.")
+            does[f["id"]] = f"Your own voice plays over {label(f)}."
+        elif f.get("want"):
+            pass                                      # it was about the whole video (wants), said back there
         elif text and f.get("kind") != "story":
             # her answer if it is short enough to be a caption, else the words of hers picked from it
             line = story.line_of(text) or story.line_of(f.get("line") or "")
@@ -528,17 +609,31 @@ def effects(state: dict, scs: list[dict], shots: list, ai: bool = False) -> dict
                 for c in cs:
                     lines.setdefault(c, line)
                 said.append(f"“{line}” goes on screen at {name(f)}.")
+                does.setdefault(f["id"], f"“{line}” goes on screen over {label(f)}.")
             elif not ai:
                 said.append(f"What you said about {name(f)} is kept with it, not put on screen: it's longer than a caption.")
+            if not line and not m:
+                # nothing in it the rules can act on: said so, never a silent next question
+                does[f["id"]] = (f"I kept that with {label(f)}, but it doesn't change the cut: it's too long to go on screen, "
+                                 "and I only act on words like “the highlight”, “leave it out” or “in the order I filmed it”."
+                                 + (" AI reads it if it plans the edit." if ai else ""))
         tag = " [they called it the highlight]" if m.get("highlight") else " [they want a quiet ending]" if m.get("ending") == "quiet" else ""
         if text or tag:
             ctx.append(f"- The part {when(f)} ({name(f)}):" + (f' "{text}"' if text else "") + tag)
     stars = list(dict.fromkeys(stars))
     if len(stars) == 1:
-        said.insert(0, f"{stars[0][:1].upper() + stars[0][1:]} is the highlight: it opens the video and gets more of it.")
+        said.insert(0, f"{stars[0][:1].upper() + stars[0][1:]} is the highlight: "
+                       + ("it gets more of the video, in its place in the day." if order else "it opens the video and gets more of it."))
     elif stars:
         both = ", ".join(stars[:-1]) + " and " + stars[-1]
-        said.insert(0, f"{both[:1].upper() + both[1:]} matter most: the strongest moment among them opens the video, and each gets more of it.")
+        said.insert(0, f"{both[:1].upper() + both[1:]} matter most: "
+                       + ("each gets more of the video, in its place in the day." if order
+                          else "the strongest moment among them opens the video, and each gets more of it."))
+    if order:
+        # first: it shapes the whole video, and what she asked for last is what she'll look for
+        said.insert(0, "In the order you filmed it: nothing moved to open or end the video, no preview of later moments.")
+        ctx.insert(0, "- About the whole video: keep every moment in the order it was filmed. Nothing moves to open or "
+                      "end the video, and there is no preview of later moments.")
     if skip >= all_clips and all_clips:
         skip, said = set(), [s for s in said if not s.startswith("Left out")] + ["Nothing was left out: that would have been every clip."]
     boost = {k: v for k, v in boost.items() if next((s.clip_id for s in shots if s.id == k), None) not in skip}
@@ -559,8 +654,8 @@ def effects(state: dict, scs: list[dict], shots: list, ai: bool = False) -> dict
                    "on it, never contradict it, never add to it):\n" + "\n".join(ctx))
     if ai and context and any((f.get("text") or "").strip() for f in state.get("facts", [])) or (ai and told):
         said.append("If AI plans the edit, it reads everything you said, in your words.")
-    return {"boost": boost, "skip": skip, "bias": bias, "lines": lines, "quiet_end": quiet,
-            "context": context, "said": said, "voices": voices}
+    return {"boost": boost, "skip": skip, "bias": bias, "lines": lines, "quiet_end": quiet, "order": order,
+            "context": context, "said": said, "voices": voices, "does": does}
 
 
 def public(state: dict, clips: dict[str, dict], cut=None, found: dict | None = None, ai: bool = False) -> dict:
@@ -587,8 +682,13 @@ def public(state: dict, clips: dict[str, dict], cut=None, found: dict | None = N
         "facts": [{"id": f["id"], "ask": f.get("ask"), "scene": f["scene"], "title": titles.get(f["scene"], "A part of the day"), "time": times.get(f["scene"], ""),
                    "text": f["text"], "chip": f.get("chip"), "said": f["said"], "means": f.get("means") or {},
                    "read": f.get("read"), "voice": _voice(f.get("audio")), "kind": f.get("kind"),
-                   "line": f.get("line") or "", "more": [{"q": x["q"], "text": x["text"]} for x in f.get("more") or []]}
+                   "line": f.get("line") or "", "more": [{"q": x["q"], "text": x["text"]} for x in f.get("more") or []],
+                   "does": eff["does"].get(f["id"]), "want": f.get("want")}
                   for f in state["facts"]],
+        # what she said about the whole video, each with what it does, said back where she said it
+        "wants": [{"what": k, "value": w["value"], "text": w.get("text") or "", "fact": w.get("fact"),
+                   "says": " ".join(x for x in (WANT_SAYS.get((k, w["value"]), "Got it."), w.get("cut") or "") if x)}
+                  for k, w in (state.get("wants") or {}).items()],
         "will": eff["said"],
         "talk_ai": talk_ai(state, len(qs)) if ai else None,
     }

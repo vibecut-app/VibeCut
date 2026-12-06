@@ -37,7 +37,7 @@ import uuid
 
 from cutgrammar import music as mu
 
-from . import audiomix, beats, bed, habits, house, oai, places, remix, select as sel, sfx, story, storyboard as sb, tempo, timeline, vlog
+from . import audiomix, beats, bed, chrono, habits, house, oai, places, remix, select as sel, sfx, story, storyboard as sb, tempo, timeline, vlog
 
 # Shot length and hook by frame and pace: since 2026-10-24 the house style
 # (house.py: what the good vlogs measured) sets them; PRIOR keeps only each
@@ -755,8 +755,12 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
     for the story planner. The talk outranks the measurements. `shape`: the
     creator's own style (dna.py) laid over the fingerprint, group by group --
     the pace from one source, the words from another; `plain` in it means no
-    motion is added (no ramp, push, flash or transition sound)."""
+    motion is added (no ramp, push, flash or transition sound). `told`'s
+    `order` "time": she asked for the order it was filmed (chrono.py) -- no
+    teaser, no hook lifted out of its stop, no strongest-last, and no taste
+    model trying other orders."""
     told = told or {}
+    in_order = told.get("order") == "time"
     if told.get("skip"):
         # left out for this video only: the clips stay in Media, to be moved back in
         cut = (set(cut[0]) | set(told["skip"]), cut[1]) if cut else (set(told["skip"]), {})
@@ -798,10 +802,13 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
             if plan is None:
                 plan = moments(clips, cut, fp, judge, taste, bias, fmt, talking, told.get("boost"),
                                told.get("lift", 1.0))
-                teaser(plan, fmt, fp, talking)   # a vlog opens on glimpses of what's coming (AI chapters plan their own)
+                if not in_order:
+                    teaser(plan, fmt, fp, talking)   # a vlog opens on glimpses of what's coming (AI chapters plan their own)
             if not plan.picks:
                 raise ValueError("none of the clips had a moment worth keeping — add more footage")
-            if not chapters and not is_vlog(fmt, fp):
+            if in_order:
+                chrono.plan(plan, chapters)   # her word on the whole video outranks the grammar's order
+            elif not chapters and not is_vlog(fmt, fp):
                 end_strong(plan)      # the AI ends each chapter on its payoff, a vlog's scene on its detail or face
             # the taste model weighs a few cuts of these moments (tastepick.py), on the
             # rules path only: AI chapters name their own picks. It needs the plan as
@@ -813,7 +820,7 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
                     # not when she named the highlight or the ending: a version that opens or
                     # ends somewhere else would undo what she said
                     raw = (tastepick.copy_plan(plan) if tastepick.enabled(fmt)
-                           and not (told.get("boost") or told.get("quiet_end")) else None)
+                           and not (told.get("boost") or told.get("quiet_end") or in_order) else None)
                 except Exception as e:  # noqa: BLE001 -- no model to ask: today's edit, as before
                     print(f"tastepick: {e!r}; today's edit stands", file=sys.stderr)
             job.stage = "music"
