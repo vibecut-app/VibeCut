@@ -30,6 +30,7 @@ the file. Every number in PRIOR is a guess until the creator says otherwise.
 
 from __future__ import annotations
 
+import os
 import sys
 import threading
 import time
@@ -355,7 +356,10 @@ def music(clips: dict[str, dict], plan: sel.Plan, fp: dict, pace: str, own: list
     # the top few, best first (songs.py): the first goes under the video, the
     # rest are the Music panel's swaps; the look and the creator's past picks lean it
     from . import songs
-    ranked = remix.rank_from(pool, fp, plan.duration + 4.0, hook_s, songs.N, songs.lean_for(look))
+    lean, footage = song_lean(plan, clips, fmt, pool, look)
+    ranked = remix.rank_from(pool, fp, plan.duration + 4.0, hook_s, songs.N, lean)
+    for r in ranked:
+        r["footage"] = footage     # what the creator's own swaps teach is read against this (musicfit.learn_pick)
     mx = ranked[0] if ranked else None
     if mx:
         mx["others"] = ranked[1:]
@@ -364,6 +368,27 @@ def music(clips: dict[str, dict], plan: sel.Plan, fp: dict, pace: str, own: list
         hook_s = opening_s(plan, fp)
         mx["in"] = round(max(0.0, mx["drop"] - hook_s), 3)
     return mx, source
+
+
+def song_lean(plan: sel.Plan, clips: dict[str, dict], fmt: str, pool: list[mu.Track], look: str | None):
+    """The lean every candidate song gets: the look and the creator's past
+    picks (songs.lean_for), plus, for this footage, the pros' song chooser
+    once it is trusted and the creator's own swaps once there are a few
+    (taste.musicfit). -> (lean, the footage numbers it read)."""
+    from . import songs
+    base = songs.lean_for(look)
+    footage = None
+    fit = None
+    if os.environ.get("VIBECUT_MUSICFIT", "1") != "0":
+        try:
+            from taste import musicfit
+            footage = musicfit.footage_of(plan, clips, short=fmt == "short")
+            fit = musicfit.lean(footage, pool)
+        except Exception:  # noqa: BLE001 -- the chooser is an opinion, never a reason to fail a Make
+            fit = None
+    if fit is None:
+        return base, footage
+    return (lambda t: base(t) + fit(t)), footage
 
 
 def words(plan: sel.Plan, about: str, taste: str = "", ask=None, fp: dict | None = None,
