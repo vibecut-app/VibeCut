@@ -32,6 +32,15 @@ The promise to a user is therefore *not* "this will be beautiful." It is
 
 ## Status
 
+**Development protocol (sarah, 2026-12-06).** Work runs in cycles
+(inspect, diagnose, plan, implement, run, evaluate, debug, retest, document)
+in the priority order of her protocol, section 15. The audit and the map are
+in `ARCHITECTURE.md`; open work in `TASKS.md`; the end-to-end benchmark
+(`python -m bench.e2e`, real clips through import, Make, export and the
+rendered-file check) in `BENCHMARKS.md`; what was tried in `EXPERIMENTS.md`;
+known defects in `KNOWN_ISSUES.md`; decisions in `DECISIONS.md`. Never claim
+a feature works without a test or a benchmark run behind it.
+
 - `cutgrammar/` — measurement. Built, tested, uncalibrated.
 - `cutfix/` — acts on the measurements. **Not built. Do not start yet.**
 - `storyline/` — proposes several edits from one shoot. Not built as a

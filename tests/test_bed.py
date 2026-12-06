@@ -154,7 +154,11 @@ def main() -> int:
         job2 = bed.start(copy.deepcopy(before), cat, "balanced", [p for p in pool if p.title == "short"], need_s, set(), landed)
         done.clear()
         done.wait(60)
-        check("nothing long enough: says so, adds nothing", job2.stage == "nothing" and "long enough" in job2.why, job2.why)
+        # since 2026-12-06 a song shorter than the edit is carried on by looping on its bar
+        # lines (audiomix.extend, tests/test_music_cover.py), and the reply says so
+        check("only a short song: it is used, looped, and the reply says so",
+              job2.stage == "done" and job2.result["music"].get("looped") and "repeats" in job2.result["reply"],
+              job2.why or job2.result["reply"][:120])
 
     api()
     print()

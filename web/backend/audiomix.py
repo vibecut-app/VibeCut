@@ -370,7 +370,7 @@ def render(items: list[dict], clips: dict, *, joins: list[dict] | None = None,
         if track is not None:
             i0 = int(round(float(m.get("in") or 0.0) * SR))
             bed = np.zeros((n, 2), np.float32)
-            got = track[i0:i0 + n]
+            got = extend(track, i0, n, m.get("grid"))
             bed[:len(got)] = got
             gain = float(m.get("gain", MUSIC_GAIN))
             env = np.full(n, gain, np.float32) * duck_envelope(n, list(m.get("duck") or []) + talk)
@@ -390,6 +390,68 @@ def render(items: list[dict], clips: dict, *, joins: list[dict] | None = None,
             if z > at:
                 out[at:z] += snd[:z - at] * float(fx.get("gain", 0.5))
     return out, notes
+
+
+# A song shorter than the video (2026-12-06, the autonomous-editor audit: a
+# 20 s pack song or a 70 s library song under a 90 s vlog simply stopped,
+# mid-bar, and the rest of the video was silent; the pickers refused every
+# track shorter than the video, so an offline Make had no music at all).
+# An editor carries a short song on by repeating a stretch of it, cut on a
+# bar line so the beat never stumbles, with a short equal-power crossfade
+# so the join isn't a click.
+LOOP_BARS = 8          # the repeated stretch is a whole number of these, when the track allows [prior]
+LOOP_TAIL_S = 4.0      # jump back before the track's last seconds: its fade-out or ring-out [prior]
+LOOP_XFADE_S = 0.08    # on a bar line: short enough to keep the downbeat's attack [prior]
+LOOP_XFADE_FREE_S = 1.0  # no beat known: a longer blend hides the seam [prior]
+
+
+def loop_points(length: int, i0: int, grid: dict | None) -> tuple[int, int] | None:
+    """(start, end) samples of the stretch to repeat, both on bar lines when
+    the grid is known; None when the track is too short to loop at all."""
+    tail = int(LOOP_TAIL_S * SR)
+    end = length - tail if length - tail > i0 + 4 * SR else length - int(0.25 * SR)
+    if grid and grid.get("bpm"):
+        bar = 4 * 60.0 / float(grid["bpm"])
+        ph = float(grid.get("phase") or 0.0) % bar
+        end_s = ph + np.floor((end / SR - ph) / bar) * bar
+        if end_s * SR <= i0:
+            return None
+        n_bars = int((end_s - max(i0 / SR, ph)) // bar)
+        if n_bars < 2:
+            return None
+        take = (n_bars // LOOP_BARS) * LOOP_BARS or n_bars
+        start_s = end_s - take * bar
+        return int(round(start_s * SR)), int(round(end_s * SR))
+    start = max(i0, end - int(30 * SR))
+    if end - start < 4 * SR:
+        return None
+    return start, end
+
+
+def extend(track: np.ndarray, i0: int, n: int, grid: dict | None = None) -> np.ndarray:
+    """n samples of the track from i0; past its end, a stretch of it repeated
+    on bar lines (see LOOP_*). Shorter than n only when the track can't loop."""
+    got = np.asarray(track[i0:i0 + n], np.float32)
+    if len(got) >= n:
+        return got
+    pts = loop_points(len(track), i0, grid)
+    if pts is None:
+        return got
+    a, b = pts
+    xf = int((LOOP_XFADE_S if grid and grid.get("bpm") else LOOP_XFADE_FREE_S) * SR)
+    xf = max(1, min(xf, (b - a) // 4))
+    fade_in = np.sin(np.linspace(0, np.pi / 2, xf, dtype=np.float32))[:, None]
+    fade_out = np.cos(np.linspace(0, np.pi / 2, xf, dtype=np.float32))[:, None]
+    out = [np.asarray(track[i0:b], np.float32).copy()]
+    have = len(out[0])
+    while have < n:
+        piece = np.asarray(track[a:b], np.float32).copy()
+        # the seam: what would have come after b fades out under the stretch's start fading in
+        after = np.asarray(track[b:b + xf], np.float32)
+        piece[:len(after)] = piece[:len(after)] * fade_in[:len(after)] + after * fade_out[:len(after)]
+        out.append(piece)
+        have += len(piece)
+    return np.concatenate(out)[:n]
 
 
 def _place(out: np.ndarray, st: dict, clips: dict, original: float) -> bool:
@@ -488,8 +550,35 @@ def strips_of(board: dict | None) -> dict | None:
             "strips": [one(x) for x in snd.get("strips") or [] if not x.get("mute")]}
 
 
+KNEE = 0.9   # above this a peak is bent, not cut [prior]
+
+
+def safe_peak(buf: np.ndarray, scale_only: bool = False) -> np.ndarray:
+    """The mix kept under full scale: scaled down whole (scale_only, for a mix
+    that is levelled next), else bent smoothly above KNEE so nothing is ever
+    cut flat. A mix already under KNEE is returned as it was."""
+    peak = float(np.max(np.abs(buf))) if buf.size else 0.0
+    if peak <= KNEE:
+        return buf
+    if scale_only:
+        return buf * (KNEE / peak)
+    out = buf.copy()
+    hi = np.abs(out) > KNEE
+    x = np.abs(out[hi])
+    room = 1.0 - KNEE
+    out[hi] = np.sign(out[hi]) * (KNEE + room * np.tanh((x - KNEE) / room))
+    return out
+
+
 def write_wav(buf: np.ndarray, path: Path, level: bool = False) -> None:
     """16-bit WAV. `level` runs the same loudness normalisation export always used."""
+    # The mix adds the clips' own sound (1.0) and the music (up to 0.5) and can
+    # run past full scale; clipped here, it was flat-topped before loudnorm
+    # ever saw it and the export crackled (2026-12-06 benchmark on her London
+    # clips: 20 flat-topped stretches found in the file). Levelled: scale the
+    # whole mix under full scale first, loudnorm brings it back to -14 LUFS
+    # with its own true-peak limit. Not levelled: a soft knee above KNEE.
+    buf = safe_peak(np.asarray(buf, np.float32), scale_only=level)
     pcm = (np.clip(buf, -1.0, 1.0) * 32767).astype("<i2")
     path.parent.mkdir(parents=True, exist_ok=True)
     target = path.with_suffix(".raw.wav") if level else path

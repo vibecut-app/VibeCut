@@ -1,0 +1,52 @@
+# Benchmarks
+
+## End to end: raw clips -> Make -> export -> the file (`bench/e2e.py`)
+
+    python -m bench.e2e --clips <folder> --format wide|tall|short --look <look> --name <n> --out bench/results
+
+Headless (FastAPI TestClient, no browser). Measured **on the rendered file**:
+the app's own file check (`shipcheck`), plus independently with ffmpeg:
+length vs timeline, sound vs picture length, integrated loudness and true
+peak (ebur128), black / frozen / silent stretches, and whether the chosen
+song is in the file (its samples as the mixer places them correlated with
+the file's sound per 2 s window, r >= 0.3), cut and scene-change distance
+to the song's beat (and half-beat). Hard failures (any one rejects the
+file): length off > 0.1 s, A/V length gap > 0.1 s, black inside the video,
+true peak > -0.5 dBTP, music heard in < 80% of the video (when on),
+repeated footage. Captions drawn by the browser are not in a headless file
+and are reported as left out.
+
+### Case: london (31 of sarah's iPhone Live Photo clips, HLG, 2:40 total; one file uploaded twice)
+
+Run in the cloud sandbox (Linux, ffmpeg 6.1, 4 CPUs; no Vision / sound
+classifier, no Openverse; the song library downloaded). Results
+`bench/results/london-*.json`.
+
+| Run | Before fixes (2026-12-06 first run) | After (same day) |
+| --- | --- | --- |
+| wide / cozy: made, exported, hard fails | yes, yes, none | yes, yes, none |
+| length 54.5 s vs timeline | -0.01 s | -0.005 s |
+| loudness / true peak | -14.1 LUFS / -0.7 dBTP | -14.3 LUFS / -1.1 dBTP |
+| file check notes (excl. transition fallbacks) | 22 (20 clipping, 1 stray frame) | 0 |
+| song in the file | 96% of windows | 89% (last window is the fade) |
+| scene changes on the beat | median 143 ms off, 33% within 40 ms | median 0.3 ms, 100% within 40 ms |
+| all cuts on the beat (vlog cuts inside scenes on action by design) | median 155 ms | median 17 ms, 55% |
+| short / hype | — | 10 s, 10 shots, song in 100%, 3 clipping notes (song master), cuts on half-beats |
+| time: index / make / export | 38 / 76 / 161 s | 1 (cached) / 67 / 156 s |
+
+Before any of this, an export on this machine failed outright
+(ffmpeg 6), and with only the composed songs reachable a Make had no music.
+
+Not yet measured: editorial quality of the file, baselines, the other case
+types of the protocol's section 13.
+
+## Test suite (scripts, `python tests/test_x.py`)
+
+2026-12-06 on Linux: 131 scripts; 104 passed on main as cloned (+ the music
+branch); after the fixes 117 pass. The 14 that fail here: Mac-only helpers
+(`swiftc`, `say`, Vision: test_frontdoor, test_remix, test_voiceover_app,
+test_voiceover_record, test_habits, test_techniques), ffmpeg 6 behaviour
+(test_export_colour, test_media_joined, test_media_tags controls,
+test_adjust's colour readback, test_moods small drift, test_taste_describe),
+and test_dna ("the cut, the look and the music are all there", failing on
+main before this work).

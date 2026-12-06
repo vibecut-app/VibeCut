@@ -91,7 +91,22 @@ def _display(path: str) -> dict:
 # baked into the pixels. So every shot is converted to one description
 # before anything else touches it, and every segment and the file say so:
 # BT.709, limited range, 8-bit 4:2:0 -- what an SDR mp4 is everywhere.
-ONE = "format=yuv420p:color_spaces=bt709:color_ranges=tv"
+def _one() -> str:
+    """ffmpeg 7 can convert in the format filter; ffmpeg 6 (Ubuntu 24.04's,
+    any Linux server's) rejects those options and every export failed there
+    ("Option not found", found 2026-12-06): scale does the same conversion,
+    reading the frame's own matrix and range, then the pixel format."""
+    try:
+        h = subprocess.run(["ffmpeg", "-hide_banner", "-h", "filter=format"],
+                           capture_output=True, text=True, timeout=20).stdout
+    except (OSError, subprocess.SubprocessError):
+        h = ""
+    if "color_spaces" in h:
+        return "format=yuv420p:color_spaces=bt709:color_ranges=tv"
+    return "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p"
+
+
+ONE = _one()
 TAGGED = "setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv"
 
 # A clip that doesn't say is taken as the preview took it, since converting
@@ -942,7 +957,7 @@ def music_spec(path: str | None, mix: dict | None) -> dict | None:
             "gain": float(m.get("gain", MUSIC_GAIN)) * float(m.get("volume", 1.0)),
             "original": float(m["original"]) if m.get("original") is not None else 1.0,
             "fade_out": float(m.get("fade_out", 2.0)), "duck": m.get("duck") or [],
-            "sfx": m.get("sfx") or [], "level": bool(m.get("level"))}
+            "sfx": m.get("sfx") or [], "level": bool(m.get("level")), "grid": m.get("grid")}
 
 
 def _run(job: Job) -> None:
@@ -1000,6 +1015,8 @@ def _run(job: Job) -> None:
                                            transitions=plan, music=music, sound=job.sound,
                                            stems=(stems := {}))
         job.notes += sound_notes
+        # under full scale before anything reads it (audiomix.safe_peak): the file and its check agree
+        buf = audiomix.safe_peak(buf, scale_only=bool((music or {}).get("level")))
         wav = job.dir / "mix.wav"
         audiomix.write_wav(buf, wav, level=bool((music or {}).get("level")))
         args += ["-i", str(wav)]

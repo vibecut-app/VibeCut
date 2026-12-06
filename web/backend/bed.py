@@ -241,7 +241,8 @@ def ops(board: dict, cat, mx: dict, talking: set[str]) -> tuple[list[dict], dict
     # export alike: unlevelled, the Oct 14 school-day edit came out at -20
     # LUFS against the creator's own -15, and phones play it quiet.
     out.append({"op": "set_music", "track": track.id, "in": mx["in"], "gain": MUSIC_GAIN, "original": 1.0,
-                "fade_out": FADE_OUT_S, "duck": ducks(trial, talking), "sfx": [], "level": True})
+                "fade_out": FADE_OUT_S, "duck": ducks(trial, talking), "sfx": [], "level": True,
+                **({"grid": remix.grid_of(mx)} if remix.grid_of(mx) else {})})
     return out, report
 
 
@@ -249,6 +250,8 @@ def say(mx: dict, report: dict, source: str, talking: int) -> str:
     """The turn's reply: what was done and what it rests on."""
     t: mu.Track = mx["track"]
     parts = [f"Music: {t.title} ({mx['bpm']:.0f} BPM, from {source}), starting so its drop lands at the end of the first shot."]
+    if mx.get("looped"):
+        parts.append("It's shorter than the video, so a stretch of it repeats, cut on its bar lines.")
     if source == PACK:
         parts.append("The free catalogues couldn't be reached, so this is one of VibeCut's own songs.")
     if report.get("shots"):

@@ -32,7 +32,7 @@ from . import features
 from .media import AUDIO_SR, load_audio
 
 AUDIO_EXT = {".mp3", ".m4a", ".wav", ".flac"}
-FEATURE_VERSION = 3  # 2: beat phase, for the snap grid; 3: brightness (spectral centroid)
+FEATURE_VERSION = 4  # 2: beat phase, for the snap grid; 3: brightness (spectral centroid); 4: clipped master
 BRIGHT_WIN = 2048    # spectral centroid frames at AUDIO_SR; the "feel" tempo and shape can't tell
 BRIGHT_EXCERPT_S = 60.0
 
@@ -198,7 +198,38 @@ def analyse(path: str) -> Track:
         title = f"{tags['artist']} — {title}"
     bpm, tempo = estimate_bpm(m)
     return Track(path=path, duration=m.duration, bpm=bpm, energy=energy_curve(m),
-                 title=title, meta={"tempo": tempo, "bright": brightness(m)})
+                 title=title, meta={"tempo": tempo, "bright": brightness(m), "clipped": clipped_rate(m.audio, AUDIO_SR)})
+
+
+def clipped_rate(a: np.ndarray, sr: int) -> float | None:
+    """Cut-off tops per minute in the song as mastered (2026-12-06: the first
+    benchmark export crackled where the song had been mastered into hard
+    clipping; across the library this ranges from none to ~800 a minute).
+    The wave is scaled to its own peak, then a run of near-equal loud samples
+    with a steep edge either side counts, as the check of the rendered file
+    (rendered._plateaus) counts them in an export."""
+    x = np.asarray(a, np.float32)
+    if x.size < sr:
+        return None
+    pk = float(np.max(np.abs(x)))
+    if pk < 1e-4:
+        return 0.0
+    x = x / pk
+    run = max(4, int(round(0.25e-3 * sr)))   # a quarter of a millisecond held flat
+    still = (np.abs(np.diff(x)) <= 0.002) & (np.abs(x[1:]) >= 0.5)   # exact enough that a sine's round top never counts
+    m = np.concatenate(([False], still, [False]))
+    edges = np.flatnonzero(m[1:] != m[:-1])
+    n = 0
+    back = max(2, run)
+    for i in range(0, len(edges), 2):
+        a0, b0 = int(edges[i]), int(edges[i + 1])
+        if b0 - a0 < run:
+            continue
+        lvl = float(x[a0])
+        before = abs(float(x[a0 - back]) - lvl) if a0 >= back else 0.0
+        after = abs(float(x[b0 + back]) - lvl) if b0 + back < len(x) else 0.0
+        n += max(before, after) >= 0.1
+    return round(n / (x.size / sr / 60.0), 1)
 
 
 def brightness(m) -> float | None:

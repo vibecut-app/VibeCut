@@ -30,6 +30,7 @@ the file. Every number in PRIOR is a guess until the creator says otherwise.
 
 from __future__ import annotations
 
+import math
 import os
 import sys
 import threading
@@ -358,6 +359,12 @@ def music(clips: dict[str, dict], plan: sel.Plan, fp: dict, pace: str, own: list
     from . import songs
     lean, footage = song_lean(plan, clips, fmt, pool, look)
     ranked = remix.rank_from(pool, fp, plan.duration + 4.0, hook_s, songs.N, lean)
+    if not ranked and source not in ("given", bed.PACK):
+        # nothing the search found fits (2026-12-06 audit: the Make came out
+        # silent here while bed.start already fell back): VibeCut's own songs
+        pool, source = bed.fallback(pace, progress), bed.PACK
+        lean, footage = song_lean(plan, clips, fmt, pool, look)
+        ranked = remix.rank_from(pool, fp, plan.duration + 4.0, hook_s, songs.N, lean)
     for r in ranked:
         r["footage"] = footage     # what the creator's own swaps teach is read against this (musicfit.learn_pick)
     mx = ranked[0] if ranked else None
@@ -366,7 +373,15 @@ def music(clips: dict[str, dict], plan: sel.Plan, fp: dict, pace: str, own: list
         fit_beat(plan, clips, fp, fmt, mx["period"], talking)
         hold_ending(clips, plan, mx["period"], end_beats(fp, mx["period"]))
         hook_s = opening_s(plan, fp)
-        mx["in"] = round(max(0.0, mx["drop"] - hook_s), 3)
+        start = mx["drop"] - hook_s
+        if start < 0:
+            # the opening runs longer than the song's lead-in to its drop: a later
+            # bar line, so the grid stays where the cuts were fitted (clamped to 0,
+            # every cut sat off the beat by the remainder; 2026-12-06 benchmark)
+            bar = 4 * mx["period"]
+            start += math.ceil(-start / bar - 1e-9) * bar
+            mx["drop"] = round(start + hook_s, 3)
+        mx["in"] = round(max(0.0, start), 3)
     return mx, source
 
 
@@ -577,6 +592,8 @@ def ops(plan: sel.Plan, fp: dict, mx: dict | None, fmt: str, look: str | None, a
         lv = LEVELS.get(fmt, LEVELS["tall"])
         m = {"op": "set_music", "track": mx["track"].id, "in": mx["in"], "gain": lv["gain"], "original": lv["original"],
              "level": True, "fade_out": min(3.0, max(1.5, 4 * mx["period"])), "duck": [], "sfx": []}
+        if remix.grid_of(mx):
+            m["grid"] = remix.grid_of(mx)
         if fmt != "short" and talking:
             m["duck"] = bed.ducks(board, talking)
         if is_vlog(fmt, fp):
@@ -724,9 +741,11 @@ def say(plan: sel.Plan, fp: dict, mx: dict | None, source: str, judged: bool, ai
     elif mx:
         parts.append(f"Music: {mx['track'].title} ({mx['bpm']:.0f} BPM, from {source}); every cut sits on its beat, "
                      "the hook speeds into the drop, the picture pushes in on it and on every bar.")
-    elif source.startswith("off"):
+    if mx and mx.get("looped"):
+        parts.append("The song is shorter than the video, so a stretch of it repeats, cut on its bar lines.")
+    if not mx and source.startswith("off"):
         parts.append("No music, as you had it last time; Music in the rail puts one under it.")
-    else:
+    elif not mx:
         parts.append("No track fit, so it plays with its own sound; Music in the rail finds one.")
     if judged:
         parts.append("Claude judged the moments from one frame each.")

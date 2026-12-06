@@ -5193,8 +5193,10 @@ def _swap_ops(mx: dict, guide: bool = False) -> tuple[list[dict], str]:
                         op["guide"], op["sfx"] = True, []
             return ops + copy.deepcopy(SONGS.get("extra") or []), "made again on its beat"
     if _vlog_board():
-        op = {"op": "set_music", **{k: v for k, v in cur.items() if k in bd.MUSIC_KEYS}, "track": mx["track"].id,
+        op = {"op": "set_music", **{k: v for k, v in cur.items() if k in bd.MUSIC_KEYS and k != "grid"}, "track": mx["track"].id,
               "in": mx["in"]}
+        if remix.grid_of(mx):
+            op["grid"] = remix.grid_of(mx)
         if guide:
             op["guide"], op["sfx"] = True, []
         else:
@@ -5301,7 +5303,7 @@ async def api_music_library(request: Request) -> dict:
             # too short for the edit, or no steady beat: under the video as it is, from its start
             mx = {"track": t, "in": 0.0, "drop": None, "bpm": float(t.bpm or 0), "period": 60.0 / float(t.bpm) if t.bpm else 0.0,
                   "score": 0.0, "credit": _credit_line(rec)}
-            op = {"op": "set_music", **{k: v for k, v in cur.items() if k in bd.MUSIC_KEYS and k != "guide"},
+            op = {"op": "set_music", **{k: v for k, v in cur.items() if k in bd.MUSIC_KEYS and k not in ("guide", "grid")},
                   "track": t.id, "in": 0.0}
             if "gain" not in op:
                 op.update(gain=bed.MUSIC_GAIN, original=1.0, fade_out=bed.FADE_OUT_S, level=True, sfx=[])

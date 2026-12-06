@@ -1,0 +1,12 @@
+# Experiments
+
+Model training and evaluation runs. The taste model's own history is in
+`taste/README.md`; the learned cut point in CLAUDE.md "Where to cut".
+
+| Date | What | Data | Result | Status |
+| --- | --- | --- | --- | --- |
+| 2026-10-21..24 | Taste model (logistic, real vs damaged) | 50 long / 20 creators; 37 shorts / 17 | 92% / 87% on unseen creators | In Make |
+| 2026-11-19 | Where to cut (conditional logit) | 87 vlogs / 32 creators | cut out 56.9% vs rule 54.6% (+0.6..+4.0); cut in not trusted | Cut out in Make |
+| 2026-12-03 | Taste network round one (numpy net) | same | level with the logistic model; < 50% on unseen damage types | Not in Make |
+| 2026-12-03 | Song chooser (taste/musicfit) | made-up pros only | 84% vs rule 62% on synthetic | Untrained on real vlogs |
+| 2026-12-06 | Clipped-master detector (music.clipped_rate) | 127 library songs | ranges 0 to ~235 tops/min at 16 kHz; sine 0, clipped sine 26,400 | Ranking signal (priors CLIP_*) |

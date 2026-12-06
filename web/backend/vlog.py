@@ -444,6 +444,10 @@ def phrase(plan: sel.Plan, clips: dict, period: float, fp: dict | None = None,
     for p in plan.hook:
         beats = max(2, int(round(p.duration / period)))
         p.start, p.end, p.short = sel.window(clips, p.shot, beats * period)
+        if abs(p.duration / period - round(p.duration / period)) * period > 0.02:
+            # the clip is shorter than the beats asked (a 2-3 s Live Photo): fewer
+            # beats it does have, so the drop still lands (2026-12-06 benchmark)
+            p.start, p.end, p.short = sel.window(clips, p.shot, max(1, math.floor(p.duration / period)) * period)
     report = {"scenes": 0, "on_phrase": 0}
     # a scene rounds up to its next phrase while the video is short of its length, so
     # the beat fit doesn't take back what was promised (50 s asked, 32 cut, 29 after the fit)
@@ -477,6 +481,22 @@ def phrase(plan: sel.Plan, clips: dict, period: float, fp: dict | None = None,
             if give > 1e-3 or give < -1e-3:
                 p.end = round(p.end + give, 3)
                 left -= give
+        if left > 0.05:
+            # the footage couldn't stretch to the phrase (short clips): the scene
+            # ends on the whole beat before instead, taken off the closing shots,
+            # so the scene change still lands on the music (2026-12-06 benchmark:
+            # on 2-3 s Live Photos, scene changes sat up to 290 ms off the beat)
+            have = sum(p.duration for p in sess)
+            cut = have - max(1, math.floor(have / period + 1e-6)) * period
+            for p in reversed(sess):
+                if cut < 1e-3:
+                    break
+                if _talks(p, talking):
+                    continue
+                give = min(cut, max(0.0, p.end - p.start - MIN_HOLD_S))
+                if give > 1e-3:
+                    p.end = round(p.end - give, 3)
+                    cut -= give
         if abs(sum(p.duration for p in sess) - want_total) < 0.05:
             report["on_phrase"] += 1
         short -= sum(p.duration for p in sess) - total

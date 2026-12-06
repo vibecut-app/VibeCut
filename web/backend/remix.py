@@ -271,12 +271,41 @@ def pick_from(pool: list[mu.Track], fp: dict, need_s: float, hook_s: float, lean
     return got[0] if got else None
 
 
+CLIP_W = 0.15         # most a clipped master loses [prior]
+CLIP_FULL = 3.0       # cut-off tops a minute (music.clipped_rate) at which it loses all of it [prior]
+CLIP_MAX = 30.0       # past this it is left out while anything else fits [prior]
+LOOP_MIN_S = 16.0     # a song this long with a steady beat can be carried on by looping [prior]
+LOOP_PENALTY = 0.15   # most a looped song loses against one that plays through [prior]
+
+
+def loopable(t: mu.Track) -> bool:
+    return bool(t.bpm) and (t.meta.get("tempo") or {}).get("phase") is not None and t.duration >= LOOP_MIN_S
+
+
+def grid_of(mx: dict | None) -> dict | None:
+    """The track's own beat grid for the board's set_music (audiomix.extend
+    loops a song shorter than the video on its bar lines)."""
+    if not mx:
+        return None
+    t = mx["track"]
+    ph = ((getattr(t, "meta", None) or {}).get("tempo") or {}).get("phase")
+    if not getattr(t, "bpm", None) or ph is None:
+        return None
+    return {"bpm": round(float(t.bpm), 3), "phase": round(float(ph), 4)}
+
+
 def rank_from(pool: list[mu.Track], fp: dict, need_s: float, hook_s: float, n: int = 5, lean=None) -> list[dict]:
     """Up to `n` tracks that fit, best first, each as pick_from returns it
     (2026-10-24, the user: several suggestions to swap between; before, the
     ranking past the first fit was thrown away). The same title twice (a
     mix and its radio edit) counts once."""
-    tracks = [t for t in pool if t.duration >= need_s + 8]
+    # Long enough to play straight through, else (2026-12-06) loopable: a
+    # steady beat and enough bars for audiomix.extend to repeat a stretch on
+    # its bar lines. Before, a track shorter than the video was never picked,
+    # so with only short songs to hand the video came out silent.
+    tracks = [t for t in pool if t.duration >= need_s + 8 or loopable(t)]
+    clean = [t for t in tracks if ((t.meta or {}).get("clipped") or 0) < CLIP_MAX]
+    tracks = clean or tracks          # a badly clipped master only when nothing else fits
     if not tracks:
         return []
     lo, hi = fp["bpm"]
@@ -301,6 +330,14 @@ def rank_from(pool: list[mu.Track], fp: dict, need_s: float, hook_s: float, n: i
             score = 0.4 * tempo + 0.25 * shape + 0.25 * vibe(t) + 0.1 * continuity(t.path)
         if lean is not None:
             score += float(lean(t))
+        clip = (t.meta or {}).get("clipped")
+        if clip:
+            # mastered into hard clipping (music.clipped_rate): it crackles in the
+            # export whatever the mix does, so it ranks below a clean master
+            score -= CLIP_W * float(min(1.0, clip / CLIP_FULL))
+        if t.duration < need_s + 8:
+            # a song played through beats the same song looped: the loop is the fallback
+            score -= LOOP_PENALTY * float(np.clip(1 - t.duration / (need_s + 8), 0, 1))
         scored.append((score, t))
     if not scored:
         return []
@@ -317,15 +354,19 @@ def rank_from(pool: list[mu.Track], fp: dict, need_s: float, hook_s: float, n: i
         bpm = float(t.bpm)
         if bpm < lo * 0.8 and 2 * bpm <= hi * 1.25:
             bpm *= 2          # cut on the half-time track's eighths
-        drop = find_drop(t.path, bpm, phase, need_s, hook_s)
+        looped = t.duration < need_s + 8
+        drop = find_drop(t.path, bpm, phase, min(need_s, max(4 * 60 / bpm, t.duration * 0.5)), hook_s)
         if drop is None:
             # flat track: start it on the first beat the hook can sit before
             drop = phase + np.ceil(hook_s / (60 / bpm)) * (60 / bpm)
         start = drop - hook_s
-        if start < 0 or start + need_s > t.duration:
-            continue
+        if start < 0 or (not looped and start + need_s > t.duration):
+            if not looped and loopable(t) and start >= 0:
+                looped = True       # its drop sits late: carry the rest on by looping
+            else:
+                continue
         titles.add(key)
-        out.append({"track": t, "in": round(float(start), 3), "drop": round(float(drop), 3), "bpm": bpm,
+        out.append({"track": t, "in": round(float(start), 3), "drop": round(float(drop), 3), "bpm": bpm, "looped": looped,
                     "period": 60.0 / bpm, "score": round(float(score), 3),
                     "credit": ov.credit(t.meta["licence"]) if t.meta.get("licence") else t.title})
     return out
@@ -742,7 +783,8 @@ def session_ops(result: dict) -> list[dict]:
     mx, mix = result.get("music"), result.get("mix")
     if mx and mix:
         ops.append({"op": "set_music", "track": mx["track"].id,
-                    **{k: mix[k] for k in ("in", "gain", "original", "level", "fade_out", "duck", "sfx") if k in mix}})
+                    **{k: mix[k] for k in ("in", "gain", "original", "level", "fade_out", "duck", "sfx") if k in mix},
+                    **({"grid": grid_of(mx)} if grid_of(mx) else {})})
     look = (result.get("style") or {}).get("look")
     if look:
         ops.append({"op": "apply_style", "traits": ["look"], "name": "remix", "ref": result["style"].get("ref"),

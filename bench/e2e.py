@@ -1,0 +1,275 @@
+"""End-to-end benchmark: raw clips -> Make -> export -> checks on the file.
+
+The one question this answers is the protocol's Gate C: can VibeCut, on its
+own, turn a folder of raw clips into a complete rendered video, and is that
+file technically sound? Everything is measured on the rendered file, never
+taken from what the edit says it did:
+
+- the app's own check of the file (shipcheck.py: black frames, stuck
+  picture, cuts on their frame, length, clipping, silence, loudness, voice
+  over music, holes and clicks at cuts)
+- independently here, from the file alone with ffmpeg: length against the
+  timeline, integrated loudness and true peak (ebur128), black stretches
+  (blackdetect), frozen stretches (freezedetect), silent stretches
+  (silencedetect)
+- the music: the chosen song's own samples, as the mixer places them,
+  correlated with the file's sound over every 2 s window; "music heard" is
+  the share of the video where the song is measurably in the file
+- cuts against the song's beat grid (edit seconds)
+- the same clip shown twice (same source seconds)
+
+Run (headless, no browser, so captions drawn by the browser are not in the
+file and are reported as left out):
+
+    python -m bench.e2e --clips <folder> --format wide --look cozy --name london-wide --out bench/results
+
+Writes <out>/<name>.json and keeps the rendered file beside it.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+
+def ff_measure(path: str) -> dict:
+    """Loudness, true peak, black, frozen and silent stretches, from the file."""
+    out: dict = {}
+    r = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", path, "-vf",
+                        "blackdetect=d=0.25:pix_th=0.08,freezedetect=n=0.002:d=1.0",
+                        "-af", "ebur128=peak=true,silencedetect=n=-50dB:d=0.75", "-f", "null", "-"],
+                       capture_output=True, text=True)
+    err = r.stderr
+    m = re.findall(r"I:\s+(-?[\d.]+) LUFS", err)
+    out["lufs"] = float(m[-1]) if m else None
+    m = re.findall(r"Peak:\s+(-?[\d.]+|-inf) dBFS", err)
+    out["true_peak_db"] = float(m[-1]) if m and m[-1] != "-inf" else None
+    out["black"] = [[float(a), float(b)] for a, b in re.findall(r"black_start:([\d.]+) black_end:([\d.]+)", err)]
+    fs = [float(x) for x in re.findall(r"freeze_start: ([\d.]+)", err)]
+    fe = [float(x) for x in re.findall(r"freeze_end: ([\d.]+)", err)]
+    out["frozen"] = [[a, b] for a, b in zip(fs, fe + [None] * (len(fs) - len(fe)))]
+    ss = [float(x) for x in re.findall(r"silence_start: (-?[\d.]+)", err)]
+    se = [float(x) for x in re.findall(r"silence_end: ([\d.]+)", err)]
+    out["silent"] = [[a, b] for a, b in zip(ss, se + [None] * (len(ss) - len(se)))]
+    p = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,duration,width,height,nb_frames",
+                        "-of", "json", path], capture_output=True, text=True)
+    st = json.loads(p.stdout or "{}").get("streams", [])
+    v = next((s for s in st if s["codec_type"] == "video"), {})
+    a = next((s for s in st if s["codec_type"] == "audio"), {})
+    out["video_s"] = float(v.get("duration") or 0)
+    out["audio_s"] = float(a.get("duration") or 0)
+    out["size"] = [v.get("width"), v.get("height")]
+    return out
+
+
+def music_heard(path: str, spec: dict | None, total_s: float) -> dict:
+    """How much of the video the chosen song is measurably in the file: the
+    song as the mixer places it (audiomix.extend from its in-point) against
+    the file's sound, normalised correlation per 2 s window. A window counts
+    when r >= 0.3 (a mix where the music sits at 0.35 under the clips' own
+    sound and is ducked still clears that; an unrelated song doesn't)."""
+    from web.backend import audiomix
+    if not spec or not spec.get("path"):
+        return {"song": None, "heard_share": 0.0}
+    sr = 8000
+    def pcm(p: str) -> np.ndarray:
+        r = subprocess.run(["ffmpeg", "-v", "error", "-i", p, "-vn", "-ac", "1", "-ar", str(sr), "-f", "f32le", "-"],
+                           capture_output=True)
+        return np.frombuffer(r.stdout, np.float32)
+    mix = pcm(path)
+    track = audiomix.decode(spec["path"])
+    if track is None or not mix.size:
+        return {"song": spec["path"], "heard_share": 0.0}
+    n = int(round(total_s * audiomix.SR))
+    placed = audiomix.extend(track, int(round(float(spec.get("in") or 0) * audiomix.SR)), n, spec.get("grid")).mean(axis=1)
+    placed = placed[::audiomix.SR // sr][:len(mix)]
+    w = 2 * sr
+    rs = []
+    for i in range(0, min(len(mix), len(placed)) - w, w):
+        a, b = mix[i:i + w], placed[i:i + w]
+        if np.std(b) < 1e-4:
+            rs.append(0.0)
+            continue
+        # allow a few ms of offset (AAC priming, the mixer's micro-fades)
+        best = 0.0
+        for lag in range(-40, 41, 4):
+            bb = np.roll(b, lag)
+            best = max(best, float(np.corrcoef(a, bb)[0, 1]) if np.std(a) > 1e-5 else 0.0)
+        rs.append(best)
+    rs = np.asarray(rs)
+    return {"song": os.path.basename(spec["path"]), "heard_share": round(float((rs >= 0.3).mean()), 3) if rs.size else 0.0,
+            "median_r": round(float(np.median(rs)), 3) if rs.size else 0.0,
+            "last_window_r": round(float(rs[-1]), 3) if rs.size else 0.0}
+
+
+def on_beat(cuts: list[float], grid: dict | None, in_s: float) -> dict:
+    """Each cut's distance to the song's nearest beat, in edit time."""
+    if not grid or not cuts:
+        return {"cuts": len(cuts), "median_ms": None}
+    period = 60.0 / float(grid["bpm"])
+    ph = (float(grid["phase"]) - in_s) % period
+    d = [abs(((c - ph) / period - round((c - ph) / period)) * period) for c in cuts]
+    h = [abs(((c - ph) / (period / 2) - round((c - ph) / (period / 2))) * period / 2) for c in cuts]
+    # a half-time song is cut on its eighths (remix.rank_from doubles its tempo), so both are reported
+    return {"cuts": len(cuts), "median_ms": round(1000 * float(np.median(d)), 1),
+            "within_40ms": round(float(np.mean([x <= 0.04 for x in d])), 3),
+            "half_beat_median_ms": round(1000 * float(np.median(h)), 1),
+            "half_beat_within_40ms": round(float(np.mean([x <= 0.04 for x in h])), 3)}
+
+
+def run(clips: list[str], fmt: str, look: str, name: str, out: Path, music: bool = True) -> dict:
+    os.environ.setdefault("VIBECUT_CACHE", tempfile.mkdtemp(prefix="vibecut-bench-"))
+    os.environ.setdefault("VIBECUT_EXPORTS", str(out / "files"))
+    from fastapi.testclient import TestClient
+    from web.backend import app as backend
+    from web.backend import export as ex, timeline
+
+    t0 = time.time()
+    row: dict = {"name": name, "format": fmt, "look": look, "clips": len(clips), "stage": "start"}
+    with TestClient(backend.app) as c:
+        c.post("/api/projects", json={"name": name})
+        job = c.post("/api/import", json={"paths": clips}).json()
+        for _ in range(7200):
+            if job.get("stage") in ("done", "error"):
+                break
+            time.sleep(0.5)
+            job = c.get(f"/api/jobs/{job['id']}").json()
+        row["import_stage"] = job.get("stage")
+        row["index_s"] = round(time.time() - t0, 1)
+        t1 = time.time()
+        mk = c.post("/api/make", json={"format": fmt, "look": look, "music": music}).json()
+        for _ in range(7200):
+            if mk.get("stage") in ("done", "error"):
+                break
+            time.sleep(0.5)
+            mk = c.get(f"/api/make/{mk['id']}").json()
+        row["make_s"] = round(time.time() - t1, 1)
+        row["make_stage"] = mk.get("stage")
+        row["make_reply"] = mk.get("reply") or mk.get("error") or mk.get("why")
+        if mk.get("stage") != "done":
+            row["stage"] = "make failed"
+            return row
+        b = backend.SESSION.board
+        items = [it for it in timeline.layout(b) if it["kind"] == "shot"]
+        row["timeline_s"] = round(max((it["seq_end"] for it in items), default=0.0), 3)
+        row["shots"] = len(items)
+        row["overlays"] = len(b.get("overlays") or [])
+        seen: dict = {}
+        twice = 0
+        for it in items:
+            k = (it["clip_id"], round(float(it["src_start"]), 1))
+            twice += k in seen
+            seen[k] = 1
+        row["same_seconds_twice"] = twice
+        clip_paths = {cid: (backend.CLIPS.get(cid) or {}).get("path") for cid in {it["clip_id"] for it in items}}
+        from hashlib import md5
+        digests = {}
+        for cid, p in clip_paths.items():
+            if p and os.path.exists(p):
+                with open(p, "rb") as f:
+                    digests.setdefault(md5(f.read(1 << 20)).hexdigest(), []).append(cid)
+        row["identical_files_used"] = sum(len(v) - 1 for v in digests.values())
+        m = b.get("music") or {}
+        t = backend._track()
+        spec = ex.music_spec(t.path if t else None, m)
+        row["music"] = {"track": t.title if t else None, "bpm": t.bpm if t else None,
+                        "duration": round(t.duration, 1) if t else None, "in": m.get("in"),
+                        "looped": bool(t and (t.duration - float(m.get("in") or 0)) < row["timeline_s"])}
+        cuts = [float(it["seq_start"]) for it in items[1:]]
+        row["cuts_on_beat"] = on_beat(cuts, m.get("grid"), float(m.get("in") or 0))
+        # a vlog changes scene on the music's phrases and cuts inside a scene where
+        # the action ends (vlog.phrase), so scene changes are the ones held to the beat
+        scene = [float(z["seq_start"]) for a_, z in zip(items, items[1:]) if a_.get("beat_id") != z.get("beat_id")]
+        row["scene_changes_on_beat"] = on_beat(scene, m.get("grid"), float(m.get("in") or 0))
+
+        t2 = time.time()
+        job = c.post("/api/export", json={"music": music}).json()
+        job = c.post(f"/api/export/{job['id']}/start", json={
+            "schedule": [], "drawn": [], "left": {"words": row["overlays"], "art": len(b.get("graphics") or []), "music": False},
+            "safe": {"l": 0.07, "r": 0.07, "t": 0.08, "b": 0.09}}).json()
+        for _ in range(14400):
+            if job["stage"] in ("done", "error"):
+                break
+            time.sleep(0.5)
+            job = c.get(f"/api/export/{job['id']}").json()
+        row["export_s"] = round(time.time() - t2, 1)
+        if job["stage"] != "done":
+            row["stage"] = "export failed"
+            row["export_error"] = job.get("error")
+            return row
+        row["file"] = job["path"]
+        st = c.post(f"/api/export/{job['id']}/check", json={}).json()
+        for _ in range(2400):
+            if st.get("stage") != "checking":
+                break
+            time.sleep(0.5)
+            st = c.get(f"/api/export/{job['id']}/check").json()
+        rep = st.get("report") or {}
+        row["shipcheck"] = {"verdict": rep.get("verdict"), "headline": rep.get("headline"),
+                            "notes": [{"at": n.get("at"), "check": n.get("check"), "level": n.get("level") or n.get("verdict"),
+                                       "title": n.get("title")} for n in rep.get("notes", [])],
+                            "unchecked": [u.get("label") for u in rep.get("unchecked", [])]}
+    meas = ff_measure(row["file"])
+    row["file_measure"] = meas
+    row["length_error_s"] = round(meas["video_s"] - row["timeline_s"], 3)
+    row["av_gap_s"] = round(abs(meas["video_s"] - meas["audio_s"]), 3)
+    row["music_heard"] = music_heard(row["file"], spec, row["timeline_s"]) if music else None
+    row["total_s"] = round(time.time() - t0, 1)
+    # hard technical failures (the protocol's 8.1): any one rejects the file
+    fails = []
+    if abs(row["length_error_s"]) > 0.1:
+        fails.append(f"length off by {row['length_error_s']} s")
+    if row["av_gap_s"] > 0.1:
+        fails.append(f"sound and picture differ in length by {row['av_gap_s']} s")
+    if any(b_ - a_ > 0.3 for a_, b_ in meas["black"] if a_ > 0.2 and b_ < meas["video_s"] - 0.2):
+        fails.append("black frames inside the video")
+    if meas["true_peak_db"] is not None and meas["true_peak_db"] > -0.5:
+        fails.append(f"true peak {meas['true_peak_db']} dBFS")
+    if music and (row["music_heard"] or {}).get("heard_share", 0) < 0.8:
+        fails.append(f"music heard in only {100 * (row['music_heard'] or {}).get('heard_share', 0):.0f}% of the video")
+    if row["same_seconds_twice"] or row["identical_files_used"]:
+        fails.append(f"repeated footage ({row['same_seconds_twice']} same seconds, {row['identical_files_used']} identical files)")
+    row["hard_fails"] = fails
+    row["stage"] = "done"
+    return row
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--clips", required=True)
+    ap.add_argument("--format", default="wide")
+    ap.add_argument("--look", default="cozy")
+    ap.add_argument("--name", required=True)
+    ap.add_argument("--out", default=str(ROOT / "bench" / "results"))
+    ap.add_argument("--no-music", action="store_true")
+    a = ap.parse_args()
+    d = Path(a.clips)
+    clips = sorted(str(p) for p in d.iterdir() if p.suffix.lower() in (".mov", ".mp4", ".m4v")) if d.is_dir() else \
+        [x.strip() for x in d.read_text().splitlines() if x.strip()]
+    out = Path(a.out)
+    out.mkdir(parents=True, exist_ok=True)
+    row = run(clips, a.format, a.look, a.name, out, music=not a.no_music)
+    (out / f"{a.name}.json").write_text(json.dumps(row, indent=1, default=str))
+    print(json.dumps({k: row.get(k) for k in ("name", "stage", "timeline_s", "shots", "music", "music_heard", "cuts_on_beat",
+                                              "scene_changes_on_beat", "length_error_s", "hard_fails", "total_s")}, indent=1, default=str))
+    sh = row.get("shipcheck") or {}
+    print("shipcheck:", sh.get("verdict"), sh.get("headline"))
+    for n in sh.get("notes", []):
+        print("  ", n)
+    return 0 if row.get("stage") == "done" and not row.get("hard_fails") else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
