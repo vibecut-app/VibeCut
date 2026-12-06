@@ -801,7 +801,7 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   within its length floor and ≤ `EXTEND_MAX` 1.15; no shot under `MIN_KEEP`;
   a short holds ≤ 3.5 s; a move that takes a caption off is refused; trims
   are half-beats; music dips and sounds follow their shots (`_retime_music`).
-  No Duplicate (sarah: never the same shot twice). One turn "Editor pass"
+  No Duplicate (sarah: never the same shot twice). Runs on an AI-planned cut too (2026-12-06: her Makes with the AI switch on skipped it; chapter titles are captions, never taken off), not on a copied reel's rhythm; the AI self-check then looks at the cut after it. One turn "Editor pass"
   after Make (own Undo; prefer picks replace it whole via `REDRESS`).
   Watch it edit plays it (`show._edit_steps`): the cut watched back, each
   change as the tool picked up on its shot (`aim`) then the result with the

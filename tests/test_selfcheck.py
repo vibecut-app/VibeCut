@@ -365,9 +365,11 @@ def api_tests() -> None:
         landed: list[dict] = []
         board_seen: list[int] = []
 
-        def check_fn(ops_, period):
+        def check_fn(ops_, period, after=None):
             trial = bd.Session()
             trial.add({"kind": "direct", "text": "made", "ops": json.loads(json.dumps(ops_))}, cat, lambda d: PROPOSALS)
+            if after:       # the editor pass, which lands before the check
+                trial.add({"kind": "direct", "text": "Editor pass", "ops": json.loads(json.dumps(after))}, cat, lambda d: PROPOSALS)
             board_seen.append(len(sc.shots_of(trial.board)))
             return {"ops": [], "reply": "I looked over all of it.", "sheets": [], "usage": {"cost": 0.04}}
         job = make.start({c["id"]: c for c in CLIPS}, None, "tall", "balanced", None, "a day", 40.0, None, None,

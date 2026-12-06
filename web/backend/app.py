@@ -2804,7 +2804,7 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
     use_ai = bool(req and req.ai_ok is not None and oai.enabled() and not vibe_fp
                   and not (mine and mine["shape"].get("refs_used")))
 
-    def check_made(ops_: list[dict], period: float | None) -> dict:
+    def check_made(ops_: list[dict], period: float | None, after: list[dict] | None = None) -> dict:
         # the finished cut as it will land, worked out on a copy of the log (the price shown covered this look)
         with LOCK:
             trial = bd.Session()
@@ -2816,6 +2816,8 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
             except scenes.CantKeep:
                 pass
             trial.add({"kind": "direct", "text": MAKE_TEXT, "ops": ops_c}, CATALOG["cat"], _make_proposals)
+            if after:       # the editor pass lands before the check, so the check looks at the cut after it
+                trial.add({"kind": "direct", "text": agent.TEXT, "ops": copy.deepcopy(after)}, CATALOG["cat"], _make_proposals)
             board_, cat_, clips_ = trial.board, CATALOG["cat"], dict(CLIPS)
         return _check(board_, cat_, clips_, style.get("format", "tall"), float(style.get("seconds") or 60.0), period)
 
