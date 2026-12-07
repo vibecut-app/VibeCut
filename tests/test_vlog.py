@@ -203,6 +203,34 @@ def main() -> int:
     hs = {h["id"] for h in hb.derive(projs)}
     check("scene words become habits across videos", "avoid:whiteboard" in hs and "prefer:plate" in hs and "avoid:people" not in hs, str(sorted(hs)))
 
+    print("no two held shots side by side (alternate, VIBECUT_ALTERNATE=1)")
+    os.environ["VIBECUT_ALTERNATE"] = "1"
+    def scene_of(lengths, tag):
+        return [sel.Pick(shot(f"{tag}{i}:0", i, {"structure": 0.9}, dur=10.0), "hero", 0.0, float(L), 0.6, "", 0)
+                for i, L in enumerate(lengths)]
+    def plan_of():
+        return sel.Plan(hook=[], sessions=[scene_of([2, 2, 5, 6, 2, 2], "a"), scene_of([2, 2, 2], "b")], titles=["", ""])
+    pl = plan_of()
+    moved = vlog.alternate(pl, {}, set())
+    d = [round(p.duration, 2) for p in pl.sessions[0]]
+    check("the second held shot gives its seconds", moved == 1 and d[3] < 3.2 and d[2] == 5.0, str(d))
+    check("the scene keeps its length", abs(sum(d) - 19.0) < 0.01, str(sum(d)))
+    check("the ordinary shots take them evenly", max(d[0], d[1], d[4], d[5]) - min(d[0], d[1], d[4], d[5]) < 0.01, str(d))
+    check("a scene with no held pair is untouched", [p.duration for p in pl.sessions[1]] == [2.0, 2.0, 2.0])
+    pl = plan_of()
+    vlog.alternate(pl, {}, {pl.sessions[0][3].shot.id, pl.sessions[0][2].shot.id})
+    check("talk keeps its sentence", [p.duration for p in pl.sessions[0]] == [2, 2, 5, 6, 2, 2])
+    pl = sel.Plan(hook=[], sessions=[scene_of([2, 2, 5, 6, 2, 2], "c")], titles=[""])
+    for q in pl.sessions[0]:
+        q.shot.end = q.shot.duration = q.end      # used whole: nobody can take the seconds
+    vlog.alternate(pl, {}, set(), period=0.5)
+    d = [round(q.duration, 2) for q in pl.sessions[0]]
+    check("with no room, the held shot shortens by whole beats", d[3] < 6 and abs((19 - sum(d)) / 0.5 - round((19 - sum(d)) / 0.5)) < 1e-6, str(d))
+    os.environ["VIBECUT_ALTERNATE"] = "0"
+    pl = plan_of()
+    check("off by default (VIBECUT_ALTERNATE unset or 0)", vlog.alternate(pl, {}, set()) == 0 and [p.duration for p in pl.sessions[0]] == [2, 2, 5, 6, 2, 2])
+    os.environ.pop("VIBECUT_ALTERNATE")
+
     print()
     if failures:
         print(f"{len(failures)} failed: {failures}")

@@ -5,7 +5,8 @@ frames, the beat). This one is editorial: the rendered file is read by the
 same reader the 87 pro vlogs were read with (taste/describe.from_video,
 without the Mac's Vision and sound classifier here), scored by the trained
 model for its group, and set against the pros' own scores. It also names
-the readings furthest from the pros' middle, in the pros' own spread, as
+the readings furthest from the pros' middle (the pros read with only the
+readings this file has), in the pros' own spread, as
 the next thing to look at. It never changes the edit.
 
     python -m bench.critic <file.mp4> --format wide|tall|short
@@ -39,6 +40,12 @@ def pros(group: str) -> list[dict]:
     return out
 
 
+def like_for_like(pro: dict, mine: dict) -> dict:
+    """A pro's description with only the readings this file has."""
+    have = set(mine.get("have") or [])
+    return {**pro, "have": [x for x in (pro.get("have") or []) if x in have]}
+
+
 def judge(path: str, fmt: str) -> dict:
     group = ds.GROUP_OF_FORMAT.get(fmt, "long")
     model = tm.load(group, personal=False)
@@ -48,10 +55,17 @@ def judge(path: str, fmt: str) -> dict:
     score = model.score(desc)
     good = []
     feats = []
+    level = []
     for d in pros(group):
         try:
             good.append(model.score(d))
-            feats.append(model.features(d))
+            # the pros read with only what this file was read with (cycle 13): the
+            # grammar of talk / faces / b-roll and the story beats are read against a
+            # different grammar when a reading is missing, so set against the pros'
+            # full readings they looked far off when they weren't
+            same = like_for_like(d, desc)
+            level.append(model.score(same))
+            feats.append(model.features(same))
         except Exception:  # noqa: BLE001 -- a description the model can't read is skipped
             pass
     mine = model.features(desc)
@@ -85,6 +99,9 @@ def judge(path: str, fmt: str) -> dict:
             "pros": [round(min(good), 2), round(float(np.median(good)), 2), round(max(good), 2)] if good else None,
             "above_share_of_pros": round(sum(g < score for g in good) / len(good), 2) if good else None,
             "n_pros": len(good), "read_without": ["vision", "sound classifier"],
+            "like_for_like": {"have": list(desc.get("have") or []),
+                              "pros": [round(min(level), 2), round(float(np.median(level)), 2), round(max(level), 2)] if level else None,
+                              "above_share_of_pros": round(sum(g < score for g in level) / len(level), 2) if level else None},
             "furthest": far[:FAR]}
 
 

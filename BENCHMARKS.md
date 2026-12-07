@@ -161,6 +161,21 @@ them side by side. On London it gave the cycle 11 numbers again (8.35 /
 3.14 / 6.04, network 7.49 / 5.02 / 5.63, no hard fails), so a second shoot
 on her Mac is one command. `bench/results/compare-london-wide.json`.
 
+Cycle 13 (2026-12-07): the wide vlog's "grammar" readings were half an
+artefact. The file is read here with motion only; the pros were read on her
+Mac with faces, sound and story jobs, so `grammar_kind` and `grammar_role`
+were read against different grammars on the two sides. `bench/critic.py` now
+also reads the pros with only the file's readings (`like_for_like`): the
+pros' middle for `grammar_kind` falls 1.78 -> 1.28, `grammar_role` 1.85 ->
+0.01 (ours, 0.87, is above it: no gap), and the scene grammar is above 63%
+of pros (52% read in full; beat sheet 19%, even cut 44%). The score is the
+same; `furthest` now uses the like-for-like pros. What remains is real:
+`grammar_kind` 0.59 vs 1.28, with held shots in a row in one scene (2.2,
+3.6, 4.0, 6.5 s). Taking the seconds off the second of two held shots
+(`vlog.alternate`, VIBECUT_ALTERNATE=1; London's Live Photos are used
+whole, so the scene shortens by whole beats) scored lower: 6.85 / network
+6.58 vs 8.35 / 7.49, `grammar_kind` 0.54. Off. `bench/results/cycle13.json`.
+
 Not yet measured: other baselines (random cuts), the other case
 types of the protocol's section 13.
 

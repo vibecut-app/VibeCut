@@ -140,6 +140,10 @@ date; details live in `DECISIONS.md` / `BENCHMARKS.md`.
    with a reason behind it, so none made. `python -m bench.compare` runs
    beat sheet / scene grammar / even cut on any shoot in one command, in a
    scratch cache, for her Mac.
+25. 2026-12-07 (cycle 13) The critic reads the pros like for like (only
+   the readings the file has): `grammar_role` was no gap at all,
+   `grammar_kind` half of one. Separating held shots in a scene
+   (`vlog.alternate`) scored lower; off (VIBECUT_ALTERNATE=1).
 
 ## Next, in order
 1. **Taste network on her Mac**: the eye (SigLIP 2), the search collector
@@ -148,8 +152,11 @@ date; details live in `DECISIONS.md` / `BENCHMARKS.md`.
    taste.collect --search --eye`, then `python -m taste.net train`) gives
    the network pictures and real weaker vlogs to learn from; until it beats
    the old scorer on unseen creators the old one stays in Make.
-2. **Wide vlog's grammar readings far from pros** (grammar_kind, grammar_role,
-   order_kind). Partly Vision missing here; check on her Mac.
+2. **Wide vlog's grammar readings far from pros**: cycle 13 found half of it
+   was the critic reading the pros with more than the file had (fixed);
+   `grammar_kind` 0.59 vs 1.28 remains. Holding fewer shots in a row
+   scored lower; next is the run of quick / move tokens at the montage clip,
+   or the Mac's own readings (faces, sound) on a Make there.
 3. **Sound carries on phone clips**: 10 of 11 L cuts in the wide still
    become cuts (no footage past either side, or the next shot much louder).
    Make could pick windows that leave 0.5 s inside the clip.

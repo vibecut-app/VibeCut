@@ -34,6 +34,7 @@ Every threshold here is a prior until the creator says otherwise.
 from __future__ import annotations
 
 import math
+import os
 
 import numpy as np
 
@@ -530,7 +531,59 @@ def phrase(plan: sel.Plan, clips: dict, period: float, fp: dict | None = None,
         if abs(sum(p.duration for p in sess) - want_total) < 0.05:
             report["on_phrase"] += 1
         short -= sum(p.duration for p in sess) - total
+    report["alternated"] = alternate(plan, clips, talking, period)
     return report
+
+
+HELD_X = 1.6             # a shot this many times the video's median shot reads as held (taste/model.py HELD)
+
+
+def alternate(plan: sel.Plan, clips: dict, talking: set[str] | None = None, period: float | None = None) -> int:
+    """No two held shots side by side inside a scene: the second gives its
+    extra seconds to the scene's ordinary shots, so the scene (and its
+    phrase) keeps its length. The good vlogs hold one shot after quicker ones
+    (the taste model's run_then_hold, rhythm_alternation); on the London
+    benchmark (cycle 13) the scene grammar held four in a row (2.2, 3.6, 4.0,
+    6.5 s), the run the critic's grammar found least like the pros. Talk, a
+    laugh and the scene's rest keep their holds. When the others have no
+    footage to take the seconds (Live Photos used whole), the held shot is
+    shortened anyway by whole beats (`period`), so the scene change stays on
+    the music. Off by default (VIBECUT_ALTERNATE=1): on London (cycle 13) it
+    scored lower on both judges (8.35 -> 6.85, network 7.49 -> 6.58).
+    Returns how many shots gave seconds."""
+    if os.environ.get("VIBECUT_ALTERNATE", "0") != "1":
+        return 0
+    body = [p for sess in plan.sessions for p in sess]
+    if len(body) < 3:
+        return 0
+    # held against the whole video's median shot, the teaser's glimpses and the hook
+    # included, as a viewer (and the critic's reader) measures it
+    every = [*plan.teaser, *plan.hook, *body]
+    held = HELD_X * float(np.median([p.duration for p in every]))
+    moved = 0
+    for sess in plan.sessions:
+        rest = rest_of(sess, talking)
+        keep = lambda p: _talks(p, talking) or p is rest or laughs(p, clips)  # noqa: E731
+        for i in range(1, len(sess)):
+            a, b = sess[i - 1], sess[i]
+            if a.duration <= held or b.duration <= held:
+                continue
+            give = b if not keep(b) else a if not keep(a) else None
+            if give is None:
+                continue
+            x = give.duration - 0.95 * held
+            if x <= 0.05:
+                continue
+            takers = [p for p in sess if p is not give and p.duration < held and not keep(p)]
+            give.end = round(give.end - x, 3)
+            left = _spread(takers, x, clips, talking) if takers else x
+            if left > 1e-3:
+                # what the others couldn't take: dropped in whole beats, the rest back
+                drop = math.floor(left / period + 1e-6) * period if period else 0.0
+                give.end = round(give.end + left - drop, 3)
+                left -= drop
+            moved += left < x - 0.05
+    return moved
 
 
 # --------------------------------------------------------------------------
