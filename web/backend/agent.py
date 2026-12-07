@@ -19,8 +19,8 @@ The rules stay the safety limits: the opening (teaser and hook), someone
 talking, a held frame, a shot already sped up or a locked scene are never
 touched; a vlog never falls under vlog.LENGTH_OK of what was promised; no
 shot ends up under MIN_KEEP; a move that would take a caption or graphic off
-the edit is refused. Trims are whole half-beats when there is a song, so the
-later cuts stay on its grid; the music's dips and sounds are moved with the
+the edit is refused. Trims are whole beats when there is a song and no change may move a later
+scene change off the beat (`keeps_grid`); the music's dips and sounds are moved with the
 shots they belong to (`_retime_music`).
 
 Duplicate is not one of its tools: sarah doesn't want the same shot twice in
@@ -129,7 +129,7 @@ def candidates(board: dict, clips: dict, cat, fmt: str, period: float | None,
         return []
     durs = [it["seq_end"] - it["seq_start"] for it in items]
     med = statistics.median(durs)
-    step = period / 2 if period else None
+    step = period if period else None   # whole beats: see keeps_grid
     keep = MIN_KEEP.get(fmt, 1.2)
     hook_keys = set()
     beats = board.get("beats") or []
@@ -267,6 +267,35 @@ def _retime_music(before: dict, after: dict) -> dict | None:
     return {"op": "set_music", **{k: m[k] for k in bd.MUSIC_KEYS if k in m}, "duck": duck, "sfx": sfx}
 
 
+GRID_TOL = 0.02  # a scene change may drift this far off where the beat had it (s) [prior]
+
+
+def _scene_starts(board: dict) -> dict[str, float]:
+    """Where each part starts on the edit's clock."""
+    out: dict[str, float] = {}
+    for it in timeline.layout(board):
+        if it.get("beat_id") is not None and it["beat_id"] not in out:
+            out[it["beat_id"]] = it["seq_start"]
+    return out
+
+
+def keeps_grid(before: dict, after: dict, period: float | None) -> bool:
+    """Make puts every scene change on the song's beat (a short counts from the
+    drop, a vlog's scenes are whole phrases). A change inside one scene moves
+    every later scene change by however much it adds or takes off; that is
+    only allowed in whole beats, or the scene changes leave the beat (cycle 21:
+    half-beat trims took a short's scene changes from 100% on the beat to 50%)."""
+    if not period:
+        return True
+    a, b = _scene_starts(before), _scene_starts(after)
+    for k, t in a.items():
+        if k in b:
+            off = (b[k] - t) / period
+            if abs(off - round(off)) * period > GRID_TOL:
+                return False
+    return True
+
+
 def run(board: dict, clips: dict, cat, fmt: str, model, want_s: float = 0.0, period: float | None = None,
         track=None, budget: float = BUDGET_S, avoid: set[str] | None = None, keep_order: bool = False) -> dict:
     """The editor's loop on a copy of `board`. Returns {"ops" (the turn's,
@@ -307,6 +336,8 @@ def run(board: dict, clips: dict, cat, fmt: str, model, want_s: float = 0.0, per
                 continue
             b, rec = got
             if _words(b) < words or bd._total(b) < floor - 1e-3 or bd._total(b) > ceiling + 1e-3:
+                continue
+            if not keeps_grid(now, b, period):
                 continue
             if any(it["kind"] == "shot" and it["seq_end"] - it["seq_start"] < keep_min - 1e-3
                    for it in timeline.layout(b) if it["key"] in {r.get("shot") for r in rec} | {c["key"]}):

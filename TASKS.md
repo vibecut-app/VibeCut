@@ -167,10 +167,22 @@ date; details live in `DECISIONS.md` / `BENCHMARKS.md`.
    4.90 -> 6.36, Make +6 / +17 s. test_make and test_story pin it off (they
    test Make's own turns; test_agent tests the pass).
 
+30. 2026-12-07 (cycle 21) The editor pass trims and extends by whole beats
+   and keeps no change that moves a later scene change off the beat
+   (`agent.keeps_grid`): its half-beat trims had taken the scene changes
+   off the beat on the short (100% -> 50%), the tall vlog (100% -> 33%) and
+   the wide beat sheet (100% -> 50%). Measured on every format: the file
+   rises on both judges (short 1.86 -> 4.32, network 4.35 -> 4.97; tall
+   4.14 -> 5.74, 6.04 -> 6.92; wide scene grammar 9.58 -> 12.02, 8.91 ->
+   10.34; beat sheet 4.90 -> 6.71, 6.45 -> 7.66), scene changes stay on the
+   beat. The benchmark's music gate leaves out windows where the music
+   steps out on purpose (`heard_where_meant`, `tests/test_music_heard.py`).
+
 ## Next, in order
-0. **The editor pass on more shoots** (cycle 21+): it is on since cycle 20
-   on one shoot's evidence (London). Check it on vs off with
-   `bench.compare` on her Mac shoots, and on a short (only wide measured).
+0. **The editor pass on more shoots** (cycle 22+): on since cycle 20 and
+   measured on every format, but on one shoot (London). Check it on vs off
+   with `bench.compare` on her Mac shoots. Also the music under loud phone
+   sound (KNOWN_ISSUES 26) on a shoot with more than one loud place.
 1. **Taste network on her Mac**: the eye (SigLIP 2), the search collector
    and "ordinary" vlogs need YouTube and Hugging Face, which this sandbox
    can't reach. One run there (`caffeinate -i .venv/bin/python -m

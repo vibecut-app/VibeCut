@@ -153,6 +153,21 @@ def main() -> int:
     r4 = agent.run(board, clips, cat, "tall", flat, want)
     check("a model with no opinion changes nothing", not r4["ops"] and not r4["moves"], agent.reply(r4))
 
+    print("scene changes stay on the beat")
+    P = 0.5
+    multi = [bt for bt in board["beats"][:-1] if len(bt["shots"]) > 1 and bd.seq_dur(bt["shots"][-1]) > 2.0]
+    check("the first cut has a scene to trim before the last", bool(multi))
+    if multi:
+        e = multi[0]["shots"][-1]
+        def trimmed(by: float) -> dict:
+            return bd.applied(board, [{"op": "trim", "shot": bd.key(e), "edge": "out", "to": round(e["end"] - by, 3)}], cat, None)
+        check("a whole-beat trim keeps every later scene change on the grid", agent.keeps_grid(board, trimmed(2 * P), P))
+        check("a half-beat trim is refused (control)", not agent.keeps_grid(board, trimmed(1.5 * P), P))
+        check("…and with no song there is no grid to keep", agent.keeps_grid(board, trimmed(1.5 * P), None))
+    rg = agent.run(board, clips, cat, "tall", model, want, period=P)
+    check("the loop with a beat: every scene change moved by whole beats",
+          agent.keeps_grid(board, bd.applied(board, rg["ops"], cat, None), P), agent.reply(rg))
+
     print("in Make, with a song")
     os.environ["VIBECUT_AGENT"] = "1"      # the default since cycle 20; said for the test
     tm.save(model, tm.MODEL_DIR / "long.json")

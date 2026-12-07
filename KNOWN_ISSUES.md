@@ -129,3 +129,12 @@
     fresh), and the editor pass is on by default with a 15 s budget: on
     London it raises the file on both judges. Left: one shoot only; the
     words and music the file reader can't see here.
+26. **Music under loud phone sound sits at the benchmark's edge** (cycle 21):
+   on the London wide beat sheet the song is in the file everywhere it
+   should play, but under the clips' own street sound (music 0.5 against the
+   clips at 1.0) five 2 s windows correlate only 0.08-0.29 with it, under the
+   gate's 0.3. Without the editor pass 81.5% of windows hear it, with it
+   78.6% (one window: the same loud shot falls across one more window), so
+   that run fails the 80% gate. The pass changes no sound; whether music
+   should sit higher under loud clip sound is a mix question for a shoot
+   with more than one loud place (TASKS next 0).

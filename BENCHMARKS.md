@@ -268,3 +268,28 @@ same answer (Make without the pass made the same edits and scores as cycle
 | beat sheet, pass 15 s (default) | 6.36 | 7.83 | 84 s |
 
 No hard fails. With 120 s (cycle 19) it went further (11.15 / 7.76).
+
+**Cycle 21 (2026-12-07): the pass on every format, on the beat.** The
+pass trimmed by half-beats, so every later scene change left the beat (the
+row's `scene_changes_on_beat` 1.0 -> 0.5 on the short, 0.33 on the tall,
+0.5 on the wide beat sheet). It now trims by whole beats and refuses any
+change that moves a scene change off the beat. London, cozy, pass 15 s:
+
+| run | critic | network | scene changes on beat | Make |
+| --- | --- | --- | --- | --- |
+| short, off | 1.86 | 4.35 | 100% | 62 s |
+| short, on (half-beats) | 3.81 | 4.00 | 50% | 79 s |
+| short, on (whole beats) | 4.32 | 4.97 | 100% | 78 s |
+| tall, off | 4.14 | 6.04 | 100% | 76 s |
+| tall, on (half-beats) | 5.35 | 6.02 | 33% | 87 s |
+| tall, on (whole beats) | 5.74 | 6.92 | 100% | 88 s |
+| wide scene grammar, off | 9.58 | 8.91 | 100% | 86 s |
+| wide scene grammar, on (whole beats) | 12.02 | 10.34 | 100% | 95 s |
+| wide beat sheet, off | 4.90 | 6.45 | 100% | 69 s |
+| wide beat sheet, on (whole beats) | 6.71 | 7.66 | 100% | 82-87 s |
+
+One hard fail: the wide beat sheet with the pass hears the music in 78.6%
+of 2 s windows against the gate's 80% (off: 81.5%); the song is there under
+loud street sound (KNOWN_ISSUES 26). The gate now counts only windows where
+the music should play (`heard_where_meant`); on London nothing is stepped
+out, so the number is the same.

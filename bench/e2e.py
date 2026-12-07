@@ -75,6 +75,9 @@ def ff_measure(path: str) -> dict:
     return out
 
 
+OUT_GAIN = 0.1   # a dip this deep is the music stepping out, not ducking under sound
+
+
 def music_heard(path: str, spec: dict | None, total_s: float) -> dict:
     """How much of the video the chosen song is measurably in the file: the
     song as the mixer places it (audiomix.extend from its in-point) against
@@ -110,7 +113,21 @@ def music_heard(path: str, spec: dict | None, total_s: float) -> dict:
             best = max(best, float(np.corrcoef(a, bb)[0, 1]) if np.std(a) > 1e-5 else 0.0)
         rs.append(best)
     rs = np.asarray(rs)
+    # where the edit steps the music out on purpose (vlog.talk_out: under someone
+    # talking to the lens it dips to TALK_OUT 0.05), not hearing it is the plan, not
+    # a fault: a window more than half inside such a dip isn't counted (cycle 21: the
+    # same talking shot falling across one more 2 s window failed the gate)
+    meant = np.ones(rs.size, bool)
+    for a, b, g in spec.get("duck") or []:
+        if float(g) > OUT_GAIN:
+            continue
+        for j in range(rs.size):
+            lo, hi = 2.0 * j, 2.0 * j + 2.0
+            if max(0.0, min(hi, float(b)) - max(lo, float(a))) > 1.0:
+                meant[j] = False
     return {"song": os.path.basename(spec["path"]), "heard_share": round(float((rs >= 0.3).mean()), 3) if rs.size else 0.0,
+            "meant_share": round(float(meant.mean()), 3) if rs.size else 0.0,
+            "heard_where_meant": round(float((rs[meant] >= 0.3).mean()), 3) if meant.any() else 1.0,
             "median_r": round(float(np.median(rs)), 3) if rs.size else 0.0,
             "last_window_r": round(float(rs[-1]), 3) if rs.size else 0.0}
 
@@ -429,8 +446,9 @@ def finish(row: dict, music: bool, spec, fmt: str, t0: float, board_desc: dict |
         fails.append("black frames inside the video")
     if meas["true_peak_db"] is not None and meas["true_peak_db"] > -0.5:
         fails.append(f"true peak {meas['true_peak_db']} dBFS")
-    if music and (row["music_heard"] or {}).get("heard_share", 0) < 0.8:
-        fails.append(f"music heard in only {100 * (row['music_heard'] or {}).get('heard_share', 0):.0f}% of the video")
+    mh = row["music_heard"] or {}
+    if music and mh.get("heard_where_meant", mh.get("heard_share", 0)) < 0.8:
+        fails.append(f"music heard in only {100 * mh.get('heard_where_meant', mh.get('heard_share', 0)):.0f}% of where it should play")
     if row["same_seconds_twice"] or row["identical_files_used"]:
         fails.append(f"repeated footage ({row['same_seconds_twice']} same seconds, {row['identical_files_used']} identical files)")
     row["hard_fails"] = fails

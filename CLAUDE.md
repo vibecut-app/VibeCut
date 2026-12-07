@@ -904,7 +904,12 @@ a feature works without a test or a benchmark run behind it.
   copy changed in one shot takes ~0.36 s; at 15 s the London file rose on
   both judges (scene grammar 9.58 -> 10.60, beat sheet 4.90 -> 6.36) and
   Make took 6-17 s longer. Re-reading only the changed stretch was tried
-  and dropped (later shots move by a frame). Priors.
+  and dropped (later shots move by a frame). **Cycle 21**: trims are whole
+  beats and no change may move a later scene change off its beat
+  (`keeps_grid`; half-beat trims had taken them off the beat on every
+  format); on the short, tall and both wide grammars the file then rose on
+  both judges (short 1.86 -> 4.32, tall 4.14 -> 5.74, wide 9.58 -> 12.02 /
+  4.90 -> 6.71). Priors.
   `tests/test_agent.py`, `tests/test_board_reading.py`, `makeShow.test.ts`;
   `/mnt/project-files/editor-agent/*.png` (synthetic clips).
 - **Music that matches a reel's feel** (2026-10-18): `music.brightness`

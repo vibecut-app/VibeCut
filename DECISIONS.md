@@ -103,3 +103,9 @@ Architecture decisions with their reason. Product decisions are in
   6-17 s to a Make; at 6 s it barely tried. One shoot is thin evidence, but
   the pass only keeps a change the file's own reader scores higher, it is
   one undoable turn, and `VIBECUT_AGENT=0` turns it off.
+- **2026-12-07 (cycle 21) The editor pass keeps the scene changes on the
+  beat.** It trims by whole beats and keeps no change that moves a later
+  scene change off its beat, on every format. It stays on for shorts and
+  vlogs alike: on London it raised the file on both judges in all four
+  cases. The benchmark's music gate leaves out stretches where the edit
+  steps the music out on purpose; its 0.3 / 80% limits are unchanged.
