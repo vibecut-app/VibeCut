@@ -38,14 +38,14 @@ def _ffmpeg_major() -> int:
 
 
 MAC = platform.system() == "Darwin"
-SWIFT = shutil.which("swiftc") is not None
+SWIFT = MAC and shutil.which("swiftc") is not None   # AppKit: swiftc alone (GitHub's Ubuntu has it) isn't enough
 SAY = shutil.which("say") is not None
 FFMPEG7 = _ffmpeg_major() >= 7
 
 # name: (runs here?, why it is skipped otherwise)
 NEEDS = {
-    "test_frontdoor": (SWIFT, "draws captions with the Mac's AppKit helper (swiftc)"),
-    "test_remix": (SWIFT, "draws captions with the Mac's AppKit helper (swiftc)"),
+    "test_frontdoor": (SWIFT, "draws captions with the Mac's AppKit helper (macOS + swiftc)"),
+    "test_remix": (SWIFT, "draws captions with the Mac's AppKit helper (macOS + swiftc)"),
     "test_voiceover_app": (SAY, "makes its narration with the Mac's `say`"),
     "test_voiceover_record": (SAY, "makes its take with the Mac's `say`"),
     "test_habits": (MAC, "needs Vision's labels on the clips"),
