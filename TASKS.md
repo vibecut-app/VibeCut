@@ -146,9 +146,11 @@ date; details live in `DECISIONS.md` / `BENCHMARKS.md`.
    scene grammar beats the beat sheet (7.74 vs 3.04) and a plain even cut
    (6.53); on her 115-clip shoot the beat sheet won. Run
    `design/eval/beats_eval.py` and the baselines on more shoots (her Mac),
-   then pick, or make the beat sheet keep shots following on (its
-   wide -> close reorder and held payoffs cost continuity and smooth
-   lengths).
+   then pick. Cycle 10 tried the beat sheet's order inside a chapter
+   (filming order, flow over the whole chapter, no long payoff): none came
+   near the even cut, so on this shoot the order isn't the gap; the
+   critic's difference sits in a few shot lengths as its reader splits
+   them. A second shoot is what decides, and only her Mac has one.
 5. **The critic doesn't reliably see broken files** (cycle 8): on the
    short none of 8 damaged copies scored lower; on the wide only the 4
    picture damages did. Either teach it on damaged files

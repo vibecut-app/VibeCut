@@ -243,6 +243,12 @@ def run(clips: list[str], fmt: str, look: str, name: str, out: Path, music: bool
         # the edit itself, to tell whether two runs on the same clips made the same video
         row["edit_sig"] = md5(json.dumps([(it["clip_id"], round(float(it["src_start"]), 2), round(float(it["src_end"]), 2))
                                           for it in items]).encode()).hexdigest()[:12]
+        # the order, to see what two plans did differently: filming position of each clip,
+        # its scene, how long it's held
+        when = sorted(backend.CLIPS, key=lambda cid: ((backend.CLIPS[cid] or {}).get("capture_time") or "", cid))
+        pos = {cid: i for i, cid in enumerate(when)}
+        row["sequence"] = [[pos.get(it["clip_id"], -1), it.get("beat_id"),
+                            round(float(it["seq_end"]) - float(it["seq_start"]), 2)] for it in items]
         row["overlays"] = len(b.get("overlays") or [])
         seen: dict = {}
         twice = 0

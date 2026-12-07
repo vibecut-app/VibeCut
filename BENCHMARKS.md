@@ -124,6 +124,19 @@ network: short Make -0.72 / -2.45, even cut 0.36 / -1.13, other song
 hard fail), Make with the scene grammar (`VIBECUT_BEATS=0`) 7.74 / 6.9.
 No hard fails otherwise; all at -14 LUFS. `bench/results/baselines.json`.
 
+Cycle 10 (2026-12-07): the beat sheet's order inside a chapter, wide,
+critic / network (every row now records `sequence`: each shot's filming
+position, scene and hold). Beat sheet as is 3.04 / 5.01; the whole chapter
+free for `vlog.flow` 2.93 / 5.2; without the payoff's long hold 3.04 / 5.01
+(the same edit: no payoff here was held past its own length); each chapter
+in filming order 2.7 / 6.02; opening on its first-filmed moment, steps as
+filmed, payoff last 3.22 / 5.48. None beats the even cut (6.53) or the scene
+grammar (7.74). The scene grammar's edit is nearly the filming-order one;
+what separates them on the critic is `rhythm_alternation` and `continuity`
+read on the reader's own shots, which split some Live Photos into 0.2-0.6 s
+pieces: the gap sits in a few lengths, not in the order.
+`bench/results/beat-order.json`.
+
 Not yet measured: other baselines (random cuts), the other case
 types of the protocol's section 13.
 
