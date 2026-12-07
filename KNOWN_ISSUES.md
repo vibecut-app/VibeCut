@@ -29,11 +29,9 @@
 12. **Make differs run to run**: the taste pick's variants depend on hash
     order, so the same clips can end on a different shot (test_make
     checks what the reply promises instead of one ending).
-13. **A hot song costs loudness**: when the encoded file peaks past -1
-    dBTP the sound is turned down whole (`audiomix.ship_peak`); the wide
-    benchmark came out -15.8 LUFS, and the file check says the file is
-    quieter than its mix.
-14. **Shorts cut on the grid too evenly** and the wide vlog's grammar
-    readings sit far from pros' (critic; see TASKS).
-15. **One stray frame at one cut** (wide benchmark, shot 11 to 12), not yet
-    traced.
+13. **The wide vlog's grammar readings sit far from pros'** (critic:
+    grammar_kind, grammar_role, order_kind), partly because Vision is
+    missing off the Mac. The short's transitions are far busier than pros'.
+14. **The file check's flat-top rule is looser under FLAT_HIGH** only by
+    span; a clipped song master quieter than 0.85 with a wobbly top can be
+    missed (the song's clipping is measured at ingestion instead).

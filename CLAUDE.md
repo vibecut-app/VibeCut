@@ -471,7 +471,12 @@ a feature works without a test or a benchmark run behind it.
   Remix played it twice). After Make the brief's pace / seconds / tempo
   describe the cut (`make.pace_of`), so the Frames chips tell the truth.
   Cuts sit on the half-beat grid (filler) with the hook and heroes on whole
-  beats — `remix.quantise`'s rule, now pinned in `test_make`. All priors.
+  beats — `remix.quantise`'s rule. Since 2026-12-07 that holds only for a
+  copied reel: a Make's own short puts the hook and every scene change on
+  the beat counted from the drop and lets the shots inside take lengths by
+  how still they are (`make.loosen`; the critic read the grid as a
+  metronome, 100% of lengths against pros' 20%; `tests/test_loosen.py`,
+  `VIBECUT_LOOSE=0` = the grid). All priors.
 - **Habits: the second video learns from the first** (`web/backend/
   habits.py`, 2026-10-18; the user's ask "do everything now"). At export,
   `habits.record` keeps the video's *signals* on its record (`events`
@@ -1222,7 +1227,10 @@ a feature works without a test or a benchmark run behind it.
   a stop's last shot still goes last. Look-alike collapsing stays on craft.
   Weights are priors. `tests/test_worth.py`.
 - **Music at social volume**: the bed's `set_music` asks for levelling
-  (-14 LUFS, `audiomix.write_wav`), preview and export alike; the Oct 14
+  (-14 LUFS, `audiomix.write_wav`: since 2026-12-07 measured, one gain and a
+  numpy lookahead limiter with a hold, `level_buf` / `limit`, in place of
+  ffmpeg's one-pass loudnorm; the encoded file's peak is checked after,
+  `ship_peak`), preview and export alike; the Oct 14
   school-day edit was -20 LUFS against her own -15. `tests/test_loudness.py`.
 - HDR (HLG/PQ) footage: thumbnails and samples are tone-mapped to SDR in
   `media.to_sdr` so they look like the phone showed them; measurement frames

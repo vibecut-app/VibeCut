@@ -40,6 +40,10 @@ def _load() -> None:
     """The imports, only when run: the index pool's workers re-import this
     script, and test_tastepick would point them at a cache of their own."""
     global tt, mu, tm, BPM, _track, bed, prefer, tastepick, timeline
+    # the cards are about her layer learning, not the cut: the old every-cut-on-the-grid
+    # short (make.loosen made the held opening win outright on this tiny shoot, so no
+    # card offered it any more)
+    os.environ["VIBECUT_LOOSE"] = "0"
     # the shoot, the track and the tiny model (it points VIBECUT_CACHE at its own temp dir)
     from tests import test_tastepick as tt
     from cutgrammar import music as mu

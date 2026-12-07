@@ -43,3 +43,12 @@ Architecture decisions with their reason. Product decisions are in
 - **2026-12-06 A title is held for its reading time** past a short hook,
   and its date line only when the clips are all one day; a caption names a
   time of day only when its shots share one day and one time of day.
+- **2026-12-07 A short of her own is not cut on a metronome**: the hook
+  and scene changes land on the beat counted from the drop; the shots
+  inside take lengths by what they show (`make.loosen`). This replaces the
+  2026-10-18 prior "filler on the half-beat grid" for Make's shorts, on the
+  critic's reading of 50 pro shorts (20% of lengths on the grid); a copied
+  reel keeps every cut on the grid, and `VIBECUT_LOOSE=0` is the old cut.
+- **2026-12-07 VibeCut levels its own mix** (numpy limiter, ffmpeg only to
+  measure), replacing ffmpeg's one-pass loudnorm; the file's own peak is
+  still measured after encoding as a backstop.

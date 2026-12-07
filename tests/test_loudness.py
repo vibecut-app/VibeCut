@@ -64,6 +64,41 @@ def main() -> int:
     check("a calm file is left alone (control)",
           audiomix.cap_true_peak(cp) is None and audiomix.true_peak(cp) == cbefore, f"{cbefore}")
 
+    # The limiter: a spike comes down to the ceiling, sound away from it is
+    # left exactly as it was (control).
+    sig = np.stack([0.2 * np.sin(2 * np.pi * 220 * t)] * 2, axis=1).astype(np.float32)
+    sig[audiomix.SR * 2: audiomix.SR * 2 + 100] = 0.99
+    lim = audiomix.limit(sig)
+    ceil = 10 ** (audiomix.LIMIT_DB / 20)
+    check("the limiter holds a spike to its ceiling", float(np.abs(lim).max()) <= ceil + 1e-4, f"{np.abs(lim).max():.4f}")
+    far = slice(0, audiomix.SR)
+    check("…and leaves the sound a second away untouched", np.allclose(lim[far], sig[far]))
+
+    # A loud bass note under the limiter keeps its shape: the gain holds through
+    # the wave's crest instead of following it (with no hold, the control, the
+    # file check's flat-top reading finds the crests squared off).
+    from cutgrammar import rendered as rd
+    bass = np.stack([0.98 * np.sin(2 * np.pi * 45 * t)] * 2, axis=1).astype(np.float32)
+    flat = len(rd._plateaus(audiomix.limit(bass)[:, 0]))
+    keep, audiomix.HOLD_S = audiomix.HOLD_S, 0.0
+    try:
+        flat0 = len(rd._plateaus(audiomix.limit(bass)[:, 0]))
+    finally:
+        audiomix.HOLD_S = keep
+    check("a limited bass note isn't squared off (no hold: it is)", flat == 0 and flat0 > 0, f"{flat} vs {flat0}")
+
+    # A loud, dense mix (a hot song): levelled to -14 LUFS with its peaks under the limit,
+    # not left quiet by a turn-down afterwards.
+    rng = np.random.default_rng(1)
+    beat = (np.sin(2 * np.pi * 2 * t) > 0.95).astype(np.float32)
+    dense = 0.6 * rng.standard_normal(len(t)).astype(np.float32) * (0.3 + beat)
+    dense = np.clip(np.stack([dense, dense], axis=1), -1, 1)
+    dp = Path(d) / "dense.wav"
+    audiomix.write_wav(dense, dp, level=True)
+    dl, dt = media.loudness_lufs(str(dp)), audiomix.true_peak(dp)
+    check("a dense mix is levelled to -14 LUFS (within 0.5)", dl is not None and abs(dl + 14) <= 0.5, f"{dl}")
+    check("…its true peak under the limit", dt is not None and dt <= audiomix.LEVEL_TP + audiomix.TP_SLACK, f"{dt}")
+
     # The shipped file is measured too: an AAC that rings past the limit is
     # encoded again turned down; one under it is left as it was.
     import subprocess

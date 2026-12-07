@@ -58,6 +58,19 @@ Cycle 2 (same day, `--ui`, results now in `bench/results/london-*.json`):
 | furthest from pros | grammar_kind, grammar_role, order_kind | lengths_on_grid 1.0 vs 0.20, far_joins_effect |
 | time: make / export (UI) | 72 / 218 s | 74 / 96 s |
 
+Cycle 3 (2026-12-07, `--ui`, `bench/results/london-*.json` now these runs):
+
+| Run | wide / cozy | short / hype |
+| --- | --- | --- |
+| hard fails | none | none |
+| length, shots | 55.5 s, 24 | 23.8 s, 20 |
+| loudness / true peak | -14.4 LUFS / -1.4 dBTP (was -15.8 / -2.0) | -14.2 / -1.8 |
+| scene changes on the beat | median 0.8 ms | median 0.3 ms, 6 of 6 within 40 ms |
+| shots inside a scene | on the action (vlog) | lengths by stillness: 37% of all cuts within 40 ms of a beat |
+| file check notes (excl. transition fallbacks) | 0 (was 3) | 0 (was 3) |
+| critic | -1.1, above 6% of pros (unchanged) | -0.84, above 28% (was -2.4, 20%) |
+| furthest from pros | grammar_kind, grammar_role, order_kind | far_joins_effect, grammar_kind, joins_effect |
+
 Not yet measured: baselines, the other case
 types of the protocol's section 13.
 

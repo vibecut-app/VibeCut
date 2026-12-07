@@ -38,9 +38,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import subprocess
 import tempfile
+import threading
 import wave
 from pathlib import Path
 
@@ -571,32 +573,110 @@ def safe_peak(buf: np.ndarray, scale_only: bool = False) -> np.ndarray:
 
 
 def write_wav(buf: np.ndarray, path: Path, level: bool = False) -> None:
-    """16-bit WAV. `level` runs the same loudness normalisation export always used."""
+    """16-bit WAV. `level` brings the mix to -14 LUFS, its peaks limited."""
     # The mix adds the clips' own sound (1.0) and the music (up to 0.5) and can
     # run past full scale; clipped here, it was flat-topped before loudnorm
     # ever saw it and the export crackled (2026-12-06 benchmark on her London
     # clips: 20 flat-topped stretches found in the file). Levelled: scale the
-    # whole mix under full scale first, loudnorm brings it back to -14 LUFS
-    # with its own true-peak limit. Not levelled: a soft knee above KNEE.
+    # whole mix under full scale first, level_buf brings it to -14 LUFS. Not levelled: a soft knee above KNEE.
     buf = safe_peak(np.asarray(buf, np.float32), scale_only=level)
-    pcm = (np.clip(buf, -1.0, 1.0) * 32767).astype("<i2")
     path.parent.mkdir(parents=True, exist_ok=True)
-    target = path.with_suffix(".raw.wav") if level else path
-    with wave.open(str(target), "wb") as w:
+    if level:
+        # measured, set to -14 LUFS by one gain, and a gentle peak limiter for the
+        # few tops that gain pushes past LIMIT_DB (level_buf). ffmpeg's one-pass
+        # loudnorm pumped and still let peaks through (bench 2026-12-06: +0.4 dBTP);
+        # capped afterwards, a hot song left the video 1.8 LU quiet.
+        buf = level_buf(buf, path.parent)
+    pcm = (np.clip(buf, -1.0, 1.0) * 32767).astype("<i2")
+    with wave.open(str(path), "wb") as w:
         w.setnchannels(2)
         w.setsampwidth(2)
         w.setframerate(SR)
         w.writeframes(pcm.tobytes())
     if level:
-        # loudnorm works (and would output) at 192 kHz; players expect 48 kHz
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-nostdin", "-i", str(target),
-                        "-af", f"loudnorm=I=-14:TP={LEVEL_TP}:LRA=11,aresample={SR}",
-                        "-c:a", "pcm_s16le", str(path)], check=True, capture_output=True)
-        target.unlink(missing_ok=True)
-        # loudnorm's one-pass limiter can let a peak through (bench 2026-12-06: a wide
-        # Make's file at +0.4 dBTP, its tops cut flat by the AAC decoder). Measured,
-        # and turned down whole to LEVEL_TP if it did: a little quieter, never clipped.
-        cap_true_peak(path)
+        cap_true_peak(path)       # the backstop: never past LEVEL_TP + TP_SLACK
+
+
+TARGET_LUFS = -14.0
+LIMIT_DB = -2.0      # the limiter's sample-peak ceiling; true peak lands under LEVEL_TP [prior]
+LOOK_S = 0.005       # lookahead: the gain is down before the peak arrives [prior]
+HOLD_S = 0.03        # and held this long after, longer than a bass wave's crest, so the
+                     # gain never follows the wave and squares it off (bench 2026-12-07:
+                     # with no hold the file check found bass tops flattened at the ceiling) [prior]
+RELEASE_S = 0.08     # then comes back up over this, so it doesn't pump [prior]
+MAX_GAIN_DB = 24.0   # a near-silent mix isn't blown up past this [prior]
+BLOCK = 48           # samples per gain step (1 ms)
+
+
+def limit(buf: np.ndarray, ceil_db: float = LIMIT_DB) -> np.ndarray:
+    """Lookahead peak limiter in numpy. Per 1 ms block: the gain the loudest
+    of the next 2 x LOOK_S needs, held HOLD_S, released over RELEASE_S, then
+    averaged over LOOK_S so it glides down instead of stepping (a step at a
+    wave's crest squares it off). Every gain averaged into a block's edges
+    already looked ahead to that block, so no sample passes the ceiling."""
+    ceil = 10 ** (ceil_db / 20)
+    n = len(buf)
+    if n == 0:
+        return buf
+    nb = -(-n // BLOCK)
+    pad = np.zeros((nb * BLOCK, buf.shape[1]), np.float32)
+    pad[:n] = np.abs(buf)
+    peak = pad.reshape(nb, BLOCK, -1).max(axis=(1, 2))
+    need = np.minimum(1.0, ceil / np.maximum(peak, 1e-9))
+    la = max(1, int(round(LOOK_S * SR / BLOCK)))
+    ahead = need.copy()
+    for k in range(1, 2 * la + 1):
+        ahead[:-k] = np.minimum(ahead[:-k], need[k:])
+    hold = int(round(HOLD_S * SR / BLOCK))
+    held = ahead.copy()
+    for k in range(1, hold + 1):
+        held[k:] = np.minimum(held[k:], ahead[:-k])
+    a = 1 - math.exp(-BLOCK / (RELEASE_S * SR))
+    env = np.empty(nb)
+    g = 1.0
+    for i in range(nb):
+        g = min(held[i], g + (1 - g) * a)
+        env[i] = g
+    c = np.concatenate([np.ones(la), env])
+    cs = np.cumsum(np.concatenate([[0.0], c]))
+    smooth = (cs[la:] - cs[:-la]) / la                # smooth[i] = mean(env[i-la+1 .. i]), ones before the start
+    edges = np.concatenate([[smooth[0]], smooth[1:]])  # gain at each block's start (i) and end (i+1)
+    gain = np.interp(np.arange(n), np.arange(nb + 1) * BLOCK, edges)
+    return (buf * gain[:, None]).astype(np.float32)
+
+
+def _lufs(buf: np.ndarray, where: Path) -> float | None:
+    from cutgrammar import media
+    tmp = where / f".lufs-{os.getpid()}-{threading.get_ident()}.wav"
+    pcm = (np.clip(buf, -1.0, 1.0) * 32767).astype("<i2")
+    with wave.open(str(tmp), "wb") as w:
+        w.setnchannels(2)
+        w.setsampwidth(2)
+        w.setframerate(SR)
+        w.writeframes(pcm.tobytes())
+    try:
+        v = media.loudness_lufs(str(tmp))
+    finally:
+        tmp.unlink(missing_ok=True)
+    return v if v is not None and v > -69 else None
+
+
+def level_buf(buf: np.ndarray, where: Path, target: float = TARGET_LUFS) -> np.ndarray:
+    """The mix at `target` LUFS: one gain from its measured loudness, the
+    limiter, then measured again and the gain corrected once (limiting takes
+    a little loudness off). A silent mix is returned as it was."""
+    now = _lufs(buf, where)
+    if now is None:
+        return buf
+    db = min(MAX_GAIN_DB, target - now)
+    out = buf
+    for _ in range(3):
+        out = limit(buf * np.float32(10 ** (db / 20)))
+        got = _lufs(out, where)
+        if got is None or abs(got - target) <= 0.3:
+            break
+        db = min(MAX_GAIN_DB, db + (target - got))
+    return out
 
 
 LEVEL_TP = -1.5     # dBTP the levelled mix may reach; AAC adds up to about 1 dB on top [prior]

@@ -172,13 +172,17 @@ def main() -> int:
             grid = s["timeline"]["grid"]
             period = 60.0 / grid["bpm"]
             cuts = [it["seq_end"] for it in s["timeline"]["items"][:-1]]
-            # heroes and the hook end on whole beats; filler may end on the half beat
-            # (remix.quantise: the grid without the march of equal shots)
+            # the hook and every scene change end on a whole beat; the shots inside a
+            # scene take their own lengths (make.loosen: pros' shorts aren't a metronome)
             def on_grid(t, unit):
                 x = (t - grid["phase"]) / unit
                 return abs(x - round(x)) * unit <= 0.05
-            half = sum(on_grid(t, period / 2) for t in cuts)
-            check("every cut sits on the beat grid (whole or half beat)", cuts and half == len(cuts), f"{half} of {len(cuts)}")
+            items_ = s["timeline"]["items"]
+            changes = [it["seq_end"] for a_, it in enumerate(items_[:-1]) if it.get("beat_id") != items_[a_ + 1].get("beat_id")]
+            on = sum(on_grid(t, period) for t in changes)
+            check("every scene change sits on a whole beat", changes and on == len(changes), f"{on} of {len(changes)}")
+            inner = [round(it["seq_end"] - it["seq_start"], 3) for it in items_ if it["kind"] == "shot"]
+            check("the shots aren't all one length", len(set(inner)) > max(2, len(inner) // 3), str(inner))
             check("the hook ends on a whole beat", on_grid(cuts[0], period), f"{cuts[0]:.3f} / {period:.3f}")
             check("it is a short", s["timeline"]["total"] <= 60.5 and s["timeline"]["frame"] == {"w": 1080, "h": 1920}, str(s["timeline"]["total"]))
             kinds = [o["kind"] for o in s["overlays"]["items"]]

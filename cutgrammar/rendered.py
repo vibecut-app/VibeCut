@@ -59,6 +59,13 @@ FLAT = 0.006          # samples closer than this are the same level
 FLAT_RUN = 12
 FLAT_LOUD = 0.5       # a plateau quieter than this isn't a cut-off top
 FLAT_EDGE = (8, 0.1)  # ...and this many samples outside it the wave is at least this far away
+# A levelled mix is loud: a crest of bass with a little treble on it sits
+# loud and nearly still with a steep way out, and was read as cut off
+# (bench 2026-12-07: 56 a minute on a clean, limited song, against 258 on
+# the same song clipped). Under FLAT_HIGH a plateau must be truly level
+# across its whole run, as a cut top is and a rounded crest isn't. [priors]
+FLAT_HIGH = 0.85
+FLAT_SPAN = 0.008
 SILENT_DB = -70.0  # under this a window is digital silence, not a quiet room
 
 
@@ -250,6 +257,9 @@ def _plateaus(x: np.ndarray) -> list[tuple[int, int]]:
         if b - a + 1 < FLAT_RUN:
             continue
         lvl = float(x[a])
+        run = x[a:b + 1]
+        if abs(lvl) < FLAT_HIGH and float(run.max() - run.min()) > FLAT_SPAN:
+            continue
         before = abs(float(x[a - back]) - lvl) if a >= back else 0.0
         after = abs(float(x[b + back]) - lvl) if b + back < len(x) else 0.0
         if max(before, after) >= far:
@@ -318,7 +328,13 @@ def cut_side(r: Rendered, f: int, reach: int = 4, ref: int = 6) -> dict:
     for j in range(max(lo + 1, f - reach), min(hi, f + reach)):
         db_, da = float(np.abs(g[j] - before).mean()), float(np.abs(g[j] - after).mean())
         if min(db_, da) > 0.6 * sep:
-            odd.append(j)
+            # like neither side -- but a whip pan or a turn of the phone at a shot's
+            # end looks like neither too, and its frames flow into each other. A stray
+            # frame is also unlike the frame beside it on its own side (bench
+            # 2026-12-06: a pan's last two frames were called stray).
+            k = j - 1 if j < f else j + 1
+            if float(np.abs(g[j] - g[k]).mean()) > 0.5 * sep:
+                odd.append(j)
         elif j < f and da < 0.5 * db_:
             early += 1
         elif j >= f and db_ < 0.5 * da:

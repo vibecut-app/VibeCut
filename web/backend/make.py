@@ -355,8 +355,77 @@ def fit_beat(plan: sel.Plan, clips: dict[str, dict], fp: dict, fmt: str, period:
     (the good vlogs cut on a sound a third of the time, house.py)."""
     if is_vlog(fmt, fp):
         vlog.phrase(plan, clips, period, fp, talking)
+    elif fp.get("refs_used") or os.environ.get("VIBECUT_LOOSE", "1") == "0":
+        remix.quantise(plan, clips, period)      # a copied reel keeps its every-cut-on-the-grid
     else:
-        remix.quantise(plan, clips, period)
+        loosen(plan, clips, period)
+
+
+# A short of her own (no reel copied): the hook ends on a whole beat (the
+# drop), each scene as a whole lasts whole beats so the scene changes hit
+# the beat, and the shots inside take lengths by what they show -- still
+# ones longer, busy ones shorter. Before 2026-12-07 every shot was a whole
+# number of half-beats: the file critic read 100% of lengths on the grid
+# against the pro shorts' 20% (the taste model's weight on it is -0.59),
+# "a metronome cut". [MIN_S prior]
+LOOSE_MIN_S = 0.5
+
+
+def loosen(plan: sel.Plan, clips: dict[str, dict], period: float) -> None:
+    for p in plan.hook:
+        beats = max(2, int(round(p.duration / period)))
+        p.start, p.end, p.short = sel.window(clips, p.shot, beats * period)
+    # the beat is counted from the drop at the hook's end (the song is placed so),
+    # not from 0: a hook filmed shorter than its beats moved every scene change
+    # off the grid by the difference (bench 2026-12-07: 44 ms)
+    t = 0.0
+    for sess in plan.sessions:
+        if not sess:
+            continue
+        wants = [max(LOOSE_MIN_S, p.duration * vlog.stillness(p.shot)) for p in sess]
+        # the scene ends on the beat nearest where it would end, measured from where it
+        # really starts, so millisecond roundings never add up across scenes
+        end = max(round((t + sum(wants)) / period), math.floor(t / period + 1e-6) + 1) * period
+        total = end - t
+        k = total / sum(wants)
+        for p, w in zip(sess, wants):
+            p.start, p.end, p.short = sel.window(clips, p.shot, max(LOOSE_MIN_S, w * k))
+        _settle(sess, clips, total, period, t)
+        t += sum(p.duration for p in sess)
+
+
+def _settle(sess: list[sel.Pick], clips: dict[str, dict], total: float, period: float, t0: float = 0.0) -> None:
+    """Make the scene `total` seconds long: the slack goes to the shots with
+    filmed seconds to spare (the longest-filmed first); if the footage
+    can't give it, the scene is the whole beats it can fill."""
+    slack = total - sum(p.duration for p in sess)
+    if slack > 1e-3:
+        for p in sorted(sess, key=lambda q: -(q.shot.end - q.shot.start - q.duration)):
+            room = (p.shot.end - p.shot.start) - p.duration
+            if room <= 1e-3:
+                continue
+            add = min(room, slack)
+            p.start, p.end, p.short = sel.window(clips, p.shot, p.duration + add)
+            slack = total - sum(q.duration for q in sess)
+            if slack <= 1e-3:
+                break
+        if slack > 1e-3:
+            have = t0 + sum(p.duration for p in sess)
+            total = max(math.floor(t0 / period + 1e-6) + 1, math.floor(have / period + 1e-6)) * period - t0
+            slack = total - sum(p.duration for p in sess)
+    # too long (or rounded down): shave the longest, never under the floor
+    while slack < -1e-3:
+        p = max(sess, key=lambda q: q.duration)
+        cut = min(-slack, p.duration - LOOSE_MIN_S)
+        if cut <= 1e-3:
+            break
+        p.end = round(p.end - cut, 3)
+        slack += cut
+    # the last shot takes the millisecond left by rounding, so the cut is on the beat
+    last = sess[-1]
+    fix = total - sum(p.duration for p in sess)
+    if abs(fix) < 0.01 and last.duration + fix >= LOOSE_MIN_S and (fix < 0 or last.end + fix <= last.shot.end):
+        last.end = round(last.end + fix, 4)
 
 
 def music(clips: dict[str, dict], plan: sel.Plan, fp: dict, pace: str, own: list[mu.Track] | None,
@@ -765,7 +834,9 @@ def say(plan: sel.Plan, fp: dict, mx: dict | None, source: str, judged: bool, ai
         parts.append(f"Music: {mx['track'].title} ({mx['bpm']:.0f} BPM, from {source}); each chapter changes on "
                      "its phrases, under the place's own sound.")
     elif mx:
-        parts.append(f"Music: {mx['track'].title} ({mx['bpm']:.0f} BPM, from {source}); every cut sits on its beat, "
+        beat_says = ("every cut sits on its beat" if fp.get("refs_used") or os.environ.get("VIBECUT_LOOSE", "1") == "0"
+                     else "every scene changes on its beat and the shots inside follow what they show")
+        parts.append(f"Music: {mx['track'].title} ({mx['bpm']:.0f} BPM, from {source}); {beat_says}, "
                      "the hook speeds into the drop, the picture pushes in on it and on every bar.")
     if mx and mx.get("looped"):
         parts.append("The song is shorter than the video, so a stretch of it repeats, cut on its bar lines.")
