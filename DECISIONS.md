@@ -66,3 +66,8 @@ Architecture decisions with their reason. Product decisions are in
   in the file reader as on the board (`describe.READ_BLENDS`), so a
   reference reel's slides and our exports read alike. A whip pan that ends
   on a new picture reads as one too.
+- **2026-12-07 The old 54-number scorer stays the critic and stays in Make**;
+  the taste network is reported beside it. Neither beat the other clearly
+  on unseen creators (long: 91 vs 93 known, 58 vs 53 new damage; shorts
+  level). The network's own rule (sarah, 12-03) stands: it takes over once
+  it beats today's model on her marks.

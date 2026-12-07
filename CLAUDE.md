@@ -83,6 +83,16 @@ a feature works without a test or a benchmark run behind it.
   so `select.window` slides the rule's window ≤ `NUDGE` 1 s to where the
   pros cut out (`place`, only for clips with a voice reading;
   `VIBECUT_CUTS=0` = the rule). `tests/test_cuts.py`.
+  **The taste network** (`taste/net.py`, sarah 2026-12-03; merged here
+  2026-12-07): a small numpy network over every shot plus the 54 readings,
+  trained on pairs (broken copies, likes, ordinary and small vlogs, her
+  marks, her picks), the pretrained eye (`taste/eye.py`, SigLIP 2) on her
+  Mac only. Its unseen-damage test holds opposite damages out together
+  (`DAMAGE_FAMILIES`; split, it measured the opposite's leak). Round 2:
+  level with the old scorer (long 91 vs 93% on known damage, 58 vs 53% on
+  new; shorts level), so Make and the critic keep the old one and
+  `bench/critic.py` reports the network beside it. `tests/test_taste_net.py`,
+  `tests/test_damage_groups.py`.
   **What editors keep of a clip** (`taste/tutorial.py`, sarah 2026-11-24
   "build 1": "learn and imitate how humans edit"): screen recordings of
   editors at work (`data/tutorials.csv`, 43 on YouTube / Bilibili). The

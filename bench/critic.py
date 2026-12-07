@@ -68,7 +68,20 @@ def judge(path: str, fmt: str) -> dict:
                     "pros_middle_half": [round(float(np.percentile(xs, 25)), 3), round(float(np.percentile(xs, 75)), 3)],
                     "off": round((float(v) - mid) / spread, 2)})
     far.sort(key=lambda x: -abs(x["off"]))
-    return {"group": group, "score": round(float(score), 2),
+    # the taste network (taste/net.py), scored the same way, beside it: neither
+    # has beaten the other on unseen creators yet (cycle 6), so both are said
+    net = None
+    try:
+        from taste import net as tn
+        j = tn.load(group)
+        if j is not None:
+            mine_n = j.score(desc)
+            good_n = [j.score(d) for d in pros(group)]
+            net = {"score": round(mine_n, 2), "above_share_of_pros": round(sum(g < mine_n for g in good_n) / len(good_n), 2),
+                   "pros": [round(min(good_n), 2), round(float(np.median(good_n)), 2), round(max(good_n), 2)]}
+    except Exception as e:  # noqa: BLE001 -- the network is a second opinion; its failure never hides the first
+        net = {"error": str(e)[:200]}
+    return {"group": group, "score": round(float(score), 2), "net": net,
             "pros": [round(min(good), 2), round(float(np.median(good)), 2), round(max(good), 2)] if good else None,
             "above_share_of_pros": round(sum(g < score for g in good) / len(good), 2) if good else None,
             "n_pros": len(good), "read_without": ["vision", "sound classifier"],

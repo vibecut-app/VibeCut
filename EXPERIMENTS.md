@@ -19,3 +19,5 @@ Model training and evaluation runs. The taste model's own history is in
 | 2026-12-07 | L cut turned J whenever the next shot had footage | london wide | music heard 81.5% -> 77.8%: one 0.5 s pre-lap brought a -4 dB street over a -25 dB room | Only when the next shot is at most 6 dB louder (SWAP_LOUDER_DB) |
 | 2026-12-07 | AAC overshoot: whole turn-down vs a dip where it rings | london wide mix (-1.6 dBTP WAV, +0.1 in AAC) | whole: -15.7 LUFS; dip: -14.4 LUFS, -1.7 dBTP | dip |
 | 2026-12-07 | Critic reader with a swipe detector (style._wipes) | london wide c4, short c3 vs c4 | wide -3.29 -> +0.83 (above 11% of pros, best yet); short with swipes -0.76 vs without -1.38, same edit | Swipes kept in shorts; cycle 4's plain-cut rule taken back |
+| 2026-12-07 | Taste network round 2: unseen-damage test with opposites held out together | 50 long / 20 creators, 37 shorts / 17 | known damage net 91% vs old 93% (long), 85% vs 85% (shorts); new damage 58% vs 53%, 51% vs 51% (was 48/40, 45/38 with the leak) | Test fixed |
+| 2026-12-07 | Round 3: distance from the pros' middle for every reading (`typical`) | same | new damage 53% (long), 52% (shorts): no gain | Off |

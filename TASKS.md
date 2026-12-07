@@ -83,27 +83,44 @@ date; details live in `DECISIONS.md` / `BENCHMARKS.md`.
    their cuts, no new joins; the cycle-3 short with swipes now reads the
    same join times as the cycle-4 one without. Read as a cut, as
    `describe.from_board` reads one. `tests/test_wipes.py`.
+18. 2026-12-07 (cycle 6) The taste network (branch
+   `claude/vlog-taste-model-i4z3mi`, merged here) and its honest test.
+   Its "damage it was never shown" test split opposite damages (words up /
+   words down, music off / on, a held opening cut / held longer) across the
+   groups, so each held-out half had been taught backwards: 48% / 40%.
+   Opposites are now held out together (`net.DAMAGE_FAMILIES`,
+   `tests/test_damage_groups.py`). Round 2 on unseen creators: long vlogs,
+   network 91% / old scorer 93% on known damage, 58% / 53% on new damage;
+   shorts 85% / 85%, 51% / 51%. Round 3 (`typical`: each reading's distance
+   from the pros' middle as more inputs) didn't help (53% / 52%), off;
+   round 4 = round 2. The critic reports both (`bench/critic.py` `net`).
 
 ## Next, in order
-1. **Wide vlog's grammar readings far from pros** (grammar_kind, grammar_role,
+1. **Taste network on her Mac**: the eye (SigLIP 2), the search collector
+   and "ordinary" vlogs need YouTube and Hugging Face, which this sandbox
+   can't reach. One run there (`caffeinate -i .venv/bin/python -m
+   taste.collect --search --eye`, then `python -m taste.net train`) gives
+   the network pictures and real weaker vlogs to learn from; until it beats
+   the old scorer on unseen creators the old one stays in Make.
+2. **Wide vlog's grammar readings far from pros** (grammar_kind, grammar_role,
    order_kind). Partly Vision missing here; check on her Mac.
-2. **Sound carries on phone clips**: 10 of 11 L cuts in the wide still
+3. **Sound carries on phone clips**: 10 of 11 L cuts in the wide still
    become cuts (no footage past either side, or the next shot much louder).
    Make could pick windows that leave 0.5 s inside the clip.
-3. **Make is not deterministic across runs** (taste pick depends on hash
+4. **Make is not deterministic across runs** (taste pick depends on hash
    order): seed or sort it so a benchmark run repeats.
-4. **Benchmark breadth**: add the protocol's cases (talking head with
+5. **Benchmark breadth**: add the protocol's cases (talking head with
    pauses, multiple speakers, dialogue + music, poor footage, corrupt
    asset, repeated clips) with legally usable footage; baselines
    (fixed-length cuts, random music) for comparison.
-5. **Synthetic negatives at file level**: damage a good export the ways
+6. **Synthetic negatives at file level**: damage a good export the ways
    section 8.4 lists, check the critic ranks it lower (taste/ already does
    this at plan level).
-6. **Candidate generation + revision**: merge or rebuild the visible
+7. **Candidate generation + revision**: merge or rebuild the visible
    agent's loop (branch `claude/project-thread-ejgvep`) on top of the file
    critic.
-7. **Learned ranking** only after 3-6 beat the baseline on held-out
+8. **Learned ranking** only after 3-6 beat the baseline on held-out
    footage.
-8. CI for the test scripts (Linux; Mac-only tests skipped explicitly).
-9. Replace or delete the placeholder modules (owner's decision; listed in
+9. CI for the test scripts (Linux; Mac-only tests skipped explicitly).
+10. Replace or delete the placeholder modules (owner's decision; listed in
    `ARCHITECTURE.md`).

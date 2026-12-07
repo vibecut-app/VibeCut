@@ -81,7 +81,7 @@ VERSION = 1
 DEFAULTS = {
     "shot_units": 16, "video_units": 16, "learning_rate": 0.01, "epochs": 40, "batch_pairs": 64,
     "l2": 0.001, "dropout": 0.1, "seeds": 3, "folds": 5, "max_shots": 200, "unseen_damage": True,
-    "eye_dims": 32,
+    "eye_dims": 32, "typical": False,
     "weight": {"broken": 1.0, "likes": 1.0, "ordinary": 1.0, "small": 0.5, "admin": 3.0, "picks": 2.0,
                "made": 1.0},
     "likes_min_ratio": 1.15,
@@ -102,6 +102,29 @@ VIBECUT = "__vibecut__"    # VibeCut's own edits
 SMALL_PER = 5              # each small account's vlog is paired with this many pros [prior]
 ADMIN_MAX = 400            # her marks: at most this many good-vs-not pairs per group
 DAMAGE_GROUPS = 4          # unseen damage: the breakers in this many groups, each left out in turn
+# Breakers that are each other's opposite (words moved to the top / off the
+# top, music off / added, a held opening cut short / held longer...) are left
+# out together. Split across groups, the test showed a model trained on one
+# direction the other one: it learnt "the other way is better", as it should,
+# and scored under chance on the held-out half (round one: 48% / 40%). That
+# measured the opposite's leak, not whether taste carries to a new kind of
+# damage (cycle 6, 2026-12-07).
+DAMAGE_FAMILIES = (
+    ("shuffle_all", "swap_neighbours"), ("even_rhythm", "permute_durations", "quantise_to_beat"),
+    ("add_flashes", "add_dissolves", "strip_effects"), ("cold_open", "long_open"),
+    ("fade_in_out", "no_fades"), ("words_top", "words_off_top"), ("words_caps", "words_lower"),
+    ("words_everywhere", "words_none"), ("long_talk",), ("repeat_shot",),
+    ("stretch_ending", "cold_ending"), ("music_off", "add_music"),
+)
+
+
+def damage_groups(names: list[str], n: int = DAMAGE_GROUPS) -> list[set[str]]:
+    """The breakers in n groups to leave out in turn, opposites together;
+    a breaker no family names is a family of its own."""
+    fams = [set(f) & set(names) for f in DAMAGE_FAMILIES]
+    named = set().union(*fams) if fams else set()
+    fams = [f for f in fams if f] + [{x} for x in sorted(set(names) - named)]
+    return [set().union(*fams[g::n]) for g in range(n) if fams[g::n]]
 CLIP = 5.0                 # a standardised shot reading past this many spreads is off the scale
 MIN_TEST = 5               # fewer test pairs than this: the task isn't scored this round
 
@@ -597,7 +620,7 @@ class Prepared:
     the readings expanded and standardised on the training items."""
 
     def __init__(self, D: Data, mats, eyev, Lmax: int, Xb: np.ndarray, train_items: np.ndarray,
-                 eye_dims: int = 0):
+                 eye_dims: int = 0, typical: bool = False):
         reals = np.array([i for i in train_items if D.real[i]])
         self.pca = eye_fit([eyev[i] for i in reals], int(eye_dims))
         full = [with_eye(m, e, self.pca) for m, e in zip(mats, eyev)]
@@ -619,6 +642,35 @@ class Prepared:
         E = tm._expand(Xb, self.centre, self.scale)
         self.mean, self.std = tm._standardise(E[train_items])
         self.V = tm._zs(E, self.mean, self.std)
+        self.V0 = self.V                 # today's model reads only these
+        self.typ = None
+        if typical:
+            # how far every other reading sits from the good edits' middle,
+            # either way (model.FAR does this for 15 of the 39): a kind of
+            # damage never shown is still a step away from what pros do
+            T, c, sc = typicality(Xb, reals)
+            tm_, ts_ = tm._standardise(T[train_items])
+            self.typ = (c, sc, tm_, ts_)
+            self.V = np.hstack([self.V, tm._zs(T, tm_, ts_)])
+
+
+TYP_NAMES = tuple(n for n in tm.NAMES if n not in tm.FAR)
+
+
+def typicality(Xb: np.ndarray, reals, centre=None, scale=None):
+    """(T, centre, scale): each TYP_NAMES reading's squared distance from the
+    good edits' middle in their spread, as model._expand does for FAR."""
+    idx = [tm.NAMES.index(n) for n in TYP_NAMES]
+    sub = Xb[:, idx]
+    if centre is None:
+        r = sub[np.asarray(reals, int)]
+        centre = tm._col_median(r)
+        scale = []
+        for j in range(r.shape[1]):
+            col = r[:, j][np.isfinite(r[:, j])]
+            scale.append(max(float(col.std()), 1e-3) if col.size > 1 else 1.0)
+        scale = np.array(scale)
+    return ((sub - centre) / scale) ** 2, centre, scale
 
 
 def _with_next(m: np.ndarray, mu, sd) -> np.ndarray:
@@ -677,22 +729,20 @@ def run_round(D: Data, cfg: dict, seed: int = 0, quick: bool = False, log=print)
         if not tr.any() or not te.any():
             continue
         train_items = np.where(item_fold != f)[0]
-        pr = Prepared(D, mats, eyev, Lmax, Xb, train_items, ed)
+        pr = Prepared(D, mats, eyev, Lmax, Xb, train_items, ed, bool(cfg.get("typical")))
         log(f"  fold {f + 1}/{len(folds)}: {int(tr.sum())} pairs to learn from, {int(te.sum())} to test")
         nets = [fit(pr.P, pr.M, pr.V, a[tr], b[tr], w[tr], cfg, seed * 1000 + s * 97 + f, epochs)
                 for s in range(nseeds)]
         s_net = scores(nets, pr.P, pr.M, pr.V)
         brk = tr & (task == "broken")
-        w_today = _linear(pr.V, a[brk], b[brk], w[brk])
-        w_all = _linear(pr.V, a[tr], b[tr], w[tr])
-        for name, sc in (("net", s_net), ("today", pr.V @ w_today), ("linear_all", pr.V @ w_all)):
+        w_today = _linear(pr.V0, a[brk], b[brk], w[brk])
+        w_all = _linear(pr.V0, a[tr], b[tr], w[tr])
+        for name, sc in (("net", s_net), ("today", pr.V0 @ w_today), ("linear_all", pr.V0 @ w_all)):
             h = _hit(sc[a[te]], sc[b[te]])
             for t in TASKS:
                 res[t][name] += list(h[task[te] == t])
         if cfg.get("unseen_damage") and not quick:
-            names = sorted(tm.BREAKERS)
-            for g in range(DAMAGE_GROUPS):
-                left = {n for k, n in enumerate(names) if k % DAMAGE_GROUPS == g}
+            for g, left in enumerate(damage_groups(sorted(tm.BREAKERS))):
                 held_t = np.array([x in left for x in tag]) & (task == "broken")
                 tr2, te2 = tr & ~held_t, te & held_t
                 if not te2.any():
@@ -701,8 +751,8 @@ def run_round(D: Data, cfg: dict, seed: int = 0, quick: bool = False, log=print)
                             epochs)]
                 s2 = scores(net2, pr.P, pr.M, pr.V)
                 brk2 = tr2 & (task == "broken")
-                for name, sc in (("net", s2), ("today", pr.V @ _linear(pr.V, a[brk2], b[brk2], w[brk2])),
-                                 ("linear_all", pr.V @ _linear(pr.V, a[tr2], b[tr2], w[tr2]))):
+                for name, sc in (("net", s2), ("today", pr.V0 @ _linear(pr.V0, a[brk2], b[brk2], w[brk2])),
+                                 ("linear_all", pr.V0 @ _linear(pr.V0, a[tr2], b[tr2], w[tr2]))):
                     res["unseen_damage"][name] += list(_hit(sc[a[te2]], sc[b[te2]]))
 
     card = {}
@@ -717,7 +767,7 @@ def run_round(D: Data, cfg: dict, seed: int = 0, quick: bool = False, log=print)
 
     # the network to keep: every pair, every item
     log(f"  fitting on everything: {len(a)} pairs")
-    pr = Prepared(D, mats, eyev, Lmax, Xb, np.arange(len(D.items)), ed)
+    pr = Prepared(D, mats, eyev, Lmax, Xb, np.arange(len(D.items)), ed, bool(cfg.get("typical")))
     nets = [fit(pr.P, pr.M, pr.V, a, b, w, cfg, seed * 1000 + s * 97 + 999, epochs) for s in range(nseeds)]
     reals = [D.items[i] for i in range(len(D.items)) if D.real[i]]
     who = {D.items[i]["id"]: D.who[i] for i in range(len(D.items)) if D.real[i]}
@@ -725,10 +775,10 @@ def run_round(D: Data, cfg: dict, seed: int = 0, quick: bool = False, log=print)
     base = tm.Model(D.group, w=np.zeros(len(tm.NAMES) + len(tm.FAR_NAMES)), mean=pr.mean, std=pr.std,
                     centre=pr.centre, scale=pr.scale, typical=tm._col_median(Xb[[i for i in range(len(D.items))
                                                                                   if D.real[i]]]),
-                    real_z=pr.V[np.array(D.real)].mean(0), grammars=full, roles=roles,
+                    real_z=pr.V0[np.array(D.real)].mean(0), grammars=full, roles=roles,
                     trained_on=[d["id"] for d in reals], date=time.strftime("%Y-%m-%d"), seed=seed)
     kept = {"params": nets, "mu": pr.mu, "sd": pr.sd, "base": base, "max_shots": int(cfg["max_shots"]),
-            "pca": pr.pca}
+            "pca": pr.pca, "typ": pr.typ}
     card["_eyes"] = sum(1 for i in range(len(D.items)) if D.real[i] and eyev[i] is not None)
     card["_time_s"] = round(time.time() - t0, 1)
     return card, kept
@@ -753,8 +803,9 @@ class Judge:
     model.Model.score (only differences mean anything)."""
 
     def __init__(self, group: str, params: list[dict], mu, sd, base: tm.Model, max_shots: int,
-                 report: dict | None = None, date: str = "", pca=None):
+                 report: dict | None = None, date: str = "", pca=None, typ=None):
         self.group, self.params, self.base = group, params, base
+        self.typ = None if typ is None else tuple(np.asarray(x, float) for x in typ)
         self.pca = None if pca is None else (np.asarray(pca[0], float), np.asarray(pca[1], float))
         self.mu, self.sd = np.asarray(mu, float), np.asarray(sd, float)
         self.max_shots = int(max_shots)
@@ -776,6 +827,11 @@ class Judge:
             P[i, :len(m)] = _with_next(m, self.mu, self.sd)
             M[i, :len(m)] = True
         V = np.vstack([self.base._z(self.base._vector(d)) for d in descs]) if descs else np.zeros((0, 1))
+        if self.typ is not None and descs:
+            c, sc, tmean, tstd = self.typ
+            Xb = np.vstack([self.base._vector(d)[:len(tm.NAMES)] for d in descs])
+            T, _, _ = typicality(Xb, None, c, sc)
+            V = np.hstack([V, tm._zs(T, tmean, tstd)])
         return P, M, V
 
     def score_many(self, descs: list[dict]) -> np.ndarray:
@@ -792,7 +848,8 @@ class Judge:
                           "max_shots": self.max_shots, "eye": eyes.MODEL if self.pca is not None else None,
                           "pca": None if self.pca is None else [self.pca[0].tolist(), self.pca[1].tolist()],
                           "params": [{k: v.tolist() for k, v in p.items()} for p in self.params],
-                          "base": self.base.to_json(), "report": self.report})
+                          "base": self.base.to_json(), "report": self.report,
+                          "typ": None if self.typ is None else [x.tolist() for x in self.typ]})
 
     @classmethod
     def from_json(cls, d: dict) -> Judge:
@@ -800,7 +857,7 @@ class Judge:
             raise ValueError("the network was trained on other readings; train it again")
         params = [{k: np.asarray(v, float) for k, v in p.items()} for p in d["params"]]
         return cls(d["group"], params, d["mu"], d["sd"], tm.Model.from_json(d["base"]), d["max_shots"],
-                   report=d.get("report"), date=d.get("date") or "", pca=d.get("pca"))
+                   report=d.get("report"), date=d.get("date") or "", pca=d.get("pca"), typ=d.get("typ"))
 
 
 def path_of(group: str) -> Path:
@@ -924,7 +981,7 @@ def train_group(group: str, quick: bool = False, seed: int = 0, log=print, write
         return card
     judge = Judge(group, kept["params"], kept["mu"], kept["sd"], kept["base"], kept["max_shots"],
                   report={k: v for k, v in card.items() if not k.startswith("_")}, date=time.strftime("%Y-%m-%d"),
-                  pca=kept["pca"])
+                  pca=kept["pca"], typ=kept.get("typ"))
     save(judge)
     rec = write_round(group, card, D, cfg, quick)
     log(scorecard(rec))

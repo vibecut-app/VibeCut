@@ -21,5 +21,6 @@
     "picks": 2.0,
     "made": 1.0
   },
-  "likes_min_ratio": 1.15
+  "likes_min_ratio": 1.15,
+  "typical": false
 }

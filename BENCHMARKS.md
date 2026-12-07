@@ -102,6 +102,10 @@ look's swipes back (cycle 4's plain cuts taken back): 23.8 s, -14.2 LUFS /
 beat, critic **-0.76, above 28%** (the same edit with plain cuts: -1.38).
 File check: one note (a sound carry that became a cut). No hard fails.
 
+Cycle 6 (2026-12-07): the critic also reports the taste network
+(`net`). Short (cycle 5 file): old -0.76 (above 28% of pros), network
+-2.52 (12%). Wide (cycle 4 file): old +0.83 (11%), network +3.8 (6%).
+
 Not yet measured: baselines, the other case
 types of the protocol's section 13.
 

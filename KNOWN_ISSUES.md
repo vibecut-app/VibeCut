@@ -45,3 +45,10 @@
 17. **A lone crest under FLAT_HIGH is not called cut off** (FLAT_NEAR_S):
     a single clipped crest in a quiet passage would be missed; clipping
     repeats, so a clipped source is still found.
+18. **Neither taste model generalises to damage it wasn't shown**: 51-58%
+    on unseen creators with an unseen kind of damage (50% = chance). Both
+    learn the damages they're taught; real weaker vlogs and her marks (Mac
+    only) are the data that could teach taste beyond them.
+19. **The critic's "above x% of pros" compares with the pros it was trained
+    on**, so the pros' scores are flattered; the network's more so (it fits
+    them more closely). Compare a file with an earlier file, not with the pros.
