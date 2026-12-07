@@ -410,6 +410,23 @@ def teaser_key(p: sel.Pick, i: int) -> str:
     return f"{p.shot.id}~t{i}"
 
 
+def pieces_of(p: sel.Pick) -> list[dict]:
+    """A pick's board entries: one, or two touching pieces of the same clip
+    with `skip` seconds of it left out between them (a jump cut, vlog.jump_cuts),
+    as long in all as the pick. Laid out here, from the pick as the beat fit
+    and the taste pick left it, so the two pieces can never be parted."""
+    d = p.end - p.start
+    lo, hi = getattr(p, "span", None) or (float(p.shot.start), float(p.shot.end))
+    skip = float(getattr(p, "skip", 0.0) or 0.0)
+    if skip > 0 and hi - lo >= d + skip - 1e-3:
+        a = max(lo, min(p.start, hi - d - skip))
+        half = round(d / 2, 3)
+        return [{"id": p.shot.id, "start": round(a, 3), "end": round(a + half, 3)},
+                {"id": p.shot.id, "key": f"{p.shot.id}~j", "start": round(a + half + skip, 3),
+                 "end": round(a + d + skip, 3), "jump": True}]
+    return [{"id": p.shot.id, "start": p.start, "end": p.end}]
+
+
 def board_of(plan: sel.Plan, fp: dict, name: str) -> dict:
     beats = []
     if plan.teaser:
@@ -425,7 +442,7 @@ def board_of(plan: sel.Plan, fp: dict, name: str) -> dict:
         if not picks:
             continue
         beats.append({"id": f"r{i}", "title": title, "detail": sb.fmt_span([p.shot for p in picks]),
-                      "shots": [{"id": p.shot.id, "start": p.start, "end": p.end} for p in picks]})
+                      "shots": [e for p in picks for e in pieces_of(p)]})
     return {"option": "remix", "name": name,
             "structure": f"Remix in the style of your references — {describe(fp)}", "beats": beats}
 

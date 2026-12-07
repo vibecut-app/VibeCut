@@ -196,13 +196,17 @@ date; details live in `DECISIONS.md` / `BENCHMARKS.md`.
     rate (`vlog.read_motion`, ranked onto the index's scale; the clips are
     read before planning instead of after). London rose on every format and
     both judges but tall's network (level). `tests/test_fine_hold.py`.
+35. 2026-12-07 (cycle 26) Jump cuts at Make (`vlog.jump_cuts`,
+    `remix.pieces_of`): built and tested (`tests/test_jump_cuts.py`), off
+    by default (`VIBECUT_JUMP=1`): the file read them, both judges fell.
 
 ## Next, in order
-1. **Jump cuts** (cycle 25): the critic's next gap on London is joins
-   inside one take (3% vs the pros' 19%); its long clips (10-17 s) could
-   give two pieces with the slow middle cut out at Make, not only in the
-   editor pass. Lengths are now footage-bound (filling to the promised
-   length hands most shots their whole Live Photo; an 8 s fill cap lost).
+1. **Jump cuts, where the pros use them** (cycle 26): built, off. On
+   London's b-roll the file read them but both judges fell; the pros' 19%
+   is probably mostly talk (a sentence cut to a sentence), which London
+   hasn't got. Measure where pros' jumps sit (talk vs b-roll) before
+   trying again; needs a shoot with talk. Lengths are footage-bound on
+   London (cycle 25).
 1. **The editor pass on more shoots** (cycle 22+): on since cycle 20 and
    measured on every format, but on one shoot (London). Check it on vs off
    with `bench.compare` on her Mac shoots. Also the music under loud phone

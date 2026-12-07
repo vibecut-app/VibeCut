@@ -379,3 +379,16 @@ there is), dropped; a fill cap of 8 s instead of 5 s lost (3.79 / 5.30).
 Make 83-89 s (the clips are read before planning now, not after). Full
 suite: 137 passed; `test_review` failed once beside the suite and passed
 twice alone.
+
+**Cycle 26 (2026-12-07): jump cuts at Make, tried.** Wide beat sheet,
+pass on, against cycle 25's 7.57 / 8.09:
+
+| run | jumps read in the file | critic | network |
+| --- | --- | --- | --- |
+| default (jumps off) | 3% | 7.57 | 8.09 |
+| jumps from the rough cut's window, camera under BUSY (1 shot) | 3% (read as a cut) | 7.35 | 7.79 |
+| jumps from the whole clip, still camera (2 shots) | 9% | 6.96 | 6.19 |
+
+Off by default (`VIBECUT_JUMP=1`). The default Make made the cycle 25 edit
+again (7.57 / 8.09). Make tests pass (test_make, test_vlog, test_beats,
+test_teaser, test_tastepick, test_agent).

@@ -49,3 +49,5 @@ Model training and evaluation runs. The taste model's own history is in
 | 2026-12-07 | Holds follow movement read at frame rate, ranked onto the index's scale (vlog.read_motion) | london wide x2, tall | beats 6.73 -> 7.57 (net 7.65 -> 8.09), scenes 11.33 -> 12.48 (8.37 -> 8.53), tall 5.49 -> 6.20 (7.30 -> 7.24) | Kept (VIBECUT_FINE_HOLD=0 = index) |
 | 2026-12-07 | Fill to the promised length shared by stillness instead of evenly | london wide beat sheet | same file as without (7.57 / 8.09): the fill used every second the clips had | Dropped |
 | 2026-12-07 | Fill cap 8 s instead of 5 s | london wide beat sheet | 7.57 -> 3.79 (net 8.09 -> 5.30) | Dropped |
+| 2026-12-07 | Jump cuts at Make: a steady b-roll clip in two pieces, its middle left out (vlog.jump_cuts), pieces inside the rough cut's window | london wide beat sheet | 1 shot qualified, read as a plain cut; 7.57 -> 7.35 (net 8.09 -> 7.79) | Dropped for the whole clip |
+| 2026-12-07 | Jump cuts from the whole clip, still camera only | london wide beat sheet | joins_jump 3 -> 9%; 7.57 -> 6.96 (net 8.09 -> 6.19) | Off by default (VIBECUT_JUMP=1) |

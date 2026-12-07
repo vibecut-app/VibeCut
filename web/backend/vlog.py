@@ -233,6 +233,53 @@ def read_motion(clips: dict) -> int:
     return len(keys)
 
 
+JUMP_PIECE_S = 0.8       # each side of a jump cut at least this long: a beat to see where we are [prior]
+JUMP_SKIP_MIN, JUMP_SKIP_MAX = 1.5, 4.0   # time left out mid-shot: less reads as a stutter [priors]
+JUMP_WHOLE = True        # pieces may come from the whole clip, past the rough cut's window
+JUMP_SHARE = 0.15        # at most this share of the body's shots get one (the pros' joins: 19% jumps)
+
+
+def jump_cuts(plan: sel.Plan, clips: dict, talking: set[str] | None = None) -> int:
+    """A long steady b-roll clip told in two pieces with its slow middle left
+    out: the jump cut, the commonest join inside a take in the pros' vlogs
+    (19% of their joins, ours 3% on London; the critic's second-biggest gap,
+    cycle 26). The camera holds still, so across the cut the place stays and
+    only time moves on. Only where the clip has the footage (the shot plus
+    JUMP_SKIP_MIN past it), its frame-rate reading shows no cuts of its own
+    and a camera that holds still (vlog.activity under STILL: at 17.7 the one London jump read as a plain cut), and never on
+    talk or a laugh (their words run on), the hook, the teaser or the
+    sign-off. Sets Pick.skip; remix.pieces_of lays out the two pieces. The
+    pick's length is unchanged. Off by default (VIBECUT_JUMP=1 = on): on
+    London (cycle 26) the file read the jumps (joins_jump 3 -> 9%) but both
+    judges fell (wide beat sheet 7.57 -> 6.96, network 8.09 -> 6.19); with
+    the rough cut's window only, one shot qualified, read as a plain cut and
+    lost too (7.35 / 7.79). Returns how many."""
+    if os.environ.get("VIBECUT_JUMP", "0") != "1":
+        return 0
+    body = [p for sess in plan.sessions for p in sess]
+    cands = []
+    for p in body:
+        p.skip, p.span = 0.0, None
+        r = inner.held(p.shot.clip_id)
+        if (r is None or r.get("cuts") or _talks(p, talking) or laughs(p, clips)
+                or getattr(p, "job", None) == "signoff" or activity(p.shot) >= STILL):
+            continue
+        # the whole clip as filmed, not only the rough cut's window: the trim keeps
+        # about what a shot shows (London: every window within 0.1 s of its pick),
+        # so a jump's second piece comes from past it, in a clip whose camera holds
+        whole = float((clips.get(p.shot.clip_id) or {}).get("duration") or (p.shot.end - p.shot.start))
+        p.span = (0.0, whole) if JUMP_WHOLE else None
+        lo, hi = p.span or (float(p.shot.start), float(p.shot.end))
+        d, room = p.duration, (hi - lo) - p.duration
+        if d < 2 * JUMP_PIECE_S or room < JUMP_SKIP_MIN:
+            continue
+        cands.append((activity(p.shot), -room, id(p), p, min(JUMP_SKIP_MAX, room)))
+    n = int(round(JUMP_SHARE * len(body)))
+    for *_, p, skip in sorted(cands)[:n]:
+        p.skip = round(skip, 3)
+    return min(n, len(cands))
+
+
 def forget_motion() -> None:
     """Back to the index's reading for every shot."""
     _ACTS.clear()

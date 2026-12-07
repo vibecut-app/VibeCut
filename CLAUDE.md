@@ -1407,7 +1407,10 @@ a feature works without a test or a benchmark run behind it.
   read at frame rate (`vlog.read_motion`: inner.py's reading, ranked onto
   the index's scale; the index's once-a-second reading had London's steady
   long clips as walks; `VIBECUT_FINE_HOLD=0` = the index;
-  `tests/test_fine_hold.py`). Shorts are unchanged. Judged on
+  `tests/test_fine_hold.py`). A long still clip may be told in two
+  pieces with its middle left out (a jump cut, `vlog.jump_cuts`,
+  `remix.pieces_of`; off by default, `VIBECUT_JUMP=1`: on London both
+  judges scored it lower, cycle 26; `tests/test_jump_cuts.py`). Shorts are unchanged. Judged on
   the one real shoot (42 clips: 27 shots of 0.6–3.9 s in 45-min sessions →
   20 shots of 2.6–6.8 s in 7 scenes, 73 s of the 90 asked: the footage is
   short). Every number is a prior. Then, the same day, the rest of the plan:

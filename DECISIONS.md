@@ -133,3 +133,6 @@ Architecture decisions with their reason. Product decisions are in
   only when the taste pick or the pass will run; the same read, so no new
   cost on a Make that runs either (all of them by default). Ranked onto the
   index's scale so the thresholds keep their meaning.
+- **2026-12-07 (cycle 26) Jump cuts at Make stay off.** Built so the
+  switch can be tried on a shoot with talk; on London's b-roll both judges
+  scored them lower even where the file read them.

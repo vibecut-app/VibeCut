@@ -184,3 +184,10 @@
     thin shoot the fill to the promised length hands most shots their whole
     clip, so lengths follow the footage (an 8 s fill cap lost; sharing the
     fill by stillness changed nothing on London).
+
+29. **Few jump cuts on b-roll-only shoots** (cycle 26, open): pros' long
+    vlogs join 19% of shots inside one take, London's Make 3%. Telling a
+    still clip in two pieces (`vlog.jump_cuts`, off by default) was read as
+    jumps by the file (9%) but scored lower on both judges (wide beat sheet
+    7.57 -> 6.96, network 8.09 -> 6.19). The rough cut keeps about what a
+    shot shows, so the second piece has to come from past its window.
