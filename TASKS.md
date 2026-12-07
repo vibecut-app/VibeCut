@@ -159,8 +159,9 @@ date; details live in `DECISIONS.md` / `BENCHMARKS.md`.
 2. **Wide vlog's grammar readings far from pros**: cycle 13 found half of it
    was the critic reading the pros with more than the file had (fixed);
    `grammar_kind` 0.59 vs 1.28 remains. Holding fewer shots in a row
-   scored lower; next is the run of quick / move tokens at the montage clip,
-   or the Mac's own readings (faces, sound) on a Make there.
+   scored lower. Cycle 16: what's left is which shots are held (ours hold
+   mid-motion shots, pros hold every kind alike), on 31 shots: not
+   separable from chance on one shoot; wait for a second shoot (item 0).
 3. **Sound carries on phone clips**: 10 of 11 L cuts in the wide still
    become cuts (no footage past either side, or the next shot much louder).
    Make could pick windows that leave 0.5 s inside the clip.
