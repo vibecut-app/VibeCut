@@ -238,6 +238,67 @@ def _dissolves(frames: np.ndarray, fps: float, dark: np.ndarray) -> list[dict]:
     return sorted(keep, key=lambda x: x["t"])
 
 
+WIPE_S = (0.2, 0.3, 0.45)   # window lengths a swipe is looked for in (an export's swipe is 0.25-0.6 s)
+WIPE_FIT = 0.45             # the slid frames must explain the middle this much better than "A or B differ" [prior]
+WIPE_GAIN = 0.6             # ...and better than either end held still, on most middle frames [prior]
+
+
+def _wipes(frames: np.ndarray, fps: float, dark: np.ndarray) -> list[dict]:
+    """Swipes: windows whose middle frames are the first picture slid out to
+    the left and the second slid in from the right, the split moving across
+    (export's `slideleft`, and a whip pan that ends on a new picture).
+
+    The shot detector misses them (the change is spread over a few frames)
+    and the dissolve model doesn't fit them (no frame is a blend of the
+    two), so a swipe used to vanish and its two shots read as one
+    (bench 2026-12-07: 3 of 5 swipes missed in a wide export). Read as a
+    plain cut at the swipe's middle, which is how a reel's slide was always
+    meant to read (taste/describe.READ_BLENDS)."""
+    n = len(frames)
+    if n < 8:
+        return []
+    f = frames.astype(np.float32)
+    W = f.shape[2]
+    found = []
+    for secs in WIPE_S:
+        L = int(round(secs * fps))
+        if L < 4 or L >= n - 1:
+            continue
+        change = np.abs(f[L:] - f[:-L]).reshape(n - L, -1).mean(axis=1)
+        blacks = sliding_window_view(dark, L + 1).any(axis=1)[: len(change)]
+        for i in np.flatnonzero((change > DISSOLVE_MIN_DIFF) & ~blacks)[:: max(1, L // 4)]:
+            i = int(i)
+            A, B = f[i], f[i + L]
+            apart = float(np.abs(A - B).mean())
+            # every split: A slid left by s columns, B's first s columns entering on the right
+            preds = np.stack([np.concatenate([A[:, s_:], B[:, :s_]], axis=1) for s_ in range(W + 1)])
+            mids = f[i + 1:i + L]
+            err = np.abs(mids[:, None] - preds[None]).mean(axis=(2, 3, 4))        # (L-1, W+1)
+            best = err.argmin(axis=1)
+            fit = err[np.arange(len(best)), best]
+            still = np.minimum(np.abs(mids - A).mean(axis=(1, 2, 3)), np.abs(mids - B).mean(axis=(1, 2, 3)))
+            moving = (best > 0) & (best < W)
+            if moving.sum() < max(2, (L - 1) // 2):
+                continue
+            if float(fit[moving].mean()) > WIPE_FIT * apart:
+                continue
+            if float((fit[moving] < WIPE_GAIN * still[moving]).mean()) < 0.5:
+                continue
+            sm = best[moving]
+            if np.any(np.diff(sm) < -2) or sm[-1] - sm[0] < W // 3:
+                continue          # the split has to travel one way across the frame
+            lo = i + 1 + int(np.flatnonzero(moving)[0])
+            hi = i + 1 + int(np.flatnonzero(moving)[-1])
+            found.append({"kind": "cut", "via": "swipe", "t": round((lo + hi + 1) / 2 / fps, 3), "dur": 0.0,
+                          "_span": (lo - 1, hi + 1), "_fit": apart / max(float(fit[moving].mean()), 1e-6)})
+    found.sort(key=lambda x: x["_fit"], reverse=True)
+    keep: list[dict] = []
+    for x in found:
+        if all(abs(x["t"] - k["t"]) > 0.3 for k in keep):
+            keep.append(x)
+    return sorted(keep, key=lambda x: x["t"])
+
+
 def transitions(media: Media, shot_list: list[shots_mod.Shot] | None = None) -> list[dict]:
     """Every boundary between two shots, with what kind it is.
 
@@ -254,7 +315,10 @@ def transitions(media: Media, shot_list: list[shots_mod.Shot] | None = None) -> 
         # any two shots look like the same picture.
         top, bottom = letterbox(media.frames)
         pic = media.frames[:, top:media.frames.shape[1] - bottom]
-        special += _dissolves(pic, fps, dark)
+        wipes = _wipes(pic, fps, dark)
+        special += [x for x in _dissolves(pic, fps, dark)
+                    if not any(w["_span"][0] / fps - 0.1 <= x["t"] <= w["_span"][1] / fps + 0.1 for w in wipes)]
+        special += wipes
 
     def inside(t: float, x: dict) -> bool:
         if "_span" not in x:

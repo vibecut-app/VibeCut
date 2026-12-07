@@ -476,10 +476,10 @@ a feature works without a test or a benchmark run behind it.
   the beat counted from the drop and lets the shots inside take lengths by
   how still they are (`make.loosen`; the critic read the grid as a
   metronome, 100% of lengths against pros' 20%; `tests/test_loosen.py`,
-  `VIBECUT_LOOSE=0` = the grid). Since 2026-12-07 (cycle 4) a short of its
-  own changes scene on a plain cut and spends the look's transition on the
-  drop alone (`make.short_scene_cuts`: pros' shorts put an effect on a
-  median 0% of joins). A blend whose shot has no footage past the cut leans
+  `VIBECUT_LOOSE=0` = the grid). (Cycle 4 made a short change scene on a
+  plain cut; cycle 5 took it back: the critic's reader had missed the
+  swipes, and once it saw them the same edit scored better with them.) A
+  blend whose shot has no footage past the cut leans
   to the side that has some (`export._handles`), and an L cut with none
   turns into a J cut unless the next shot is > 6 dB louder
   (`audiomix.SWAP_LOUDER_DB`). All priors.

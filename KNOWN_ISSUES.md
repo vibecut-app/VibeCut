@@ -35,10 +35,10 @@
 14. **The file check's flat-top rule is looser under FLAT_HIGH** only by
     span; a clipped song master quieter than 0.85 with a wobbly top can be
     missed (the song's clipping is measured at ingestion instead).
-15. **The critic's reader can't see a swipe** (taste/describe): it misses
-    most whips and reads the shots either side as one, so the critic's score
-    moves with transitions (cycle 4: -1.1 -> -3.29 on the same wide edit once
-    the swipes were really drawn). Don't read join changes off the critic.
+15. **A whip pan that ends on a new picture reads as a join** (style._wipes);
+    the pros' descriptions were read before the swipe reader, so a pro's
+    rare slide was missed there (taste/descriptions not re-read: the videos
+    are on her Mac).
 16. **Phone clips leave no room for sound carries**: 10 of 11 L cuts in the
     wide benchmark still become cuts (shot used to its last frame and the
     next from its first, or the next much louder).

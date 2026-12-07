@@ -56,8 +56,13 @@ Architecture decisions with their reason. Product decisions are in
   no footage past the cut, the other side takes the whole blend (it then
   starts or ends on the cut) rather than becoming a cut. Under 4 frames in
   all it stays a cut and says so.
-- **2026-12-07 A short of its own changes scene on a plain cut**; the look's
-  transition is spent on the drop. Pros' shorts measured; a copied reel and
-  the creator's own picks keep theirs.
+- **2026-12-07 (cycle 5) Taken back: a short changing scene on a plain cut**
+  (cycle 4). It rested on a misreading (the critic never saw the swipes);
+  read properly, the same short scored better with them. A look's
+  transitions stay as the look sets them.
 - **2026-12-07 The shipped file's overshoot is dipped where it happens**,
   not taken off the whole file (replaces 2026-12-06's "re-encoded lower").
+- **2026-12-07 A swipe is read as a cut at its middle** (`style._wipes`),
+  in the file reader as on the board (`describe.READ_BLENDS`), so a
+  reference reel's slides and our exports read alike. A whip pan that ends
+  on a new picture reads as one too.

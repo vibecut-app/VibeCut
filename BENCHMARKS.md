@@ -94,6 +94,14 @@ which moves grammar_kind / grammar_role / order_kind. The edits themselves
 are the same (same shots, lengths and song). Until the reader sees a
 swipe, the critic is not a judge of joins (TASKS next 1).
 
+Cycle 5 (2026-12-07): the critic's reader sees swipes (`style._wipes`).
+Wide: same file as cycle 4, rescored -3.29 -> **+0.83, above 11% of pros**
+(furthest: grammar_kind, grammar_role, order_kind). Short rerun with the
+look's swipes back (cycle 4's plain cuts taken back): 23.8 s, -14.2 LUFS /
+-1.8 dBTP, 5 swipes drawn, none fell back, scene changes 0.3 ms off the
+beat, critic **-0.76, above 28%** (the same edit with plain cuts: -1.38).
+File check: one note (a sound carry that became a cut). No hard fails.
+
 Not yet measured: baselines, the other case
 types of the protocol's section 13.
 

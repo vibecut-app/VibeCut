@@ -61,9 +61,11 @@ date; details live in `DECISIONS.md` / `BENCHMARKS.md`.
    fell back. A blend now leans to the side that has footage
    (`export._handles`; the run joins on either handle). Wide: 1 of 6 falls
    back (3 frames short). `tests/test_transitions.py`, `test_restyle.py`.
-14. 2026-12-07 (cycle 4) A short's busy joins: a short of its own changes
-   scene on a plain cut, the look's move kept for the drop
-   (`make.short_scene_cuts`; pros' shorts: effects at a median 0% of joins).
+14. 2026-12-07 (cycle 4, taken back in cycle 5) A short changed scene on a
+   plain cut (`make.short_scene_cuts`). The reading behind it was wrong: the
+   critic's "effects" were the drop's flash, the swipes were never seen.
+   With the reader fixed (17) the same edit scored -0.76 with its swipes and
+   -1.38 without, so the look's swipes are back.
 15. 2026-12-07 (cycle 4) Sound across the cut: an L cut with no footage past
    it turns into a J cut when the next shot has footage before its in point
    and isn't more than 6 dB louder (`audiomix.plan`, `SWAP_LOUDER_DB`);
@@ -75,33 +77,33 @@ date; details live in `DECISIONS.md` / `BENCHMARKS.md`.
    `tests/test_loudness.py`. Also: a lone level crest is no longer called
    "cut off flat" (`rendered.FLAT_NEAR_S`), and test_loudness's bass check,
    committed failing in cycle 3, now asserts only what its fixture shows.
+17. 2026-12-07 (cycle 5) The critic's reader didn't see a swipe
+   (`style._wipes`: the first picture slid out, the second in, the split
+   travelling one way across). On the wide export all 5 swipes found at
+   their cuts, no new joins; the cycle-3 short with swipes now reads the
+   same join times as the cycle-4 one without. Read as a cut, as
+   `describe.from_board` reads one. `tests/test_wipes.py`.
 
 ## Next, in order
-1. **The critic can't see swipes**: `taste/describe` misses 3 of 5 swipes
-   in the wide export and merges the shots either side, so the critic's
-   score moves with the transitions, not the edit (cycle 4: the same edits
-   read -0.84 -> -1.38 short, -1.1 -> -3.29 wide once the files really had
-   the joins the edit asked for). Teach the reader a whip (a sideways blend)
-   before trusting the critic on joins.
-2. **Wide vlog's grammar readings far from pros** (grammar_kind, grammar_role,
+1. **Wide vlog's grammar readings far from pros** (grammar_kind, grammar_role,
    order_kind). Partly Vision missing here; check on her Mac.
-3. **Sound carries on phone clips**: 10 of 11 L cuts in the wide still
+2. **Sound carries on phone clips**: 10 of 11 L cuts in the wide still
    become cuts (no footage past either side, or the next shot much louder).
    Make could pick windows that leave 0.5 s inside the clip.
-4. **Make is not deterministic across runs** (taste pick depends on hash
+3. **Make is not deterministic across runs** (taste pick depends on hash
    order): seed or sort it so a benchmark run repeats.
-5. **Benchmark breadth**: add the protocol's cases (talking head with
+4. **Benchmark breadth**: add the protocol's cases (talking head with
    pauses, multiple speakers, dialogue + music, poor footage, corrupt
    asset, repeated clips) with legally usable footage; baselines
    (fixed-length cuts, random music) for comparison.
-6. **Synthetic negatives at file level**: damage a good export the ways
+5. **Synthetic negatives at file level**: damage a good export the ways
    section 8.4 lists, check the critic ranks it lower (taste/ already does
    this at plan level).
-7. **Candidate generation + revision**: merge or rebuild the visible
+6. **Candidate generation + revision**: merge or rebuild the visible
    agent's loop (branch `claude/project-thread-ejgvep`) on top of the file
    critic.
-8. **Learned ranking** only after 3-6 beat the baseline on held-out
+7. **Learned ranking** only after 3-6 beat the baseline on held-out
    footage.
-9. CI for the test scripts (Linux; Mac-only tests skipped explicitly).
-10. Replace or delete the placeholder modules (owner's decision; listed in
+8. CI for the test scripts (Linux; Mac-only tests skipped explicitly).
+9. Replace or delete the placeholder modules (owner's decision; listed in
    `ARCHITECTURE.md`).

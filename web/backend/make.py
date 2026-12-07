@@ -711,7 +711,6 @@ def ops(plan: sel.Plan, fp: dict, mx: dict | None, fmt: str, look: str | None, a
             out.append({"op": "set_transition", "shot": second, "kind": "flash", "dur": FLASH_S})
     elif look in FLASH_LOOKS and plan.hook and mx and not is_vlog(fmt, fp) and not plain:
         out.append({"op": "set_transition", "shot": plan.hook[-1].shot.id, "kind": "flash", "dur": FLASH_S})
-    out.extend(short_scene_cuts(board, fmt, fp, plain))
     if chapters:
         return out + story.heading_ops(plan, chapters)    # beat-anchored, so the ramp moves nothing
     # the references' words: where they sit, how long they hold, whether a
@@ -796,27 +795,6 @@ def punches(plan: sel.Plan, mx: dict | None, on_beat: bool = True) -> list[dict]
 RAMP_SPEED = 2.0
 FLASH_LOOKS = ("hype", "playful")
 
-
-def short_scene_cuts(board: dict, fmt: str, fp: dict, plain: bool) -> list[dict]:
-    """A short of its own changes scene on a plain cut: the look's transition
-    (Hype's swipe, Playful's flash) is kept for the drop alone.
-
-    The 50 pro shorts in taste/descriptions put an effect on a median 0% of
-    their joins (middle half 0-3%); a Hype short with a swipe at every scene
-    change came out at 6-10%, the critic's furthest reading from the pros
-    (2026-12-07, bench/critic.py). A reel being copied keeps its own joins
-    (they were measured), and a pick the creator makes at a join wins over
-    this, as any set_transition does. Undone with the Make."""
-    if fmt != "short" or fp.get("refs_used") or plain:
-        return []
-    from . import board as bd
-    parts = [bt for bt in board.get("beats") or [] if bt.get("shots")]
-    out = []
-    for bt in parts[:-1]:
-        if bt.get("id") in ("r0", bd.TEASER_BEAT):
-            continue          # the hook's end is the drop: its join is the look's moment
-        out.append({"op": "set_transition", "shot": bt["shots"][-1]["id"], "kind": "cut"})
-    return out
 FLASH_S = 0.2
 
 
