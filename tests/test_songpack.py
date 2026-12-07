@@ -108,7 +108,7 @@ def main() -> int:
         import threading
         done = threading.Event()
         job = bed.start({}, None, "balanced", None, 90.0, set(), lambda j: (picked.append(j), done.set()))
-        done.wait(10)
+        done.wait(60)    # a loaded CI runner took more than 10 s (2026-12-07)
         check("nothing online fits: the pack's song lands instead",
               job.stage == "done" and job.source == bed.PACK and job.result["music"]["track"].path == "/pack/b.m4a",
               f"{job.stage} {job.source} {job.why}")
