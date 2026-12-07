@@ -191,3 +191,12 @@
     jumps by the file (9%) but scored lower on both judges (wide beat sheet
     7.57 -> 6.96, network 8.09 -> 6.19). The rough cut keeps about what a
     shot shows, so the second piece has to come from past its window.
+
+30. **The shipped file's peak guard tried once** (cycle 26, fixed): cycle
+    25's default wide edit came out at +0.2 dBTP, a hard fail the cycle 25
+    report missed. `audiomix.ship_peak` dipped the overshoot, then turned
+    the whole sound down once by what it measured, but the AAC rings
+    differently at each level. It now measures again after each turn-down
+    (`SHIP_TRIES` 4, `SHIP_MARGIN` 0.05 dB): the same edit ships at
+    -1.4 dBTP, -14.6 LUFS, scores unchanged (7.57 / 8.09).
+    `tests/test_ship_peak_retry.py`.

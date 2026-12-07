@@ -18,5 +18,21 @@
   "hard_fails": [
    "true peak 0.2 dBFS"
   ]
+ },
+ "c26-default-tp": {
+  "critic": 7.54,
+  "network": 8.1,
+  "make_s": 79.2,
+  "hard_fails": [],
+  "lufs": -16.2,
+  "true_peak": -2.2
+ },
+ "c26-default-tp2": {
+  "critic": 7.57,
+  "network": 8.09,
+  "make_s": 81.6,
+  "hard_fails": [],
+  "lufs": -14.6,
+  "true_peak": -1.4
  }
 }

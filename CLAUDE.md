@@ -1339,7 +1339,8 @@ a feature works without a test or a benchmark run behind it.
   numpy lookahead limiter with a hold, `level_buf` / `limit`, in place of
   ffmpeg's one-pass loudnorm; the encoded file's peak is checked after,
   `ship_peak`: since cycle 4 it dips only the 50 ms windows where the AAC
-  rings over -1 dBTP, the whole file turned down only if that isn't enough),
+  rings over -1 dBTP, the whole file turned down only if that isn't enough,
+  measured again after each turn-down since cycle 26, `SHIP_TRIES`),
   preview and export alike; the Oct 14
   school-day edit was -20 LUFS against her own -15. `tests/test_loudness.py`.
 - HDR (HLG/PQ) footage: thumbnails and samples are tone-mapped to SDR in

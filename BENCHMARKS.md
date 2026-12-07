@@ -392,3 +392,9 @@ pass on, against cycle 25's 7.57 / 8.09:
 Off by default (`VIBECUT_JUMP=1`). The default Make made the cycle 25 edit
 again (7.57 / 8.09). Make tests pass (test_make, test_vlog, test_beats,
 test_teaser, test_tastepick, test_agent).
+
+Also found: cycle 25's default wide beat sheet failed the true-peak gate
+(+0.2 dBFS; the cycle 25 report missed it). With the peak guard measuring
+again after each turn-down the same edit shipped at -1.4 dBTP and -14.6
+LUFS, no hard fails, 7.57 / 8.09 (a first try with a 0.2 dB margin a step
+came out at -2.2 dBTP and -16.2 LUFS: too quiet). Full suite: 139 passed.

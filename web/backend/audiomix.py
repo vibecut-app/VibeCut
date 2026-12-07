@@ -735,6 +735,8 @@ SHIP_TP = -1.0      # dBTP the exported file may reach, as the platforms ask [th
 
 
 SHIP_WIN_S = 0.05    # the AAC's overshoot is looked for, and dipped, this many seconds at a time
+SHIP_TRIES = 4       # times the whole sound may be turned down further before giving up
+SHIP_MARGIN = 0.05   # dB under the limit each further turn-down aims for
 SHIP_RAMP_S = 0.02   # the dip's way in and out: short enough not to pump, long enough not to click
 
 
@@ -774,11 +776,17 @@ def ship_peak(video: Path, wav: Path, total: float, limit: float = SHIP_TP) -> f
         w.writeframes((np.clip(buf * g[:, None], -1, 1) * 32767).astype("<i2").tobytes())
     took = max((db + 0.3 for _, db in over), default=0.0)
     _mux(video, dipped, total, 0.0)
-    tp2 = true_peak(video)
-    if tp2 is not None and tp2 > limit:
-        cut = round(tp2 - limit + 0.2, 2)
+    # turned down whole if the dipped file still rings over, measured again each
+    # time: the AAC rings differently at every level, so one cut of the overshoot
+    # still left London's cycle 25 file at +0.2 dBTP (cycle 26)
+    cut = 0.0
+    for _ in range(SHIP_TRIES):
+        tp2 = true_peak(video)
+        if tp2 is None or tp2 <= limit:
+            break
+        cut = round(cut + tp2 - limit + SHIP_MARGIN, 2)
         _mux(video, dipped, total, cut)
-        took += cut
+    took += cut
     dipped.unlink(missing_ok=True)
     return round(took, 2)
 

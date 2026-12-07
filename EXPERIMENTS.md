@@ -51,3 +51,4 @@ Model training and evaluation runs. The taste model's own history is in
 | 2026-12-07 | Fill cap 8 s instead of 5 s | london wide beat sheet | 7.57 -> 3.79 (net 8.09 -> 5.30) | Dropped |
 | 2026-12-07 | Jump cuts at Make: a steady b-roll clip in two pieces, its middle left out (vlog.jump_cuts), pieces inside the rough cut's window | london wide beat sheet | 1 shot qualified, read as a plain cut; 7.57 -> 7.35 (net 8.09 -> 7.79) | Dropped for the whole clip |
 | 2026-12-07 | Jump cuts from the whole clip, still camera only | london wide beat sheet | joins_jump 3 -> 9%; 7.57 -> 6.96 (net 8.09 -> 6.19) | Off by default (VIBECUT_JUMP=1) |
+| 2026-12-07 | Peak guard measures again after each whole turn-down (margin 0.2 dB, then 0.05 dB a step) | london wide beat sheet (cycle 25 edit) | +0.2 dBTP hard fail -> -2.2 dBTP at -16.2 LUFS (0.2) / -1.4 dBTP at -14.6 LUFS (0.05); scores 7.57 / 8.09 unchanged | Kept, 0.05 |
