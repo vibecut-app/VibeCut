@@ -89,3 +89,9 @@
     test_show, test_recipes, test_profile_start, test_prefer, test_habits,
     test_director): none has flipped on GitHub so far; if one does, this is
     the first suspect.
+25. **The plan's reading and the file's disagree** (cycle 17): the editor
+    pass raised the taste model's score of its board (`describe.from_board`)
+    from -4.47 to +0.40, and the same edit rendered and read from the file
+    (`describe.from_video`) fell from 8.35 to 4.58. Anything that picks
+    versions by the board's score (the editor pass, tastepick's versions)
+    may be choosing on a reading the viewer never sees. The pass is off.

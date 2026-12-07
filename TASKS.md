@@ -188,9 +188,11 @@ date; details live in `DECISIONS.md` / `BENCHMARKS.md`.
    picture damages did. Either teach it on damaged files
    (taste/ damages plans, not files) or keep it to style and let the file
    check gate damage. Decision recorded in DECISIONS.md: the latter, for now.
-6. **Candidate generation + revision**: merge or rebuild the visible
-   agent's loop (branch `claude/project-thread-ejgvep`) on top of the file
-   critic.
+6. **Candidate generation + revision**: the visible agent's loop is merged
+   (cycle 17) but off: it judges its changes on the plan's reading
+   (`describe.from_board`), which rose while the rendered file's score fell.
+   Next: find where the two readings disagree on the same edit (the board
+   vs the file the export wrote), then judge the pass's changes on that.
 7. **Learned ranking** only after 3-5 beat the baseline on held-out
    footage.
 8. CI: done (cycle 14-15: Python scripts, frontend tests, type check and build on every PR).

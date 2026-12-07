@@ -867,7 +867,15 @@ a feature works without a test or a benchmark run behind it.
   blade thirds, red delete), shows "Taste check +x" against the first cut,
   and clips fly in from Media as they land (`showFly.ts`). On a vlog already
   at its promised length the length floor leaves few moves (13 tried, 1 kept
-  on a synthetic 24-clip day). `VIBECUT_AGENT=0` off. Priors.
+  on a synthetic 24-clip day). **Off by default since 2026-12-07** (protocol
+  cycle 17, `VIBECUT_AGENT=1` on): on the London benchmark its five kept
+  changes read better on the plan (-4.5 -> +0.4 by `describe.from_board`)
+  but the rendered file scored lower on both judges (scene grammar 8.35 ->
+  4.58, network 7.49 -> 4.33; beat sheet 3.14 -> -0.35, 5.02 -> 1.77): the
+  plan's reading and the file's disagree, so the pass optimises the wrong
+  one. Off the Mac it also read every shot as talk (the level-only voiced
+  intervals) and touched nothing; `_talking` now needs the classifier's
+  voice reading, as `tempo.talking` does. Priors.
   `tests/test_agent.py`, `makeShow.test.ts`;
   `/mnt/project-files/editor-agent/*.png` (synthetic clips).
 - **Music that matches a reel's feel** (2026-10-18): `music.brightness`

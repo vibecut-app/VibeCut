@@ -30,7 +30,8 @@ Free: no model is called and nothing leaves the computer. The result is one
 turn of its own after Make ("Editor pass"), undone on its own; each kept
 move, the score before and after it and what the model says it gained are
 kept for Watch it edit (show.py), which plays them on the editing page as
-tools being used. `VIBECUT_AGENT=0` turns it off. Every number is a prior.
+tools being used. Off by default (cycle 17, see `enabled`); `VIBECUT_AGENT=1`
+turns it on. Every number is a prior.
 """
 from __future__ import annotations
 
@@ -65,11 +66,20 @@ TOOL_OF = {"trim_out": "trim", "trim_in": "trim", "extend": "trim", "middle": "s
 
 
 def enabled() -> bool:
-    return os.environ.get("VIBECUT_AGENT", "1") != "0"
+    # off by default since cycle 17: on the London benchmark the pass's changes read
+    # better on the plan but the rendered file scored lower on both judges (scene
+    # grammar 8.35 -> 4.58, beat sheet 3.14 -> -0.35). VIBECUT_AGENT=1 turns it on.
+    return os.environ.get("VIBECUT_AGENT", "0") == "1"
 
 
 def _talking(e: dict, clips: dict) -> bool:
     c = clips.get((e.get("id") or "").split(":")[0]) or {}
+    if not (c.get("sound") or {}).get("voice"):
+        # no voice reading (the sound classifier is the Mac's): the voiced intervals are
+        # then the level alone, which reads a street or a song as words, and every shot
+        # was protected as talk (cycle 17: 24 of 24 on the London benchmark, so the pass
+        # tried nothing). Make's own talking (tempo.talking) needs the same reading.
+        return False
     for a, b in (c.get("signals") or {}).get("voiced") or []:
         if a < e["end"] and b > e["start"]:
             return True
