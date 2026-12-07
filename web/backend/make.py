@@ -59,7 +59,8 @@ LEVELS = {"short": {"gain": remix.MUSIC_GAIN, "original": remix.ORIGINAL_GAIN},
           "tall": {"gain": audiomix.MUSIC_GAIN, "original": 1.0},
           "wide": {"gain": audiomix.MUSIC_GAIN, "original": 1.0}}
 STAGES = {"choosing": "Choosing the moments…", "music": "Finding music and its drop…",
-          "words": "Writing the words…", "checking": "Checking its own edit…", "landing": "Putting it on your timeline…",
+          "words": "Writing the words…", "editing": "Watching it back and tightening the cut…",
+          "checking": "Checking its own edit…", "landing": "Putting it on your timeline…",
           "done": "Done", "error": "Failed"}
 
 
@@ -889,7 +890,7 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
     Everything the thread needs is copied in now, so later edits can't move it.
     `register(job)` is called before the thread starts: a fast job (no music,
     few clips) can finish before the caller has even seen it. `check(ops,
-    beat period) -> dict`: the AI looks at the finished cut (selfcheck.py),
+    beat period, editor pass ops) -> dict`: the AI looks at the finished cut (selfcheck.py),
     only when this edit's AI cost was agreed; its fixes land as a turn of
     their own, so they undo on their own. `told`: what the creator said in
     this video's talk, as director.effects gives it -- the highlight's
@@ -994,16 +995,39 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
                 job.line = ""
             chose = tastepick.sentence(picked) if raw is not None else ""
             sounds = with_sounds(made, clips, mx, fmt, fp) if want_sfx and not fp.get("plain") else []
+            # the editor pass (agent.py): the first cut watched back and edited with the
+            # editor's own tools, each change kept only when the taste model reads it better.
+            # An AI-planned cut too (its chapter titles are captions, which the pass never
+            # takes off); a copied reel's rhythm is the reel's, so that one is left alone
+            edited = None
+            if not fp.get("refs_used"):
+                try:
+                    from . import agent, board as bd, tastepick
+                    m_ = tastepick.model_for(fmt) if agent.enabled() else None
+                    if m_ is not None:
+                        job.stage = "editing"
+                        cat_ = bd.Catalog.from_clips(list(clips.values()))
+                        board_ = tastepick.board_of(made, cat_)
+                        if board_:
+                            avoid = {s.split(":")[0] for s in (cut[0] if cut else set())}
+                            edited = agent.run(board_, clips, cat_, fmt, m_, float(fp.get("duration") or 0.0),
+                                               mx["period"] if mx else None, mx["track"] if mx else None, avoid=avoid,
+                                               keep_order=(told or {}).get("order") == "time")
+                except Exception as e:  # noqa: BLE001 -- the first cut stands, as made
+                    print(f"agent: {e!r}; the first cut stands", file=sys.stderr)
+                    edited = None
             remake.update(lines=lines, chosen=[c for c in ((picked or {}).get("chosen") or []) if c.get("name") != "today"],
                           clips=clips)
             job.result = {"ops": made, "music": mx, "fp": fp, "plan": plan, "taste": taste, "written": wrote,
                           "remake": None if chapters else remake,
-                          "ai": ai, "taste_pick": picked, "deck": deck,
+                          "ai": ai, "taste_pick": picked, "deck": deck, "agent": edited,
                           "reply": say(plan, fp, mx, source, judged, ai, fmt) + (" Claude wrote the lines, in your voice." if wrote else "")
                           + (" " + chose if chose else "") + (" " + sfx.say(sounds) if sounds else "")}
             if check:
                 job.stage = "checking"
-                job.result["check"] = check(job.result["ops"], mx["period"] if mx else None)
+                after = (edited or {}).get("ops")      # the editor pass lands before the check
+                job.result["check"] = (check(job.result["ops"], mx["period"] if mx else None, after) if after
+                                       else check(job.result["ops"], mx["period"] if mx else None))
             job.stage = "done"
         except Exception as e:  # noqa: BLE001 -- the dialog shows it; nothing was changed
             job.stage, job.error = "error", str(e)[:300]

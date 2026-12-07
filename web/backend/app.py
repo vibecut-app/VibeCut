@@ -44,7 +44,7 @@ from . import templates as tpl
 from . import audiomix, bed, brief, captionmem, cloud, cutnotes, defaults, director, habits, make, match, recipes, review, sfx, songs, trend, vibes, vlog, ytlib, tempo, ink, moment, cut, export, looks, pitch, seams, selfcheck, smooth, sound, subtitles, places, indexer, llm, locate, musiclib, oai, overlays, reference, remix, share, covers, postcopy, speech, story, storyboard, talk, timeline, vision, voiceover, youtube
 from .preferences import PreferenceError, Preferences
 from .workflow import GATE, Workflow, WorkflowError
-from . import dna, graphics, mic, resources, reverse, show, transitions
+from . import agent, dna, graphics, mic, resources, reverse, show, transitions
 from . import narration
 from . import scenes
 from . import stretch
@@ -2771,6 +2771,15 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
                                      "reply": job.result["reply"] + kept_said + (" " + said if said else "")
                                               + (" From what you told me: " + " ".join(heard) if heard else "")},
                                     CATALOG["cat"], _make_proposals)
+            # the editor pass (agent.py): its kept moves as a turn of their own, so one Undo takes them back
+            MAKE["agent"] = None
+            ed_ = job.result.get("agent")
+            if ed_ is not None and not kept_names:
+                a_turn = None
+                if ed_["ops"]:
+                    a_turn = SESSION.add({"kind": "direct", "text": agent.TEXT, "ops": copy.deepcopy(ed_["ops"]),
+                                          "reply": agent.reply(ed_)}, CATALOG["cat"], _make_proposals)
+                MAKE["agent"] = {**ed_, "turn": a_turn.id if a_turn else None, "make_turn": made_turn.id}
             # Watch it edit (show.py): each shot's window as picked, before the music moved it onto the beat
             raw_ = (job.result.get("remake") or {}).get("raw")
             MAKE["show"] = {"turn": made_turn.id, "raw": {p.shot.id: (p.start, p.end) for p in raw_.hook + [q for s_ in raw_.sessions for q in s_]}
@@ -2814,7 +2823,8 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
                 pace_ = make.pace_of(fp_)
                 pr_.brief = {**pr_.brief,
                              "style": {**(pr_.brief.get("style") or {}), "pace": pace_,
-                                       "seconds": round(job.result["plan"].duration, 1)},
+                                       # as it landed: the editor pass may have made it a little longer or shorter
+                                       "seconds": round(bd._total(SESSION.board) if SESSION.board else job.result["plan"].duration, 1)},
                              "tempo": f"{tempo.NAMES[pace_]}: about {fp_['median_s']:.1f} s a shot, "
                                       + ("from your reels." if fp_.get("refs_used") else "the way a short is cut." if fp_["median_s"] < 1.3 else "the way a vlog breathes.")}
             if PROJECT["p"] is not None:
@@ -2838,7 +2848,7 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
     use_ai = bool(req and req.ai_ok is not None and oai.enabled() and not vibe_fp
                   and not (mine and mine["shape"].get("refs_used")))
 
-    def check_made(ops_: list[dict], period: float | None) -> dict:
+    def check_made(ops_: list[dict], period: float | None, after: list[dict] | None = None) -> dict:
         # the finished cut as it will land, worked out on a copy of the log (the price shown covered this look)
         with LOCK:
             trial = bd.Session()
@@ -2850,6 +2860,8 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
             except scenes.CantKeep:
                 pass
             trial.add({"kind": "direct", "text": MAKE_TEXT, "ops": ops_c}, CATALOG["cat"], _make_proposals)
+            if after:       # the editor pass lands before the check, so the check looks at the cut after it
+                trial.add({"kind": "direct", "text": agent.TEXT, "ops": copy.deepcopy(after)}, CATALOG["cat"], _make_proposals)
             board_, cat_, clips_ = trial.board, CATALOG["cat"], dict(CLIPS)
         return _check(board_, cat_, clips_, style.get("format", "tall"), float(style.get("seconds") or 60.0), period)
 
@@ -3081,7 +3093,7 @@ def api_vibe_get(vid: str) -> dict:
 
 
 # the turns the app adds by itself right after Make (show.LATER, the AI's check)
-SHOW_LATER = ("Smoother cuts", "From your profile")
+SHOW_LATER = ("Smoother cuts", "From your profile", agent.TEXT)
 
 
 @app.get("/api/make/show")
@@ -3105,7 +3117,7 @@ def api_make_show() -> dict:
         raw = st.get("raw") if st.get("turn") == made.id else None
         cat = CATALOG["cat"]
         steps = show.steps(made, later, cat, SESSION.proposals, raw, clips=len(CLIPS),
-                           names={"track": t_.title if t_ else None, "look": name})
+                           names={"track": t_.title if t_ else None, "look": name}, edit=MAKE.get("agent"))
         if not steps:
             return {"steps": [], "views": []}
         tl_real = timeline.build(SESSION.board, CLIPS, _track())
@@ -3169,6 +3181,8 @@ PREFER_LOCK = threading.Lock()     # builds a card outside LOCK; never taken whi
 # on again. Under such a turn the video is still as made, so a pick may land; the picked version
 # then gets it too, inside the pick's own turn, so one Undo brings the other version back whole.
 REDRESS: dict[str, Callable[[prefer.Deck], None]] = {}
+# the editor pass is the machine's own edit of the same cut: a picked version replaces it whole
+REDRESS[agent.TEXT] = lambda d: None
 
 
 def _basis(d: prefer.Deck) -> int | None:
@@ -5105,7 +5119,7 @@ def _made_untouched() -> bool:
     make_turn = next((t for t in SESSION.turns if t.id == mt), None)
     if make_turn is None or make_turn.undone:
         return False
-    return all(t.undone or not t.ops or t.text in REDRESS or t.text == "Smoother cuts" or t.text.startswith(SONG_TEXT)
+    return all(t.undone or not t.ops or t.text in REDRESS or t.text in ("Smoother cuts", agent.TEXT) or t.text.startswith(SONG_TEXT)
                for t in SESSION.turns if t.id > mt)
 
 

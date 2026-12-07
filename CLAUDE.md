@@ -845,6 +845,31 @@ a feature works without a test or a benchmark run behind it.
   Also found then: a paused jump inside the clip already loaded waited 4 s
   for a `loadeddata` that had come long ago (`transport.ensureClip` now
   also takes `seeked`).
+- **The editor pass** (`web/backend/agent.py`, sarah 2026-12-03 "build":
+  the AI using the tools like an editor, not a finished product appearing).
+  After Make's first cut, inside the job (stage `editing`), a free loop: the
+  board read by the taste model (`describe.from_board` → `model.score`), up
+  to `MAX_TRIES` 36 changes tried with the editor's tools as plain board ops
+  (Trim an end, let a shot run longer, Split and cut out a slow middle,
+  Delete, Move one along, Replace with a better take from clips not left
+  out), the best kept if it gains `MIN_GAIN` 0.05, again up to `ROUNDS` 5,
+  ≤ `BUDGET_S` 6 s. Safety rules: the opening, the last shot, talking, held
+  frames, sped / backwards shots and locked parts untouched; a vlog stays
+  within its length floor and ≤ `EXTEND_MAX` 1.15; no shot under `MIN_KEEP`;
+  a short holds ≤ 3.5 s; a move that takes a caption off is refused; trims
+  are half-beats; music dips and sounds follow their shots (`_retime_music`).
+  No Duplicate (sarah: never the same shot twice). Runs on an AI-planned cut too (2026-12-06: her Makes with the AI switch on skipped it; chapter titles are captions, never taken off), not on a copied reel's rhythm; the AI self-check then looks at the cut after it. One turn "Editor pass"
+  after Make (own Undo; prefer picks replace it whole via `REDRESS`).
+  Watch it edit plays it (`show._edit_steps`): the cut watched back, each
+  change as the tool picked up on its shot (`aim`) then the result with the
+  model's words and score (`done`); the editor page lights the tool in a
+  tool strip and the timeline's Split / Delete, marks the shot (trim edge,
+  blade thirds, red delete), shows "Taste check +x" against the first cut,
+  and clips fly in from Media as they land (`showFly.ts`). On a vlog already
+  at its promised length the length floor leaves few moves (13 tried, 1 kept
+  on a synthetic 24-clip day). `VIBECUT_AGENT=0` off. Priors.
+  `tests/test_agent.py`, `makeShow.test.ts`;
+  `/mnt/project-files/editor-agent/*.png` (synthetic clips).
 - **Music that matches a reel's feel** (2026-10-18): `music.brightness`
   (median spectral centroid over the middle minute, Hz) joins every track's
   features (`FEATURE_VERSION` 3: cached folders re-analyse once) and the
