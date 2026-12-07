@@ -39,7 +39,14 @@ decided it, a short why in the model's words) and what each call cost.
 One cap covers every run of it, earlier ones included (its own ledger,
 apart from the pilot's).
 
-    python -m taste.teacher pairs [--pairs 500] [--cap 25] [--env ../repo/web/.env] [--workers 3] [--dry]
+`--flex` asks on OpenAI's slower lane (`service_tier: flex`): the same
+model at half price (sarah, 2026-12-07: "Half price", 500 pairs about
+$8.50, cap $13). An answer may take minutes, and a busy model turns a
+question away (429, not charged), so each question is asked again for up
+to about an hour (teacher.FLEX_RETRIES) before it counts as failed. Each
+answer keeps the lane it was served on, and its cost is read from it.
+
+    python -m taste.teacher pairs [--pairs 500] [--cap 25] [--flex] [--env ../repo/web/.env] [--workers 3] [--dry]
     python -m taste.teacher pairs-report
 """
 
@@ -213,28 +220,33 @@ def plan(descs: dict[str, dict], rows: list[dict], n_pairs: int = PAIRS, seed: i
 # what it costs
 # --------------------------------------------------------------------------
 
-def measured(paths: tuple[Path, ...] | None = None) -> tuple[float | None, int]:
+def measured(paths: tuple[Path, ...] | None = None, tier: str | None = None) -> tuple[float | None, int]:
     """What a question really cost so far (the pilot's and this run's
-    answers), and over how many."""
+    answers), and over how many, on the lane `tier`: an answer from the
+    other lane counts at this one's price (the half-price lane is half)."""
+    from web.backend import oai
     costs = []
     for p in paths or (T.ANSWERS, ANSWERS):
         for line in (Path(p).read_text().splitlines() if Path(p).exists() else []):
             try:
-                c = json.loads(line).get("cost")
-                if c is not None:
-                    costs.append(float(c))
+                r = json.loads(line)
+                if r.get("cost") is not None:
+                    c = float(r["cost"]) / (oai.FLEX if r.get("tier") == "flex" else 1.0)
+                    costs.append(c * (oai.FLEX if tier == "flex" else 1.0))
             except (ValueError, TypeError, AttributeError):
                 continue
     return (float(np.mean(costs)) if costs else None), len(costs)
 
 
-def price(qs: list[dict], descs: dict[str, dict], paths: tuple[Path, ...] | None = None) -> tuple[float, float, str]:
+def price(qs: list[dict], descs: dict[str, dict], paths: tuple[Path, ...] | None = None,
+          tier: str | None = None) -> tuple[float, float, str]:
     """(about, each, where the number comes from) for the questions planned."""
     n = sum(len(q["asks"]) for q in qs)
-    per, k = measured(paths)
+    per, k = measured(paths, tier)
     if per is not None and k >= MIN_MEASURED:
-        return per * n, per, f"measured on {k} answers so far"
-    ests = [T.estimate(len(T.window(descs[a])["shots"]), len(T.window(descs[b])["shots"])) for q in qs for a, b in q["asks"]]
+        return per * n, per, f"measured on {k} answers so far" + (", at half price" if tier == "flex" else "")
+    ests = [T.estimate(len(T.window(descs[a])["shots"]), len(T.window(descs[b])["shots"]), tier=tier)
+            for q in qs for a, b in q["asks"]]
     each = float(np.mean(ests)) if ests else 0.0
     return float(sum(ests)), each, "estimated"
 
@@ -257,7 +269,8 @@ def question(a: dict, b: dict, stills_a: list[str | None], stills_b: list[str | 
     return content
 
 
-def ask(a: dict, b: dict, stills_a: list[str | None], stills_b: list[str | None], post=None) -> tuple[dict, dict]:
+def ask(a: dict, b: dict, stills_a: list[str | None], stills_b: list[str | None], post=None,
+        tier: str | None = None) -> tuple[dict, dict]:
     """One question. -> (answer, usage with `cost`). TeacherError before
     anything is sent, oai.OAIError after."""
     from web.backend import oai
@@ -267,7 +280,7 @@ def ask(a: dict, b: dict, stills_a: list[str | None], stills_b: list[str | None]
         raise
     except Exception as e:      # a sheet that couldn't be drawn: nothing sent
         raise T.TeacherError(f"the contact sheets couldn't be drawn ({type(e).__name__}: {str(e)[:100]})") from e
-    answer, usage = oai.ask_json(SYSTEM, content, SCHEMA, "which_vlog", max_tokens=T.ANSWER_MAX, post=post)
+    answer, usage = oai.ask_json(SYSTEM, content, SCHEMA, "which_vlog", max_tokens=T.ANSWER_MAX, post=post, tier=tier)
     if not isinstance(answer, dict) or answer.get("better") not in ("A", "B", "same"):
         raise oai.OAIError("the model's answer wasn't a choice", usage)
     answer["why"] = " ".join(str(answer.get("why") or "").split()[:T.WHY_WORDS])
@@ -281,8 +294,8 @@ def one(run: T.Run, q: dict, first: str, second: str, wins: dict[str, dict], sti
     """Ask about `first` as A and `second` as B; keep the answer."""
     a, b = wins[first], wins[second]
     key = f"{q['pair']}:{first}"
-    most = T.worst(len(a["shots"]), len(b["shots"]))
-    got = run.spend(key, most, lambda: ask(a, b, stills[first], stills[second], post=run.post))
+    most = T.worst(len(a["shots"]), len(b["shots"]), tier=run.tier)
+    got = run.spend(key, most, lambda: ask(a, b, stills[first], stills[second], post=run.post, tier=run.tier))
     if got is None:
         return None
     answer, usage = got
@@ -291,7 +304,8 @@ def one(run: T.Run, q: dict, first: str, second: str, wins: dict[str, dict], sti
     rec = {"key": key, "pair": q["pair"], "group": q["group"], "kind": q["kind"], "a": first, "b": second,
            "expect": q.get("expect"), "better": answer["better"], "pick": pick, "sure": answer["sure"],
            "decided": answer["decided"], "why": answer["why"], "shots": [len(a["shots"]), len(b["shots"])],
-           "cost": round(cost, 6), "model": usage.get("model"), "date": time.strftime("%Y-%m-%d")}
+           "cost": round(cost, 6), "model": usage.get("model"), "tier": usage.get("tier"),
+           "date": time.strftime("%Y-%m-%d")}
     run.keep(rec)
     run.log(f"{key}: picked {answer['better']} ({rec['sure']}), ${cost:.3f}; ${run.spent:.3f} of ${run.cap:.2f} spent")
     return rec
@@ -454,11 +468,13 @@ def main(a) -> int:
     done = _answered()
     qs = plan(descs, rows, a.pairs, a.seed, done=done)
     n = sum(len(q["asks"]) for q in qs)
-    about, each, how = price(qs, descs)
+    tier = "flex" if getattr(a, "flex", False) else None
+    about, each, how = price(qs, descs, tier=tier)
     spent = T.spent_so_far(LEDGER)
     kinds = Counter(q["kind"] for q in qs)
+    lane = " on the slower half-price lane (an answer may take minutes)" if tier else ""
     print(f"Teacher, two real vlogs: {len(qs)} pairs to ask, each both ways ({n} questions; {len(done)} answered before), "
-          f"on {oai.model()}, about ${about:.2f} (${each:.3f} a question, {how}). "
+          f"on {oai.model()}{lane}, about ${about:.2f} (${each:.3f} a question, {how}). "
           f"Stops by itself at ${a.cap:.2f} for every run of it together; ${spent:.2f} spent so far. "
           f"Pairs: " + ", ".join(f"{k} {kinds[k]}" for k in ("below", "creator", "across") if kinds[k]) + ".")
     if a.dry:
@@ -486,7 +502,7 @@ def main(a) -> int:
         if said.strip().lower() not in ("yes", "y"):
             print("Nothing was sent.")
             return 1
-    run = T.Run(a.cap, answers=ANSWERS, ledger=LEDGER)
+    run = T.Run(a.cap, answers=ANSWERS, ledger=LEDGER, tier=tier)
     run_pairs(qs, descs, {r["id"]: r for r in rows}, run, workers=a.workers)
     print()
     print(report(read_answers(), rows))

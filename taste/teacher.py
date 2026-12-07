@@ -74,6 +74,7 @@ OUT_TOKENS = 1500      # a reply's usual length with its thinking [prior; the re
 FAILS = 2              # this many calls failing in a row stop the run (a rejected key, no budget)
 STILL_H = 360          # stills are taken this tall; the sheets shrink them
 RETRIES = 6            # a rate limit (nothing charged) is waited out this many times per question
+FLEX_RETRIES = 30      # on the half-price lane, where a busy model turns requests away (~1 h of waiting) [prior]
 WAIT_MIN, WAIT_MAX = 10.0, 120.0   # seconds, the wait growing with each retry
 
 # damage the stills and the list can show, and what an editor would call it
@@ -230,9 +231,9 @@ def plan(descs: list[dict], rows: list[dict], n_pairs: int = PAIRS, seed: int = 
 # what it costs
 # --------------------------------------------------------------------------
 
-def _prices(model: str | None = None):
+def _prices(model: str | None = None, tier: str | None = None):
     from web.backend import oai
-    return oai.PRICES.get(model or oai.model(), oai.DEAREST)
+    return oai.prices(model or oai.model(), tier)
 
 
 def tokens_in(n_a: int, n_b: int) -> int:
@@ -242,16 +243,16 @@ def tokens_in(n_a: int, n_b: int) -> int:
     return SYSTEM_TOKENS + (n_a + n_b) * SHOT_TOKENS + sheets * SHEET_TOKENS
 
 
-def estimate(n_a: int, n_b: int, model: str | None = None) -> float:
+def estimate(n_a: int, n_b: int, model: str | None = None, tier: str | None = None) -> float:
     """Dollars for one question, before it's sent [prior; the real cost
     is read from the reply's usage]."""
-    p_in, _, p_out = _prices(model)
+    p_in, _, p_out = _prices(model, tier)
     return (tokens_in(n_a, n_b) * p_in + OUT_TOKENS * p_out) / 1e6
 
 
-def worst(n_a: int, n_b: int, model: str | None = None) -> float:
+def worst(n_a: int, n_b: int, model: str | None = None, tier: str | None = None) -> float:
     """The most one question can cost: its reply at the full allowance."""
-    p_in, _, p_out = _prices(model)
+    p_in, _, p_out = _prices(model, tier)
     return (tokens_in(n_a, n_b) * p_in + ANSWER_MAX * p_out) / 1e6
 
 
@@ -307,7 +308,7 @@ def question(real: dict, bad: dict, real_is: str, stills: list[str | None]) -> l
     return content
 
 
-def ask(real: dict, bad: dict, real_is: str, stills: list[str | None], post=None) -> tuple[dict, dict]:
+def ask(real: dict, bad: dict, real_is: str, stills: list[str | None], post=None, tier: str | None = None) -> tuple[dict, dict]:
     """One question. -> (answer, usage with `cost`). TeacherError before
     anything is sent, oai.OAIError (with what a paid answer cost on
     `.usage`) after."""
@@ -318,7 +319,7 @@ def ask(real: dict, bad: dict, real_is: str, stills: list[str | None], post=None
         raise
     except Exception as e:      # a sheet that couldn't be drawn: nothing sent
         raise TeacherError(f"the contact sheets couldn't be drawn ({type(e).__name__}: {str(e)[:100]})") from e
-    answer, usage = oai.ask_json(SYSTEM, content, SCHEMA, "which_cut", max_tokens=ANSWER_MAX, post=post)
+    answer, usage = oai.ask_json(SYSTEM, content, SCHEMA, "which_cut", max_tokens=ANSWER_MAX, post=post, tier=tier)
     if not isinstance(answer, dict) or answer.get("better") not in ("A", "B", "same"):
         raise oai.OAIError("the model's answer wasn't a choice", usage)
     answer["why"] = " ".join(str(answer.get("why") or "").split()[:WHY_WORDS])
@@ -355,12 +356,17 @@ class Run:
     """One run: the cap over every run so far (a call is sent only while the
     most it could cost, the calls still out included, fits), the answers
     written as they come, a rate limit waited out, the run stopped after
-    FAILS failures in a row. Safe to share between threads."""
+    FAILS failures in a row. `tier` "flex" asks on OpenAI's half-price lane,
+    where a busy model turns a question away more often, so it is asked
+    again more times (FLEX_RETRIES). Safe to share between threads."""
 
-    def __init__(self, cap: float, post=None, log=print, answers: Path | None = None, ledger: Path | None = None):
+    def __init__(self, cap: float, post=None, log=print, answers: Path | None = None, ledger: Path | None = None,
+                 tier: str | None = None):
         self.cap = float(cap)
         self.post = post
         self.log = log
+        self.tier = tier
+        self.retries = FLEX_RETRIES if tier == "flex" else RETRIES
         self.answers = Path(answers or ANSWERS)
         self.ledger = Path(ledger or LEDGER)
         self.spent = spent_so_far(self.ledger)
@@ -413,10 +419,10 @@ class Run:
                     self.log(f"{key}: not asked ({e})")
                     return None
                 except oai.OAIError as e:
-                    if e.wait is not None and waited < RETRIES and not self.stopped:
+                    if e.wait is not None and waited < self.retries and not self.stopped:
                         waited += 1
                         pause = min(WAIT_MAX, max(WAIT_MIN, float(e.wait)) * waited)
-                        self.log(f"{key}: OpenAI asks to slow down; waiting {pause:.0f} s")
+                        self.log(f"{key}: OpenAI is busy or asks to slow down; waiting {pause:.0f} s")
                         time.sleep(pause)
                         continue
                     known = isinstance(e.usage, dict) and e.usage.get("cost") is not None
@@ -444,8 +450,8 @@ class Run:
 
     def one(self, q: dict, real: dict, bad: dict, stills: list[str | None]) -> dict | None:
         """A pilot question: the real stretch against its damaged copy."""
-        most = worst(len(real["shots"]), len(bad["shots"]))
-        got = self.spend(q["pair"], most, lambda: ask(real, bad, q["real"], stills, post=self.post))
+        most = worst(len(real["shots"]), len(bad["shots"]), tier=self.tier)
+        got = self.spend(q["pair"], most, lambda: ask(real, bad, q["real"], stills, post=self.post, tier=self.tier))
         if got is None:
             return None
         answer, usage = got
@@ -453,7 +459,8 @@ class Run:
         rec = {"pair": q["pair"], "id": q["id"], "group": q["group"], "kind": q["kind"], "area": KINDS[q["kind"]],
                "real": q["real"], "better": answer["better"], "sure": answer["sure"], "differs": answer["differs"],
                "why": answer["why"], "right": answer["better"] == q["real"], "shots": len(real["shots"]),
-               "cost": round(cost, 6), "model": usage.get("model"), "date": time.strftime("%Y-%m-%d")}
+               "cost": round(cost, 6), "model": usage.get("model"), "tier": usage.get("tier"),
+               "date": time.strftime("%Y-%m-%d")}
         self.keep(rec)
         said = "the real cut" if rec["right"] else ("can't tell" if rec["better"] == "same" else "the damaged cut")
         self.log(f"{q['pair']}: picked {said} ({rec['sure']}), ${cost:.3f}; ${self.spent:.3f} of ${self.cap:.2f} spent")
@@ -571,6 +578,7 @@ def main(argv: list[str] | None = None) -> int:
     q.add_argument("--cap", type=float, default=25.0, help="dollars for every run of it together")
     q.add_argument("--env", help="the .env file holding OPENAI_API_KEY (default web/.env)")
     q.add_argument("--workers", type=int, default=3, help="questions out at once")
+    q.add_argument("--flex", action="store_true", help="OpenAI's slower lane, at half price (answers may take minutes)")
     q.add_argument("--seed", type=int, default=0)
     q.add_argument("--dry", action="store_true", help="plan and price only: nothing fetched, nothing sent")
     q.add_argument("--yes", action="store_true", help="don't ask before spending")

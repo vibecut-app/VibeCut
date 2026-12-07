@@ -641,9 +641,17 @@ folds. `python -m taste.net compare teacher` runs the same round twice,
 once only tested on the lessons and once learning from them, so whether
 they help is read on the other rows, on creators never seen. Priced
 2026-12-07 at the pilot's $0.017: 500 pairs (1,000 questions) about $17,
-cap $25; 1,000 pairs about $34, cap $45; waits for her pick.
-`tests/test_taste_teacher_pairs.py`.
+cap $25; 1,000 pairs about $34, cap $45. She asked for something that
+spends half as much and picked **Half price** (2026-12-07): the same model
+on OpenAI's slower "flex" lane (`--flex`, `service_tier: flex`), half the
+price per token, so 500 pairs about $8.50, cap $13. Answers may take
+minutes (`oai.FLEX_TIMEOUT_S`), a busy model turns a question away for
+free and it is asked again for up to about an hour
+(`teacher.FLEX_RETRIES`); each answer keeps the lane it was served on and
+is priced by it. Cheaper models (gpt-6.1-terra at half, gpt-6-luna at a
+twentieth) were offered as a 20-question test and not taken: nobody has
+checked they can judge editing. `tests/test_taste_teacher_pairs.py`.
 
-    ../repo/.venv/bin/python -m taste.teacher pairs --pairs 500 --cap 25 --env ../repo/web/.env
+    ../repo/.venv/bin/python -m taste.teacher pairs --pairs 500 --cap 13 --flex --env ../repo/web/.env
     ../repo/.venv/bin/python -m taste.teacher pairs-report
     ../repo/.venv/bin/python -m taste.net compare teacher

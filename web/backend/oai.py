@@ -36,9 +36,15 @@ MODEL = "gpt-6.1-sol"
 # USD per 1M tokens (input, cached input, output), from OpenAI's price list
 # as of 2026-10-15 [check before trusting a bill]. Unknown models are priced
 # at the dearest row, so an estimate never comes out low.
-PRICES = {"gpt-6.1-sol": (2.00, 0.10, 10.00), "gpt-6-luna": (0.10, 0.01, 0.50)}
+PRICES = {"gpt-6.1-sol": (2.00, 0.10, 10.00), "gpt-6.1-terra": (1.00, 0.05, 5.00), "gpt-6-luna": (0.10, 0.01, 0.50)}
 DEAREST = (2.00, 0.10, 10.00)
 TIMEOUT_S = 180
+# The "flex" lane (`service_tier`): the same model at half price, for work
+# that can wait (OpenAI's price list, 2026-12-07). An answer may take many
+# minutes, and a request may be turned away while it's busy (429, not
+# charged), so a run on it waits longer and asks again.
+FLEX = 0.5
+FLEX_TIMEOUT_S = 900
 
 
 class OAIError(Exception):
@@ -91,9 +97,15 @@ def model() -> str:
     return _env("OPENAI_MODEL") or MODEL
 
 
-def cost(usage: dict, name: str | None = None) -> float:
+def prices(name: str | None = None, tier: str | None = None) -> tuple[float, float, float]:
+    """USD per 1M tokens (input, cached input, output) on that lane."""
+    p = PRICES.get(name or model(), DEAREST)
+    return tuple(x * FLEX for x in p) if tier == "flex" else p
+
+
+def cost(usage: dict, name: str | None = None, tier: str | None = None) -> float:
     """Dollars for one call's `usage` (chat completions shape)."""
-    p_in, p_cached, p_out = PRICES.get(name or model(), DEAREST)
+    p_in, p_cached, p_out = prices(name, tier)
     prompt = int(usage.get("prompt_tokens") or 0)
     cached = int((usage.get("prompt_tokens_details") or {}).get("cached_tokens") or 0)
     out = int(usage.get("completion_tokens") or 0)
@@ -111,11 +123,13 @@ def image_b64(b64: str, detail: str = "low") -> dict:
 
 
 def ask_json(system: str, content: list[dict], schema: dict, name: str, max_tokens: int = 12000,
-             post=None, history: list[dict] | None = None) -> tuple[dict, dict]:
+             post=None, history: list[dict] | None = None, tier: str | None = None) -> tuple[dict, dict]:
     """One request whose answer must match `schema`. -> (answer, usage with
-    `cost` and `model` added). `history`: earlier {role, content} messages,
-    oldest first, between the system prompt and this one. `post(url, body,
-    headers) -> dict` stands in for the network in tests."""
+    `cost`, `model` and `tier` added). `history`: earlier {role, content}
+    messages, oldest first, between the system prompt and this one. `tier`
+    "flex" asks for the half-price lane; the cost follows the lane the
+    reply says it was served on. `post(url, body, headers) -> dict` stands
+    in for the network in tests."""
     key = _env("OPENAI_API_KEY")
     if not key:
         raise OAIError("no OpenAI key in web/.env")
@@ -123,11 +137,14 @@ def ask_json(system: str, content: list[dict], schema: dict, name: str, max_toke
             "messages": [{"role": "system", "content": system}, *(history or []),
                          {"role": "user", "content": content}],
             "response_format": {"type": "json_schema", "json_schema": {"name": name, "strict": True, "schema": schema}}}
+    if tier:
+        body["service_tier"] = tier
     headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
     resp = (post or _post)(URL, body, headers)
     usage = dict(resp.get("usage") or {})
     usage["model"] = resp.get("model") or body["model"]
-    usage["cost"] = round(cost(usage, body["model"]), 4)
+    usage["tier"] = str(resp.get("service_tier") or tier or "default")
+    usage["cost"] = round(cost(usage, body["model"], usage["tier"]), 4)
     choice = (resp.get("choices") or [{}])[0]
     msg = choice.get("message") or {}
     if msg.get("refusal"):
@@ -143,7 +160,7 @@ def ask_json(system: str, content: list[dict], schema: dict, name: str, max_toke
 def _post(url: str, body: dict, headers: dict) -> dict:
     req = urllib.request.Request(url, data=json.dumps(body).encode(), headers=headers, method="POST")
     try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT_S) as r:
+        with urllib.request.urlopen(req, timeout=FLEX_TIMEOUT_S if body.get("service_tier") == "flex" else TIMEOUT_S) as r:
             return json.loads(r.read())
     except urllib.error.HTTPError as e:
         try:

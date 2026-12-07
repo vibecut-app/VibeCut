@@ -16,7 +16,10 @@ keeps only what it says twice, stays under its cap and feeds the network.
 5. the network: the lessons become pairs of the stretches the teacher saw,
    and `compare` runs the round with and without them;
 6. the price is read from what questions really cost; the command line
-   sends nothing without a key and a yes.
+   sends nothing without a key and a yes;
+7. the half-price lane (--flex): asked for on every question, priced at
+   half by the lane the reply names, a busy model waited out longer and
+   for free, the pilot's real cost halved in the price.
 
 No network: the model is stood in for and the "download" is a video made
 here with ffmpeg.
@@ -429,8 +432,127 @@ def limits() -> None:
             e = x
         check("an empty budget: nothing charged, no waiting (the run stops)", e is not None and e.wait is None
               and e.usage == {"cost": 0.0} and "out of budget" in str(e))
+        urllib.request.urlopen = refusal(429, {"error": {"message": "Resource unavailable, please try again later.",
+                                                         "type": "resource_unavailable"}})
+        try:
+            oai._post(oai.URL, {"service_tier": "flex"}, {})
+            e = None
+        except oai.OAIError as x:
+            e = x
+        check("the half-price lane busy: nothing charged, wait and ask again", e is not None and e.wait == 20.0
+              and e.usage == {"cost": 0.0})
     finally:
         urllib.request.urlopen = keep
+
+
+def flex() -> None:
+    print("the half-price lane")
+    import urllib.request
+    os.environ["OPENAI_API_KEY"] = "sk-test-not-a-key"
+    try:
+        seen: list = []
+
+        def served(lane):
+            def post(url, body, headers):
+                seen.append(body)
+                r = _stand_in(prompt=9000, out=1200)(url, body, headers)
+                if lane:
+                    r["service_tier"] = lane
+                return r
+            return post
+        schema = {"type": "object", "additionalProperties": False, "required": ["better"],
+                  "properties": {"better": {"type": "string"}}}
+        _, full = oai.ask_json("s", [{"type": "text", "text": "q"}], schema, "x", post=served(None))
+        _, half = oai.ask_json("s", [{"type": "text", "text": "q"}], schema, "x", post=served("flex"), tier="flex")
+        _, fell = oai.ask_json("s", [{"type": "text", "text": "q"}], schema, "x", post=served("default"), tier="flex")
+        check("the lane is asked for only when wanted", "service_tier" not in seen[0] and seen[1]["service_tier"] == "flex")
+        check("an answer on the half-price lane costs half", abs(half["cost"] - full["cost"] / 2) < 1e-4
+              and half["tier"] == "flex" and full["tier"] == "default", f"${full['cost']:.4f} -> ${half['cost']:.4f}")
+        check("an answer served on the usual lane is counted at the usual price", fell["cost"] == full["cost"])
+    finally:
+        os.environ.pop("OPENAI_API_KEY", None)
+
+    waits: list = []
+    keep = urllib.request.urlopen
+
+    class Done(Exception):
+        pass
+
+    def opener(req, timeout=None):
+        waits.append(timeout)
+        raise Done
+    urllib.request.urlopen = opener
+    try:
+        for body in ({"service_tier": "flex"}, {}):
+            try:
+                oai._post(oai.URL, body, {})
+            except Done:
+                pass
+    finally:
+        urllib.request.urlopen = keep
+    check("a slow answer on that lane is waited for longer", waits == [oai.FLEX_TIMEOUT_S, oai.TIMEOUT_S], str(waits))
+
+    check("the most a question can cost is halved too", abs(T.worst(32, 32, tier="flex") - T.worst(32, 32) / 2) < 1e-9)
+    busy = oai.OAIError("OpenAI says the key is out of budget or rate-limited: Resource unavailable", {"cost": 0.0}, wait=5.0)
+    state = {"n": 0}
+    sent_bodies: list = []
+
+    def post(url, body, headers):
+        state["n"] += 1
+        sent_bodies.append(body)
+        if state["n"] <= T.RETRIES + 2:       # busier than the usual lane's patience
+            raise busy
+        r = _stand_in("A")(url, body, headers)
+        r["service_tier"] = "flex"
+        return r
+    tmp = Path(tempfile.mkdtemp())
+    ids = sorted(DESCS)[:2]
+    win = {v: T.window(DESCS[v]) for v in ids}
+    st = {v: _jpegs(len(win[v]["shots"]), tmp / v, k) for k, v in enumerate(ids)}
+    q = {"pair": P.pair_id(*ids), "group": "long", "kind": "across", "ids": ids, "expect": None, "asks": [tuple(ids)]}
+    keep_w = (T.WAIT_MIN, T.WAIT_MAX)
+    T.WAIT_MIN = T.WAIT_MAX = 0.001
+    os.environ["OPENAI_API_KEY"] = "sk-test-not-a-key"
+    try:
+        run = T.Run(5.0, post=post, log=LOG, answers=tmp / "a.jsonl", ledger=tmp / "l.jsonl", tier="flex")
+        rec = P.one(run, q, ids[0], ids[1], win, st)
+        plain = T.Run(5.0, post=post, log=LOG, answers=tmp / "b.jsonl", ledger=tmp / "lb.jsonl")
+    finally:
+        T.WAIT_MIN, T.WAIT_MAX = keep_w
+        os.environ.pop("OPENAI_API_KEY", None)
+    check("a busy model is asked again past the usual patience, nothing charged for it",
+          rec is not None and state["n"] == T.RETRIES + 3 and run.fails == 0 and plain.retries == T.RETRIES
+          and run.retries == T.FLEX_RETRIES > T.RETRIES, f"{state['n']} sent")
+    check("every try asks for the lane", all(b.get("service_tier") == "flex" for b in sent_bodies))
+    check("the answer keeps the lane it was served on, and what it cost there",
+          rec and rec["tier"] == "flex" and abs(T.spent_so_far(tmp / "l.jsonl") - rec["cost"]) < 1e-9
+          and abs(rec["cost"] - 0.030 / 2) < 1e-6, f"${(rec or {}).get('cost')}")
+
+    (tmp / "pilot.jsonl").write_text("\n".join(json.dumps({"pair": f"p{k}", "cost": 0.017}) for k in range(45)) + "\n")
+    qs = P.plan(DESCS, ROWS, 500, 0, done={})
+    about, each, how = P.price(qs, DESCS, paths=(tmp / "pilot.jsonl",), tier="flex")
+    check("priced from the pilot's real cost, halved: 500 pairs about $8.50",
+          abs(each - 0.0085) < 1e-9 and abs(about - 8.5) < 1e-6 and "at half price" in how, f"${about:.2f}, {how}")
+    (tmp / "mixed.jsonl").write_text("\n".join(json.dumps({"pair": f"p{k}", "cost": 0.0085, "tier": "flex"})
+                                               for k in range(20)) + "\n")
+    per, k = P.measured((tmp / "mixed.jsonl",))
+    check("an answer from the half-price lane counts at full price on the usual one", k == 20 and abs(per - 0.017) < 1e-9)
+
+    keep = (oai.ENV_FILE, os.environ.pop("OPENAI_API_KEY", None), P.ANSWERS, P.LEDGER, sys.stdin)
+    P.ANSWERS, P.LEDGER = tmp / "a2.jsonl", tmp / "l2.jsonl"
+    sys.stdin = io.StringIO("yes\n")
+    try:
+        (tmp / ".env").write_text("OPENAI_API_KEY=sk-test-not-a-key\n")
+        out = io.StringIO()
+        with redirect_stdout(out):
+            code = T.main(["pairs", "--flex", "--cap", "13", "--env", str(tmp / ".env")])
+        check("the command line says the lane and the cap, and sends nothing without a yes",
+              code == 1 and "slower half-price lane" in out.getvalue() and "Stops by itself at $13.00" in out.getvalue()
+              and not P.LEDGER.exists(), out.getvalue().splitlines()[0][:160])
+    finally:
+        oai.ENV_FILE, key, P.ANSWERS, P.LEDGER, sys.stdin = keep
+        if key:
+            os.environ["OPENAI_API_KEY"] = key
 
 
 def main() -> int:
@@ -441,6 +563,7 @@ def main() -> int:
     whole()
     network()
     cost_and_command()
+    flex()
     print()
     if failures:
         print(f"{len(failures)} FAILED: " + "; ".join(failures))

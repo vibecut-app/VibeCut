@@ -128,8 +128,9 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   (`taste/teacher_pairs.py`) asks about two real vlogs instead, each pair
   both ways; only a pick made both times, sure both times, becomes a
   lesson (net task `teacher`; `python -m taste.net compare teacher` says
-  whether it helps). It waits for her pick: 500 pairs ~$17 (cap $25) or
-  1,000 ~$34 (cap $45). `tests/test_taste_teacher.py`,
+  whether it helps). Her pick (2026-12-07, "Half price"): 500 pairs on
+  OpenAI's slower half-price lane (`--flex`), ~$8.50, cap $13.
+  `tests/test_taste_teacher.py`,
   `tests/test_taste_teacher_pairs.py`.
 - `web/` — the app (FastAPI + Vite/React). Built at the user's explicit
   request despite the "no web UI" non-goal below; scope is deliberately one
