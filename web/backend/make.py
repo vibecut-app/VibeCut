@@ -556,7 +556,7 @@ def teaser(plan: sel.Plan, fmt: str, fp: dict, talking: set[str] | None = None) 
     glimpses. A short already opens on its hook and the drop; a copied reel
     opens the way the reel does."""
     plan.teaser = []
-    if not is_vlog(fmt, fp) or not plan.hook:
+    if not is_vlog(fmt, fp) or not plan.hook or os.environ.get("VIBECUT_TEASER", "1") == "0":
         return 0
     talking = talking or set()
     later = []

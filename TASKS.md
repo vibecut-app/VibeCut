@@ -113,6 +113,18 @@ date; details live in `DECISIONS.md` / `BENCHMARKS.md`.
    another clip. File check: 8 of 8 on the short and the wide, nothing new
    on either clean file. Tests in test_shipcheck (a graded night stays
    clean, a painted one is found; a pasted second is found).
+21. 2026-12-07 (cycle 9) Baselines (`bench.e2e --baseline even|song`,
+   `bench/results/baselines.json`). Make beats another song at a random
+   point (short -0.72 vs -0.55 is a tie; wide 3.04 vs 2.67) but **loses to
+   its own shots cut even and in filming order** on both judges: short
+   0.36 vs -0.72 (critic), wide 6.53 vs 3.04 (critic) and 5.34 vs 5.01
+   (network). The wide gap is two readings: lengths that jump between
+   neighbours (rhythm_alternation 0.69 vs 0.55) and shots that don't follow
+   on (continuity 0.21 vs 0.34). Teaser off: 2.64, not the cause
+   (`VIBECUT_TEASER=0`, new). Beat sheet off (`VIBECUT_BEATS=0`, the scene
+   grammar): **7.74, above 46% of pros, network 6.9**, ahead of both. The
+   beat sheet won on her 115-clip shoot (-9.1 vs -12.1, 2026-11-10), so
+   the default stays until more shoots decide (DECISIONS).
 
 ## Next, in order
 1. **Taste network on her Mac**: the eye (SigLIP 2), the search collector
@@ -130,6 +142,13 @@ date; details live in `DECISIONS.md` / `BENCHMARKS.md`.
    pauses, multiple speakers, dialogue + music, poor footage, corrupt
    asset, repeated clips) with legally usable footage; baselines
    (fixed-length cuts, random music) for comparison.
+0. **Beat sheet or scene grammar?** Cycle 9: on the London shoot the
+   scene grammar beats the beat sheet (7.74 vs 3.04) and a plain even cut
+   (6.53); on her 115-clip shoot the beat sheet won. Run
+   `design/eval/beats_eval.py` and the baselines on more shoots (her Mac),
+   then pick, or make the beat sheet keep shots following on (its
+   wide -> close reorder and held payoffs cost continuity and smooth
+   lengths).
 5. **The critic doesn't reliably see broken files** (cycle 8): on the
    short none of 8 damaged copies scored lower; on the wide only the 4
    picture damages did. Either teach it on damaged files

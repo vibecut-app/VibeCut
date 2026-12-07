@@ -65,3 +65,8 @@
     wrong seconds of the same clip is not caught. Two Live Photos of one
     view taken a moment apart on a tripod could read as a repeat
     (`REPEAT_RMS` 2.0 is a prior).
+22. **Make doesn't beat a plain cut on the London shoot** (cycle 9): Make's
+    own shots cut even and in filming order score higher on both judges
+    (short 0.36 vs -0.72, wide 6.53 vs 3.04). On the wide the beat sheet's
+    reorder is the cost; the short's gap (1.1 points on a pros' range of
+    24) rests on single readings (one held shot, the opening hold).

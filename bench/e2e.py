@@ -130,8 +130,69 @@ def on_beat(cuts: list[float], grid: dict | None, in_s: float) -> dict:
             "half_beat_within_40ms": round(float(np.mean([x <= 0.04 for x in h])), 3)}
 
 
+BASELINES = ("even", "song")
+BASE_SEED = 7
+
+
+def baseline_board(backend, kind: str) -> tuple[dict | None, str]:
+    """Make's board turned into a plain baseline, for Make to beat.
+    even: Make's own shots, every one the same length, in the order they were
+    filmed, one part, no words (what a person with a timeline and no
+    craft would do). song: Make's cut exactly, under another song from
+    the same pool, at a random point. Seeded, so a rerun is the same."""
+    import copy
+    import random
+    from web.backend import timeline
+    b = copy.deepcopy(backend.SESSION.board)
+    rng = random.Random(BASE_SEED)
+    if kind == "even":
+        items = [it for it in timeline.layout(b) if it["kind"] == "shot"]
+        total = max(it["seq_end"] for it in items)
+        each = total / len(items)
+        entries = [e for beat in b["beats"] for e in beat["shots"] if not e.get("teaser")]
+
+        def when(e):
+            cid = str(e["id"]).split(":")[0]
+            rec = backend.CLIPS.get(cid) or {}
+            return (str(rec.get("capture_time") or ""), cid, float(e.get("start") or 0))
+        entries.sort(key=when)
+        each = total / len(entries)
+        out = []
+        for e in entries:
+            cid = str(e["id"]).split(":")[0]
+            dur = float((backend.CLIPS.get(cid) or {}).get("duration") or 0)
+            mid = (float(e["start"]) + float(e["end"])) / 2
+            a = max(0.0, min(mid - each / 2, dur - each)) if dur else mid - each / 2
+            keep = {k: v for k, v in e.items() if k in ("id", "key", "fill", "aim", "backdrop", "rotate", "mirror")}
+            out.append({**keep, "start": round(a, 3), "end": round(a + min(each, dur or each), 3)})
+        b["beats"] = [{"id": "even", "title": "The day", "detail": "", "shots": out}]
+        b["overlays"] = []
+        b["graphics"] = []
+        for k in ("picture_joins", "joins"):
+            b.pop(k, None)
+        m = b.get("music") or {}
+        m.pop("duck", None)
+        return b, f"{len(out)} shots of {each:.2f} s in filming order"
+    if kind == "song":
+        from web.backend import bed
+        m = b.get("music")
+        if not m:
+            return None, "Make put no music under it"
+        total = max(it["seq_end"] for it in timeline.layout(b) if it["kind"] == "shot")
+        pool, _ = bed.candidates("steady", None)
+        pool = sorted((t for t in pool if t.id != m.get("track") and t.duration >= total + 5), key=lambda t: t.id)
+        if not pool:
+            return None, "no other song long enough"
+        t = rng.choice(pool)
+        m["track"] = t.id
+        m["in"] = round(rng.uniform(0, t.duration - total - 2), 2)
+        m.pop("grid", None)
+        return b, f"{t.title} from {m['in']:.1f} s"
+    return None, f"unknown baseline {kind}"
+
+
 def run(clips: list[str], fmt: str, look: str, name: str, out: Path, music: bool = True, ui: bool = False,
-        plan_only: bool = False) -> dict:
+        plan_only: bool = False, baseline: str | None = None) -> dict:
     os.environ.setdefault("VIBECUT_CACHE", tempfile.mkdtemp(prefix="vibecut-bench-"))
     os.environ.setdefault("VIBECUT_EXPORTS", str(out / "files"))
     from fastapi.testclient import TestClient
@@ -163,6 +224,18 @@ def run(clips: list[str], fmt: str, look: str, name: str, out: Path, music: bool
         if mk.get("stage") != "done":
             row["stage"] = "make failed"
             return row
+        if baseline:
+            # the same footage edited plainly, for Make to beat (cycle 9)
+            snap, why = baseline_board(backend, baseline)
+            if snap is None:
+                row["stage"] = f"baseline failed: {why}"
+                return row
+            r_ = c.post("/api/ops", json={"ops": [{"op": "choose_option", "option": "manual", "snapshot": snap}],
+                                          "label": f"baseline {baseline}"})
+            if r_.status_code != 200 or backend.SESSION.board is None:
+                row["stage"] = f"baseline failed: {r_.text[:200]}"
+                return row
+            row["baseline"] = {"kind": baseline, "why": why}
         b = backend.SESSION.board
         items = [it for it in timeline.layout(b) if it["kind"] == "shot"]
         row["timeline_s"] = round(max((it["seq_end"] for it in items), default=0.0), 3)
@@ -366,13 +439,15 @@ def main() -> int:
     ap.add_argument("--no-music", action="store_true")
     ap.add_argument("--ui", action="store_true", help="export through the app in a browser (captions drawn)")
     ap.add_argument("--plan-only", action="store_true", help="stop after Make: the edit and its joins, no export")
+    ap.add_argument("--baseline", choices=BASELINES, help="replace Make's edit with a plain one (even cuts / another song)")
     a = ap.parse_args()
     d = Path(a.clips)
     clips = sorted(str(p) for p in d.iterdir() if p.suffix.lower() in (".mov", ".mp4", ".m4v")) if d.is_dir() else \
         [x.strip() for x in d.read_text().splitlines() if x.strip()]
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
-    row = run(clips, a.format, a.look, a.name, out, music=not a.no_music, ui=a.ui, plan_only=a.plan_only)
+    row = run(clips, a.format, a.look, a.name, out, music=not a.no_music, ui=a.ui, plan_only=a.plan_only,
+              baseline=a.baseline)
     (out / f"{a.name}.json").write_text(json.dumps(row, indent=1, default=str))
     print(json.dumps({k: row.get(k) for k in ("name", "stage", "timeline_s", "shots", "music", "music_heard", "cuts_on_beat",
                                               "scene_changes_on_beat", "length_error_s", "hard_fails", "total_s")}, indent=1, default=str))

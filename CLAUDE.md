@@ -1390,7 +1390,11 @@ a feature works without a test or a benchmark run behind it.
   `lift` more of the time and opens the video (a step of it, never its setup
   or payoff). A thin shoot's stops join into one chapter (`MIN_STORY`), so
   `tests/test_scene_lock.py` walks the lock through on the scene grammar.
-  `VIBECUT_BEATS=0` = the scene grammar above. `tests/test_beats.py`;
+  `VIBECUT_BEATS=0` = the scene grammar above (on the London benchmark,
+  cycle 9, the scene grammar scored 7.74 against the beat sheet's 3.04 and a
+  plain even cut's 6.53: the reorder costs shots following on and smooth
+  lengths; kept as the default on her bigger shoot's result until more
+  shoots decide). `VIBECUT_TEASER=0` = no teaser. `tests/test_beats.py`;
   `design/eval/beats_eval.py [--modes …]` scores it on a real shoot with the
   taste model. On her 115-clip shoot (2026-11-10, AI off): -9.1, against
   -10.2 with the setup and payoff free to move and -12.1 for the scene

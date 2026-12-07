@@ -77,3 +77,9 @@ Architecture decisions with their reason. Product decisions are in
   reads style: pace, order, joins), so a benchmark "pass" needs the file
   check clean; the critic's number only ranks edits that are whole. Teaching
   the critic damaged files is open (TASKS).
+- **2026-12-07 The beat sheet stays the default for now**, although on the
+  London benchmark the scene grammar (`VIBECUT_BEATS=0`) scored 7.74 against
+  3.04, and a plain even cut 6.53 (cycle 9). The beat sheet was chosen on
+  her 115-clip shoot, where it scored -9.1 against -12.1; one 31-clip
+  shoot of Live Photos doesn't overturn that. Decide on more shoots
+  (TASKS next 0).

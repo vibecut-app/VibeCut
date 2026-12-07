@@ -117,7 +117,14 @@ damages reported on both, the clean files no new notes. Critic: short
 clean -0.72, no damage lower; wide clean 3.04, black -0.13, repeat 1.05,
 stuck 1.12, late cuts 1.89, the four sound damages 3.04 (unchanged).
 
-Not yet measured: baselines, the other case
+Cycle 9 (2026-12-07): baselines, same export path (no captions), critic /
+network: short Make -0.72 / -2.45, even cut 0.36 / -1.13, other song
+-0.55 / -1.95; wide Make 3.04 / 5.01, even cut 6.53 / 5.34, other song
+2.67 / 4.38, Make without the teaser 2.64 / 5.54 (music heard 78%: a
+hard fail), Make with the scene grammar (`VIBECUT_BEATS=0`) 7.74 / 6.9.
+No hard fails otherwise; all at -14 LUFS. `bench/results/baselines.json`.
+
+Not yet measured: other baselines (random cuts), the other case
 types of the protocol's section 13.
 
 ## Test suite (scripts, `python tests/test_x.py`)
