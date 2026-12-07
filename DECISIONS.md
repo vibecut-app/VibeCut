@@ -98,3 +98,8 @@ Architecture decisions with their reason. Product decisions are in
   editor pass stays off although it now raises the file: at its budget it
   barely tries anything, and with time it adds 1.5-2 minutes to a Make.
   Make it fast first (TASKS next 0).
+- **2026-12-07 (cycle 20) The editor pass is on by default, with 15 s.** At
+  15 s it raised the London file on both judges in both grammars and added
+  6-17 s to a Make; at 6 s it barely tried. One shoot is thin evidence, but
+  the pass only keeps a change the file's own reader scores higher, it is
+  one undoable turn, and `VIBECUT_AGENT=0` turns it off.

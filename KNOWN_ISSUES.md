@@ -123,3 +123,9 @@
     -0.91; before, plan +1.97). Left: one jump cut the plan misses, the
     words and music the file's reader can't see here, and the read is
     slower (about 1.3 s an edit), which starves the editor pass's 6 s.
+    **Cycle 20**: the read is quick again (the swipe and dissolve finders
+    remember each window's verdict by its pixels, `style._SEEN`: a copy of
+    the edit changed in one shot reads in about 0.36 s, exactly as read
+    fresh), and the editor pass is on by default with a 15 s budget: on
+    London it raises the file on both judges. Left: one shoot only; the
+    words and music the file reader can't see here.

@@ -160,13 +160,17 @@ date; details live in `DECISIONS.md` / `BENCHMARKS.md`.
    it (scene grammar 8.35 -> 9.58, beat sheet 3.28 -> 4.90), and the editor
    pass, given time, now raises the file on both judges (scene grammar
    9.58 -> 11.15, beat sheet 4.90 -> 7.76) but takes 76-111 s. Still off.
+29. 2026-12-07 (cycle 20) The file reader remembers each window's verdict
+   by its pixels (`style._SEEN`; exact, `tests/test_reader_memo.py`): a
+   re-read of a changed edit 1.35 -> 0.36 s. The editor pass is on by
+   default again (`BUDGET_S` 15 s): scene grammar 9.58 -> 10.60, beat sheet
+   4.90 -> 6.36, Make +6 / +17 s. test_make and test_story pin it off (they
+   test Make's own turns; test_agent tests the pass).
 
 ## Next, in order
-0. **Make the editor pass fast enough to turn on** (cycle 20): read only
-   what a change touches (redraw and re-read the stretch around it, keep the
-   rest of the reading), so the pass gets its tries in about its 6 s budget;
-   then measure it on vs off again and, if it still raises the file on both
-   judges, turn it on (`VIBECUT_AGENT`).
+0. **The editor pass on more shoots** (cycle 21+): it is on since cycle 20
+   on one shoot's evidence (London). Check it on vs off with
+   `bench.compare` on her Mac shoots, and on a short (only wide measured).
 1. **Taste network on her Mac**: the eye (SigLIP 2), the search collector
    and "ordinary" vlogs need YouTube and Hugging Face, which this sandbox
    can't reach. One run there (`caffeinate -i .venv/bin/python -m

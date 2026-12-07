@@ -30,8 +30,8 @@ Free: no model is called and nothing leaves the computer. The result is one
 turn of its own after Make ("Editor pass"), undone on its own; each kept
 move, the score before and after it and what the model says it gained are
 kept for Watch it edit (show.py), which plays them on the editing page as
-tools being used. Off by default (cycle 17, see `enabled`); `VIBECUT_AGENT=1`
-turns it on. Every number is a prior.
+tools being used. On by default again since cycle 20 (see `enabled`);
+`VIBECUT_AGENT=0` turns it off. Every number is a prior.
 """
 from __future__ import annotations
 
@@ -47,7 +47,7 @@ from . import board as bd, overlays as ov, timeline
 TEXT = "Editor pass"     # the turn's text
 ROUNDS = 5               # at most this many changes kept [prior]
 MIN_GAIN = 0.05          # as tastepick.MIN_GAIN: a hair's breadth on the model's scale is noise [prior]
-BUDGET_S = 6.0           # the whole pass stops trying past this, keeping what it has [prior]
+BUDGET_S = 15.0          # the whole pass stops trying past this, keeping what it has [prior]
 MAX_TRIES = 36           # changes tried a round at most, cheapest kinds first [prior]
 MIN_KEEP = {"short": 0.5, "tall": 1.2, "wide": 1.2}     # no shot left shorter [prior]
 LONG = 1.3               # a shot held this many times the edit's median is a trim candidate [prior]
@@ -66,10 +66,12 @@ TOOL_OF = {"trim_out": "trim", "trim_in": "trim", "extend": "trim", "middle": "s
 
 
 def enabled() -> bool:
-    # off by default since cycle 17: on the London benchmark the pass's changes read
-    # better on the plan but the rendered file scored lower on both judges (scene
-    # grammar 8.35 -> 4.58, beat sheet 3.14 -> -0.35). VIBECUT_AGENT=1 turns it on.
-    return os.environ.get("VIBECUT_AGENT", "0") == "1"
+    # off from cycle 17 to 19: the pass's changes read better on the plan while the
+    # rendered file scored lower. Cycles 18-19 read the plan as the file's reader
+    # does, cycle 20 made that read quick enough (style._SEEN); on the London
+    # benchmark, at 15 s, the file then scored higher on both judges (scene grammar
+    # 9.58 -> 10.60, beat sheet 4.90 -> 6.36). VIBECUT_AGENT=0 turns it off.
+    return os.environ.get("VIBECUT_AGENT", "1") != "0"
 
 
 def _talking(e: dict, clips: dict) -> bool:

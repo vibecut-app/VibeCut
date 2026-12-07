@@ -22,6 +22,7 @@ from pathlib import Path
 os.environ.setdefault("VIBECUT_CACHE", tempfile.mkdtemp(prefix="vibecut-make-"))
 os.environ.setdefault("VIBECUT_EXPORTS", os.path.join(os.environ["VIBECUT_CACHE"], "out"))
 os.environ.setdefault("VIBECUT_BED", "0")
+os.environ["VIBECUT_AGENT"] = "0"   # Make's own turns; the editor pass (on by default since cycle 20) has test_agent
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 failures: list[str] = []

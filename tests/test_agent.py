@@ -14,7 +14,7 @@ Synthetic shoot and tiny taste model as tests/test_tastepick.py. Then:
    opinion changes nothing;
 3. Make with a vlog model and a song runs it as its own stage: the result
    carries the pass, its music dips still sit under the talking after the
-   shots moved; VIBECUT_AGENT=0 (the default) gives Make as before;
+   shots moved; VIBECUT_AGENT=0 gives Make as before (on by default since cycle 20);
 4. Watch it edit plays it: the cut watched back, each change as the tool
    picked up then the result with its score, and the last step is exactly
    the edit that landed.
@@ -154,7 +154,7 @@ def main() -> int:
     check("a model with no opinion changes nothing", not r4["ops"] and not r4["moves"], agent.reply(r4))
 
     print("in Make, with a song")
-    os.environ["VIBECUT_AGENT"] = "1"      # off by default since cycle 17
+    os.environ["VIBECUT_AGENT"] = "1"      # the default since cycle 20; said for the test
     tm.save(model, tm.MODEL_DIR / "long.json")
     check("a trusted vlog model is there", tastepick.enabled("tall"))
     job2 = make_job(clips, "tall")

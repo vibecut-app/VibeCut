@@ -251,3 +251,20 @@ file on both judges, but reading a plan now takes about 1.3 s, so at its
 6 s budget it tries about four changes; given time it used 76 and 111 s.
 The 120 s rows were run with the budget raised in the process, not by a
 switch.
+
+**Cycle 20 (2026-12-07): the editor pass on by default.** The swipe and
+dissolve finders remember each window's verdict by its pixels, so a re-read
+of an edit changed in one shot takes 0.36 s instead of 1.35 s, with the
+same answer (Make without the pass made the same edits and scores as cycle
+19). Wide, London, cozy:
+
+| run | critic | network | Make |
+| --- | --- | --- | --- |
+| scene grammar, pass off | 9.58 | 8.91 | 86 s |
+| scene grammar, pass 6 s | 9.58 | 8.91 | 89 s |
+| scene grammar, pass 15 s (default) | 10.60 | 9.48 | 93 s |
+| beat sheet, pass off | 4.90 | 6.45 | 67 s |
+| beat sheet, pass 6 s | 5.82 | 7.02 | 70 s |
+| beat sheet, pass 15 s (default) | 6.36 | 7.83 | 84 s |
+
+No hard fails. With 120 s (cycle 19) it went further (11.15 / 7.76).

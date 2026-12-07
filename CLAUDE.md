@@ -867,8 +867,8 @@ a feature works without a test or a benchmark run behind it.
   blade thirds, red delete), shows "Taste check +x" against the first cut,
   and clips fly in from Media as they land (`showFly.ts`). On a vlog already
   at its promised length the length floor leaves few moves (13 tried, 1 kept
-  on a synthetic 24-clip day). **Off by default since 2026-12-07** (protocol
-  cycle 17, `VIBECUT_AGENT=1` on): on the London benchmark its five kept
+  on a synthetic 24-clip day). **Off by default from 2026-12-07** (protocol
+  cycle 17 to 19; on again since cycle 20, below): on the London benchmark its five kept
   changes read better on the plan (-4.5 -> +0.4 by `describe.from_board`)
   but the rendered file scored lower on both judges (scene grammar 8.35 ->
   4.58, network 7.49 -> 4.33; beat sheet 3.14 -> -0.35, 5.02 -> 1.77): the
@@ -897,8 +897,14 @@ a feature works without a test or a benchmark run behind it.
   effect reads as the file reads it. The taste pick chose better on it
   (scene grammar 8.35 -> 9.58, beat sheet 3.28 -> 4.90), and the pass,
   given 120 s, raised the file on both judges (11.15 / 7.76) but used
-  76-111 s; at its 6 s it barely tries (a read is ~1.3 s), so still off
-  until it reads only what a change touches. Priors.
+  76-111 s; at its 6 s it barely tries (a read is ~1.3 s). **Cycle 20, on
+  by default again** (`VIBECUT_AGENT=0` = off, `BUDGET_S` 15): the swipe
+  and dissolve finders remember each window's verdict by its pixels
+  (`style._SEEN`, exact, `tests/test_reader_memo.py`), so a re-read of a
+  copy changed in one shot takes ~0.36 s; at 15 s the London file rose on
+  both judges (scene grammar 9.58 -> 10.60, beat sheet 4.90 -> 6.36) and
+  Make took 6-17 s longer. Re-reading only the changed stretch was tried
+  and dropped (later shots move by a frame). Priors.
   `tests/test_agent.py`, `tests/test_board_reading.py`, `makeShow.test.ts`;
   `/mnt/project-files/editor-agent/*.png` (synthetic clips).
 - **Music that matches a reel's feel** (2026-10-18): `music.brightness`
