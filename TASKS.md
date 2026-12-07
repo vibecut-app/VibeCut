@@ -126,6 +126,13 @@ date; details live in `DECISIONS.md` / `BENCHMARKS.md`.
    beat sheet won on her 115-clip shoot (-9.1 vs -12.1, 2026-11-10), so
    the default stays until more shoots decide (DECISIONS).
 
+22. 2026-12-07 (cycle 10) The beat sheet's order inside a chapter: four
+   orders tried, none near the even cut; the order isn't the gap.
+23. 2026-12-07 (cycle 11) The critic's short pieces are real: one London
+   clip is a montage. Slack to the length or a phrase is now shared across
+   a scene's shots (`vlog._spread`); the montage reader (`inner.py`) is off
+   by default, both judges scored it lower. `bench.e2e` runs one at a time.
+
 ## Next, in order
 1. **Taste network on her Mac**: the eye (SigLIP 2), the search collector
    and "ordinary" vlogs need YouTube and Hugging Face, which this sandbox
@@ -151,6 +158,8 @@ date; details live in `DECISIONS.md` / `BENCHMARKS.md`.
    near the even cut, so on this shoot the order isn't the gap; the
    critic's difference sits in a few shot lengths as its reader splits
    them. A second shoot is what decides, and only her Mac has one.
+   Cycle 11: with slack shared across shots the scene grammar reached
+   8.35 / 7.49 (beat sheet 3.14 / 5.02, even cut 6.04 / 5.63).
 5. **The critic doesn't reliably see broken files** (cycle 8): on the
    short none of 8 damaged copies scored lower; on the wide only the 4
    picture damages did. Either teach it on damaged files

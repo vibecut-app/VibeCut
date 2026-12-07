@@ -137,6 +137,20 @@ read on the reader's own shots, which split some Live Photos into 0.2-0.6 s
 pieces: the gap sits in a few lengths, not in the order.
 `bench/results/beat-order.json`.
 
+Cycle 11 (2026-12-07): the reader's short pieces were not false. One London
+clip (78e8baa9, 14.3 s) is already a montage, 20 hard cuts, and Make's 2.9 s
+window on it carries six of them. Wide, critic / network, every row one run
+at a time (two overlapping runs had written one file and both measured it;
+`bench.e2e` now takes a lock): kept, spare seconds shared across a scene's
+shots (`vlog._spread`, `fill` in rounds) 3.14 / 5.02 (was 3.04 / 5.01);
+windows inside one piece of a montage -2.43 / 1.4 (a 2 s shortfall made a
+scene round up a 9 s phrase, held 7 s on one shot), plus half-phrase rounding
+0.64 / 3.61, ends only moved off slivers under 0.5 s 1.83 / 4.46,
+half-phrase rounding without the montage rule 2.85 / 5.06: none kept. Even
+cut 6.04 / 5.63, scene grammar 8.35 / 7.49 (best yet), short -0.72 / -2.45
+and its even cut 0.36 / -1.13 (both unchanged). No hard fails.
+`bench/results/cycle11.json`.
+
 Not yet measured: other baselines (random cuts), the other case
 types of the protocol's section 13.
 

@@ -37,7 +37,7 @@ import math
 
 import numpy as np
 
-from . import brief, select as sel, storyboard as sb
+from . import brief, inner, select as sel, storyboard as sb
 
 CLOSE_FACE = 0.06        # a face this big is a close shot
 MEDIUM_FACE = 0.015      # a face this big is a medium shot
@@ -289,16 +289,28 @@ def fill(plan: sel.Plan, clips: dict, target: float, talking: set[str] | None = 
         return 0.0
     added = 0.0
     seq = [p for sess in plan.sessions for p in sess if not _talks(p, talking)]
-    for p in sorted(seq, key=lambda p: float(getattr(p.shot, "activity", 0.0) or 0.0)):
-        room = min(FILL_MAX_S, float(p.shot.end - p.shot.start)) - p.duration
-        if room <= 0.05:
-            continue
-        give = min(room, short - added)
-        before = p.duration
-        p.start, p.end, p.short = sel.window(clips, p.shot, before + give)
-        added += p.duration - before
-        if added >= short - 0.05:
+    seq.sort(key=lambda p: float(getattr(p.shot, "activity", 0.0) or 0.0))
+    # shared in even rounds, the stillest first within a round: poured into the
+    # stillest shot up to FILL_MAX_S, one still shot sat at 5-7 s among 1-3 s ones
+    # (London benchmark, cycle 11), which the taste model reads as a stall
+    stuck: set[int] = set()
+    for _ in range(len(seq) + 1):
+        open_ = [p for p in seq if id(p) not in stuck]
+        if not open_ or added >= short - 0.05:
             break
+        each = (short - added) / len(open_)
+        for p in open_:
+            room = min(FILL_MAX_S, float(p.shot.end - p.shot.start)) - p.duration
+            if room <= 0.05:
+                stuck.add(id(p))
+                continue
+            before = p.duration
+            p.start, p.end, p.short = sel.window(clips, p.shot, before + min(room, each))
+            if p.duration - before <= 0.01:
+                stuck.add(id(p))
+            added += p.duration - before
+            if added >= short - 0.05:
+                break
     return round(added, 3)
 
 
@@ -426,6 +438,42 @@ PHRASE_BEATS = 16        # four bars: where a track's phrases turn [prior]
 HALF_PHRASE = 8          # a scene shorter than a phrase lands on two bars
 
 
+def _room(p: sel.Pick, clips: dict, grow: bool) -> float:
+    """How far a shot's end can move: out to the end of what was filmed (of
+    the piece it ends in, when the clip holds cuts of its own: inner.py, so
+    no sliver of the next piece comes in), in to the shortest hold."""
+    if not grow:
+        return max(0.0, p.end - p.start - MIN_HOLD_S)
+    end = p.shot.end
+    if inner.enabled():
+        for a, b in inner.pieces(clips.get(p.shot.clip_id) or {}, p.shot.start, p.shot.end):
+            if a < p.end - 1e-3 <= b:
+                end = min(end, b)
+                break
+    return max(0.0, end - p.end)
+
+
+def _spread(sess: list[sel.Pick], left: float, clips: dict, talking: set[str] | None) -> float:
+    """Slack to a phrase, shared by the scene's shots in even steps (each as
+    far as its footage goes) rather than poured onto one: on the London
+    benchmark (cycle 11) a whole bar landed on a single shot, held 7 s between
+    shots of 1-3 s, which reads as a stall. Talk keeps its sentence. Returns
+    what couldn't be placed."""
+    grow = left > 0
+    for _ in range(len(sess) + 1):
+        if abs(left) < 1e-3:
+            break
+        open_ = [p for p in sess if not _talks(p, talking) and _room(p, clips, grow) > 1e-3]
+        if not open_:
+            break
+        each = abs(left) / len(open_)
+        for p in reversed(open_):
+            give = min(each, _room(p, clips, grow), abs(left))
+            p.end = round(p.end + (give if grow else -give), 3)
+            left -= give if grow else -give
+    return left
+
+
 def phrase(plan: sel.Plan, clips: dict, period: float, fp: dict | None = None,
            talking: set[str] | None = None) -> dict:
     """The hook ends on a whole beat (so the drop lands), and every scene
@@ -470,17 +518,7 @@ def phrase(plan: sel.Plan, clips: dict, period: float, fp: dict | None = None,
             want = float(np.clip(p.duration * factor, MIN_HOLD_S, MAX_HOLD_S))
             p.start, p.end, p.short = sel.window(clips, p.shot, want)
         left = want_total - sum(p.duration for p in sess)
-        # the closing shot takes up the slack where it has footage (it rests on the detail)
-        for p in reversed(sess):
-            if abs(left) < 1e-3:
-                break
-            if _talks(p, talking):
-                continue
-            room = (p.shot.end - p.end) if left > 0 else (p.end - p.start - MIN_HOLD_S)
-            give = min(left, room) if left > 0 else max(left, -room)
-            if give > 1e-3 or give < -1e-3:
-                p.end = round(p.end + give, 3)
-                left -= give
+        left = _spread(sess, left, clips, talking)
         if left > 0.05:
             # the footage couldn't stretch to the phrase (short clips): the scene
             # ends on the whole beat before instead, taken off the closing shots,
@@ -488,15 +526,7 @@ def phrase(plan: sel.Plan, clips: dict, period: float, fp: dict | None = None,
             # on 2-3 s Live Photos, scene changes sat up to 290 ms off the beat)
             have = sum(p.duration for p in sess)
             cut = have - max(1, math.floor(have / period + 1e-6)) * period
-            for p in reversed(sess):
-                if cut < 1e-3:
-                    break
-                if _talks(p, talking):
-                    continue
-                give = min(cut, max(0.0, p.end - p.start - MIN_HOLD_S))
-                if give > 1e-3:
-                    p.end = round(p.end - give, 3)
-                    cut -= give
+            _spread(sess, -cut, clips, talking)     # shared, not all off the last shot
         if abs(sum(p.duration for p in sess) - want_total) < 0.05:
             report["on_phrase"] += 1
         short -= sum(p.duration for p in sess) - total

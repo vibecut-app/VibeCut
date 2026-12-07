@@ -447,6 +447,17 @@ def main() -> int:
     ap.add_argument("--plan-only", action="store_true", help="stop after Make: the edit and its joins, no export")
     ap.add_argument("--baseline", choices=BASELINES, help="replace Make's edit with a plain one (even cuts / another song)")
     a = ap.parse_args()
+    # one run at a time per exports folder: exports are named by the minute, so two runs
+    # finishing together wrote one file and both rows measured it (cycle 11)
+    import fcntl
+    lock_dir = Path(os.environ.get("VIBECUT_EXPORTS") or ROOT / "bench" / "results")
+    lock_dir.mkdir(parents=True, exist_ok=True)
+    lock = open(lock_dir / ".bench.lock", "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        print(f"another bench run is using {lock_dir}; wait for it or set VIBECUT_EXPORTS elsewhere")
+        return 2
     d = Path(a.clips)
     clips = sorted(str(p) for p in d.iterdir() if p.suffix.lower() in (".mov", ".mp4", ".m4v")) if d.is_dir() else \
         [x.strip() for x in d.read_text().splitlines() if x.strip()]

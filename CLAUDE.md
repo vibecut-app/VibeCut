@@ -1390,6 +1390,13 @@ a feature works without a test or a benchmark run behind it.
   `lift` more of the time and opens the video (a step of it, never its setup
   or payoff). A thin shoot's stops join into one chapter (`MIN_STORY`), so
   `tests/test_scene_lock.py` walks the lock through on the scene grammar.
+  Spare seconds (to reach the promised length, or a scene's musical
+  phrase) are shared across the shots in even steps, each as far as its
+  footage goes (`vlog._spread`, `vlog.fill`; cycle 11: poured onto one, a
+  still shot sat at 7 s among 1-3 s ones). A clip that is already a montage
+  is read for its own cuts by `inner.py`, off by default (`VIBECUT_INNER=1`:
+  a window's ends move off slivers of its pieces; both judges scored that
+  lower on the one shoot that has such a clip).
   `VIBECUT_BEATS=0` = the scene grammar above (on the London benchmark,
   cycle 9, the scene grammar scored 7.74 against the beat sheet's 3.04 and a
   plain even cut's 6.53: the reorder costs shots following on and smooth

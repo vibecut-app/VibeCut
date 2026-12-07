@@ -70,3 +70,10 @@
     (short 0.36 vs -0.72, wide 6.53 vs 3.04). On the wide the beat sheet's
     reorder is the cost; the short's gap (1.1 points on a pros' range of
     24) rests on single readings (one held shot, the opening hold).
+23. **A clip that is already a montage is cut like one shot** (cycle 11):
+    the index reads about a frame a second, so a clip holding its own cuts
+    (London's 78e8baa9: 20 in 14 s) is one shot to Make, and a window may
+    start or end on a 0.2 s sliver of one of its pieces. `inner.py` reads
+    them (hard cuts at full rate, cached) and `VIBECUT_INNER=1` keeps the
+    window's ends off slivers, but both judges scored the edit lower with
+    it (1.83 vs 3.14), so it is off. Needs a second shoot with such clips.

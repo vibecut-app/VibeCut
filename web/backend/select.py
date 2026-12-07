@@ -41,7 +41,7 @@ import numpy as np
 from taste import cuts as pro_cuts
 from taste import tutorial as taught
 
-from . import storyboard as sb
+from . import inner, storyboard as sb
 
 DUP_SIM = 0.90            # embedding cosine above this, within DUP_MIN, is the same picture
 DUP_MIN = 15.0
@@ -209,7 +209,17 @@ def window(clips: dict[str, dict], s: sb.Shot, want: float) -> tuple[float, floa
     (taste/cuts.py) the exact moment, on the sides where it beat this rule
     on creators it never saw. Once the scorer learnt from editors' screen
     recordings (taste/tutorial.py) is trusted, it picks the part of the
-    clip instead of the rule. `VIBECUT_CUTS=0` keeps the rule's moment."""
+    clip instead of the rule. `VIBECUT_CUTS=0` keeps the rule's moment. A
+    clip that holds cuts of its own (inner.py) may run across them, but its
+    window never starts or ends on a sliver of a piece (inner.no_slivers)."""
+    a, b, short = _window(clips, s, want)
+    if inner.enabled():
+        a, b = inner.no_slivers(clips.get(s.clip_id) or {}, s.start, s.end, a, b)
+        short = short or (b - a) < want - 1e-3
+    return a, b, short
+
+
+def _window(clips: dict[str, dict], s: sb.Shot, want: float) -> tuple[float, float, bool]:
     lo, hi = s.start, s.end
     if hi - lo <= want + 1e-3:
         return lo, hi, True
