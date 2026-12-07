@@ -274,9 +274,13 @@ class Job:
         self.done, self.total = 0, 0   # tracks read so far (online: fetched + analysed)
         self.started = time.time()
         self.result: dict | None = None
+        # set once on_done has run: the pick is decided a moment before its turn is on the
+        # edit, and a reader told "done" in between saw no music (CI, cycle 26/27)
+        self.landed = False
 
     def public(self) -> dict:
-        return {"stage": self.stage, "why": self.why, "source": self.source,
+        stage = self.stage if self.landed else "looking"
+        return {"stage": stage, "why": self.why, "source": self.source,
                 "done": self.done, "total": self.total,
                 "elapsed": round(time.time() - self.started, 1)}
 
@@ -315,7 +319,10 @@ def start(board: dict, cat, pace: str | None, own: list[mu.Track] | None, need_s
         except Exception as e:  # noqa: BLE001 -- the bed is optional; the edit stands without it
             job.stage, job.why = "error", f"Music skipped: {str(e)[:200]}"
         finally:
-            on_done(job)
+            try:
+                on_done(job)
+            finally:
+                job.landed = True
 
     threading.Thread(target=run, daemon=True).start()
     return job

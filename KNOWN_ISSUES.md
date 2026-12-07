@@ -208,3 +208,12 @@
     (`SHIP_TRIES` 4, `SHIP_MARGIN` 0.05 dB): the same edit ships at
     -1.4 dBTP, -14.6 LUFS, scores unchanged (7.57 / 8.09).
     `tests/test_ship_peak_retry.py`.
+
+31. **The music job said "done" before its turn was on the edit** (cycle
+    27, fixed): GitHub's python check failed on 7aefd14 (test_bed: "the bed
+    lands as its own turn", music null) and passed on the next push. The
+    bed job set its stage to done, then the app added its turn; a reader in
+    between saw done with no music, which a loaded CI runner hit. The job
+    now reads "looking" until the turn has landed (`bed.Job.landed`);
+    `tests/test_bed_landed.py` holds the landing open and fails on the old
+    code.
