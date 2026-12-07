@@ -29,6 +29,7 @@ Writes <out>/<name>.json and keeps the rendered file beside it.
 from __future__ import annotations
 
 import argparse
+from hashlib import md5
 import json
 import os
 import re
@@ -166,6 +167,9 @@ def run(clips: list[str], fmt: str, look: str, name: str, out: Path, music: bool
         items = [it for it in timeline.layout(b) if it["kind"] == "shot"]
         row["timeline_s"] = round(max((it["seq_end"] for it in items), default=0.0), 3)
         row["shots"] = len(items)
+        # the edit itself, to tell whether two runs on the same clips made the same video
+        row["edit_sig"] = md5(json.dumps([(it["clip_id"], round(float(it["src_start"]), 2), round(float(it["src_end"]), 2))
+                                          for it in items]).encode()).hexdigest()[:12]
         row["overlays"] = len(b.get("overlays") or [])
         seen: dict = {}
         twice = 0
