@@ -109,3 +109,17 @@
     the file still move apart on any change that touches them; the swipes
     are drawn motion in the file and none in the plan (emulating it didn't
     bring the two closer, so it isn't).
+    **Cycle 19, the shots and joins now agree**: the file still split shots
+    the plan didn't (a jump at 7.67 s, cuts at 8.2 and 9.9 s, a dissolve at
+    25 s): a vertical clip filled into a wide frame shows about a third of
+    its height, zoomed, so its own movement crosses the file reader's cut
+    threshold where the whole clip's doesn't. The plan is now drawn at the
+    file reader's 48x27 as the file shows it (each shot's crop at its aim,
+    or its bars; the blends with their handles, the swipe's slide and smear;
+    dips and fades) and read by the file's own reader (`joins_of`,
+    `_motion`). On the cycle 18 edits: 31 shots against the file's 31 (was
+    27), joins the same but the dissolve (read as two), and the editor
+    pass's effect read the way the file reads it (plan -0.10 against file
+    -0.91; before, plan +1.97). Left: one jump cut the plan misses, the
+    words and music the file's reader can't see here, and the read is
+    slower (about 1.3 s an edit), which starves the editor pass's 6 s.

@@ -498,14 +498,115 @@ def _words_of_board(board: dict, fmt: str) -> list[dict]:
     return out
 
 
-def _fine_track(sp: list[dict], idx: list[int]) -> dict | None:
-    """The plan as the file's reader would see its motion (from_video): every
-    shot's frames laid on the edit's clock from its clip's frame-rate motion
-    (web.backend.inner.reading, taken by `warm` before the plan is read),
-    split at the clip's own cuts, and the frames at every cut left out.
-    None unless every shot's clip has that reading: one shot on the index's
-    one-a-second scale would rank against the rest on another scale (cycle 18:
-    that scale ranked the London plan's shots in no relation to the file's)."""
+FINE_CACHE: dict = {}      # one shot's frames as the file would show them (uint8, 48x27)
+FINE_KEEP = 300            # shots kept (a Make's taste pick and editor pass read the same few again and again)
+
+
+def _as_shown(fr, it: dict, frame_aspect: float):
+    """A clip's kept frames as the file would show them, at the file reader's
+    48x27: the shot's quarter turns, then filled (cropped at its aim, as
+    export._fit cuts it) or fitted with black bars, squeezed to 48x27 as
+    media.load squeezes any file."""
+    from web.backend import aim as aim_mod, inner
+    q = (int(it.get("rotate") or 0) // 90) % 4
+    if q:
+        fr = np.rot90(fr, k=-q, axes=(1, 2))
+    n, H, W, _ = fr.shape
+    sa = W / H
+    if it.get("fill") and abs(sa - frame_aspect) > 0.02:
+        at = it.get("aim") or [0.5, 0.5]
+        if sa > frame_aspect:               # wider than the frame: cut the sides
+            w = max(1, int(round(H * frame_aspect)))
+            x0 = int(np.clip(round(float(at[0]) * W - w / 2), 0, W - w))
+            fr = fr[:, :, x0:x0 + w]
+        else:                               # taller: cut top and bottom, headroom as aim.py keeps it
+            h = max(1, int(round(W / frame_aspect)))
+            y0 = int(np.clip(round(float(at[1]) * H - h * aim_mod.HEAD_AT), 0, H - h))
+            fr = fr[:, y0:y0 + h]
+        return inner.area(fr, 48, 27)
+    if abs(sa - frame_aspect) <= 0.02:
+        return inner.area(fr, 48, 27)
+    # bars: the picture fitted inside the frame, black around it
+    if sa > frame_aspect:
+        ph = max(1, int(round(27 * frame_aspect / sa)))
+        pic, out = inner.area(fr, 48, ph), np.zeros((n, 27, 48, 3), np.float32)
+        y0 = (27 - ph) // 2
+        out[:, y0:y0 + ph] = pic
+    else:
+        pw = max(1, int(round(48 * sa / frame_aspect)))
+        pic, out = inner.area(fr, pw, 27), np.zeros((n, 27, 48, 3), np.float32)
+        x0 = (48 - pw) // 2
+        out[:, :, x0:x0 + pw] = pic
+    return out
+
+
+def _shown(r: dict, it: dict, frame_aspect: float, head: int = 0, tail: int = 0) -> np.ndarray:
+    """One shot's frames on the edit's clock as the file shows them, uint8
+    48x27, with `head` frames before its in point and `tail` past its out
+    point (a blend's handles, export._handles)."""
+    lo, hi = float(it["src_start"]), float(it["src_end"])
+    spd = float(it.get("speed") or 1.0)
+    n = int(it["frames"]) + head + tail
+    key = (it["clip_id"], round(lo, 3), round(hi, 3), round(spd, 3), bool(it.get("reverse")), bool(it.get("freeze")),
+           bool(it.get("fill")), tuple(it.get("aim") or ()), int(it.get("rotate") or 0), n, head,
+           round(frame_aspect, 3))
+    got = FINE_CACHE.get(key)
+    if got is not None:
+        return got
+    fr, fps = r["frames"], float(r["fps"]) or 30.0
+    if not len(fr) or n <= 0:
+        out = np.zeros((max(n, 0), 27, 48, 3), np.uint8)
+    else:
+        off = (np.arange(n) - head) / FPS * spd
+        src = np.full(n, lo) if it.get("freeze") else (hi - off if it.get("reverse") else lo + off)
+        j = np.clip(np.round(src * fps).astype(int), 0, len(fr) - 1)
+        uniq, inv = np.unique(j, return_inverse=True)
+        out = np.clip(np.round(_as_shown(fr[uniq], it, frame_aspect)), 0, 255).astype(np.uint8)[inv]
+    if len(FINE_CACHE) > FINE_KEEP:
+        FINE_CACHE.clear()
+    FINE_CACHE[key] = out
+    return out
+
+
+SMEAR = (0.2, 0.8)       # export.SWIPE_SMEAR: the middle of a swipe is smeared sideways
+
+
+def _blend(A: np.ndarray, B: np.ndarray, kind: str | None) -> np.ndarray:
+    """A blend as export._dissolve_runs renders it (xfade), at 48x27: a
+    swipe slides both pictures left with a sideways smear over its middle,
+    every other blend is read as a dissolve (zoom, blur and light leak move
+    differently, but none is a default join)."""
+    ov = len(A)
+    out = np.empty((ov, *A.shape[1:]), np.float32)
+    W = A.shape[2]
+    for i in range(ov):
+        p = (i + 0.5) / ov
+        a, b = A[i].astype(np.float32), B[i].astype(np.float32)
+        if kind == "swipe":
+            s = int(round(p * W))
+            f = np.concatenate([a[:, s:], b[:, :s]], axis=1)
+            if SMEAR[0] <= p <= SMEAR[1]:
+                f = (f + np.concatenate([f[:, :1], f[:, :-1]], axis=1)) / 2
+            out[i] = f
+        else:
+            out[i] = (1 - p) * a + p * b
+    return out
+
+
+def _fine_track(sp: list[dict], idx: list[int], fx: dict | None = None, fmt: str = "wide",
+                plan: list[dict] | None = None) -> dict | None:
+    """The plan read by the file's own reader: the edit drawn at the file
+    reader's 48x27 (every shot's frames as the file shows them, its crop or
+    its bars, `_as_shown`, from its clip's kept frames, inner.reading taken
+    by `warm` before the plan is read; the blends with their handles, the
+    dips and fades, `plan` = export.plan_transitions), then `joins_of` and
+    `_motion` over it exactly as from_video reads a file. So a shot splits
+    where the file splits it (a montage clip's own cuts, a jump, a cropped
+    whip pan) and a swipe moves the shots either side of it as it does in
+    the file (cycle 19). Returns {track, skip, joins, pieces}; pieces[k] =
+    [(src_a, src_b, t0, dur)] of the reader's shots whose middle falls in
+    sp[k]. None unless every shot's clip has that reading: one shot on the
+    index's one-a-second scale would rank against the rest on another scale."""
     try:
         from web.backend import inner
     except Exception:  # noqa: BLE001 -- without the app, the index's reading
@@ -517,45 +618,69 @@ def _fine_track(sp: list[dict], idx: list[int]) -> dict | None:
         cid = sp[k]["clip_id"]
         if cid not in got:
             got[cid] = inner.held(cid)
-            if got[cid] is None:
+            if got[cid] is None or "frames" not in got[cid]:
                 return None
+    from cutgrammar.media import Media
+    aspect = 16 / 9 if fmt == "wide" else 9 / 16
+    plan = plan or [{} for _ in sp]
     n = max(1, int(round(max(float(sp[k]["seq_end"]) for k in idx) * FPS)))
-    track = np.zeros(n)
-    skip = np.zeros(n, dtype=bool)
-    skip[0] = True
-    pieces: dict = {}
+    E = np.zeros((n, 27, 48, 3), np.float32)
+    drawn = {}
     for k in idx:
-        it = sp[k]
-        r = got[it["clip_id"]]
-        mo, fps = r["motion"], float(r["fps"]) or 30.0
+        it = {**sp[k], **{f: v for f, v in ((fx or {}).get(sp[k].get("key")) or {}).items()
+                          if f in ("fill", "aim", "rotate", "speed", "reverse", "freeze")}}
+        h, t = int(plan[k].get("head") or 0), int(plan[k].get("tail") or 0)
+        fr = _shown(got[it["clip_id"]], it, aspect, h, t)
+        i0, m = int(round(float(it["seq_start"]) * FPS)), int(it["frames"])
+        i1 = min(n, i0 + m)
+        if i1 > i0:
+            E[i0:i1] = fr[h:h + i1 - i0]
+        drawn[k] = (fr, h, t, i0, m, it)
+    for k in idx:
+        fr, h, t, i0, m, it = drawn[k]
+        pk = plan[k]
+        if pk.get("blend") and (k + 1) in drawn:
+            fb, hb, _, ib, _, _ = drawn[k + 1]
+            ov = t + hb
+            w0 = ib - hb
+            A, B = fr[h + m - hb:h + m + t], fb[:ov]
+            if ov > 0 and len(A) == ov and len(B) == ov and 0 <= w0 and w0 + ov <= n:
+                E[w0:w0 + ov] = _blend(A, B, pk["blend"])
+        for side in ("fade_in", "fade_out"):
+            f = pk.get(side)
+            if not f:
+                continue
+            nf, colour = int(f[0]), 255.0 if f[1] == "white" else 0.0
+            for q in range(min(nf, m)):
+                a = q / nf
+                i = i0 + q if side == "fade_in" else i0 + m - 1 - q
+                if 0 <= i < n:
+                    E[i] = a * E[i] + (1 - a) * colour
+    md = Media(path="", fps=float(FPS), duration=n / FPS, width=48, height=27, creation_time=None, location=None,
+               frames=np.clip(np.round(E), 0, 255).astype(np.uint8), audio=np.zeros(0, np.float32))
+    joins, fades = joins_of(md, log=lambda *a, **kw: None)
+    mo, skip = _motion(md, joins, fades)
+    edges = [0.0, *[x["t"] for x in joins], n / FPS]
+    pieces: dict = {k: [] for k in idx}
+    for a, b in zip(edges[:-1], edges[1:]):
+        mid = (a + b) / 2
+        own = [k for k in idx if float(sp[k]["seq_start"]) <= mid < float(sp[k]["seq_end"])]
+        if not own:          # the reader's shot is a gap's black: no shot of the plan's
+            continue
+        k = own[0]
+        it = drawn[k][5]
+        ss, se = float(it["seq_start"]), float(it["seq_end"])
         lo, hi = float(it["src_start"]), float(it["src_end"])
         spd = float(it.get("speed") or 1.0)
-        i0 = int(round(float(it["seq_start"]) * FPS))
-        i1 = min(n, i0 + int(it["frames"]))
-        for i in range(i0, i1):
-            if it.get("freeze"):
-                track[i] = 0.0
-                continue
-            off = (i - i0) / FPS * spd
-            src = hi - off if it.get("reverse") else lo + off
-            track[i] = float(mo[min(len(mo) - 1, max(1, int(round(src * fps))))]) if mo else 0.0
-        skip[max(0, i0 - 1):min(n, i0 + 2)] = True
-        inside = [] if it.get("freeze") else sorted(t for t in r["cuts"] if lo + 0.05 < t < hi - 0.05)
-        if it.get("reverse"):
-            inside = []      # a montage played backwards: rare; read whole
-        edges = [lo, *inside, hi]
-        out = []
-        for a, b in zip(edges, edges[1:]):
-            t0 = float(it["seq_start"]) + (a - lo) / spd
-            out.append((a, b, t0, (b - a) / spd))
-            if a > lo:
-                i = int(round(t0 * FPS))
-                skip[max(0, i - 1):min(n, i + 2)] = True
-        # the last piece ends where the shot does on the edit's frames
-        a, b, t0, _ = out[-1]
-        out[-1] = (a, b, t0, float(it["seq_start"]) + int(it["frames"]) / FPS - t0)
-        pieces[k] = out
-    return {"track": track, "skip": skip, "pieces": pieces}
+        x, y = max(a, ss) - ss, min(b, se) - ss
+        if it.get("freeze"):
+            sa = sb = lo
+        elif it.get("reverse"):
+            sa, sb = max(lo, hi - y * spd), max(lo, hi - x * spd)
+        else:
+            sa, sb = min(hi, lo + x * spd), min(hi, lo + y * spd)
+        pieces[k].append((sa, max(sa, sb), a, b - a))
+    return {"track": mo, "skip": skip, "joins": joins, "pieces": pieces}
 
 
 def from_board(board: dict, clips, cat=None, fmt: str = "short", *, roles: dict | None = None,
@@ -578,7 +703,8 @@ def from_board(board: dict, clips, cat=None, fmt: str = "short", *, roles: dict 
     order = {b["id"]: i for i, b in enumerate(board.get("beats", []))}
     idx = [k for k, it in enumerate(sp) if it["kind"] == "shot"]
 
-    fine = _fine_track(sp, idx)
+    fx = {it.get("key"): it for it in timeline.layout(board) if it.get("kind") == "shot"}
+    fine = _fine_track(sp, idx, fx, fmt, plan)
     shots, joins, seen = [], [], {"motion": 0, "faces": 0, "sound": 0, "labels": 0}
     for j, k in enumerate(idx):
         it = sp[k]
@@ -631,6 +757,15 @@ def from_board(board: dict, clips, cat=None, fmt: str = "short", *, roles: dict 
                 if drawn:
                     joins[-1]["drawn"] = drawn
             shots.append(s)
+    if fine:
+        # the joins as the file's reader names them (a swipe reads as a cut there,
+        # a montage's own cut and a jump as theirs)
+        by = {int(round(x["t"] * FPS)): x for x in fine["joins"]}
+        joins = []
+        for s in shots[1:]:
+            x = by.get(int(round(s["t"] * FPS)), {"kind": "cut", "dur": 0.0})
+            s["same"] = x["kind"] == "jump"
+            joins.append({"t": _r(s["t"]), "kind": x["kind"], "dur": _r(x["dur"])})
 
     mus = board.get("music") or {}
     on = bool(mus.get("track"))

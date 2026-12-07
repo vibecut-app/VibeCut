@@ -154,8 +154,19 @@ date; details live in `DECISIONS.md` / `BENCHMARKS.md`.
    taste pick and the editor pass score motion the viewer sees. The
    benchmark row now carries `critic.board_vs_file` (the plan's reading
    beside the file's). Editor pass re-measured: still a small loss, off.
+28. 2026-12-07 (cycle 19) The plan is drawn as the file shows it (crop at
+   its aim, bars, blends, swipes, fades) and read by the file's own reader,
+   so shot splits and joins match the file. Make's taste pick improved on
+   it (scene grammar 8.35 -> 9.58, beat sheet 3.28 -> 4.90), and the editor
+   pass, given time, now raises the file on both judges (scene grammar
+   9.58 -> 11.15, beat sheet 4.90 -> 7.76) but takes 76-111 s. Still off.
 
 ## Next, in order
+0. **Make the editor pass fast enough to turn on** (cycle 20): read only
+   what a change touches (redraw and re-read the stretch around it, keep the
+   rest of the reading), so the pass gets its tries in about its 6 s budget;
+   then measure it on vs off again and, if it still raises the file on both
+   judges, turn it on (`VIBECUT_AGENT`).
 1. **Taste network on her Mac**: the eye (SigLIP 2), the search collector
    and "ordinary" vlogs need YouTube and Hugging Face, which this sandbox
    can't reach. One run there (`caffeinate -i .venv/bin/python -m

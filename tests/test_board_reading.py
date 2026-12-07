@@ -111,6 +111,23 @@ mp, mf = [s["motion"] for s in d1["shots"]], [s["motion"] for s in fd["shots"]]
 check(ranks(mp) == ranks(mf), f"  and the same order of how much each moves (plan {mp}, file {mf})")
 check(d1["shots"][0]["motion"] < d1["shots"][3]["motion"], "the still clip now reads calmer than the moving one")
 
+print("a swipe as the file draws it")
+# two still, textured pictures joined by a swipe: the slide is movement the file's
+# reader sees at the ends of both shots, and it reads one join, not two (cycle 19)
+from cutgrammar.media import Media
+rng = np.random.default_rng(0)
+A = np.repeat(rng.integers(0, 255, (1, 27, 48, 3)), 60, 0).astype(np.uint8)
+B = np.repeat(rng.integers(0, 255, (1, 27, 48, 3)), 60, 0).astype(np.uint8)
+E = np.concatenate([A[:52], D._blend(A[:16], B[:16], "swipe"), B[:52]]).astype(np.uint8)
+md = Media(path="", fps=30.0, duration=len(E) / 30, width=48, height=27, creation_time=None, location=None,
+           frames=E, audio=np.zeros(0, np.float32))
+js, fades = D.joins_of(md, log=lambda *a, **k: None)
+check(1 <= len(js) <= 2 and all(1.7 < x["t"] < 2.3 for x in js), f"  read as a cut inside the move, nowhere else ({js})")
+mo, sk = D._motion(md, js, fades)
+still = D._mean(mo, sk, 0.1, 1.6, 30) or 0.0
+check((D._mean(mo, sk, 1.73, 2.27, 30) or 0) > 5 * max(still, 0.01),
+      "  the frames of the move read as movement, the still pictures either side as still")
+
 print("switched off")
 os.environ["VIBECUT_FINE"] = "0"
 d2 = D.from_board(board, clips, cat, "wide")

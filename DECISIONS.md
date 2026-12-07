@@ -91,3 +91,10 @@ Architecture decisions with their reason. Product decisions are in
   choose by it. Read once per clip at Make and kept on disk (shared with the
   montage cuts' cache), so a later Make costs nothing; `VIBECUT_FINE=0`
   turns it off. The editor pass stays off: closer, still a loss.
+- **2026-12-07 (cycle 19) Each clip's frames are kept small on disk
+  (`inner_frames.npz`, short side 32, every frame)** so a plan can be drawn
+  as the file will show it, crop and all, without decoding again: about
+  0.45 MB for a 3 s Live Photo, so roughly 3 MB a minute of footage. The
+  editor pass stays off although it now raises the file: at its budget it
+  barely tries anything, and with time it adds 1.5-2 minutes to a Make.
+  Make it fast first (TASKS next 0).

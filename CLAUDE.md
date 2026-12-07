@@ -886,7 +886,19 @@ a feature works without a test or a benchmark run behind it.
   unread = the whole plan on the index's scale; `VIBECUT_FINE=0` = the
   index). Like for like the London plan then reads 9.2 against its file's
   8.35 (was 4.43). The pass on: scene grammar 7.43 (off 8.35), beat sheet
-  2.62 (off 3.28): a smaller loss, still a loss, so still off. Priors.
+  2.62 (off 3.28): a smaller loss, still a loss, so still off. **Cycle
+  19**: the file still split shots the plan didn't (a vertical clip filled
+  into a wide frame is a zoomed third of its height, so its own movement
+  reads as cuts), so a plan is now drawn at the file reader's 48x27 as the
+  file shows it (crop at the aim or bars, `_as_shown`; blends with their
+  handles, the swipe's slide and smear, dips and fades, `_blend`) from each
+  clip's kept frames (`inner_frames.npz`) and read by the file's own reader
+  (`joins_of`, `_motion`): 31 shots against the file's 31, and the pass's
+  effect reads as the file reads it. The taste pick chose better on it
+  (scene grammar 8.35 -> 9.58, beat sheet 3.28 -> 4.90), and the pass,
+  given 120 s, raised the file on both judges (11.15 / 7.76) but used
+  76-111 s; at its 6 s it barely tries (a read is ~1.3 s), so still off
+  until it reads only what a change touches. Priors.
   `tests/test_agent.py`, `tests/test_board_reading.py`, `makeShow.test.ts`;
   `/mnt/project-files/editor-agent/*.png` (synthetic clips).
 - **Music that matches a reel's feel** (2026-10-18): `music.brightness`

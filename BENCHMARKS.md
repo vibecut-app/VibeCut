@@ -229,3 +229,25 @@ No hard fails; the only file-check notes are the known fall-backs (1 swipe,
 7 sound carries became cuts). The scene grammar made the same edit as
 before (edit_sig 24ed53dd2ddb); the beat sheet's taste pick chose another
 version with the new reading (3.14 -> 3.28 critic, 5.02 -> 4.77 network).
+
+**Cycle 19 (2026-12-07): the plan read by the file's own reader.** The plan
+is drawn at 48x27 as the file shows it (each shot's crop at its aim or its
+bars, the blends, swipes and fades) and read with `joins_of` / `_motion`,
+as `from_video` reads a file, so Make's taste pick and the editor pass see
+the shots the viewer sees. Wide, London, cozy:
+
+| run | critic | network | plan (like for like) | Make |
+| --- | --- | --- | --- | --- |
+| scene grammar | 9.58 | 8.91 | 8.72 | 92 s |
+| + editor pass (6 s budget) | 9.58 | 8.91 | 8.72 | 97 s |
+| + editor pass (120 s budget) | 11.15 | 10.04 | 11.05 | 169 s |
+| beat sheet (default) | 4.90 | 6.45 | 3.20 | 78 s |
+| + editor pass (6 s budget) | 5.02 | 6.74 | 3.79 | 81 s |
+| + editor pass (120 s budget) | 7.76 | 7.74 | 7.28 | 191 s |
+
+No hard fails. The taste pick alone gained 1.2 (scene grammar) and 1.6
+(beat sheet) over cycle 18. The editor pass, for the first time, raises the
+file on both judges, but reading a plan now takes about 1.3 s, so at its
+6 s budget it tries about four changes; given time it used 76 and 111 s.
+The 120 s rows were run with the budget raised in the process, not by a
+switch.

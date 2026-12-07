@@ -28,7 +28,7 @@ import os
 
 from . import indexer
 
-VERSION = 3       # 3: the frame-rate motion rides with the cuts (cycle 18)
+VERSION = 4       # 3: the frame-rate motion rides with the cuts (cycle 18); 4: the frames kept (cycle 19)
 EDGE_S = 0.08     # a piece starts this far after a cut: the cut frame itself can blend [prior]
 
 
@@ -38,37 +38,112 @@ def enabled() -> bool:
     return os.environ.get("VIBECUT_INNER", "0") == "1"
 
 
-def reading(clip: dict) -> dict | None:
-    """The clip read once at its full frame rate (media.load, 48x27): the
-    cuts inside it and how much the picture changes into each frame
-    (features.motion). {"fps", "cuts", "motion"}; None when it can't be read.
-    Cached per clip beside the index.
+SHORT = 32       # the kept frames' short side: a wide window on a vertical clip is ~32x18 of it [prior]
 
-    The motion is what the taste model's reader of a finished file sees
-    (describe.from_video); the index's one-a-second reading of the same
-    clip ranked 31 London shots in no relation to it (cycle 18), so a plan
-    read from the index was scored on motion nobody would see."""
+
+def area(frames, w: int, h: int):
+    """Frames (n, H, W, 3) averaged down (or spread up) to (n, h, w, 3) by
+    area, as ffmpeg's scale does. float32."""
+    import numpy as np
+    f = frames.astype(np.float32)
+    n, H, W, C = f.shape
+
+    def axis(x, size, out, ax):
+        edges = np.linspace(0, size, out + 1)
+        lo = np.floor(edges[:-1]).astype(int)
+        hi = np.maximum(lo + 1, np.ceil(edges[1:]).astype(int))
+        cs = np.concatenate([np.zeros_like(np.take(x, [0], axis=ax)), np.cumsum(x, axis=ax)], axis=ax)
+        return (np.take(cs, hi, axis=ax) - np.take(cs, lo, axis=ax)) / (hi - lo).reshape(
+            [-1 if i == ax else 1 for i in range(x.ndim)])
+    return axis(axis(f, H, h, 1), W, w, 2)
+
+
+def _decode(path: str):
+    """Every frame, upright, its short side SHORT px, on the file's own frame
+    grid (as media.load reads it)."""
+    import numpy as np
+    from cutgrammar import media
+    info = media.probe(path)
+    v = next(s for s in info["streams"] if s.get("codec_type") == "video")
+    fps = media._parse_fps(v)
+    w, h = int(v.get("width") or 16), int(v.get("height") or 9)
+    rot = 0
+    for sd in v.get("side_data_list") or []:
+        if "rotation" in sd:
+            rot = int(float(sd["rotation"])) % 180
+    rot = rot or int(float((v.get("tags") or {}).get("rotate") or 0)) % 180
+    if rot:
+        w, h = h, w
+    if w >= h:
+        ow, oh = int(round(SHORT * w / h / 2)) * 2, SHORT
+    else:
+        ow, oh = SHORT, int(round(SHORT * h / w / 2)) * 2
+    raw = media._run(["ffmpeg", "-v", "error", "-reinit_filter", "0", "-i", path, "-an", "-f", "rawvideo",
+                      "-pix_fmt", "rgb24", "-vf", f"fps={media._rate(v) or f'{fps:.6f}'}:start_time=0,"
+                      f"scale={ow}:{oh}:flags=area", "-fps_mode", "passthrough", "-"])
+    n = len(raw) // (ow * oh * 3)
+    return np.frombuffer(raw[: n * ow * oh * 3], dtype=np.uint8).reshape(n, oh, ow, 3), float(fps or 30.0)
+
+
+def _cuts_of(f48, fps: float) -> list[float]:
+    """shots.detect's rule (histogram distance over an adaptive threshold) on
+    48x27 frames."""
+    import numpy as np
+    from cutgrammar import shots
+    if len(f48) < 2:
+        return []
+    d = shots.hist_distance(shots.histograms(f48))
+    med = float(np.median(d))
+    mad = float(np.median(np.abs(d - med))) + 1e-9
+    thresh = max(med + 6.0 * mad, 0.28)
+    gap = max(int(0.4 * fps), 2)
+    out, last = [], -gap
+    for i in np.flatnonzero(d > thresh):
+        i = int(i) + 1
+        if i - last >= gap:
+            out.append(round(i / fps, 3))
+            last = i
+    return out
+
+
+def reading(clip: dict) -> dict | None:
+    """The clip read once at its full frame rate: every frame kept small and
+    upright (`frames`, short side SHORT, in inner_frames.npz), the cuts inside
+    it, and how much the picture changes into each frame at 48x27
+    (features.motion's measure). {"fps", "cuts", "motion", "frames"}; None
+    when it can't be read. Cached per clip beside the index.
+
+    The plan is read from these as the file's reader sees the rendered
+    file (describe.from_video): the index's one-a-second reading ranked 31
+    London shots in no relation to it (cycle 18), and the file shows a
+    vertical clip shot wide as a third of its height, zoomed, where cuts and
+    movement read larger than across the whole clip (cycle 19)."""
+    import numpy as np
     cid, path = clip.get("id"), clip.get("path")
     if not cid or not path or not os.path.exists(path):
         return None
-    f = indexer.clip_dir(cid) / "inner_cuts.json"
+    d = indexer.clip_dir(cid)
+    f, fz = d / "inner_cuts.json", d / "inner_frames.npz"
     try:
         j = json.loads(f.read_text())
         if j.get("v") == VERSION:
-            return {"fps": float(j["fps"]), "cuts": [float(t) for t in j["cuts"]], "motion": j["motion"]}
+            fr = np.load(fz)["frames"]
+            return {"fps": float(j["fps"]), "cuts": [float(t) for t in j["cuts"]], "motion": j["motion"], "frames": fr}
     except (OSError, ValueError, KeyError, TypeError):
         pass
     try:
-        from cutgrammar import features, media, shots
-        m = media.load(path)
-        out = {"fps": float(m.fps or 30.0),
-               "cuts": [round(float(s.start_t), 3) for s in shots.detect(m)[1:]],
-               "motion": [round(float(x), 2) for x in features.motion(m)]}
+        from cutgrammar import features
+        fr, fps = _decode(path)
+        f48 = np.clip(np.round(area(fr, 48, 27)), 0, 255).astype(np.uint8)
+        y = features.luma(f48)
+        mo = np.concatenate([[0.0], np.abs(np.diff(y, axis=0)).mean(axis=(1, 2))]) if len(y) else np.zeros(0)
+        out = {"fps": fps, "cuts": _cuts_of(f48, fps), "motion": [round(float(x), 2) for x in mo], "frames": fr}
     except Exception:
         return None
     try:
-        f.parent.mkdir(parents=True, exist_ok=True)
-        f.write_text(json.dumps({"v": VERSION, **out}))
+        d.mkdir(parents=True, exist_ok=True)
+        np.savez_compressed(fz, frames=out["frames"])
+        f.write_text(json.dumps({"v": VERSION, **{k: v for k, v in out.items() if k != "frames"}}))
     except OSError:
         pass
     return out
