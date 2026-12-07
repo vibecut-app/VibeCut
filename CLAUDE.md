@@ -1472,7 +1472,10 @@ a feature works without a test or a benchmark run behind it.
   cycle 9, the scene grammar scored 7.74 against the beat sheet's 3.04 and a
   plain even cut's 6.53: the reorder costs shots following on and smooth
   lengths; kept as the default on her bigger shoot's result until more
-  shoots decide). `VIBECUT_TEASER=0` = no teaser. `tests/test_beats.py`;
+  shoots decide). `VIBECUT_TEASER=0` = no teaser. The teaser's glimpses
+  are each whole beats; letting them quicken into the drop off the grid
+  (`vlog.loosen_teaser`, `VIBECUT_TEASE_LOOSE=1`, cycle 23) lost on the
+  critic's alternation reading and is off (`tests/test_loosen_teaser.py`). `tests/test_beats.py`;
   `design/eval/beats_eval.py [--modes …]` scores it on a real shoot with the
   taste model. On her 115-clip shoot (2026-11-10, AI off): -9.1, against
   -10.2 with the setup and payoff free to move and -12.1 for the scene

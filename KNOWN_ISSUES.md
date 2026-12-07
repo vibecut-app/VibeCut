@@ -150,3 +150,13 @@
    scenes 12.02 -> 10.79, beat sheet 6.71 -> 6.19, tall 5.74 -> 4.96). The
    shorts were loosened in cycle 2 (`make.loosen`); a vlog's shots inside a
    scene are not (TASKS next 0).
+   **Cycle 23**: the excess is the teaser, not the scenes. Every glimpse is
+   a whole number of beats (4-6 glimpses of exactly 1.17 s); the body's
+   lengths sit near chance (a ±0.04 s window on a 0.29 s half-beat is 27%
+   at 102.7 BPM). Loosening the glimpses (`vlog.loosen_teaser`, the teaser
+   still whole beats in all) took the grid share down (beat sheet 31 ->
+   25%, scene grammar 41 -> 14%) but the critic read the varied glimpses as
+   swinging lengths (`rhythm_alternation`), so it is off by default
+   (`VIBECUT_TEASE_LOOSE=1`). Open: the critic's grid reading counts a
+   teaser's even glimpses as a metronome while its alternation reading
+   rewards them; which the pros' teasers do is unmeasured.

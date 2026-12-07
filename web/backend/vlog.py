@@ -475,6 +475,81 @@ def _spread(sess: list[sel.Pick], left: float, clips: dict, talking: set[str] | 
     return left
 
 
+TEASE_MIN_S = 0.6       # the quickest glimpse a loosened teaser keeps [prior]
+GRID_AWAY_S = 0.07      # a loosened glimpse at least this far from the half-beat grid (the critic's GRID_TOL 0.04)
+TEASE_RAMP = 1.3        # the first glimpse this much longer than the middle one, the last as much shorter [prior]
+
+
+def loosen_teaser(teaser: list[sel.Pick], period: float) -> bool:
+    """Only the teaser as a whole must be whole beats (the drop lands at its
+    end); inside it the glimpses quicken into the drop, each a little shorter
+    than the one before. Every glimpse a whole number of beats was a
+    metronome: on London (cycle 22) four to six glimpses of exactly 1.17 s,
+    most of the vlog's lengths on the grid (31-41% against the pros' 18%).
+    Lengths by stillness (as make.loosen does for a short) were tried first:
+    the grid share fell but neighbours swung quick / held / quick, which the
+    critic reads against it (rhythm_alternation; cycle 23), so a smooth ramp.
+    Off by default (VIBECUT_TEASE_LOOSE=1): on London (cycle 23) the grid
+    share fell (beat sheet 31 -> 25%, scene grammar 41 -> 14%) but the
+    critic read the quickening as swinging lengths (rhythm_alternation):
+    beat sheet with the pass off 4.07 -> 3.47 (network 5.23 -> 5.17), tall
+    with the pass 4.96 -> 0.86; only the scene grammar rose (10.79 -> 10.80,
+    network 8.76 -> 9.65).
+    Falls back to the whole-beat glimpses when their seconds can't give it.
+    Returns whether it loosened."""
+    if len(teaser) < 2 or not period or os.environ.get("VIBECUT_TEASE_LOOSE", "0") != "1":
+        return False
+    total = sum(p.duration for p in teaser)
+    keep = [(p.start, p.end) for p in teaser]
+    rooms = [p.room or (p.shot.start, p.shot.end) for p in teaser]
+    n = len(teaser)
+    wants = [TEASE_RAMP ** (1 - 2 * i / (n - 1)) for i in range(n)]
+    k = total / sum(wants)
+    lengths = [w * k for w in wants]
+    # a ramp centred on a whole-beat glimpse puts its middle back on the grid: each
+    # glimpse but the last steps off the nearest half-beat, the last takes the rest
+    u = period / 2
+    for i in range(n - 1):
+        off = lengths[i] - round(lengths[i] / u) * u
+        if abs(off) < GRID_AWAY_S:
+            lengths[i] += (GRID_AWAY_S - off) if off >= 0 else (-GRID_AWAY_S - off)
+    lengths[-1] = total - sum(lengths[:-1])
+    for p, want, (lo, hi) in zip(teaser, lengths, rooms):
+        want = float(np.clip(want, TEASE_MIN_S, hi - lo))
+        mid = (p.start + p.end) / 2
+        p.start = round(max(lo, min(mid - want / 2, hi - want)), 3)
+        p.end = round(p.start + want, 3)
+    # what rounding and the rooms left: to the glimpses with seconds to spare
+    for _ in range(len(teaser) + 1):
+        left = round(total - sum(p.duration for p in teaser), 4)
+        if abs(left) < 5e-4:
+            break
+        if left > 0:
+            open_ = [(p, r) for p, r in zip(teaser, rooms) if (r[1] - r[0]) - p.duration > 1e-3]
+        else:
+            open_ = [(p, r) for p, r in zip(teaser, rooms) if p.duration - TEASE_MIN_S > 1e-3]
+        if not open_:
+            break
+        for p, (lo, hi) in open_:
+            if left > 0:
+                give = min(left, (hi - lo) - p.duration)
+                grow_end = min(give, hi - p.end)
+                p.end = round(p.end + grow_end, 4)
+                p.start = round(p.start - (give - grow_end), 4)
+            else:
+                give = min(-left, p.duration - TEASE_MIN_S)
+                p.end = round(p.end - give, 4)
+                give = -give
+            left = round(left - give, 4)
+            if abs(left) < 5e-4:
+                break
+    if abs(total - sum(p.duration for p in teaser)) > 2e-3:
+        for p, (a, b) in zip(teaser, keep):
+            p.start, p.end = a, b
+        return False
+    return True
+
+
 def phrase(plan: sel.Plan, clips: dict, period: float, fp: dict | None = None,
            talking: set[str] | None = None) -> dict:
     """The hook ends on a whole beat (so the drop lands), and every scene
@@ -490,6 +565,7 @@ def phrase(plan: sel.Plan, clips: dict, period: float, fp: dict | None = None,
         want = min(beats * period, hi - lo)
         p.start = round(max(lo, min(p.start, hi - want)), 3)
         p.end = round(p.start + want, 3)
+    loosen_teaser(plan.teaser, period)
     for p in plan.hook:
         beats = max(2, int(round(p.duration / period)))
         p.start, p.end, p.short = sel.window(clips, p.shot, beats * period)

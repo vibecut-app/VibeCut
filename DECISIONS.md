@@ -117,3 +117,10 @@ Architecture decisions with their reason. Product decisions are in
   amateur tells the product promises to remove, and the song is now in the
   file where it should be. The cuts sitting on the beat are the next fix
   (TASKS next 0). `VIBECUT_PLACE=0` turns it off.
+- **2026-12-07 (cycle 23) A vlog's teaser keeps its whole-beat glimpses.**
+  Loosening them (`vlog.loosen_teaser`) lowered the share of lengths on the
+  grid as asked, but lost on the default grammar (beat sheet, pass on and
+  off) and on tall, winning only on the scene grammar. The switch stays
+  (`VIBECUT_TEASE_LOOSE=1`) until the pros' own teasers say whether their
+  glimpses are even.
+

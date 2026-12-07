@@ -311,3 +311,28 @@ On the two runs with the same edit only two readings moved: the reader now
 finds the beat (`cuts_on_beat` from unread to 0.33-0.42) and with it more
 lengths on the grid. The lower score is the judges hearing what was there
 (KNOWN_ISSUES 27), not the sound getting worse.
+
+**Cycle 23 (2026-12-07): a teaser off the beat, tried.** The extra lengths
+on the grid were the teaser's glimpses (all 1.17 s = two beats at 102.7
+BPM). `vlog.loosen_teaser` keeps the teaser whole beats in all and lets the
+glimpses quicken (1.53, 1.25, 1.05, 0.84 s). Pass on (15 s), cozy, against
+cycle 22:
+
+| run | critic | network | lengths on beat | hard fails |
+| --- | --- | --- | --- | --- |
+| wide beat sheet, cycle 22 | 6.19 | 7.11 | 0.31 | none |
+| wide beat sheet, loosened teaser | 4.83 | 6.52 | 0.25 | none |
+| wide beat sheet, pass off, grid teaser | 4.07 | 5.23 | | none |
+| wide beat sheet, pass off, loosened teaser | 3.47 | 5.17 | | none |
+| wide scene grammar, cycle 22 | 10.79 | 8.76 | 0.41 | none |
+| wide scene grammar, loosened teaser | 10.80 | 9.65 | 0.14 | none |
+| tall, cycle 22 | 4.96 | 6.11 | 0.32 | none |
+| tall, loosened teaser | 0.86 | 3.16 | 0.23 | none |
+
+The grid reading improved everywhere (+0.3 to +1.3 on the critic); the
+alternation reading fell more (-1.0 to -2.0: even glimpses add nothing to
+the swing between neighbours, quickening ones do), and with the pass on the
+pass's own moves diverged (tall: 4 changes kept before, 2 after). A first
+try with lengths by stillness swung quick / held / quick and did no better
+(beat sheet 5.27, scenes 10.66). Off by default (`VIBECUT_TEASE_LOOSE=1`).
+

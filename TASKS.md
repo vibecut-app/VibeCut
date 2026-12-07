@@ -183,13 +183,19 @@ date; details live in `DECISIONS.md` / `BENCHMARKS.md`.
    the song was buried under the street (music gate 78.6%). Now heard in
    96-100% everywhere, no hard fails. The judges read the same edits lower
    because they can now hear the beat (KNOWN_ISSUES 27).
+32. 2026-12-07 (cycle 23) Why a vlog's lengths sit on the beat: the teaser's
+    glimpses, each a whole number of beats. `vlog.loosen_teaser` (glimpses
+    quicken into the drop, off the half-beat grid, the teaser whole beats in
+    all) built and tested (`tests/test_loosen_teaser.py`), off by default:
+    it lost on the beat sheet and tall (critic's alternation reading).
 
 ## Next, in order
-0. **Loosen a vlog's cuts off the beat** (cycle 23): with the music heard,
-   31-41% of a vlog's shot lengths are whole beats against the pros' 18%.
-   Scene changes stay on the phrase; shots inside a scene take lengths by
-   how still they are, as `make.loosen` does for shorts. Measure on both
-   judges, wide (both grammars) and tall.
+0. **How pros cut a teaser** (cycle 24): cycle 23 found a vlog's extra
+   lengths on the grid are the teaser's even glimpses; loosening them lost
+   on the critic's alternation reading (KNOWN_ISSUES 27). Read the pros'
+   openings in `taste/descriptions` (glimpse lengths, even or quickening,
+   on the beat or not) before changing the teaser again; if pros' glimpses
+   are even, the grid reading is the critic's blind spot, not ours.
 1. **The editor pass on more shoots** (cycle 22+): on since cycle 20 and
    measured on every format, but on one shoot (London). Check it on vs off
    with `bench.compare` on her Mac shoots. Also the music under loud phone
