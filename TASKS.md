@@ -146,7 +146,8 @@ date; details live in `DECISIONS.md` / `BENCHMARKS.md`.
    (`vlog.alternate`) scored lower; off (VIBECUT_ALTERNATE=1).
 26. 2026-12-07 (cycle 14) `tests/run_all.py` and a GitHub check on every
    PR: 131 pass on Linux, Mac-only tests skipped by name with the reason.
-   Fixed: importing the exporter ran ffmpeg.
+   Fixed: importing the exporter ran ffmpeg. Cycle 15 adds the frontend:
+   142 `src/*.test.ts` (node --test), `tsc -b` and the Vite build.
 
 ## Next, in order
 1. **Taste network on her Mac**: the eye (SigLIP 2), the search collector
@@ -191,6 +192,6 @@ date; details live in `DECISIONS.md` / `BENCHMARKS.md`.
    critic.
 7. **Learned ranking** only after 3-5 beat the baseline on held-out
    footage.
-8. CI for the frontend's `*.test.ts` (the Python scripts run on every PR since cycle 14).
+8. CI: done (cycle 14-15: Python scripts, frontend tests, type check and build on every PR).
 9. Replace or delete the placeholder modules (owner's decision; listed in
    `ARCHITECTURE.md`).
