@@ -174,7 +174,7 @@ def main() -> int:
     took = time.time() - t1
     check("nothing is reported on the clean file", not rep["notes"], said(rep))
     check("the picture, the sound and the words were all really checked",
-          {"frame_size", "length", "black", "frozen", "cut_frame", "clipping", "silence", "loudness", "join_sound",
+          {"frame_size", "length", "black", "frozen", "repeat", "cut_frame", "clipping", "silence", "loudness", "join_sound",
            "missing_words", "words_frame", "words_read"} <= {x["key"] for x in rep["checked"]},
           ", ".join(x["key"] for x in rep["checked"]))
     check("a still shot and a shot that is black as filmed are the clip's own, said so",
@@ -200,6 +200,28 @@ def main() -> int:
     check("shots trimmed between two frames of their clip: every cut on its frame, the length exact",
           not rep["notes"] and rep["measured"]["frames"] == 180 and {"cut_frame", "length"} <= {x["key"] for x in rep["checked"]},
           said(rep) + f" | {rep['measured']['frames']} frames")
+
+    # a night shot: a bright spot, a dim stretch, the rest black (65% of it dark).
+    # Graded darker it is still the clip's own night; painted black it is not
+    # (cycle 8: 1 s of black over a night shot was excused as the clip's own).
+    e = TMP / "e.mp4"
+    ff("-f", "lavfi", "-i", "color=c=black:s=640x360:r=30:d=4", "-f", "lavfi", "-i", "sine=f=250:d=4", "-af", "volume=3",
+       "-vf", "drawbox=x=0:y=0:w=64:h=360:c=white:t=fill,drawbox=x=64:y=0:w=160:h=360:c=0x3c3c3c:t=fill",
+       "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(e))
+    clips["e"] = {"id": "e", "path": str(e), "width": 640, "height": 360, "duration": 4.0, "fps": 30}
+    night = [{"key": "a:n", "kind": "shot", "clip_id": "a", "src_start": 1.0, "src_end": 2.5, "seq_start": 0.0, "seq_end": 1.5,
+              "n": 1, "beat_id": "p1"},
+             {"key": "e:n", "kind": "shot", "clip_id": "e", "src_start": 0.5, "src_end": 3.0, "seq_start": 1.5, "seq_end": 4.0,
+              "n": 2, "beat_id": "p1"}]
+    nj = export.create(night, clips, "Ship check night", None)
+    run(nj, [])
+    graded = with_picture(nj.path, "night-graded", "lutyuv=y=val*0.3:enable='gte(n,45)'")
+    rep = shipcheck.check(nj, graded)
+    check("a night shot graded much darker is its own night, not a black hole", not of(rep, "black"), said(rep))
+    painted = with_picture(nj.path, "night-painted", "drawbox=c=black:t=fill:enable='between(n,75,104)'")
+    rep = shipcheck.check(nj, painted)
+    n = of(rep, "black")
+    check("...but 1 s painted black over it is found", len(n) == 1 and abs(n[0]["t"] - 2.5) < 0.04, said(rep))
 
     # ---- the picture --------------------------------------------------------
     print("\nThe picture: the file damaged, the edit the same")
@@ -228,6 +250,13 @@ def main() -> int:
     check("a picture stuck for 15 frames at 2.5 s is found, with its length", len(n) == 1 and abs(n[0]["t"] - 76 / 30) < 0.04
           and abs(n[0]["value"] - 0.5) < 0.04, said(rep))
     check("...while the still shot beside it (still in the clip too) is not", len(rep["notes"]) == 1, said(rep))
+
+    f = with_picture(clean, "repeat", "[0:v]split[m][c];[c]trim=start_frame=10:end_frame=40,setpts=PTS-STARTPTS+70/30/TB[r];"
+                     "[m][r]overlay=enable='between(n,70,99)'[v]", frames=270, complex_=True)
+    rep = shipcheck.check(job, f)
+    n = of(rep, "repeat")
+    check("a second of the first shot pasted over the second shot (another clip) is found there", len(n) == 1
+          and abs(n[0]["t"] - 70 / 30) < 0.15 and abs(n[0]["value"] - 1.0) < 0.15, said(rep))
 
     f = with_picture(clean, "late", "tpad=start_mode=clone:start=2,trim=end_frame=270,setpts=N/30/TB")
     rep = shipcheck.check(job, f)

@@ -103,6 +103,16 @@ date; details live in `DECISIONS.md` / `BENCHMARKS.md`.
    clips: ffmpeg's `anoisesrc` and `life` draw a new random seed each run.
    13 test files now pass `seed=7`; test_make's whole output is the same on
    two runs.
+20. 2026-12-07 (cycle 8) Damaged files (`bench/negatives.py`: the
+   benchmark's export, then 8 copies each damaged one way). First pass on
+   the short: the file check missed 1 s of black over a night shot (the
+   clip was 60% dark, so the black was excused as the clip's own) and a
+   1.5 s stretch pasted from an earlier shot (no such check). Now a night
+   only excuses black while the file keeps 10% of its light, and
+   `rendered.repeats` finds a picture shown twice where the edit has
+   another clip. File check: 8 of 8 on the short and the wide, nothing new
+   on either clean file. Tests in test_shipcheck (a graded night stays
+   clean, a painted one is found; a pasted second is found).
 
 ## Next, in order
 1. **Taste network on her Mac**: the eye (SigLIP 2), the search collector
@@ -120,9 +130,11 @@ date; details live in `DECISIONS.md` / `BENCHMARKS.md`.
    pauses, multiple speakers, dialogue + music, poor footage, corrupt
    asset, repeated clips) with legally usable footage; baselines
    (fixed-length cuts, random music) for comparison.
-5. **Synthetic negatives at file level**: damage a good export the ways
-   section 8.4 lists, check the critic ranks it lower (taste/ already does
-   this at plan level).
+5. **The critic doesn't reliably see broken files** (cycle 8): on the
+   short none of 8 damaged copies scored lower; on the wide only the 4
+   picture damages did. Either teach it on damaged files
+   (taste/ damages plans, not files) or keep it to style and let the file
+   check gate damage. Decision recorded in DECISIONS.md: the latter, for now.
 6. **Candidate generation + revision**: merge or rebuild the visible
    agent's loop (branch `claude/project-thread-ejgvep`) on top of the file
    critic.

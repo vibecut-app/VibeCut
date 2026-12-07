@@ -111,6 +111,12 @@ seeds: short `841cc140f475`, wide `1c3d600b0251` every time; two exports
 of the short byte-identical (file md5 `0e6a55c5…`). A run's `edit_sig`
 names its edit, so a change in a later cycle shows as a new signature.
 
+Cycle 8 (2026-12-07): damaged copies (`python -m bench.negatives`,
+results `bench/results/negatives-{short,wide}.json`). File check: 8 of 8
+damages reported on both, the clean files no new notes. Critic: short
+clean -0.72, no damage lower; wide clean 3.04, black -0.13, repeat 1.05,
+stuck 1.12, late cuts 1.89, the four sound damages 3.04 (unchanged).
+
 Not yet measured: baselines, the other case
 types of the protocol's section 13.
 

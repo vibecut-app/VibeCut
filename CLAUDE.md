@@ -2366,7 +2366,14 @@ a feature works without a test or a benchmark run behind it.
   a pair per rule: the file damaged or one thing wrong in the edit, found
   at its second with the size built in), `tests/test_shipcheck_api.py`
   (through the app). Every limit is a prior, uncalibrated; not yet run on
-  her footage. **What it found on its first real export**: a shot whose
+  her footage. **Since cycle 8** (2026-12-07, `bench/negatives.py`: the
+  benchmark's own export damaged eight ways): a night shot excuses black
+  only while the file keeps `KEPT_LIGHT` 0.1 of the clip's light (1 s painted
+  black over one was let through), and the same picture shown twice where the
+  edit has two different clips is a fault (`rendered.repeats`: every third
+  frame against every earlier one, `REPEAT_RMS` 2.0, `REPEAT_MIN` 0.5 s; the
+  same clip twice is the edit's, a teaser). The critic doesn't see any of
+  the eight. **What it found on its first real export**: a shot whose
   trim starts in the second half of a frame of its clip (about half of all
   trims at 30 fps), or on a frame whose time printed rounded up, was
   rendered one frame short, so every later cut was a frame early and the

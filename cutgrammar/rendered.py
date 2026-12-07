@@ -296,6 +296,58 @@ def _runs(mask: np.ndarray) -> list[tuple[int, int]]:
 # the picture
 # --------------------------------------------------------------------------
 
+REPEAT_RMS = 2.0       # two frames this close (grid RMS, 0-255) are the same picture: a second
+                       # take of the same view, handheld, sits 5-15 apart; the same frames, re-encoded, under 1 [prior]
+REPEAT_FLAT = 8.0      # a frame with less spread than this (black, a blank wall) proves nothing [prior]
+REPEAT_STEP = 3        # frames compared: every third, so a long video stays cheap
+
+
+def repeats(r: Rendered, min_frames: int = 15, apart: int = 30) -> list[dict]:
+    """Stretches of picture the file shows twice: [{a, b (later
+    stretch, frames), src (where it was shown first)}]. Every third frame is
+    compared with every earlier one; a run of matches along one diagonal at
+    least `min_frames` long, `apart` frames or more after the first showing,
+    is one repeat. A still shot matches itself, so the caller drops a pair
+    inside one shot of its plan. A viewer sees the same few seconds again as a mistake
+    unless the edit meant it (a teaser, a callback), which the caller knows."""
+    if r.n < min_frames + apart:
+        return []
+    idx = np.arange(0, r.n, REPEAT_STEP)
+    g = r.grid[idx].reshape(len(idx), -1).astype(np.float32)
+    flat = g.std(axis=1) < REPEAT_FLAT
+    sq = (g * g).sum(axis=1)
+    d = g.shape[1]
+    need = max(2, min_frames // REPEAT_STEP)
+    gap = max(1, apart // REPEAT_STEP)
+    hits: dict[int, list[int]] = {}           # diagonal offset -> later sample indices that match
+    for i0 in range(0, len(idx), 512):
+        i1 = min(len(idx), i0 + 512)
+        dist = (sq[i0:i1, None] + sq[None, :] - 2 * g[i0:i1] @ g.T) / d
+        ok = np.sqrt(np.maximum(dist, 0)) <= REPEAT_RMS
+        for li, j in zip(*np.nonzero(ok)):
+            i = i0 + int(li)
+            if i - j >= gap and not flat[i] and not flat[j]:
+                hits.setdefault(i - int(j), []).append(i)
+    out = []
+    for off, rows in hits.items():
+        rows.sort()
+        a = prev = rows[0]
+        for i in rows[1:] + [None]:
+            if i is not None and i - prev <= 2:
+                prev = i
+                continue
+            if prev - a + 1 >= need:
+                out.append({"a": int(idx[a]), "b": int(idx[prev]) + REPEAT_STEP, "src": int(idx[a - off])})
+            if i is not None:
+                a = prev = i
+    out.sort(key=lambda x: (x["a"], -(x["b"] - x["a"])))
+    keep: list[dict] = []
+    for x in out:                              # one repeat, said once
+        if not any(x["a"] < y["b"] and y["a"] < x["b"] for y in keep):
+            keep.append(x)
+    return keep
+
+
 def black_runs(r: Rendered, min_frames: int = 1) -> list[dict]:
     """Stretches where the picture is black: [{a, b (frames, b exclusive), luma}].
     A viewer reads a black frame mid-video as the video breaking."""

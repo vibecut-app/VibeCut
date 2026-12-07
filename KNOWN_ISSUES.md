@@ -54,3 +54,14 @@
 19. **The critic's "above x% of pros" compares with the pros it was trained
     on**, so the pros' scores are flattered; the network's more so (it fits
     them more closely). Compare a file with an earlier file, not with the pros.
+20. **The critic can't be trusted to tell a broken file** (cycle 8,
+    `bench/negatives.py`): on the short, none of the eight damaged copies
+    scored lower (a black stretch reads as an extra cut, which it likes);
+    on the wide, the four picture damages did (3.04 -> -0.13..1.89) and the
+    four sound damages didn't move it (it reads no level or clipping). The
+    file check caught 8 of 8 on both.
+21. **A repeat is told only between different clips**: the same clip shown
+    twice is taken as the edit's (a teaser glimpse); a file that pastes the
+    wrong seconds of the same clip is not caught. Two Live Photos of one
+    view taken a moment apart on a tripod could read as a repeat
+    (`REPEAT_RMS` 2.0 is a prior).

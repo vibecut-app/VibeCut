@@ -71,3 +71,9 @@ Architecture decisions with their reason. Product decisions are in
   on unseen creators (long: 91 vs 93 known, 58 vs 53 new damage; shorts
   level). The network's own rule (sarah, 12-03) stands: it takes over once
   it beats today's model on her marks.
+- **2026-12-07 The file check, not the critic, gates a damaged file.** On 8
+  damaged copies of the benchmark short the critic never scored lower (on
+  the wide, only the picture damages) (it
+  reads style: pace, order, joins), so a benchmark "pass" needs the file
+  check clean; the critic's number only ranks edits that are whole. Teaching
+  the critic damaged files is open (TASKS).

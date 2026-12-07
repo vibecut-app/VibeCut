@@ -53,6 +53,10 @@ ENV_S = 0.05            # the mix's level is kept in windows this long
 LENGTH_TOL = 2          # frames the file may differ from the edit by
 AV_TOL_S = 0.1          # how far the sound's length may be from the picture's
 DARK_FILMED = 0.6       # the clip this dark there: a darker frame is its own night, graded [prior]
+KEPT_LIGHT = 0.1        # ...as long as the file keeps this share of the clip's light: a grade darkens
+                        # a night, it doesn't take it to nothing (cycle 8: 1 s painted black over a
+                        # night shot at 60% dark was excused as the clip's own) [prior]
+REPEAT_MIN = 15         # frames (0.5 s) of the same picture again before it is said [prior]
 FROZEN_MIN = 8          # frames a picture must stick for before it's a fault (~1/4 s)
 STILL_SRC = 0.5         # a source stretch that changes less than this is a still scene
 SEP_MIN = 8.0           # two shots less different than this (0-255) can't be told apart at a cut
@@ -530,7 +534,9 @@ def _picture(o: _Report) -> None:
             continue
         clip = job.clips.get(it.get("clip_id") or "")
         src = _source_gray(clip, _src_time(it, (a + b) // 2 - starts[k])) if clip and not it.get("freeze") else None
-        if src is not None and float((src[0] <= rd.BLACK).mean()) >= DARK_FILMED:
+        src_dark = float((src[0] <= rd.BLACK).mean()) if src is not None else 0.0
+        if src_dark >= DARK_FILMED and (src_dark >= rd.BLACK_SHARE
+                                        or float(r.luma[a:b].mean()) >= KEPT_LIGHT * float(src[0].mean())):
             # the footage is (nearly) black there: what was filmed. A look's grade
             # takes a dark night a little darker, so the clip is held to a lower
             # line than the file (bench 2026-12-06: a fire pit at night, 0.86-0.93
@@ -586,6 +592,29 @@ def _picture(o: _Report) -> None:
         o.skip("frozen", f"A stuck picture: {skipped} still stretch{'es' * (skipped != 1)} couldn't be held against the clip")
     elif not found:
         o.ok("frozen", "A picture that sticks while the clip moves")
+
+    # 2b. the same seconds shown twice where the edit has two different shots
+    # (cycle 8: a stretch of an earlier shot pasted over a later one went
+    # unseen). The same clip twice is the edit's own (a teaser glimpse, a
+    # callback; the plan's repeat checks judge that), so only a picture whose
+    # shot comes from another clip is the file's fault.
+    found = meant_twice = 0
+    for x in rd.repeats(r, REPEAT_MIN):
+        k, k0 = o.shot(x["a"]), o.shot(x["src"])
+        it, it0 = items[k], items[k0]
+        if k == k0 or it.get("kind") != "shot" or it0.get("kind") != "shot" or it.get("freeze") or fx[k] or fx[k0]:
+            continue
+        if it.get("clip_id") == it0.get("clip_id"):
+            meant_twice += 1
+            continue
+        found += 1
+        n = x["b"] - x["a"]
+        o.note(x["a"] / FPS, "picture", "repeat", "bad", "The same picture twice",
+               [f"{n / FPS:.1f} s inside {o.n_of(k)} show what {o.n_of(k0)} showed at {clock(x['src'] / FPS)}, "
+                "though the edit has a different clip there."], "file", value=n / FPS, unit="s")
+    if not found:
+        o.ok("repeat", "No picture shown twice where the edit has different shots"
+             + (f" ({meant_twice} repeat{_s(meant_twice)} of the same clip, the edit's own)" if meant_twice else ""))
 
     # 3. every plain cut on its frame
     found = alike = cuts = 0
