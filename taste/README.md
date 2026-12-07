@@ -568,5 +568,38 @@ and the logs (`.gitignore`); the next round learns from them at weight 3 and
 says how often it agrees with her on creators it never saw.
 
 Free: the eye, the judge, the collector and the review run on her Mac with
-no AI call. Claude as a teacher labelling pairs is priced and waits for her
-yes. `tests/test_taste_net.py`.
+no AI call. `tests/test_taste_net.py`.
+
+## A paid teacher, pilot first (2026-12-07, `teacher.py`)
+
+sarah, 2026-12-07: "Use open ai key pilot first" (her own OpenAI key in
+web/.env, not the course key). Before a model labels pairs the judge can't
+label itself, it has to pass a question whose answer is known: shown a
+stretch of a pro's real vlog (its first 32 shots, `window`) and the same
+stretch damaged by one of model.py's breakers, does it pick the real one?
+One request a question: for cut A and cut B the AI editor's numbered
+contact sheets (a still from the middle of each shot, its length under it;
+the damaged cut's stills moved with its shots through `_src`) and the list
+of what was measured per shot. Which side is real is drawn at random; the
+prompt only asks which is better edited (`SYSTEM`), and the answer is A /
+B / can't tell, how sure, what differed, a why of at most 30 words. Only
+damage the stills and the list can show is asked about (`KINDS`: order,
+lengths, opening, ending, a repeated shot, talk left running, joins); the
+stills carry the creator's own words and no sound is sent, so the words
+and music breakers are left out. One vlog per creator, long and short in
+turn, five damages each, the least used first (`plan`).
+
+On her Mac: each vlog is fetched (480p, a long one's first five minutes),
+its stills taken, its questions asked, and the video and stills deleted.
+Kept in `taste/teacher/` (not committed): the answers and a ledger of what
+each call cost, written before it is sent at its most and after at its
+real cost; the cap ($3) is for the whole pilot, earlier runs included, and
+a call is made only when its most still fits. It asks "Type yes" in
+Terminal first. `report` says how often it picked the real cut, by damage,
+group and side. About 3.4¢ a question on gpt-6.1-sol, about $1.70 for the
+50. The full run (pairs only a teacher can label) is priced after she has
+seen the pilot. `repeat_shot` now carries `_src`, so the eye and the
+teacher see the repeated picture. `tests/test_taste_teacher.py`.
+
+    ../repo/.venv/bin/python -m taste.teacher pilot --env ../repo/web/.env
+    ../repo/.venv/bin/python -m taste.teacher report

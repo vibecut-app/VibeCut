@@ -34,9 +34,10 @@ design/mockups/assets/
 !taste/model/*.json
 !taste/rounds/*.json
 !taste/net-settings.json
-# on her Mac only: the eye's picture numbers, her review marks, the nightly logs
+# on her Mac only: the eye's picture numbers, her review marks, the teacher's answers, the nightly logs
 taste/eyes/
 taste/review/
+taste/teacher/
 taste/nightly/
 
 # replays drawn from the tutorial records stay on the Mac with them (taste/replay.py)

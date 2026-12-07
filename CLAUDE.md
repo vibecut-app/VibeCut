@@ -117,8 +117,14 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   job runs it all nightly; her Good / Not good on its top picks is
   Profile › Teach the taste model (`#/taste-review`). The taste work may
   use PyTorch (her decision, 2026-12-03); the app stays numpy. Make
-  doesn't use the network yet. Anything paid (Claude as a teacher) waits
-  for her yes on a price sheet. `tests/test_taste_net.py`.
+  doesn't use the network yet. `tests/test_taste_net.py`. **The paid
+  teacher, pilot first** (sarah 2026-12-07: "Use open ai key pilot
+  first"; `taste/teacher.py`, README section of that name): GPT on her
+  own OpenAI key is asked 50 times which of two cuts is better edited, a
+  pro's real stretch or a damaged copy (contact sheets + the shot list,
+  sides at random), under a $3 cap for the whole pilot that she types yes
+  to in Terminal; nothing of the videos is kept. The full run waits for
+  her yes on its own price sheet. `tests/test_taste_teacher.py`.
 - `web/` — the app (FastAPI + Vite/React). Built at the user's explicit
   request despite the "no web UI" non-goal below; scope is deliberately one
   path: **Projects → Footage → (style questions) → Story → Export**, the rough trim automatic
