@@ -191,6 +191,14 @@
     jumps by the file (9%) but scored lower on both judges (wide beat sheet
     7.57 -> 6.96, network 8.09 -> 6.19). The rough cut keeps about what a
     shot shows, so the second piece has to come from past its window.
+    Cycle 27 measured where the pros' jumps sit (104 described vlogs,
+    1,838 jump joins): 44% talk on both sides, 56% not, 28% neither talk
+    nor a face. Their quiet b-roll jumps sit on quick pieces (0.9 s median
+    against 1.8 s for their other quiet cuts), often in runs of 2-5. Telling
+    a long London take as such a run (`vlog.jump_runs`, `VIBECUT_JUMP=2`)
+    lost harder (7.57 -> 4.71 / 4.34): the run's quick pieces flatten the
+    spread and break the alternation the critic counts. Still open; likely
+    a shoot with more long takes (walks, views) or with talk is needed.
 
 30. **The shipped file's peak guard tried once** (cycle 26, fixed): cycle
     25's default wide edit came out at +0.2 dBTP, a hard fail the cycle 25

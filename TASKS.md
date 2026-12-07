@@ -204,9 +204,9 @@ date; details live in `DECISIONS.md` / `BENCHMARKS.md`.
 1. **Jump cuts, where the pros use them** (cycle 26): built, off. On
    London's b-roll the file read them but both judges fell; the pros' 19%
    is probably mostly talk (a sentence cut to a sentence), which London
-   hasn't got. Measure where pros' jumps sit (talk vs b-roll) before
-   trying again; needs a shoot with talk. Lengths are footage-bound on
-   London (cycle 25).
+   hasn't got. Cycle 27 measured it: about half the pros' jumps are on
+   quiet b-roll, as quick runs; runs on London lost too (KNOWN_ISSUES 29).
+   Needs another shoot. Lengths are footage-bound on London (cycle 25).
 1. **The editor pass on more shoots** (cycle 22+): on since cycle 20 and
    measured on every format, but on one shoot (London). Check it on vs off
    with `bench.compare` on her Mac shoots. Also the music under loud phone

@@ -410,6 +410,9 @@ def teaser_key(p: sel.Pick, i: int) -> str:
     return f"{p.shot.id}~t{i}"
 
 
+RUN_UNEVEN = (1.0, 1.0)   # a run's piece lengths, in turn (cycle 27)
+
+
 def pieces_of(p: sel.Pick) -> list[dict]:
     """A pick's board entries: one, or two touching pieces of the same clip
     with `skip` seconds of it left out between them (a jump cut, vlog.jump_cuts),
@@ -417,6 +420,22 @@ def pieces_of(p: sel.Pick) -> list[dict]:
     and the taste pick left it, so the two pieces can never be parted."""
     d = p.end - p.start
     lo, hi = getattr(p, "span", None) or (float(p.shot.start), float(p.shot.end))
+    n = int(getattr(p, "pieces", 0) or 0)
+    if n >= 2 and hi - lo >= d + 1e-3:
+        # a run: n equal pieces laid evenly from the clip's first second to its last,
+        # the way a pro tells a long walk or a view in a few quick looks
+        # uneven, long and short by turns, as a run of looks is cut by hand
+        w = [RUN_UNEVEN[i % len(RUN_UNEVEN)] for i in range(n)]
+        parts = [d * x / sum(w) for x in w]
+        gap = (hi - lo - d) / (n - 1)
+        out, t = [], lo
+        for i, part in enumerate(parts):
+            e = {"id": p.shot.id, "start": round(t, 3), "end": round(t + part, 3)}
+            if i:
+                e.update(key=f"{p.shot.id}~j{i}", jump=True)
+            out.append(e)
+            t += part + gap
+        return out
     skip = float(getattr(p, "skip", 0.0) or 0.0)
     if skip > 0 and hi - lo >= d + skip - 1e-3:
         a = max(lo, min(p.start, hi - d - skip))

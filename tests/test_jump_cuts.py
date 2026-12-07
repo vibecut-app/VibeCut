@@ -74,6 +74,22 @@ def main():
     p.end = p.start + 11.0       # the beat fit lengthened it past what the clip can give
     check(len(remix.pieces_of(p)) == 1, "no room left: back to one piece")
 
+    # runs (cycle 27, VIBECUT_JUMP=2): quick pieces spread over the whole take
+    for q in picks.values():
+        q.skip, q.span, q.end = 0.0, None, q.start + 2.4
+    check(vlog.jump_runs(plan, clips, {"talk:0"}) == 0, "runs: off unless the switch says 2")
+    os.environ["VIBECUT_JUMP"] = "2"
+    vlog.jump_runs(plan, clips, {"talk:0"})
+    got = {k for k, p in picks.items() if p.pieces}
+    check(got == {"still", "walk"}, f"runs: b-roll with room, moving or not: {sorted(got)}")
+    r = picks["walk"]
+    es = remix.pieces_of(r)
+    check(len(es) == r.pieces >= 2, f"runs: {r.pieces} pieces on the board")
+    total = sum(e["end"] - e["start"] for e in es)
+    check(abs(total - r.duration) < 0.02, f"runs: as long in all as the pick ({total:.2f})")
+    check(abs(es[0]["start"]) < 1e-6 and abs(es[-1]["end"] - 12.0) < 0.02, "runs: from the take's start to its end")
+    check(len({e.get("key", e["id"]) for e in es}) == len(es), "runs: each piece its own key")
+
     os.environ.pop("VIBECUT_JUMP")
     vlog.JUMP_SHARE = old
     inner._HELD.clear()

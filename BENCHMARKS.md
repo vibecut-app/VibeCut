@@ -398,3 +398,19 @@ Also found: cycle 25's default wide beat sheet failed the true-peak gate
 again after each turn-down the same edit shipped at -1.4 dBTP and -14.6
 LUFS, no hard fails, 7.57 / 8.09 (a first try with a 0.2 dB margin a step
 came out at -2.2 dBTP and -16.2 LUFS: too quiet). Full suite: 139 passed.
+
+**Cycle 27 (2026-12-07): where the pros' jump cuts sit, and jump runs.**
+From `taste/descriptions` (104 vlogs, 1,838 jump joins; 29% of long
+vlogs' joins, 36% of shorts'): 44% have talk on both sides, 56% don't, 28%
+neither talk nor a face. Quiet b-roll jumps sit on 0.9 s pieces (median;
+other quiet cuts 1.8 s), runs of 2-5 in 79 of 211 runs. Tried on London,
+wide beat sheet, pass on (no hard fails in either run):
+
+| run | critic | network |
+| --- | --- | --- |
+| default (cycle 26) | 7.57 | 8.09 |
+| jump runs, 2-4 equal pieces over the whole take (3 takes) | 4.71 | 3.41 |
+| jump runs, at most 3, long and short by turns | 4.34 | 4.84 |
+
+Off (`VIBECUT_JUMP=2`). Default path unchanged (test_vlog, test_beats,
+test_fine_hold, test_jump_cuts pass).

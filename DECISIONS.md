@@ -136,3 +136,7 @@ Architecture decisions with their reason. Product decisions are in
 - **2026-12-07 (cycle 26) Jump cuts at Make stay off.** Built so the
   switch can be tried on a shoot with talk; on London's b-roll both judges
   scored them lower even where the file read them.
+- **2026-12-07 (cycle 27) Jump runs stay off too.** The pros' quiet jumps
+  are quick runs inside a long take; on London's five long takes such runs
+  scored far lower on both judges. The default Make is unchanged; the
+  switch (`VIBECUT_JUMP=2`) waits for a shoot with more long takes.

@@ -87,6 +87,7 @@ class Pick:
     job: str | None = None          # its job in the story (beats.py): setup | step | detail | talk | payoff | signoff | hook
     skip: float = 0.0               # a jump cut inside it (vlog.jump_cuts): seconds of the clip left out mid-shot
     span: tuple[float, float] | None = None   # ...and the seconds of the clip its two pieces may use
+    pieces: int = 0                 # a run of jump cuts (vlog.jump_runs): this many short pieces spread over the clip
 
     @property
     def duration(self) -> float:

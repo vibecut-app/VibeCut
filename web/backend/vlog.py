@@ -280,6 +280,42 @@ def jump_cuts(plan: sel.Plan, clips: dict, talking: set[str] | None = None) -> i
     return min(n, len(cands))
 
 
+RUN_PIECE_S = 0.9        # the pros' quiet b-roll jumps sit on pieces of 0.9 s median (other quiet cuts 1.8 s; cycle 27)
+RUN_MAX = 4              # ...in runs: 79 of 211 runs of quiet jumps are 2-5 long
+RUN_ROOM_S = 3.0         # the clip has at least this much past the pick to spread over
+
+
+def jump_runs(plan: sel.Plan, clips: dict, talking: set[str] | None = None) -> int:
+    """A long b-roll clip told as a run of quick pieces spread over the whole
+    take (jumps inside one take, the place held, time moving on). Measured on
+    the pros (cycle 27, 104 described vlogs): 1,838 jump joins, 56% with no
+    talk on either side and 28% with neither talk nor a face; those sit on
+    pieces of 0.9 s median against 1.8 s for their other quiet cuts, often
+    in runs. Same exclusions as jump_cuts; any movement (the pros' jumps are
+    split about evenly between still and moving shots). Sets Pick.pieces.
+    Off by default (VIBECUT_JUMP=2 = on). Returns how many."""
+    if os.environ.get("VIBECUT_JUMP", "0") != "2":
+        return 0
+    body = [p for sess in plan.sessions for p in sess]
+    cands = []
+    for p in body:
+        p.pieces, p.span = 0, None
+        r = inner.held(p.shot.clip_id)
+        if (r is None or r.get("cuts") or _talks(p, talking) or laughs(p, clips)
+                or getattr(p, "job", None) == "signoff"):
+            continue
+        whole = float((clips.get(p.shot.clip_id) or {}).get("duration") or 0.0)
+        d = p.duration
+        n = max(2, min(RUN_MAX, int(round(d / RUN_PIECE_S))))
+        if d < 2 * JUMP_PIECE_S or whole - d < RUN_ROOM_S:
+            continue
+        cands.append((-(whole - d), id(p), p, n, whole))
+    k = int(round(JUMP_SHARE * len(body)))
+    for *_, p, n, whole in sorted(cands)[:k]:
+        p.pieces, p.span = n, (0.0, whole)
+    return min(k, len(cands))
+
+
 def forget_motion() -> None:
     """Back to the index's reading for every shot."""
     _ACTS.clear()
