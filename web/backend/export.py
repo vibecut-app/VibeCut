@@ -37,6 +37,7 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import functools
 import subprocess
 import sys
 import threading
@@ -91,6 +92,7 @@ def _display(path: str) -> dict:
 # baked into the pixels. So every shot is converted to one description
 # before anything else touches it, and every segment and the file say so:
 # BT.709, limited range, 8-bit 4:2:0 -- what an SDR mp4 is everywhere.
+@functools.lru_cache(maxsize=1)
 def _one() -> str:
     """ffmpeg 7 can convert in the format filter; ffmpeg 6 (Ubuntu 24.04's,
     any Linux server's) rejects those options and every export failed there
@@ -106,7 +108,14 @@ def _one() -> str:
     return "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p"
 
 
-ONE = _one()
+def __getattr__(name: str):
+    # export.ONE, asked for lazily: importing export must run nothing (taste/describe's
+    # from_board reads a board without any ffmpeg; cycle 14 found the import probing it)
+    if name == "ONE":
+        return _one()
+    raise AttributeError(name)
+
+
 TAGGED = "setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv"
 
 # A clip that doesn't say is taken as the preview took it, since converting
@@ -185,7 +194,7 @@ def _to_one(colour: dict | None) -> str:
     if colour.get("hdr"):
         lut = sdr_lut(colour["transfer"], colour.get("primaries"))
         tm = f",format=gbrp10le,lut3d=file='{_esc(str(lut))}':interp=tetrahedral"
-    return f"{tm},{ONE}"
+    return f"{tm},{_one()}"
 
 
 def frame_size(items: list[dict], clips: dict[str, dict], want: str | None = None) -> dict:
@@ -568,7 +577,7 @@ def _fit(size: dict, style: dict | None = None, fades: str = "", fill: bool = Fa
     pixels. None leaves the clip's own description (an all-HDR shoot)."""
     w, h = size["w"], size["h"]
     one = _to_one(colour)
-    last = ONE if colour is not None else "format=yuv420p"
+    last = _one() if colour is not None else "format=yuv420p"
     look = (style or {}).get("look")
     # The grade goes on the picture before padding, so bars stay black, and
     # after any fade, so a dip bottoms out at the grade's black -- a lifted
@@ -590,7 +599,7 @@ def _fit(size: dict, style: dict | None = None, fades: str = "", fill: bool = Fa
         fit = (f"split[bdbg][bdfg];[bdbg]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},"
                f"scale={sw}:{sh}{one},gblur=sigma={BACKDROP_SIGMA},"
                f"colorchannelmixer=rr={BACKDROP_DIM}:gg={BACKDROP_DIM}:bb={BACKDROP_DIM},scale={w}:{h}:flags=bicubic"
-               f"{',' + ONE if colour is not None else ''}[bdb];"
+               f"{',' + _one() if colour is not None else ''}[bdb];"
                f"[bdfg]{fit}[bdf];[bdb][bdf]overlay=(W-w)/2:(H-h)/2")
     # The shot's own Brightness / Contrast / Saturation (tone.py) come before
     # any fade, so a dip still reaches black, and before the look's grade,
@@ -747,7 +756,7 @@ def _shot(job: Job, it: dict, out: Path, tr: dict | None = None) -> None:
     if it["kind"] == "gap":
         _ff(["-f", "lavfi", "-i", f"color=black:s={size['w']}x{size['h']}:r={FPS}",
              "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
-             "-map", "0:v", "-map", "1:a", "-vf", f"{ONE},{TAGGED}" if job.sdr else "format=yuv420p", *common], job)
+             "-map", "0:v", "-map", "1:a", "-vf", f"{_one()},{TAGGED}" if job.sdr else "format=yuv420p", *common], job)
         return
     c = job.clips[it["clip_id"]]
     info = _display(c["path"])
@@ -829,7 +838,7 @@ def _shot(job: Job, it: dict, out: Path, tr: dict | None = None) -> None:
         if read != c["path"]:
             of = colour_of(c["path"])
             colour = {**colour, "hdr": of["hdr"], "transfer": of["transfer"], "primaries": of["primaries"]}
-        assume, tagged = colour["assume"], f",{ONE},{TAGGED}"
+        assume, tagged = colour["assume"], f",{_one()},{TAGGED}"
     # A span that runs to the very end of its file can decode a frame or two
     # short; hold the last frame so every shot is exactly its frame count.
     args = [*src, "-map", "0:v:0", *amap, "-vf",
@@ -920,7 +929,7 @@ def _dissolve_runs(job: Job, segs: list[Path], plan: list[dict], seg_dir: Path) 
             parts.append(f"{v}avgblur=sizeX={w}:sizeY=1:enable='between(t,{t0:.4f},{t1:.4f})'[b{i}]")
             v = f"[b{i}]"
         if job.sdr:
-            parts.append(f"{v}{ONE},{TAGGED}[one]")
+            parts.append(f"{v}{_one()},{TAGGED}[one]")
             v = "[one]"
         dest = seg_dir / f"run{k:04d}.mov"
         _ff([*args, "-filter_complex", ";".join(parts), "-map", v, "-map", a,
@@ -1033,7 +1042,7 @@ def _run(job: Job) -> None:
             args += ["-f", "concat", "-safe", "0", "-i", str(ov)]
             # the words (RGB) are converted by the overlay to the main picture's
             # own matrix, so a caption's colour is right whatever the file is
-            last = f"{ONE},{TAGGED}" if job.sdr else "format=yuv420p"
+            last = f"{_one()},{TAGGED}" if job.sdr else "format=yuv420p"
             filters.append(f"[1:v]format=rgba[ov];[0:v][ov]overlay=0:0:eof_action=pass:format=auto,{last}[v]")
             vmap = "[v]"
         # The sound is the same track the preview plays (audiomix): joins

@@ -181,6 +181,18 @@ types of the protocol's section 13.
 
 ## Test suite (scripts, `python tests/test_x.py`)
 
+2026-12-07 (cycle 14): `python tests/run_all.py [-j N] [names]` runs every
+script in parallel with a time limit; a test that needs what the machine
+lacks (swiftc, `say`, Vision, ffmpeg 7's colour readings) is skipped by name
+with the reason, only when that thing is really missing, and a known failure
+(test_dna) is reported without failing the suite. Here (Linux, ffmpeg 6.1,
+8 at a time): **131 passed, 0 failed, 1 known, 11 skipped, 538 s**. The run
+found one real fault: importing `export` probed ffmpeg (cycle 1's `ONE`),
+so `taste.describe.from_board`, which must run nothing, ran it
+(test_taste_describe); `ONE` is now worked out on first use. GitHub runs
+the same on every pull request (`.github/workflows/tests.yml`, Ubuntu
+24.04, free on a public repository).
+
 2026-12-06 on Linux: 131 scripts (cycle 2 adds test_picker_floor, test_stop_hour and checks in test_loudness, test_fill_aim, test_remix, test_teaser, test_make); 104 passed on main as cloned (+ the music
 branch); after the fixes 117 pass. The 14 that fail here: Mac-only helpers
 (`swiftc`, `say`, Vision: test_frontdoor, test_remix, test_voiceover_app,

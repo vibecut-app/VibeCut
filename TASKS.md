@@ -144,6 +144,9 @@ date; details live in `DECISIONS.md` / `BENCHMARKS.md`.
    the readings the file has): `grammar_role` was no gap at all,
    `grammar_kind` half of one. Separating held shots in a scene
    (`vlog.alternate`) scored lower; off (VIBECUT_ALTERNATE=1).
+26. 2026-12-07 (cycle 14) `tests/run_all.py` and a GitHub check on every
+   PR: 131 pass on Linux, Mac-only tests skipped by name with the reason.
+   Fixed: importing the exporter ran ffmpeg.
 
 ## Next, in order
 1. **Taste network on her Mac**: the eye (SigLIP 2), the search collector
@@ -188,6 +191,6 @@ date; details live in `DECISIONS.md` / `BENCHMARKS.md`.
    critic.
 7. **Learned ranking** only after 3-5 beat the baseline on held-out
    footage.
-8. CI for the test scripts (Linux; Mac-only tests skipped explicitly).
+8. CI for the frontend's `*.test.ts` (the Python scripts run on every PR since cycle 14).
 9. Replace or delete the placeholder modules (owner's decision; listed in
    `ARCHITECTURE.md`).
