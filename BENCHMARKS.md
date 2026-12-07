@@ -106,6 +106,11 @@ Cycle 6 (2026-12-07): the critic also reports the taste network
 (`net`). Short (cycle 5 file): old -0.76 (above 28% of pros), network
 -2.52 (12%). Wide (cycle 4 file): old +0.83 (11%), network +3.8 (6%).
 
+Cycle 7 (2026-12-07): repeatability. `--plan-only` under three hash
+seeds: short `841cc140f475`, wide `1c3d600b0251` every time; two exports
+of the short byte-identical (file md5 `0e6a55c5…`). A run's `edit_sig`
+names its edit, so a change in a later cycle shows as a new signature.
+
 Not yet measured: baselines, the other case
 types of the protocol's section 13.
 

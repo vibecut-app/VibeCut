@@ -26,9 +26,11 @@
 9. **AI paths never run live** (story editor, chat, Director AI, self-check).
 10. Pre-existing on main: test_dna's "cut, look and music all there".
 11. Every threshold not read from data is a prior (CLAUDE.md).
-12. **Make differs run to run**: the taste pick's variants depend on hash
-    order, so the same clips can end on a different shot (test_make
-    checks what the reply promises instead of one ending).
+12. ~~Make differs run to run~~ (closed, cycle 7): Make is repeatable. The
+    same clips gave the same edit under three hash seeds (short and wide)
+    and two exports of it were byte-identical. What differed was the test
+    clips: ffmpeg's `anoisesrc` and `life` sources pick a random seed each
+    run unless given one; the test fixtures now pass `seed=7`.
 13. **The wide vlog's grammar readings sit far from pros'** (critic:
     grammar_kind, grammar_role, order_kind), partly because Vision is
     missing off the Mac.

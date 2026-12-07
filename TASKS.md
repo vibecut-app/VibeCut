@@ -94,6 +94,15 @@ date; details live in `DECISIONS.md` / `BENCHMARKS.md`.
    shorts 85% / 85%, 51% / 51%. Round 3 (`typical`: each reading's distance
    from the pros' middle as more inputs) didn't help (53% / 52%), off;
    round 4 = round 2. The critic reports both (`bench/critic.py` `net`).
+19. 2026-12-07 (cycle 7) Is Make repeatable? Yes. `bench.e2e --plan-only`
+   (fixed: its new `edit_sig` row crashed on a shadowed import, which is
+   why the first seeded runs wrote nothing) gave the same edit under
+   PYTHONHASHSEED 1, 2, 3 for the short (`841cc140f475`, 20 shots) and the
+   wide (`1c3d600b0251`, 24 shots); two full exports of the short were
+   byte-identical. The "differs run to run" seen in test_make came from its
+   clips: ffmpeg's `anoisesrc` and `life` draw a new random seed each run.
+   13 test files now pass `seed=7`; test_make's whole output is the same on
+   two runs.
 
 ## Next, in order
 1. **Taste network on her Mac**: the eye (SigLIP 2), the search collector
@@ -107,20 +116,18 @@ date; details live in `DECISIONS.md` / `BENCHMARKS.md`.
 3. **Sound carries on phone clips**: 10 of 11 L cuts in the wide still
    become cuts (no footage past either side, or the next shot much louder).
    Make could pick windows that leave 0.5 s inside the clip.
-4. **Make is not deterministic across runs** (taste pick depends on hash
-   order): seed or sort it so a benchmark run repeats.
-5. **Benchmark breadth**: add the protocol's cases (talking head with
+4. **Benchmark breadth**: add the protocol's cases (talking head with
    pauses, multiple speakers, dialogue + music, poor footage, corrupt
    asset, repeated clips) with legally usable footage; baselines
    (fixed-length cuts, random music) for comparison.
-6. **Synthetic negatives at file level**: damage a good export the ways
+5. **Synthetic negatives at file level**: damage a good export the ways
    section 8.4 lists, check the critic ranks it lower (taste/ already does
    this at plan level).
-7. **Candidate generation + revision**: merge or rebuild the visible
+6. **Candidate generation + revision**: merge or rebuild the visible
    agent's loop (branch `claude/project-thread-ejgvep`) on top of the file
    critic.
-8. **Learned ranking** only after 3-6 beat the baseline on held-out
+7. **Learned ranking** only after 3-5 beat the baseline on held-out
    footage.
-9. CI for the test scripts (Linux; Mac-only tests skipped explicitly).
-10. Replace or delete the placeholder modules (owner's decision; listed in
+8. CI for the test scripts (Linux; Mac-only tests skipped explicitly).
+9. Replace or delete the placeholder modules (owner's decision; listed in
    `ARCHITECTURE.md`).

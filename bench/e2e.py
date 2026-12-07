@@ -179,7 +179,6 @@ def run(clips: list[str], fmt: str, look: str, name: str, out: Path, music: bool
             seen[k] = 1
         row["same_seconds_twice"] = twice
         clip_paths = {cid: (backend.CLIPS.get(cid) or {}).get("path") for cid in {it["clip_id"] for it in items}}
-        from hashlib import md5
         digests = {}
         for cid, p in clip_paths.items():
             if p and os.path.exists(p):
@@ -381,6 +380,8 @@ def main() -> int:
     print("shipcheck:", sh.get("verdict"), sh.get("headline"))
     for n in sh.get("notes", []):
         print("  ", n)
+    if a.plan_only:
+        return 0 if row.get("edit_sig") else 1
     return 0 if row.get("stage") == "done" and not row.get("hard_fails") else 1
 
 
