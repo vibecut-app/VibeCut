@@ -178,8 +178,19 @@ date; details live in `DECISIONS.md` / `BENCHMARKS.md`.
    beat. The benchmark's music gate leaves out windows where the music
    steps out on purpose (`heard_where_meant`, `tests/test_music_heard.py`).
 
+31. 2026-12-07 (cycle 22) A loud place is turned down to the rest of the
+   edit (`vlog.place_levels`): London's clips' own sound spans 34 dB, and
+   the song was buried under the street (music gate 78.6%). Now heard in
+   96-100% everywhere, no hard fails. The judges read the same edits lower
+   because they can now hear the beat (KNOWN_ISSUES 27).
+
 ## Next, in order
-0. **The editor pass on more shoots** (cycle 22+): on since cycle 20 and
+0. **Loosen a vlog's cuts off the beat** (cycle 23): with the music heard,
+   31-41% of a vlog's shot lengths are whole beats against the pros' 18%.
+   Scene changes stay on the phrase; shots inside a scene take lengths by
+   how still they are, as `make.loosen` does for shorts. Measure on both
+   judges, wide (both grammars) and tall.
+1. **The editor pass on more shoots** (cycle 22+): on since cycle 20 and
    measured on every format, but on one shoot (London). Check it on vs off
    with `bench.compare` on her Mac shoots. Also the music under loud phone
    sound (KNOWN_ISSUES 26) on a shoot with more than one loud place.

@@ -1419,7 +1419,11 @@ a feature works without a test or a benchmark run behind it.
   not on the beat; the closing shot takes the slack); **natural sound**
   (the vlog's own sound at 1.0, music at `vlog.MUSIC_GAIN` 0.5 settling to
   `SETTLE` 0.6 of that inside each scene via the bed's duck list, so it
-  rises at a scene change; `set_join carry_out` inside a scene = L cuts);
+  rises at a scene change; `set_join carry_out` inside a scene = L cuts;
+  since cycle 22 a loud place is turned down to the edit's middle place
+  sound + `PLACE_OVER_DB` 3 dB, never up, talk as filmed,
+  `vlog.place_levels`, `VIBECUT_PLACE=0` = off: London's clips spanned
+  34 dB and the street buried the song; `tests/test_place_levels.py`);
   **one word per scene** (`POST /api/scenes/{beat}/verdict {keep|cut|
   longer}` from the Watch screen; cut and longer are one undoable turn
   each, every word is a `scene_verdict` event on the project with the

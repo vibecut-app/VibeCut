@@ -109,3 +109,11 @@ Architecture decisions with their reason. Product decisions are in
   vlogs alike: on London it raised the file on both judges in all four
   cases. The benchmark's music gate leaves out stretches where the edit
   steps the music out on purpose; its 0.3 / 80% limits are unchanged.
+- **2026-12-07 (cycle 22) A vlog's loud places are turned down to the
+  rest, and kept on although both judges read lower.** On the two runs with
+  an unchanged edit the only readings that moved were the beat the reader
+  could now hear and the lengths it then found on it: the judges were
+  flattered by music too buried to hear. A 30 dB jump at a cut is one of the
+  amateur tells the product promises to remove, and the song is now in the
+  file where it should be. The cuts sitting on the beat are the next fix
+  (TASKS next 0). `VIBECUT_PLACE=0` turns it off.

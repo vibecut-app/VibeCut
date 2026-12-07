@@ -293,3 +293,21 @@ of 2 s windows against the gate's 80% (off: 81.5%); the song is there under
 loud street sound (KNOWN_ISSUES 26). The gate now counts only windows where
 the music should play (`heard_where_meant`); on London nothing is stepped
 out, so the number is the same.
+
+**Cycle 22 (2026-12-07): loud places turned down.** London's clips' own
+sound spans 34 dB; a vlog Make now brings loud places down to the edit's
+middle + 3 dB (talk untouched, nothing turned up). Pass on (15 s), cozy:
+
+| run | critic | network | music heard | lengths on beat | hard fails |
+| --- | --- | --- | --- | --- | --- |
+| wide beat sheet, cycle 21 | 6.71 | 7.66 | 78.6% | 0.22 | music gate |
+| wide beat sheet, cycle 22 (same edit) | 6.19 | 7.11 | 100% | 0.31 | none |
+| wide scene grammar, cycle 21 | 12.02 | 10.34 | 89.3% | 0.10 | none |
+| wide scene grammar, cycle 22 | 10.79 | 8.76 | 100% | 0.41 | none |
+| tall, cycle 21 | 5.74 | 6.92 | 85.2% | 0.16 | none |
+| tall, cycle 22 (same edit) | 4.96 | 6.11 | 96.3% | 0.32 | none |
+
+On the two runs with the same edit only two readings moved: the reader now
+finds the beat (`cuts_on_beat` from unread to 0.33-0.42) and with it more
+lengths on the grid. The lower score is the judges hearing what was there
+(KNOWN_ISSUES 27), not the sound getting worse.

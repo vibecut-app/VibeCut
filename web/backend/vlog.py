@@ -626,6 +626,53 @@ def talk_out(board: dict, talking: set[str] | None) -> list[list[float]]:
     return out
 
 
+PLACE_OVER_DB = 3.0      # a shot's own sound may sit this far over the edit's middle place sound [prior]
+PLACE_MIN_GAIN = 0.25    # ...and is never turned down further than this (-12 dB): the place still sounds [prior]
+
+
+def _level_db(path: str, a: float, b: float) -> float | None:
+    from . import audiomix
+    x = audiomix.decode(path)
+    if x is None:
+        return None
+    i, j = int(a * audiomix.SR), int(b * audiomix.SR)
+    seg = np.asarray(x[max(0, i):max(i + 1, j)], np.float32)
+    if not seg.size:
+        return None
+    return float(10 * np.log10(float(np.mean(seg ** 2)) + 1e-12))
+
+
+def place_levels(board: dict, clips: dict, talking: set[str] | None) -> list[dict]:
+    """set_shot gain ops: the place's own sound evened out, loud shots only
+    turned down. Phone clips of one day differ by 30 dB and more in their own
+    sound (London: a quiet room at -44 dB, a street at -10), so with the music
+    at one level a loud street buried the song (cycle 22, KNOWN_ISSUES 26)
+    and a jump in loudness at the cut is itself an amateur tell. A shot of
+    someone talking keeps its sound as filmed; nothing is turned up, so a
+    quiet room's hiss never is."""
+    from . import timeline
+    talking = talking or set()
+    lv = []
+    for it in timeline.layout(board):
+        if it["kind"] != "shot" or it["shot_id"] in talking or it.get("freeze"):
+            continue
+        c = clips.get(it["clip_id"]) or {}
+        if not c.get("path"):
+            continue
+        d = _level_db(c["path"], float(it["src_start"]), float(it["src_end"]))
+        if d is not None and d > -70:
+            lv.append((it["key"], d))
+    if len(lv) < 3:
+        return []
+    cap = float(np.median([d for _k, d in lv])) + PLACE_OVER_DB
+    out = []
+    for k, d in lv:
+        if d > cap:
+            g = max(PLACE_MIN_GAIN, 10 ** ((cap - d) / 20))
+            out.append({"op": "set_shot", "shot": k, "gain": round(g, 3)})
+    return out
+
+
 def carries(plan: sel.Plan) -> list[dict]:
     """set_join ops: inside a scene the place's sound runs on under the next
     shot (an L cut); a scene change keeps the board's default."""

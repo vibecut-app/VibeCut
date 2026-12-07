@@ -705,6 +705,8 @@ def ops(plan: sel.Plan, fp: dict, mx: dict | None, fmt: str, look: str | None, a
         out.append(m)
     if is_vlog(fmt, fp):
         out.extend(vlog.carries(plan))                       # the place's sound runs on under the next shot
+        if os.environ.get("VIBECUT_PLACE", "1") != "0":
+            out.extend(vlog.place_levels(board, clips or {}, talking))   # loud places turned down to the rest
     if look:
         out.append({"op": "set_look", "look": look})
     if not plain:

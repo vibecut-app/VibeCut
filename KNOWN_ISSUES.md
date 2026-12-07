@@ -138,3 +138,15 @@
    that run fails the 80% gate. The pass changes no sound; whether music
    should sit higher under loud clip sound is a mix question for a shoot
    with more than one loud place (TASKS next 0).
+   **Cycle 22, fixed**: the cause was the clips' own sound, 34 dB apart on
+   London (a room at -44 dB, a street at -10). A vlog Make now turns a loud
+   place down to the edit's middle place sound + 3 dB, never turns one up
+   and leaves talk as filmed (`vlog.place_levels`, `VIBECUT_PLACE=0` = off).
+   The song is now heard in 96-100% of windows on every vlog.
+27. **A vlog's cuts sit on the beat more than the pros'** (cycle 22): with
+   the song audible, the file reader finds the beat (before, street sound
+   hid it) and reads 31-41% of shot lengths as whole beats against the
+   pros' 18% (`lengths_on_grid`), so the same edits score lower (wide
+   scenes 12.02 -> 10.79, beat sheet 6.71 -> 6.19, tall 5.74 -> 4.96). The
+   shorts were loosened in cycle 2 (`make.loosen`); a vlog's shots inside a
+   scene are not (TASKS next 0).
