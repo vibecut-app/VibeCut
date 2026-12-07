@@ -72,11 +72,20 @@ def main() -> int:
     quiet = through_aac(x * 0.5, d, "quiet")
     loud = through_aac(audiomix.level_buf(x, d), d, "loud")
     clipped = through_aac(np.clip(x * 4, -1, 1), d, "clipped")
-    n = {k: len(rd._plateaus(v)) for k, v in (("quiet", quiet), ("loud", loud), ("clipped", clipped))}
+    down = through_aac(np.clip(x * 4, -1, 1) * 0.7, d, "down")   # a clipped recording, levelled down after
+    n = {k: len(rd._plateaus(v)) for k, v in (("quiet", quiet), ("loud", loud), ("clipped", clipped), ("down", down))}
     print("   ", n, "loudest sample of the levelled mix:", round(float(np.abs(loud).max()), 3))
     check("a quiet clean mix has no cut-off tops (control)", n["quiet"] == 0)
     check("the same music levelled and limited has none either", n["loud"] == 0, str(n["loud"]))
     check("the same music clipped has many", n["clipped"] >= 20, str(n["clipped"]))
+    check("clipped, then turned down under FLAT_HIGH: still many", n["down"] >= 20, str(n["down"]))
+    # one level crest on its own under FLAT_HIGH (the bench's false note): not called
+    lone = loud.copy()
+    lone[SR * 5: SR * 5 + 13] = -0.66
+    lone[SR * 5 - 8: SR * 5] = np.linspace(-0.52, -0.64, 8)
+    lone[SR * 5 + 13: SR * 5 + 21] = np.linspace(-0.64, -0.52, 8)
+    check("a lone level crest under FLAT_HIGH is not called cut off", len(rd._plateaus(lone)) == n["loud"],
+          f"{len(rd._plateaus(lone))} vs {n['loud']}")
     print(f"\n{len(failures)} failure(s)")
     return 1 if failures else 0
 

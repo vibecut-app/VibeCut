@@ -834,7 +834,7 @@ def _mix_public(b: dict | None, tl: dict, track=_SESSION_TRACK, keep: bool = Tru
               "fade_out": list(p["fade_out"]) if p["fade_out"] else None,
               "swipe": bool(p.get("swipe"))}
              for it, p in zip(sp["items"], sp["transitions"] or [])
-             if p["head"] or p["tail"] or p["fade_in"] or p["fade_out"]]
+             if p["head"] or p["tail"] or p["fade_in"] or p["fade_out"] or p.get("blend")]
     size = tl.get("frame") or {"w": 1920, "h": 1080}
     bar = export._bar(size, _style(b))
     return {"key": k, "audio": f"/api/mix/{k}.wav" if keep else "", "transitions": trans,

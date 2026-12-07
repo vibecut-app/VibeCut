@@ -31,7 +31,17 @@
     checks what the reply promises instead of one ending).
 13. **The wide vlog's grammar readings sit far from pros'** (critic:
     grammar_kind, grammar_role, order_kind), partly because Vision is
-    missing off the Mac. The short's transitions are far busier than pros'.
+    missing off the Mac.
 14. **The file check's flat-top rule is looser under FLAT_HIGH** only by
     span; a clipped song master quieter than 0.85 with a wobbly top can be
     missed (the song's clipping is measured at ingestion instead).
+15. **The critic's reader can't see a swipe** (taste/describe): it misses
+    most whips and reads the shots either side as one, so the critic's score
+    moves with transitions (cycle 4: -1.1 -> -3.29 on the same wide edit once
+    the swipes were really drawn). Don't read join changes off the critic.
+16. **Phone clips leave no room for sound carries**: 10 of 11 L cuts in the
+    wide benchmark still become cuts (shot used to its last frame and the
+    next from its first, or the next much louder).
+17. **A lone crest under FLAT_HIGH is not called cut off** (FLAT_NEAR_S):
+    a single clipped crest in a quiet passage would be missed; clipping
+    repeats, so a clipped source is still found.

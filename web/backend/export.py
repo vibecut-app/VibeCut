@@ -657,8 +657,9 @@ def plan_transitions(items: list[dict], clips: dict[str, dict], style: dict | No
         if n < 1:
             continue
         if kind in BLENDS:
-            if a["kind"] == "shot" and b["kind"] == "shot" and _room(a, clips, "tail", n) and _room(b, clips, "head", n):
-                per[k]["tail"], per[k + 1]["head"] = n, n
+            tail, head = _handles(a, b, clips, n) if a["kind"] == "shot" and b["kind"] == "shot" else (0, 0)
+            if tail + head >= MIN_BLEND_F:
+                per[k]["tail"], per[k + 1]["head"] = tail, head
                 per[k]["blend"] = kind
                 if kind == "swipe":
                     per[k]["swipe"] = True
@@ -685,17 +686,45 @@ def plan_transitions(items: list[dict], clips: dict[str, dict], style: dict | No
     return per, notes
 
 
-def _room(it: dict, clips: dict[str, dict], side: str, n: int) -> bool:
-    """Is there footage for n frames beyond this span's edge?"""
+# A blend shorter than this reads as a glitch, not a move: below it the join stays a cut.
+MIN_BLEND_F = 4
+
+
+def _room(it: dict, clips: dict[str, dict], side: str) -> int:
+    """Whole frames of footage beyond this span's edge (0 = none to blend with)."""
     c = clips.get(it.get("clip_id") or "")
     if not c or float(it.get("speed") or 1) != 1:
-        return False   # a sped-up or slowed shot has no handle at the edit's speed: it cuts
+        return 0   # a sped-up or slowed shot has no handle at the edit's speed: it cuts
     if it.get("reverse") or it.get("freeze"):
-        return False   # backwards or held, the footage past the edge isn't next to what plays
-    need = n / FPS
+        return 0   # backwards or held, the footage past the edge isn't next to what plays
     if side == "head":
-        return it["src_start"] - need >= 0
-    return it["src_end"] + need <= float(c.get("duration") or 0) - 1 / FPS
+        left = float(it["src_start"])
+    else:
+        left = float(c.get("duration") or 0) - 1 / FPS - float(it["src_end"])
+    return max(0, int(left * FPS + 1e-6))
+
+
+def _handles(a: dict, b: dict, clips: dict[str, dict], n: int) -> tuple[int, int]:
+    """(tail of a, head of b) for a blend that wants n frames each side.
+
+    The overlap is [cut - head, cut + tail]: A plays `tail` frames past its
+    out point while B arrives, B plays `head` frames before its in point.
+    Phone clips are often used to their last frame (a Live Photo is 3 s), so
+    a blend centred on the cut found no footage and fell back to a cut at 5
+    of 6 of a wide Make's scene changes. When one side is short the other
+    makes up the difference, up to the whole blend on one side: the move
+    then starts or ends on the cut instead of straddling it, which reads the
+    same. Each side is still held to half the shot it plays over."""
+    ra, rb = _room(a, clips, "tail"), _room(b, clips, "head")
+    cap_t, cap_h = b["frames"] // 2, a["frames"] // 2   # tail plays over b's frames, head over a's
+    tail, head = min(ra, n, cap_t), min(rb, n, cap_h)
+    short = 2 * n - tail - head
+    if short > 0:
+        more = min(ra - tail, cap_t - tail, short)
+        tail += max(0, more)
+        short -= max(0, more)
+        head += max(0, min(rb - head, cap_h - head, short))
+    return tail, head
 
 
 def _seek(t: float) -> str:
@@ -855,7 +884,8 @@ def _dissolve_runs(job: Job, segs: list[Path], plan: list[dict], seg_dir: Path) 
     out, k = [], 0
     while k < len(segs):
         j = k
-        while j + 1 < len(segs) and plan[j]["tail"]:
+        # a blend may lean wholly to one side (_handles): either handle joins the run
+        while j + 1 < len(segs) and (plan[j]["tail"] or plan[j + 1]["head"]):
             j += 1
         if j == k:
             out.append(segs[k])

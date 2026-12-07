@@ -160,6 +160,25 @@ def _room(it: dict, clips: dict, side: str) -> float:
     return max(0.0, dur - float(it["src_end"]) - 1 / FPS)
 
 
+SWAP_LOUDER_DB = 6.0   # an L cut turned J (or J turned L) may bring sound at most this much louder [prior]
+
+
+def _louder(clips: dict, it: dict, a0: float, a1: float, under: dict, b0: float, b1: float) -> float:
+    """How many dB louder `it`'s sound over [a0, a1] (source seconds) is than
+    `under`'s over [b0, b1]; 0 when either can't be read."""
+    def rms(x: dict, t0: float, t1: float) -> float | None:
+        c = clips.get(x.get("clip_id") or "") or {}
+        snd = decode(c["path"]) if c.get("path") else None
+        if snd is None:
+            return None
+        seg = snd[max(0, int(t0 * SR)):max(0, int(t1 * SR))]
+        return float(np.sqrt(np.mean(seg.astype(np.float64) ** 2))) if len(seg) else None
+    m, u = rms(it, a0, a1), rms(under, b0, b1)
+    if m is None or u is None:
+        return 0.0
+    return 20 * math.log10(max(m, 1e-6) / max(u, 1e-6))
+
+
 def fits(items: list[dict], clips: dict, k: int, sound: str) -> bool:
     """Can the join after item k carry its sound? (enough footage past the cut)"""
     a, b = items[k], items[k + 1]
@@ -169,11 +188,10 @@ def fits(items: list[dict], clips: dict, k: int, sound: str) -> bool:
         return False
     if any(x.get("reverse") or x.get("freeze") for x in (a, b)):
         return False   # backwards or held, the footage past the cut isn't what plays next to it
-    if sound == "carry_out":
-        room, other = _room(a, clips, "tail"), (b["seq_end"] - b["seq_start"]) / 2
-    else:
-        room, other = _room(b, clips, "head"), (a["seq_end"] - a["seq_start"]) / 2
-    return min(CARRY_S, room, other) >= MIN_CARRY_S
+    # either way round (plan turns an L cut into a J cut when only that side was filmed)
+    out_ok = min(CARRY_S, _room(a, clips, "tail"), (b["seq_end"] - b["seq_start"]) / 2) >= MIN_CARRY_S
+    in_ok = min(CARRY_S, _room(b, clips, "head"), (a["seq_end"] - a["seq_start"]) / 2) >= MIN_CARRY_S
+    return out_ok or in_ok
 
 
 def plan(items: list[dict], clips: dict, joins: list[dict] | None = None,
@@ -219,15 +237,31 @@ def plan(items: list[dict], clips: dict, joins: list[dict] | None = None,
             continue   # played backwards, the sound past the cut is on the wrong side
         if sa["speed"] != 1 or sb["speed"] != 1:
             continue   # a sped-up or slowed shot's sound isn't carried: its handle would play at the wrong speed
+        out_d = min(CARRY_S, _room(a, clips, "tail"), (b["seq_end"] - b["seq_start"]) / 2)
+        in_d = min(CARRY_S, _room(b, clips, "head"), (a["seq_end"] - a["seq_start"]) / 2)
+        # The sound runs across the cut the way it was asked; when the shot
+        # wasn't filmed past that side (a phone clip used to its last frame:
+        # 11 of a wide Make's 13 L cuts, 2026-12-07), it runs the other way.
+        # An L cut and a J cut both carry the place over the cut; a hard
+        # sound cut is what both are there to avoid.
+        # Only when the sound that moves isn't much louder than what it lands on:
+        # a loud street pre-lapped over a quiet room reads as a mistake, not a
+        # J cut (bench 2026-12-07: one turned 0.5 s at -25 dB into -4 dB).
+        if sound == "carry_out" and out_d < MIN_CARRY_S <= in_d \
+                and _louder(clips, b, b["src_start"] - in_d, b["src_start"], a, a["src_end"] - in_d, a["src_end"]) <= SWAP_LOUDER_DB:
+            sound = "carry_in"
+        elif sound == "carry_in" and in_d < MIN_CARRY_S <= out_d \
+                and _louder(clips, a, a["src_end"], a["src_end"] + out_d, b, b["src_start"], b["src_start"] + out_d) <= SWAP_LOUDER_DB:
+            sound = "carry_out"
         if sound == "carry_out":
-            d = min(CARRY_S, _room(a, clips, "tail"), (b["seq_end"] - b["seq_start"]) / 2)
+            d = out_d
             if d < MIN_CARRY_S:
                 fell_back += 1
                 continue
             sa["src"][1] += d
             sa["seq"][1] += d
         else:  # carry_in
-            d = min(CARRY_S, _room(b, clips, "head"), (a["seq_end"] - a["seq_start"]) / 2)
+            d = in_d
             if d < MIN_CARRY_S:
                 fell_back += 1
                 continue
@@ -700,23 +734,81 @@ def cap_true_peak(path: Path, limit: float = LEVEL_TP) -> float | None:
 SHIP_TP = -1.0      # dBTP the exported file may reach, as the platforms ask [their own numbers]
 
 
+SHIP_WIN_S = 0.05    # the AAC's overshoot is looked for, and dipped, this many seconds at a time
+SHIP_RAMP_S = 0.02   # the dip's way in and out: short enough not to pump, long enough not to click
+
+
 def ship_peak(video: Path, wav: Path, total: float, limit: float = SHIP_TP) -> float | None:
     """Measure the exported file itself; if its AAC came out past `limit`
     (the encoder rings over a peak the WAV kept under it: bench 2026-12-06,
     a wide video's mix at -1.5 dBTP came out +0.4), encode the sound again
-    from the same WAV turned down by the difference, the picture copied.
-    Returns the dB taken off, None when the file was already under."""
+    from the same WAV with the sound dipped where the file overshot, the
+    picture copied. Turned down whole, one spike took 1.3 dB off a whole
+    vlog (bench 2026-12-07: a burst of wind noise rang 1.7 dB over in AAC,
+    the file came out at -15.7 LUFS for a -14.4 mix); dipped there, the
+    rest keeps its level. If the dipped file still overshoots, the whole
+    sound is turned down as before. Returns the most dB taken off anywhere,
+    None when the file was already under."""
     tp = true_peak(video)
     if tp is None or tp <= limit:
         return None
-    cut = round(tp - limit + 0.2, 2)
+    over = _overshoot(video, limit)
+    with wave.open(str(wav), "rb") as w:
+        n, ch = w.getnframes(), w.getnchannels()
+        buf = np.frombuffer(w.readframes(n), "<i2").reshape(-1, ch).astype(np.float32) / 32768
+    g = np.ones(len(buf), np.float32)
+    win, ramp = int(SHIP_WIN_S * SR), max(1, int(SHIP_RAMP_S * SR))
+    for i, db in over:
+        a, b = i * win, min(len(g), (i + 1) * win)
+        lo = np.float32(10 ** (-(db + 0.3) / 20))
+        g[a:b] = np.minimum(g[a:b], lo)
+        for k, (x0, x1) in enumerate(((max(0, a - ramp), a), (b, min(len(g), b + ramp)))):
+            if x1 > x0:
+                r = np.linspace(1.0, float(lo), x1 - x0, dtype=np.float32)
+                g[x0:x1] = np.minimum(g[x0:x1], r if k == 0 else r[::-1])
+    dipped = wav.with_name(wav.stem + ".dip.wav")
+    with wave.open(str(dipped), "wb") as w:
+        w.setnchannels(ch)
+        w.setsampwidth(2)
+        w.setframerate(SR)
+        w.writeframes((np.clip(buf * g[:, None], -1, 1) * 32767).astype("<i2").tobytes())
+    took = max((db + 0.3 for _, db in over), default=0.0)
+    _mux(video, dipped, total, 0.0)
+    tp2 = true_peak(video)
+    if tp2 is not None and tp2 > limit:
+        cut = round(tp2 - limit + 0.2, 2)
+        _mux(video, dipped, total, cut)
+        took += cut
+    dipped.unlink(missing_ok=True)
+    return round(took, 2)
+
+
+def _mux(video: Path, wav: Path, total: float, down_db: float) -> None:
+    """The video's picture with `wav` as its sound, encoded again, `down_db` off."""
     tmp = video.with_name(video.stem + ".tp" + video.suffix)
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-nostdin", "-i", str(video), "-i", str(wav),
-                    "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-af", f"volume={-cut:.2f}dB",
+                    "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-af", f"volume={-down_db:.2f}dB",
                     "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-t", f"{total:.6f}",
                     "-movflags", "+faststart", str(tmp)], check=True, capture_output=True)
     tmp.replace(video)
-    return cut
+
+
+def _overshoot(video: Path, limit: float) -> list[tuple[int, float]]:
+    """(window index, dB over `limit`) where the file's sound, read at four
+    times its rate (the true peak's own oversampling), passes `limit`."""
+    r = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-i", str(video), "-vn", "-af", f"aresample={4 * SR}",
+                        "-f", "f32le", "-ac", "2", "-"], capture_output=True)
+    x = np.frombuffer(r.stdout, np.float32)
+    if not len(x):
+        return []
+    a = np.abs(x.reshape(-1, 2)).max(1)
+    win = int(SHIP_WIN_S * SR * 4)
+    m = len(a) // win
+    peaks = a[:m * win].reshape(m, win).max(1)
+    if len(a) > m * win:
+        peaks = np.append(peaks, a[m * win:].max())
+    db = 20 * np.log10(np.maximum(peaks, 1e-9))
+    return [(int(i), float(db[i] - limit)) for i in np.flatnonzero(db > limit)]
 
 
 def true_peak(path: Path) -> float | None:

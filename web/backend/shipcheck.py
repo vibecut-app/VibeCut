@@ -592,7 +592,7 @@ def _picture(o: _Report) -> None:
     for k in range(len(items) - 1):
         a, b = items[k], items[k + 1]
         p, q = o.ship["plan"][k], o.ship["plan"][k + 1]
-        if a.get("kind") != "shot" or b.get("kind") != "shot" or p.get("tail") or p.get("fade_out") or q.get("fade_in") \
+        if a.get("kind") != "shot" or b.get("kind") != "shot" or p.get("tail") or q.get("head") or p.get("fade_out") or q.get("fade_in") \
                 or fx[k] or fx[k + 1] or min(a["frames"], b["frames"]) < 8:
             continue
         f = starts[k + 1]
@@ -730,7 +730,7 @@ def _sound(o: _Report) -> None:
         found = looked = 0
         for k in range(len(job.items) - 1):
             p, q = ship["plan"][k], ship["plan"][k + 1]
-            if p.get("tail") or p.get("fade_out") or q.get("fade_in"):
+            if p.get("tail") or q.get("head") or p.get("fade_out") or q.get("fade_in"):
                 continue
             t = o.starts[k + 1] / FPS
             i = int(t / ENV_S)

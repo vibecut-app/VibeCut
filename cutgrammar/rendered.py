@@ -66,6 +66,13 @@ FLAT_EDGE = (8, 0.1)  # ...and this many samples outside it the wave is at least
 # across its whole run, as a cut top is and a rounded crest isn't. [priors]
 FLAT_HIGH = 0.85
 FLAT_SPAN = 0.008
+# ...and has company: a clipped recording turned down is cut off on crest
+# after crest, while a level crest of a clean mix comes alone (bench
+# 2026-12-07, cycle 4: one 13-sample crest at -3.6 dB in a short whose mix
+# never passed -1.8 dB). Under FLAT_HIGH, a plateau with no other within
+# FLAT_NEAR_S is not called cut off. [prior]
+FLAT_NEAR_S = 0.25
+FLAT_SR = 48000
 SILENT_DB = -70.0  # under this a window is digital silence, not a quiet room
 
 
@@ -264,7 +271,12 @@ def _plateaus(x: np.ndarray) -> list[tuple[int, int]]:
         after = abs(float(x[b + back]) - lvl) if b + back < len(x) else 0.0
         if max(before, after) >= far:
             out.append((a, b + 1))
-    return out
+    near = int(FLAT_NEAR_S * FLAT_SR)
+    starts = [a for a, _ in out]
+
+    def alone(i: int) -> bool:
+        return not any(j != i and abs(starts[j] - starts[i]) <= near for j in range(max(0, i - 1), min(len(out), i + 2)))
+    return [r for i, r in enumerate(out) if abs(float(x[r[0]])) >= FLAT_HIGH or not alone(i)]
 
 
 def db(x: float) -> float:

@@ -55,16 +55,39 @@ date; details live in `DECISIONS.md` / `BENCHMARKS.md`.
    crests of a loud mix called "cut off flat" (`rendered._plateaus`,
    FLAT_HIGH / FLAT_SPAN). `tests/test_cut_side.py`, `tests/test_flat_tops.py`.
 
+13. 2026-12-07 (cycle 4) Transitions that came out as plain cuts: phone
+   clips (Live Photos, 3 s) are used to their last frame, so a blend centred
+   on the cut found no footage: 5 of 6 of the wide's scene-change swipes
+   fell back. A blend now leans to the side that has footage
+   (`export._handles`; the run joins on either handle). Wide: 1 of 6 falls
+   back (3 frames short). `tests/test_transitions.py`, `test_restyle.py`.
+14. 2026-12-07 (cycle 4) A short's busy joins: a short of its own changes
+   scene on a plain cut, the look's move kept for the drop
+   (`make.short_scene_cuts`; pros' shorts: effects at a median 0% of joins).
+15. 2026-12-07 (cycle 4) Sound across the cut: an L cut with no footage past
+   it turns into a J cut when the next shot has footage before its in point
+   and isn't more than 6 dB louder (`audiomix.plan`, `SWAP_LOUDER_DB`);
+   else a cut, said. `tests/test_audiomix.py`.
+16. 2026-12-07 (cycle 4) A file 1.3 dB quiet: one burst of wind noise rang
+   1.7 dB over in AAC and `ship_peak` turned the whole file down. It now
+   dips only the 50 ms windows that overshoot (`_overshoot`), whole
+   turn-down kept as the backstop. Wide back to -14.4 LUFS.
+   `tests/test_loudness.py`. Also: a lone level crest is no longer called
+   "cut off flat" (`rendered.FLAT_NEAR_S`), and test_loudness's bass check,
+   committed failing in cycle 3, now asserts only what its fixture shows.
+
 ## Next, in order
-1. **Wide vlog's grammar readings far from pros** (grammar_kind 0.44 vs
-   1.78, grammar_role, order_kind). Partly Vision missing here (labels,
-   faces); check on her Mac before changing the rules.
-2. **Transition fallbacks** ("some transitions came out as plain cuts"
-   on both benchmarks): find which joins lack handles and whether Make
-   should plan them.
-3. **Short's joins** (critic: far_joins_effect 0.105 vs pros 0.003,
-   joins_effect 0.06 vs 0): the hype look's flashes and swipes are far
-   more than pros use.
+1. **The critic can't see swipes**: `taste/describe` misses 3 of 5 swipes
+   in the wide export and merges the shots either side, so the critic's
+   score moves with the transitions, not the edit (cycle 4: the same edits
+   read -0.84 -> -1.38 short, -1.1 -> -3.29 wide once the files really had
+   the joins the edit asked for). Teach the reader a whip (a sideways blend)
+   before trusting the critic on joins.
+2. **Wide vlog's grammar readings far from pros** (grammar_kind, grammar_role,
+   order_kind). Partly Vision missing here; check on her Mac.
+3. **Sound carries on phone clips**: 10 of 11 L cuts in the wide still
+   become cuts (no footage past either side, or the next shot much louder).
+   Make could pick windows that leave 0.5 s inside the clip.
 4. **Make is not deterministic across runs** (taste pick depends on hash
    order): seed or sort it so a benchmark run repeats.
 5. **Benchmark breadth**: add the protocol's cases (talking head with

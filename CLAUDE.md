@@ -476,7 +476,13 @@ a feature works without a test or a benchmark run behind it.
   the beat counted from the drop and lets the shots inside take lengths by
   how still they are (`make.loosen`; the critic read the grid as a
   metronome, 100% of lengths against pros' 20%; `tests/test_loosen.py`,
-  `VIBECUT_LOOSE=0` = the grid). All priors.
+  `VIBECUT_LOOSE=0` = the grid). Since 2026-12-07 (cycle 4) a short of its
+  own changes scene on a plain cut and spends the look's transition on the
+  drop alone (`make.short_scene_cuts`: pros' shorts put an effect on a
+  median 0% of joins). A blend whose shot has no footage past the cut leans
+  to the side that has some (`export._handles`), and an L cut with none
+  turns into a J cut unless the next shot is > 6 dB louder
+  (`audiomix.SWAP_LOUDER_DB`). All priors.
 - **Habits: the second video learns from the first** (`web/backend/
   habits.py`, 2026-10-18; the user's ask "do everything now"). At export,
   `habits.record` keeps the video's *signals* on its record (`events`
@@ -1230,7 +1236,9 @@ a feature works without a test or a benchmark run behind it.
   (-14 LUFS, `audiomix.write_wav`: since 2026-12-07 measured, one gain and a
   numpy lookahead limiter with a hold, `level_buf` / `limit`, in place of
   ffmpeg's one-pass loudnorm; the encoded file's peak is checked after,
-  `ship_peak`), preview and export alike; the Oct 14
+  `ship_peak`: since cycle 4 it dips only the 50 ms windows where the AAC
+  rings over -1 dBTP, the whole file turned down only if that isn't enough),
+  preview and export alike; the Oct 14
   school-day edit was -20 LUFS against her own -15. `tests/test_loudness.py`.
 - HDR (HLG/PQ) footage: thumbnails and samples are tone-mapped to SDR in
   `media.to_sdr` so they look like the phone showed them; measurement frames

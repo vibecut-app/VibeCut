@@ -129,7 +129,8 @@ def on_beat(cuts: list[float], grid: dict | None, in_s: float) -> dict:
             "half_beat_within_40ms": round(float(np.mean([x <= 0.04 for x in h])), 3)}
 
 
-def run(clips: list[str], fmt: str, look: str, name: str, out: Path, music: bool = True, ui: bool = False) -> dict:
+def run(clips: list[str], fmt: str, look: str, name: str, out: Path, music: bool = True, ui: bool = False,
+        plan_only: bool = False) -> dict:
     os.environ.setdefault("VIBECUT_CACHE", tempfile.mkdtemp(prefix="vibecut-bench-"))
     os.environ.setdefault("VIBECUT_EXPORTS", str(out / "files"))
     from fastapi.testclient import TestClient
@@ -193,6 +194,10 @@ def run(clips: list[str], fmt: str, look: str, name: str, out: Path, music: bool
         # the action ends (vlog.phrase), so scene changes are the ones held to the beat
         scene = [float(z["seq_start"]) for a_, z in zip(items, items[1:]) if a_.get("beat_id") != z.get("beat_id")]
         row["scene_changes_on_beat"] = on_beat(scene, m.get("grid"), float(m.get("in") or 0))
+        row["transitions"] = joins_row(timeline.layout(b), dict(backend.CLIPS), backend._style(b))
+        if plan_only:
+            row["stage"] = "planned"
+            return row
 
         t2 = time.time()
         if ui:
@@ -208,7 +213,7 @@ def run(clips: list[str], fmt: str, look: str, name: str, out: Path, music: bool
             rep = st.get("report") or {}
             row["shipcheck"] = {"verdict": rep.get("verdict"), "headline": rep.get("headline"),
                                 "notes": [{"at": n.get("at"), "check": n.get("check"), "level": n.get("level") or n.get("verdict"),
-                                           "title": n.get("title")} for n in rep.get("notes", [])],
+                                           "title": n.get("title"), "lines": n.get("lines")} for n in rep.get("notes", [])],
                                 "unchecked": [u.get("label") for u in rep.get("unchecked", [])]}
             return finish(row, music, spec, fmt, t0)
         job = c.post("/api/export", json={"music": music}).json()
@@ -235,9 +240,38 @@ def run(clips: list[str], fmt: str, look: str, name: str, out: Path, music: bool
         rep = st.get("report") or {}
         row["shipcheck"] = {"verdict": rep.get("verdict"), "headline": rep.get("headline"),
                             "notes": [{"at": n.get("at"), "check": n.get("check"), "level": n.get("level") or n.get("verdict"),
-                                       "title": n.get("title")} for n in rep.get("notes", [])],
+                                       "title": n.get("title"), "lines": n.get("lines")} for n in rep.get("notes", [])],
                             "unchecked": [u.get("label") for u in rep.get("unchecked", [])]}
     return finish(row, music, spec, fmt, t0)
+
+
+def joins_row(layout: list[dict], clips: dict, style: dict | None) -> dict:
+    """What the export will draw at each join: blends, fades, and blends that
+    fall back to a cut, each with the footage it lacked (frames)."""
+    from web.backend import export as ex
+    from web.backend.transitions import BLENDS
+    sp = ex.spans(layout)
+    per, said = ex.plan_transitions(sp, clips, style)
+    pol = (style or {}).get("transitions") or {}
+    out = {"policy": {k: pol.get(k) for k in ("between", "within", "dur")}, "blends": 0, "fades": 0,
+           "fell_back": [], "notes": said}
+    for k in range(len(sp) - 1):
+        a, b_ = sp[k], sp[k + 1]
+        if per[k]["blend"]:
+            out["blends"] += 1
+        elif per[k]["fade_out"] or per[k + 1]["fade_in"]:
+            out["fades"] += 1
+        else:
+            kind = pol.get("between") if a.get("beat_id") != b_.get("beat_id") else pol.get("within")
+            pick = (pol.get("at") or {}).get(a.get("key") or "")
+            kind = pick["kind"] if pick else kind
+            if kind in BLENDS and a["kind"] == "shot" and b_["kind"] == "shot":
+                ca, cb = clips.get(a["clip_id"]) or {}, clips.get(b_["clip_id"]) or {}
+                out["fell_back"].append({"at": round(a["seq_end"], 2), "kind": kind,
+                                         "tail_room_f": round((float(ca.get("duration") or 0) - a["src_end"]) * ex.FPS, 1),
+                                         "head_room_f": round(b_["src_start"] * ex.FPS, 1),
+                                         "speed": [a.get("speed"), b_.get("speed")]})
+    return out
 
 
 def ui_export(pid: str) -> tuple[dict, dict | None, dict]:
@@ -328,13 +362,14 @@ def main() -> int:
     ap.add_argument("--out", default=str(ROOT / "bench" / "results"))
     ap.add_argument("--no-music", action="store_true")
     ap.add_argument("--ui", action="store_true", help="export through the app in a browser (captions drawn)")
+    ap.add_argument("--plan-only", action="store_true", help="stop after Make: the edit and its joins, no export")
     a = ap.parse_args()
     d = Path(a.clips)
     clips = sorted(str(p) for p in d.iterdir() if p.suffix.lower() in (".mov", ".mp4", ".m4v")) if d.is_dir() else \
         [x.strip() for x in d.read_text().splitlines() if x.strip()]
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
-    row = run(clips, a.format, a.look, a.name, out, music=not a.no_music, ui=a.ui)
+    row = run(clips, a.format, a.look, a.name, out, music=not a.no_music, ui=a.ui, plan_only=a.plan_only)
     (out / f"{a.name}.json").write_text(json.dumps(row, indent=1, default=str))
     print(json.dumps({k: row.get(k) for k in ("name", "stage", "timeline_s", "shots", "music", "music_heard", "cuts_on_beat",
                                               "scene_changes_on_beat", "length_error_s", "hard_fails", "total_s")}, indent=1, default=str))

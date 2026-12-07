@@ -52,3 +52,12 @@ Architecture decisions with their reason. Product decisions are in
 - **2026-12-07 VibeCut levels its own mix** (numpy limiter, ffmpeg only to
   measure), replacing ffmpeg's one-pass loudnorm; the file's own peak is
   still measured after encoding as a backstop.
+- **2026-12-07 A blend may lean to one side of its cut**: when one shot has
+  no footage past the cut, the other side takes the whole blend (it then
+  starts or ends on the cut) rather than becoming a cut. Under 4 frames in
+  all it stays a cut and says so.
+- **2026-12-07 A short of its own changes scene on a plain cut**; the look's
+  transition is spent on the drop. Pros' shorts measured; a copied reel and
+  the creator's own picks keep theirs.
+- **2026-12-07 The shipped file's overshoot is dipped where it happens**,
+  not taken off the whole file (replaces 2026-12-06's "re-encoded lower").

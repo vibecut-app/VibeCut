@@ -71,6 +71,29 @@ Cycle 3 (2026-12-07, `--ui`, `bench/results/london-*.json` now these runs):
 | critic | -1.1, above 6% of pros (unchanged) | -0.84, above 28% (was -2.4, 20%) |
 | furthest from pros | grammar_kind, grammar_role, order_kind | far_joins_effect, grammar_kind, joins_effect |
 
+Cycle 4 (2026-12-07, `--ui`, `bench/results/london-*.json` now these runs;
+`transitions` in each row lists every blend, fade and fallback with the
+footage it lacked, `--plan-only` stops after Make):
+
+| Run | wide / cozy | short / hype |
+| --- | --- | --- |
+| hard fails | none | none |
+| length, shots | 55.5 s, 24 | 23.8 s, 20 |
+| loudness / true peak | -14.4 LUFS / -1.6 dBTP | -14.1 / -1.8 |
+| scene changes on the beat | as cycle 3 | median 0.3 ms, 6 of 6 within 40 ms |
+| picture transitions | 5 swipes drawn, 1 fell back (was 1 drawn, 5 fell back) | 0 swipes (scene changes are cuts), the drop's flash |
+| sound carries | 1 L cut turned J, 10 became cuts (was 11) | 1 became a cut |
+| music heard | 81.5% of 2 s windows | 100% |
+| file check notes | the two fallback notes only | the one fallback note only |
+| critic | -3.29, above 2% of pros (was -1.1, 6%) | -1.38, above 22% (was -0.84, 28%) |
+
+The critic fell because its reader now sees the joins: in cycle 3 it read
+16 joins in the short's file (the 5 swipes hid their cuts) and now 22; in
+the wide it misses 3 of the 5 swipes and merges the shots around them,
+which moves grammar_kind / grammar_role / order_kind. The edits themselves
+are the same (same shots, lengths and song). Until the reader sees a
+swipe, the critic is not a judge of joins (TASKS next 1).
+
 Not yet measured: baselines, the other case
 types of the protocol's section 13.
 
