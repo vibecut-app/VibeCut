@@ -80,3 +80,12 @@
     them (hard cuts at full rate, cached) and `VIBECUT_INNER=1` keeps the
     window's ends off slivers, but both judges scored the edit lower with
     it (1.83 vs 3.14), so it is off. Needs a second shoot with such clips.
+24. **ffmpeg 6's `gradients` source is not repeatable** (cycle 15): with or
+    without a seed, one thread or many, it draws a different picture every
+    run, so a fixture built from it is a different file each time.
+    test_tutorial's host now uses a fixed colour wash (`geq`), same file every
+    run, and stopped failing one run in four under load. Nine other tests
+    still build clips from `gradients` (test_make, test_dna, test_songs,
+    test_show, test_recipes, test_profile_start, test_prefer, test_habits,
+    test_director): none has flipped on GitHub so far; if one does, this is
+    the first suspect.

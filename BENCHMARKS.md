@@ -195,7 +195,10 @@ the same on every pull request (`.github/workflows/tests.yml`, Ubuntu
 `src/*.test.ts` through `npm test` (all pass here, 1 s), then `npm run build`
 (`tsc -b` and Vite; clean on a fresh checkout). First GitHub runs: the caption
 helper needs macOS, not only swiftc (Ubuntu has swiftc, no AppKit), and
-test_songpack waited 10 s for a job a busy runner took longer over (now 60).
+test_songpack waited 10 s for a job a busy runner took longer over (now 60),
+and test_tutorial failed one run in four: its made-up screen recording came
+out different every run (ffmpeg 6's `gradients` isn't repeatable even with a
+seed; KNOWN_ISSUES 24), now a fixed colour wash, the same file every run.
 
 2026-12-06 on Linux: 131 scripts (cycle 2 adds test_picker_floor, test_stop_hour and checks in test_loudness, test_fill_aim, test_remix, test_teaser, test_make); 104 passed on main as cloned (+ the music
 branch); after the fixes 117 pass. The 14 that fail here: Mac-only helpers
