@@ -70,6 +70,9 @@
     (short 0.36 vs -0.72, wide 6.53 vs 3.04). On the wide the beat sheet's
     reorder is the cost; the short's gap (1.1 points on a pros' range of
     24) rests on single readings (one held shot, the opening hold).
+    Cycle 12: the short's gap is the reader's run of pieces in the first
+    clip (a montage-like Live Photo) and an opening hold that is within the
+    pros' range; nothing in Make to change for it on this shoot.
 23. **A clip that is already a montage is cut like one shot** (cycle 11):
     the index reads about a frame a second, so a clip holding its own cuts
     (London's 78e8baa9: 20 in 14 s) is one shot to Make, and a window may

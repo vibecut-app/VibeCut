@@ -132,6 +132,14 @@ date; details live in `DECISIONS.md` / `BENCHMARKS.md`.
    clip is a montage. Slack to the length or a phrase is now shared across
    a scene's shots (`vlog._spread`); the montage reader (`inner.py`) is off
    by default, both judges scored it lower. `bench.e2e` runs one at a time.
+24. 2026-12-07 (cycle 12) Why the short loses to its own even cut (-0.72
+   vs 0.36): the readings that separate them are the reader's run of short
+   pieces inside the first clip (`run_then_hold` 1.0 vs pros 0.17), which
+   Make can't see without the montage reader, and the opening hold, which
+   at ~1.6 s sits inside the pros' middle half (0.85-1.87 s). No change
+   with a reason behind it, so none made. `python -m bench.compare` runs
+   beat sheet / scene grammar / even cut on any shoot in one command, in a
+   scratch cache, for her Mac.
 
 ## Next, in order
 1. **Taste network on her Mac**: the eye (SigLIP 2), the search collector
@@ -160,6 +168,9 @@ date; details live in `DECISIONS.md` / `BENCHMARKS.md`.
    them. A second shoot is what decides, and only her Mac has one.
    Cycle 11: with slack shared across shots the scene grammar reached
    8.35 / 7.49 (beat sheet 3.14 / 5.02, even cut 6.04 / 5.63).
+   Cycle 12: on her Mac, `.venv/bin/python -m bench.compare --clips
+   <a shoot folder> --format wide` prints the three side by side (about
+   15 min a shoot, nothing spent, her projects untouched).
 5. **The critic doesn't reliably see broken files** (cycle 8): on the
    short none of 8 damaged copies scored lower; on the wide only the 4
    picture damages did. Either teach it on damaged files

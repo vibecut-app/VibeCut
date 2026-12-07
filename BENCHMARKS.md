@@ -151,6 +151,16 @@ cut 6.04 / 5.63, scene grammar 8.35 / 7.49 (best yet), short -0.72 / -2.45
 and its even cut 0.36 / -1.13 (both unchanged). No hard fails.
 `bench/results/cycle11.json`.
 
+Cycle 12 (2026-12-07): the short's loss to its own even cut (-0.72 vs 0.36)
+sits in the reader's run of short pieces inside the first clip
+(`run_then_hold` 1.0 vs the pros' 0.17) and the opening hold (~1.6 s, inside
+the pros' middle half 0.85-1.87 s); nothing in Make to change for it.
+`python -m bench.compare --clips <folder> --format wide` runs beat sheet,
+scene grammar and even cut one after another in a scratch cache and prints
+them side by side. On London it gave the cycle 11 numbers again (8.35 /
+3.14 / 6.04, network 7.49 / 5.02 / 5.63, no hard fails), so a second shoot
+on her Mac is one command. `bench/results/compare-london-wide.json`.
+
 Not yet measured: other baselines (random cuts), the other case
 types of the protocol's section 13.
 
