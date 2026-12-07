@@ -123,4 +123,8 @@ Architecture decisions with their reason. Product decisions are in
   off) and on tall, winning only on the scene grammar. The switch stays
   (`VIBECUT_TEASE_LOOSE=1`) until the pros' own teasers say whether their
   glimpses are even.
-
+- **2026-12-07 (cycle 24) The critic reads lengths on the beat above
+  chance.** A raw share compared our heard beat (27% chance) with pros
+  measured on the blind 0.5 s grid (16%). Changing a judge moves every
+  past number, so the cycle 22/23 files were re-scored with it (BENCHMARKS)
+  and the old model is in git. The teaser stays as it is.

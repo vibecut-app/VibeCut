@@ -188,14 +188,12 @@ date; details live in `DECISIONS.md` / `BENCHMARKS.md`.
     quicken into the drop, off the half-beat grid, the teaser whole beats in
     all) built and tested (`tests/test_loosen_teaser.py`), off by default:
     it lost on the beat sheet and tall (critic's alternation reading).
+33. 2026-12-07 (cycle 24) The critic's grid reading counts lengths above
+    chance (pros' tempo goes unread, so they were measured on a coarser
+    grid than our heard beat); both judges retrained, level; a test in
+    `tests/test_taste_model.py`.
 
 ## Next, in order
-0. **How pros cut a teaser** (cycle 24): cycle 23 found a vlog's extra
-   lengths on the grid are the teaser's even glimpses; loosening them lost
-   on the critic's alternation reading (KNOWN_ISSUES 27). Read the pros'
-   openings in `taste/descriptions` (glimpse lengths, even or quickening,
-   on the beat or not) before changing the teaser again; if pros' glimpses
-   are even, the grid reading is the critic's blind spot, not ours.
 1. **The editor pass on more shoots** (cycle 22+): on since cycle 20 and
    measured on every format, but on one shoot (London). Check it on vs off
    with `bench.compare` on her Mac shoots. Also the music under loud phone

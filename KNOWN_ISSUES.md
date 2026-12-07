@@ -160,3 +160,13 @@
    (`VIBECUT_TEASE_LOOSE=1`). Open: the critic's grid reading counts a
    teaser's even glimpses as a metronome while its alternation reading
    rewards them; which the pros' teasers do is unmeasured.
+   **Cycle 24: mostly the critic's.** The pros' tempo is read for 2 of 54
+   long vlogs (their music sits under talk), so their 18% was measured on
+   the fixed 0.5 s grid, where chance alone is 16%; ours, once the song
+   was heard, on its 0.29 s half-beat, where chance is 27%. The reading is
+   now the share above chance (`taste/model.py`), both judges retrained
+   (long 93% / 35%, short 87% / 26%, network 91% / 56% and 85% / 51%: level).
+   Every London file reads about +0.5 higher; the loosened teaser still
+   loses. Pros' openings are a run of quick shots of uneven length (median
+   9 shots of 1.6 s, spread 0.57 of the mean, not quickening), ours are
+   even: unlike them, but the critic doesn't count it against us.

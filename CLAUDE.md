@@ -1475,7 +1475,10 @@ a feature works without a test or a benchmark run behind it.
   shoots decide). `VIBECUT_TEASER=0` = no teaser. The teaser's glimpses
   are each whole beats; letting them quicken into the drop off the grid
   (`vlog.loosen_teaser`, `VIBECUT_TEASE_LOOSE=1`, cycle 23) lost on the
-  critic's alternation reading and is off (`tests/test_loosen_teaser.py`). `tests/test_beats.py`;
+  critic's alternation reading and is off (`tests/test_loosen_teaser.py`).
+  The critic's reading of lengths on the beat counts only what sits there
+  above chance (cycle 24: the pros' tempo goes unread under talk, so they
+  were measured on a coarser grid than a Make whose song is heard). `tests/test_beats.py`;
   `design/eval/beats_eval.py [--modes …]` scores it on a real shoot with the
   taste model. On her 115-clip shoot (2026-11-10, AI off): -9.1, against
   -10.2 with the setup and payoff free to move and -12.1 for the scene

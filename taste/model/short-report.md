@@ -1,6 +1,6 @@
 # The taste model: shorts
 
-Learnt 2026-10-24 from 37 shorts by 17 creators (seed 0): 679 pairs, each a real edit against a copy the computer damaged in one way. Only numbers and labels went in; none of anyone's video, frames or words.
+Learnt 2026-12-07 from 37 shorts by 17 creators (seed 0): 679 pairs, each a real edit against a copy the computer damaged in one way. Only numbers and labels went in; none of anyone's video, frames or words.
 
 ## Can it tell a real edit from a damaged one?
 
@@ -11,7 +11,7 @@ Learnt 2026-10-24 from 37 shorts by 17 creators (seed 0): 679 pairs, each a real
 | Damage | What the computer did | Creator never seen | Damage never shown |
 | --- | --- | --- | --- |
 | shuffle_all | every shot in a random order | 100% | 100% |
-| swap_neighbours | a few shots swapped with the next one | 68% | 68% |
+| swap_neighbours | a few shots swapped with the next one | 68% | 65% |
 | even_rhythm | every shot the same length | 95% | 0% |
 | permute_durations | the shots in order, their lengths handed out at random | 81% | 65% |
 | add_flashes | white flashes on many joins | 97% | 95% |
@@ -29,7 +29,7 @@ Learnt 2026-10-24 from 37 shorts by 17 creators (seed 0): 679 pairs, each a real
 | words_everywhere | words over every shot | 84% | 16% |
 | words_none | the words taken out | 89% | 0% |
 | long_talk | the cutaways between talking shots taken out | 80% | 80% |
-| repeat_shot | a shot shown again later on | 100% | 60% |
+| repeat_shot | a shot shown again later on | 100% | 57% |
 | stretch_ending | the last shot held three times as long | 97% | 17% |
 | cold_ending | the held last shot cut to a typical length | 24% | 18% |
 | music_off | the music taken away | 88% | 27% |
@@ -41,18 +41,18 @@ A damage the second column can't see is one only that damage teaches; a high fir
 
 The strongest signals; a + means the real edits have more of it than the damaged ones.
 
-- -2.20  music under less or more of it than in the good edits
+- -2.19  music under less or more of it than in the good edits
 - -2.15  words at the top more or less often than in the good edits
 - -2.09  words on fewer or more shots than in the good edits
-- +2.06  share of the time with music under it
+- +2.02  share of the time with music under it
 - -1.88  more or fewer capitals than in the good edits
 - -1.71  share of shots that are a shot shown earlier
 - +1.68  share of the words' time at the top of the frame
 - -1.65  share of the time with words on screen
 - +1.45  how much of the words is in capitals
 - +1.38  how much the order of quick and held shots follows the good edits, beyond the lengths
-- -1.36  less or more talk over music than in the good edits
-- -1.32  the longest shot inside standing out less or more than in the good edits
+- -1.33  the longest shot inside standing out less or more than in the good edits
+- -1.30  less or more talk over music than in the good edits
 
 ## Story jobs (the role model)
 

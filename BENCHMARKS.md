@@ -336,3 +336,25 @@ pass's own moves diverged (tall: 4 changes kept before, 2 after). A first
 try with lengths by stillness swung quick / held / quick and did no better
 (beat sheet 5.27, scenes 10.66). Off by default (`VIBECUT_TEASE_LOOSE=1`).
 
+**Cycle 24 (2026-12-07): the critic's grid reading, above chance.** The
+pros' tempo is read for 2 of 54 long vlogs, so their lengths were held to
+the 0.5 s grid (chance 16%) while ours, once the song was heard (cycle 22),
+were held to its 0.29 s half-beat (chance 27%). `lengths_on_grid` is now the
+share above chance and both judges were retrained (critic long 93% / 35%,
+short 87% / 26%; network round 5 91% / 56%, 85% / 51%; level). The same
+files, re-scored:
+
+| file | critic before | critic now | network now |
+| --- | --- | --- | --- |
+| wide beat sheet, cycle 22 | 6.19 | 6.73 | 7.65 |
+| wide beat sheet, loosened teaser | 4.83 | 5.37 | 6.91 |
+| wide scene grammar, cycle 22 | 10.79 | 11.33 | 8.37 |
+| wide scene grammar, loosened teaser | 10.80 | 11.34 | 9.25 |
+| tall, cycle 22 | 4.96 | 5.49 | 7.30 |
+| tall, loosened teaser | 0.86 | 1.39 | 4.29 |
+
+From here on, numbers are on the new judges; compare like for like.
+A fresh default Make (wide beat sheet, pass on) with the new judges made
+the cycle 22 edit again (same moves kept) and read 6.73 / 7.65, music heard
+96%, no hard fails. Full suite: 136 passed; `test_bed` failed once while a
+benchmark ran beside it and passed alone (timing under load).
