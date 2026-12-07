@@ -358,3 +358,24 @@ A fresh default Make (wide beat sheet, pass on) with the new judges made
 the cycle 22 edit again (same moves kept) and read 6.73 / 7.65, music heard
 96%, no hard fails. Full suite: 136 passed; `test_bed` failed once while a
 benchmark ran beside it and passed alone (timing under load).
+
+**Cycle 25 (2026-12-07): holds read at frame rate.** The critic's biggest
+gaps on the cycle 24 wide beat sheet were even lengths (rhythm_spread 0.60
+vs the pros' 0.86, -1.26) and few jump cuts (3% vs 19%, -0.82). The holds
+followed the index's once-a-second movement; now the frame-rate reading,
+ranked onto the same scale (`vlog.read_motion`). Pass on, 15 s, cozy:
+
+| run | cycle 24 critic / network | cycle 25 critic / network | plan read like the file |
+| --- | --- | --- | --- |
+| wide beat sheet | 6.73 / 7.65 | 7.57 / 8.09 | 7.78 |
+| wide scene grammar | 11.33 / 8.37 | 12.48 / 8.53 | 12.39 |
+| tall | 5.49 / 7.30 | 6.20 / 7.24 | 6.73 |
+
+Tried beside it, on the wide beat sheet: a longer rest (`REST` 4) and a
+wider stillness range (1.7 / 0.35) on the index's reading made the same
+file (6.73 / 7.65); filling to the promised length by stillness instead of
+evenly made the same file as without it (London's fill uses every second
+there is), dropped; a fill cap of 8 s instead of 5 s lost (3.79 / 5.30).
+Make 83-89 s (the clips are read before planning now, not after). Full
+suite: 137 passed; `test_review` failed once beside the suite and passed
+twice alone.

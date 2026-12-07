@@ -190,10 +190,64 @@ def titles(sessions: list[list[sel.Pick]]) -> list[str]:
     return out
 
 
+_ACTS: dict[str, float] = {}   # shot id -> its movement read at frame rate, on the index's scale
+
+
+def read_motion(clips: dict) -> int:
+    """Each shot's movement read from its clip at full frame rate (inner.py's
+    reading, the one the plan and the file are read with), put on the
+    index's scale by rank within the shoot, so STILL / BUSY keep their
+    meaning. The index's one-a-second reading ranked London's shots almost
+    unlike the frame-rate one (rank correlation 0.34): its four clips of
+    10-17 s, three of them steady, read as half-way to a walk and were cut
+    to 1.3-2 s, so the long footage never held and every length sat at
+    1.5-3 s (rhythm_spread 0.60 against the pros' 0.86; cycle 25). A clip
+    with cuts of its own (a montage) keeps the index's reading: the motion
+    between its pieces isn't the camera's. Any other clip unread = the whole
+    shoot on the index's reading, as describe does. VIBECUT_FINE_HOLD=0 = the
+    index's. Returns how many shots it read."""
+    _ACTS.clear()
+    if os.environ.get("VIBECUT_FINE_HOLD", "1") == "0" or not inner.fine_enabled():
+        return 0
+    idx, fine = {}, {}
+    for cid, c in (clips or {}).items():
+        r = inner.held(cid)
+        if r is None:
+            return 0
+        if r.get("cuts"):
+            continue
+        mo, fps = np.asarray(r.get("motion") or [], dtype=float), float(r.get("fps") or 30.0)
+        for sh in c.get("shots") or []:
+            a, b = int(float(sh["start"]) * fps) + 1, int(float(sh["end"]) * fps)
+            if b - a < 3:
+                continue
+            k = f"{cid}:{sh['index']}"
+            idx[k], fine[k] = float(sh.get("activity", 0.0) or 0.0), float(np.median(mo[a:b]))
+    if len(fine) < 3:
+        return 0
+    keys = list(fine)
+    scale = np.sort([idx[k] for k in keys])
+    order = np.argsort(np.argsort([fine[k] for k in keys], kind="stable"), kind="stable")
+    q = order / max(len(keys) - 1, 1)
+    _ACTS.update({k: float(np.quantile(scale, qq)) for k, qq in zip(keys, q)})
+    return len(keys)
+
+
+def forget_motion() -> None:
+    """Back to the index's reading for every shot."""
+    _ACTS.clear()
+
+
+def activity(s) -> float:
+    """A shot's movement: frame-rate (read_motion) where read, else the index's."""
+    v = _ACTS.get(getattr(s, "id", ""))
+    return float(v if v is not None else (getattr(s, "activity", 0.0) or 0.0))
+
+
 def stillness(s) -> float:
     """How much longer (or shorter) a shot may hold than the median: still
     frames rest, handheld walks don't."""
-    a = float(getattr(s, "activity", 0.0) or 0.0)
+    a = activity(s)
     if a < STILL:
         return STILL_HOLD
     # between rest and a walk the hold shortens with the movement, so a
@@ -208,8 +262,8 @@ def _house(fp: dict) -> dict:
 
 def rest_of(sess: list[sel.Pick], talking: set[str] | None) -> sel.Pick | None:
     """The scene's one long rest: its stillest b-roll shot, if any is still."""
-    still = [p for p in sess if not _talks(p, talking) and float(getattr(p.shot, "activity", 99.0) or 0.0) < STILL]
-    return min(still, key=lambda p: float(getattr(p.shot, "activity", 0.0) or 0.0)) if still else None
+    still = [p for p in sess if not _talks(p, talking) and activity(p.shot) < STILL]
+    return min(still, key=lambda p: activity(p.shot)) if still else None
 
 
 LAUGH_S = 1              # a heard second of laughter (worth.py's reading)...
@@ -249,6 +303,7 @@ def breathe(plan: sel.Plan, clips: dict, fp: dict, talking: set[str] | None = No
     word moves every hold with the house median. Returns a small report."""
     seq = [p for sess in plan.sessions for p in sess]
     n = max(len(seq), 1)
+    read_motion(clips)
     h = dict(_house(fp))
     scale = float(fp.get("median_s") or h["shot_s"]) / float(h["shot_s"] or 1.0)
     h["broll_s"] = h["broll_s"] * scale
@@ -290,7 +345,7 @@ def fill(plan: sel.Plan, clips: dict, target: float, talking: set[str] | None = 
         return 0.0
     added = 0.0
     seq = [p for sess in plan.sessions for p in sess if not _talks(p, talking)]
-    seq.sort(key=lambda p: float(getattr(p.shot, "activity", 0.0) or 0.0))
+    seq.sort(key=lambda p: activity(p.shot))
     # shared in even rounds, the stillest first within a round: poured into the
     # stillest shot up to FILL_MAX_S, one still shot sat at 5-7 s among 1-3 s ones
     # (London benchmark, cycle 11), which the taste model reads as a stall

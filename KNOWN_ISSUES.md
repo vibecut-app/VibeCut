@@ -170,3 +170,17 @@
    loses. Pros' openings are a run of quick shots of uneven length (median
    9 shots of 1.6 s, spread 0.57 of the mean, not quickening), ours are
    even: unlike them, but the critic doesn't count it against us.
+
+28. **A vlog's holds read movement from the index** (cycle 25, fixed): the
+    holds (`vlog.stillness`, the scene's rest, the fill order) followed the
+    index's one-a-second activity, which ranks London's shots only loosely
+    like the frame-rate reading (rank correlation 0.34). Its 10-17 s clips,
+    three of them steady, read as half-way to a walk and were cut to
+    1.3-2 s; lengths sat at 1.5-3 s (rhythm_spread 0.60 vs the pros'
+    0.86, the critic's biggest gap). Now `vlog.read_motion` ranks each
+    shot's frame-rate motion (inner.py, read before planning) onto the
+    index's scale; a montage clip keeps the index's reading, one unread
+    clip = all index (`VIBECUT_FINE_HOLD=0` = the index). Still open: on a
+    thin shoot the fill to the promised length hands most shots their whole
+    clip, so lengths follow the footage (an 8 s fill cap lost; sharing the
+    fill by stillness changed nothing on London).

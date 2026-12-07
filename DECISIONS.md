@@ -128,3 +128,8 @@ Architecture decisions with their reason. Product decisions are in
   measured on the blind 0.5 s grid (16%). Changing a judge moves every
   past number, so the cycle 22/23 files were re-scored with it (BENCHMARKS)
   and the old model is in git. The teaser stays as it is.
+- **2026-12-07 (cycle 25) A vlog's holds read movement at frame rate.**
+  The clips are now read (inner.py) before planning, every vlog Make, not
+  only when the taste pick or the pass will run; the same read, so no new
+  cost on a Make that runs either (all of them by default). Ranked onto the
+  index's scale so the thresholds keep their meaning.

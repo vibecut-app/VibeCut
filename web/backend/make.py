@@ -39,7 +39,7 @@ import uuid
 
 from cutgrammar import music as mu
 
-from . import audiomix, beats, bed, habits, house, oai, places, remix, select as sel, sfx, story, storyboard as sb, tempo, timeline, vlog
+from . import audiomix, beats, bed, habits, house, inner, oai, places, remix, select as sel, sfx, story, storyboard as sb, tempo, timeline, vlog
 
 # Shot length and hook by frame and pace: since 2026-10-24 the house style
 # (house.py: what the good vlogs measured) sets them; PRIOR keeps only each
@@ -270,6 +270,7 @@ def moments(clips: dict[str, dict], cut, fp: dict, judge=None, taste: str = "", 
             fmt: str = "short", talking: set[str] | None = None, boost: dict | None = None,
             lift: float = 1.0) -> sel.Plan:
     if not is_vlog(fmt, fp):
+        vlog.forget_motion()    # a short reads the index, as before (make.loosen)
         plan = remix.plan_shots(clips, fp, length=fp["duration"], cut=cut, judge=judge, taste=taste, bias=bias,
                                 boost=boost, lift=lift)
     else:
@@ -278,6 +279,13 @@ def moments(clips: dict[str, dict], cut, fp: dict, judge=None, taste: str = "", 
         # what each shot is (house.py). Holds can come out shorter than asked
         # (walks are cut short, some shots were filmed short), so a vlog that
         # lands well under its length asks for more moments once.
+        # Holds follow movement read at frame rate (vlog.read_motion, cycle 25):
+        # the clips are read here, once, rather than later for the taste pick.
+        try:
+            if inner.fine_enabled() and os.environ.get("VIBECUT_FINE_HOLD", "1") != "0":
+                inner.warm_all(clips)
+        except Exception as e:  # noqa: BLE001 -- the index's reading stands
+            print(f"inner.warm: {e!r}", file=sys.stderr)
         length = fp["duration"]
         for _ in range(2):
             if beats.enabled():

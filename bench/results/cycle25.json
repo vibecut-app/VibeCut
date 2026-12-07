@@ -1,0 +1,51 @@
+{
+ "c25-fine": {
+  "critic": 7.57,
+  "network": 8.09,
+  "plan_like_file": 7.78,
+  "make_s": 82.7,
+  "gates": null
+ },
+ "c25-fine-scenes": {
+  "critic": 12.48,
+  "network": 8.53,
+  "plan_like_file": 12.39,
+  "make_s": 88.7,
+  "gates": null
+ },
+ "c25-fine-tall": {
+  "critic": 6.2,
+  "network": 7.24,
+  "plan_like_file": 6.73,
+  "make_s": 84.7,
+  "gates": null
+ },
+ "c25-fineonly": {
+  "critic": 7.57,
+  "network": 8.09,
+  "plan_like_file": 7.78,
+  "make_s": 84.7,
+  "gates": null
+ },
+ "c25-fine-fill8": {
+  "critic": 3.79,
+  "network": 5.3,
+  "plan_like_file": 6.14,
+  "make_s": 82.7,
+  "gates": null
+ },
+ "c25-rest4": {
+  "critic": 6.73,
+  "network": 7.65,
+  "plan_like_file": 5.73,
+  "make_s": 83.6,
+  "gates": null
+ },
+ "c25-range": {
+  "critic": 6.73,
+  "network": 7.65,
+  "plan_like_file": 5.73,
+  "make_s": 83.7,
+  "gates": null
+ }
+}

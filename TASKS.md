@@ -192,8 +192,17 @@ date; details live in `DECISIONS.md` / `BENCHMARKS.md`.
     chance (pros' tempo goes unread, so they were measured on a coarser
     grid than our heard beat); both judges retrained, level; a test in
     `tests/test_taste_model.py`.
+34. 2026-12-07 (cycle 25) A vlog's holds follow movement read at frame
+    rate (`vlog.read_motion`, ranked onto the index's scale; the clips are
+    read before planning instead of after). London rose on every format and
+    both judges but tall's network (level). `tests/test_fine_hold.py`.
 
 ## Next, in order
+1. **Jump cuts** (cycle 25): the critic's next gap on London is joins
+   inside one take (3% vs the pros' 19%); its long clips (10-17 s) could
+   give two pieces with the slow middle cut out at Make, not only in the
+   editor pass. Lengths are now footage-bound (filling to the promised
+   length hands most shots their whole Live Photo; an 8 s fill cap lost).
 1. **The editor pass on more shoots** (cycle 22+): on since cycle 20 and
    measured on every format, but on one shoot (London). Check it on vs off
    with `bench.compare` on her Mac shoots. Also the music under loud phone

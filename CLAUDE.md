@@ -1403,7 +1403,11 @@ a feature works without a test or a benchmark run behind it.
   wide → medium → close from face area + detail labels, look-alikes apart,
   ending on a detail or a face; folded scenes keep the day's order. Holds
   follow stillness (`activity` < 15 ×1.5, > 40 ×0.7, clamped 1.5–7 s), cut
-  in before the action (`select.window`). Shorts are unchanged. Judged on
+  in before the action (`select.window`); since cycle 25 the movement is
+  read at frame rate (`vlog.read_motion`: inner.py's reading, ranked onto
+  the index's scale; the index's once-a-second reading had London's steady
+  long clips as walks; `VIBECUT_FINE_HOLD=0` = the index;
+  `tests/test_fine_hold.py`). Shorts are unchanged. Judged on
   the one real shoot (42 clips: 27 shots of 0.6–3.9 s in 45-min sessions →
   20 shots of 2.6–6.8 s in 7 scenes, 73 s of the 90 asked: the footage is
   short). Every number is a prior. Then, the same day, the rest of the plan:
