@@ -33,6 +33,7 @@ design/mockups/assets/
 !taste/descriptions/*.json
 !taste/model/*.json
 !taste/music/*.json
+!taste/music-wide/*.json
 
 # the song library's list (no audio; cutgrammar/songlibrary.py)
 !cutgrammar/songlibrary.json
