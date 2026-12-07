@@ -123,8 +123,14 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   own OpenAI key is asked 50 times which of two cuts is better edited, a
   pro's real stretch or a damaged copy (contact sheets + the shot list,
   sides at random), under a $3 cap for the whole pilot that she types yes
-  to in Terminal; nothing of the videos is kept. The full run waits for
-  her yes on its own price sheet. `tests/test_taste_teacher.py`.
+  to in Terminal; nothing of the videos is kept. Her run: 37 of 45 right
+  (82%), every sure answer right, $0.78. **The full run**
+  (`taste/teacher_pairs.py`) asks about two real vlogs instead, each pair
+  both ways; only a pick made both times, sure both times, becomes a
+  lesson (net task `teacher`; `python -m taste.net compare teacher` says
+  whether it helps). It waits for her pick: 500 pairs ~$17 (cap $25) or
+  1,000 ~$34 (cap $45). `tests/test_taste_teacher.py`,
+  `tests/test_taste_teacher_pairs.py`.
 - `web/` — the app (FastAPI + Vite/React). Built at the user's explicit
   request despite the "no web UI" non-goal below; scope is deliberately one
   path: **Projects → Footage → (style questions) → Story → Export**, the rough trim automatic

@@ -603,3 +603,47 @@ teacher see the repeated picture. `tests/test_taste_teacher.py`.
 
     ../repo/.venv/bin/python -m taste.teacher pilot --env ../repo/web/.env
     ../repo/.venv/bin/python -m taste.teacher report
+
+**What the pilot showed** (her run, 2026-12-07): the real cut picked in 37
+of 45 (82%), can't tell 0; $0.78 in all, $0.017 a question (half the
+estimate). By damage: order 7/8, lengths 7/8, opening 5/10, ending 3/4,
+repeat 5/5, talk 3/3, joins 7/7; long 17/20, shorts 20/25. Sure answers
+were all right (high 34/34; medium 3 of 9, low 0 of 2). It leaned to the
+first cut shown (real as A 21/23, as B 16/22). The network, on damage
+kinds it was never shown, scores 51–58%; the teacher was shown none.
+
+### The full run: two real vlogs (`teacher_pairs.py`)
+
+The damaged copies teach the network for free; what it can't learn from
+them is which of two *real* edits is better. So the full run shows the
+opening stretch of two different vlogs of one kind (`window`, the pilot's
+sheets and list) and asks which is better edited, judging only what the
+editor did with the footage (`SYSTEM`). Every pair is asked twice, the
+two swapped (the lean to A), and becomes a lesson only when both answers
+pick the same vlog, both sure (`KEEP_SURE` high; `labels`). Pairs, long
+and short in turn, the kinds in turn (`CYCLE`): a pro against a weaker
+vlog (the creator's weakest, a small account's; the pro expected, so it
+also checks the teacher), two vlogs of one creator, two pros of two; no
+vlog in more than `max_uses` pairs. The order is fixed by the seed and
+not by how many are asked, so 500 pairs are the first half of 1,000 and a
+second run carries on. On her Mac each vlog is fetched once, its stills
+taken and the video deleted at once; the stills sit in one temporary
+folder while the questions are asked (`WORKERS` 3 at a time) and are
+deleted when the run ends, however it ends. Its own answers
+(`teacher/pairs.jsonl`) and ledger (`pairs-spend.jsonl`), one cap over
+every run of it; the price line is read from what questions really cost.
+A rate limit (OpenAI's 429, never charged) is waited out
+(`RETRIES`, `WAIT_MIN`–`WAIT_MAX`); an empty budget stops the run.
+
+In the network the lessons are task `teacher` (weight 1): pairs of the
+two stretches the teacher saw, each counted as its creator's for the
+folds. `python -m taste.net compare teacher` runs the same round twice,
+once only tested on the lessons and once learning from them, so whether
+they help is read on the other rows, on creators never seen. Priced
+2026-12-07 at the pilot's $0.017: 500 pairs (1,000 questions) about $17,
+cap $25; 1,000 pairs about $34, cap $45; waits for her pick.
+`tests/test_taste_teacher_pairs.py`.
+
+    ../repo/.venv/bin/python -m taste.teacher pairs --pairs 500 --cap 25 --env ../repo/web/.env
+    ../repo/.venv/bin/python -m taste.teacher pairs-report
+    ../repo/.venv/bin/python -m taste.net compare teacher

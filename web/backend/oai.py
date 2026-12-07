@@ -42,9 +42,10 @@ TIMEOUT_S = 180
 
 
 class OAIError(Exception):
-    def __init__(self, msg: str, usage: dict | None = None) -> None:
+    def __init__(self, msg: str, usage: dict | None = None, wait: float | None = None) -> None:
         super().__init__(msg)
         self.usage = usage    # what a failed answer still cost, when it got that far
+        self.wait = wait      # rate-limited: seconds to wait before asking again (nothing was charged)
 
 
 def _env(name: str) -> str | None:
@@ -146,13 +147,22 @@ def _post(url: str, body: dict, headers: dict) -> dict:
             return json.loads(r.read())
     except urllib.error.HTTPError as e:
         try:
-            why = json.loads(e.read()).get("error", {}).get("message", "")
+            err = json.loads(e.read()).get("error", {}) or {}
         except Exception:  # noqa: BLE001
-            why = ""
+            err = {}
+        why, code = str(err.get("message") or ""), str(err.get("code") or err.get("type") or "")
         if e.code == 401:
             raise OAIError("OpenAI rejected the key in web/.env") from e
         if e.code == 429:
-            raise OAIError("OpenAI says the key is out of budget or rate-limited" + (f": {why[:120]}" if why else "")) from e
+            # a refused request isn't charged; a rate limit (not an empty
+            # budget) passes, so a long run waits and asks again
+            limited = "quota" not in code and "quota" not in why.lower() and "billing" not in why.lower()
+            try:
+                after = float(e.headers.get("retry-after") or 0) if e.headers else 0.0
+            except ValueError:
+                after = 0.0
+            raise OAIError("OpenAI says the key is out of budget or rate-limited" + (f": {why[:120]}" if why else ""),
+                           {"cost": 0.0}, wait=(after or 20.0) if limited else None) from e
         raise OAIError(f"OpenAI error {e.code}" + (f": {why[:160]}" if why else "")) from e
     except (urllib.error.URLError, TimeoutError, http.client.HTTPException, OSError) as e:
         # urllib wraps only the request's own errors; a connection dropped

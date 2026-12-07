@@ -32,6 +32,9 @@ could cost still fits under it, earlier runs included.
 
     python -m taste.teacher pilot [--pairs 50] [--cap 3] [--env ../repo/web/.env] [--dry]
     python -m taste.teacher report
+
+The full run, two real vlogs a question, is teacher_pairs.py
+(`python -m taste.teacher pairs`).
 """
 
 from __future__ import annotations
@@ -44,6 +47,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -69,6 +73,8 @@ SHEET_TOKENS = 1500    # one 16-still sheet at high detail (editor.py's prior)
 OUT_TOKENS = 1500      # a reply's usual length with its thinking [prior; the real cost is read from usage]
 FAILS = 2              # this many calls failing in a row stop the run (a rejected key, no budget)
 STILL_H = 360          # stills are taken this tall; the sheets shrink them
+RETRIES = 6            # a rate limit (nothing charged) is waited out this many times per question
+WAIT_MIN, WAIT_MAX = 10.0, 120.0   # seconds, the wait growing with each retry
 
 # damage the stills and the list can show, and what an editor would call it
 KINDS = {
@@ -346,8 +352,10 @@ def _fetch(row: dict, tmp: Path) -> str:
 
 
 class Run:
-    """One pilot run: the cap over every run so far, the answers written as
-    they come, the run stopped after FAILS failures in a row."""
+    """One run: the cap over every run so far (a call is sent only while the
+    most it could cost, the calls still out included, fits), the answers
+    written as they come, a rate limit waited out, the run stopped after
+    FAILS failures in a row. Safe to share between threads."""
 
     def __init__(self, cap: float, post=None, log=print, answers: Path | None = None, ledger: Path | None = None):
         self.cap = float(cap)
@@ -356,61 +364,97 @@ class Run:
         self.answers = Path(answers or ANSWERS)
         self.ledger = Path(ledger or LEDGER)
         self.spent = spent_so_far(self.ledger)
+        self.held = 0.0           # the most the calls still out could cost
         self.fails = 0
         self.asked = 0
         self.stopped: str | None = None
+        self.lock = threading.RLock()
 
     def stop(self, why: str) -> None:
-        self.stopped = why
+        with self.lock:
+            if self.stopped:
+                return
+            self.stopped = why
         self.log(f"Stopped: {why} (${self.spent:.3f} of ${self.cap:.2f} spent).")
 
-    def one(self, q: dict, real: dict, bad: dict, stills: list[str | None]) -> dict | None:
-        from web.backend import oai
-        if self.stopped:
-            return None
-        most = worst(len(real["shots"]), len(bad["shots"]))
-        if self.spent + most > self.cap + 1e-9:
-            self.stop(f"the next question could cost up to ${most:.3f}, past the cap")
-            return None
-        call = f"{q['pair']} {time.strftime('%Y-%m-%dT%H:%M:%S')}"
-        rec = None
-        try:
-            _note({"call": call, "pair": q["pair"], "upto": round(most, 4)}, self.ledger)
-            answer, usage = ask(real, bad, q["real"], stills, post=self.post)
-        except TeacherError as e:
-            _note({"call": call, "pair": q["pair"], "cost": 0.0}, self.ledger)
-            self.log(f"{q['pair']}: not asked ({e})")
-            return None
-        except oai.OAIError as e:
-            known = isinstance(e.usage, dict) and e.usage.get("cost") is not None
-            cost = float(e.usage["cost"]) if known else most
+    def _failed(self, key: str, call: str, cost: float, known: bool, why: str) -> None:
+        with self.lock:
             if known:
-                _note({"call": call, "pair": q["pair"], "cost": round(cost, 6)}, self.ledger)
+                _note({"call": call, "pair": key, "cost": round(cost, 6)}, self.ledger)
             self.spent += cost
             self.fails += 1
-            self.log(f"{q['pair']}: failed ({e}), cost ${cost:.3f}")
-            if self.fails >= FAILS:
-                self.stop(f"{self.fails} questions failed in a row")
-            return None
-        except Exception as e:     # sent, maybe paid for, never answered: counted at its most
-            self.spent += most
-            self.fails += 1
-            self.log(f"{q['pair']}: failed ({type(e).__name__}: {str(e)[:120]}), counted at ${most:.3f}")
-            if self.fails >= FAILS:
-                self.stop(f"{self.fails} questions failed in a row")
-            return None
-        self.fails = 0
+            fails = self.fails
+        self.log(f"{key}: failed ({why}), " + (f"cost ${cost:.3f}" if known else f"counted at ${cost:.3f}"))
+        if fails >= FAILS:
+            self.stop(f"{fails} questions failed in a row")
+
+    def spend(self, key: str, most: float, send) -> tuple[dict, dict] | None:
+        """One paid call, `send() -> (answer, usage)`, under the cap. None
+        when it wasn't asked or didn't answer (said in the log)."""
+        from web.backend import oai
+        with self.lock:
+            if self.stopped:
+                return None
+            if self.spent + self.held + most > self.cap + 1e-9:
+                self.stop(f"the next question could cost up to ${most:.3f}, past the cap")
+                return None
+            self.held += most
+            call = f"{key} {time.strftime('%Y-%m-%dT%H:%M:%S')}"
+            _note({"call": call, "pair": key, "upto": round(most, 4)}, self.ledger)
+        waited = 0
+        try:
+            while True:
+                try:
+                    answer, usage = send()
+                    break
+                except TeacherError as e:
+                    with self.lock:
+                        _note({"call": call, "pair": key, "cost": 0.0}, self.ledger)
+                    self.log(f"{key}: not asked ({e})")
+                    return None
+                except oai.OAIError as e:
+                    if e.wait is not None and waited < RETRIES and not self.stopped:
+                        waited += 1
+                        pause = min(WAIT_MAX, max(WAIT_MIN, float(e.wait)) * waited)
+                        self.log(f"{key}: OpenAI asks to slow down; waiting {pause:.0f} s")
+                        time.sleep(pause)
+                        continue
+                    known = isinstance(e.usage, dict) and e.usage.get("cost") is not None
+                    self._failed(key, call, float(e.usage["cost"]) if known else most, known, str(e))
+                    return None
+                except Exception as e:  # sent, maybe paid for, never answered: counted at its most
+                    self._failed(key, call, most, False, f"{type(e).__name__}: {str(e)[:120]}")
+                    return None
+        finally:
+            with self.lock:
+                self.held -= most
         cost = float(usage.get("cost") or 0.0)
-        _note({"call": call, "pair": q["pair"], "cost": round(cost, 6)}, self.ledger)
-        self.spent += cost
-        self.asked += 1
+        with self.lock:
+            self.fails = 0
+            _note({"call": call, "pair": key, "cost": round(cost, 6)}, self.ledger)
+            self.spent += cost
+            self.asked += 1
+        return answer, usage
+
+    def keep(self, rec: dict) -> None:
+        with self.lock:
+            self.answers.parent.mkdir(parents=True, exist_ok=True)
+            with self.answers.open("a") as f:
+                f.write(json.dumps(rec) + "\n")
+
+    def one(self, q: dict, real: dict, bad: dict, stills: list[str | None]) -> dict | None:
+        """A pilot question: the real stretch against its damaged copy."""
+        most = worst(len(real["shots"]), len(bad["shots"]))
+        got = self.spend(q["pair"], most, lambda: ask(real, bad, q["real"], stills, post=self.post))
+        if got is None:
+            return None
+        answer, usage = got
+        cost = float(usage.get("cost") or 0.0)
         rec = {"pair": q["pair"], "id": q["id"], "group": q["group"], "kind": q["kind"], "area": KINDS[q["kind"]],
                "real": q["real"], "better": answer["better"], "sure": answer["sure"], "differs": answer["differs"],
                "why": answer["why"], "right": answer["better"] == q["real"], "shots": len(real["shots"]),
                "cost": round(cost, 6), "model": usage.get("model"), "date": time.strftime("%Y-%m-%d")}
-        self.answers.parent.mkdir(parents=True, exist_ok=True)
-        with self.answers.open("a") as f:
-            f.write(json.dumps(rec) + "\n")
+        self.keep(rec)
         said = "the real cut" if rec["right"] else ("can't tell" if rec["better"] == "same" else "the damaged cut")
         self.log(f"{q['pair']}: picked {said} ({rec['sure']}), ${cost:.3f}; ${self.spent:.3f} of ${self.cap:.2f} spent")
         return rec
@@ -522,7 +566,19 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--dry", action="store_true", help="plan and price only: nothing fetched, nothing sent")
     p.add_argument("--yes", action="store_true", help="don't ask before spending")
     sub.add_parser("report", help="what the answers so far show")
+    q = sub.add_parser("pairs", help="the full run: which of two real vlogs is better edited, each pair asked both ways")
+    q.add_argument("--pairs", type=int, default=500, help="pairs to ask (500 = the half run, 1000 = the full)")
+    q.add_argument("--cap", type=float, default=25.0, help="dollars for every run of it together")
+    q.add_argument("--env", help="the .env file holding OPENAI_API_KEY (default web/.env)")
+    q.add_argument("--workers", type=int, default=3, help="questions out at once")
+    q.add_argument("--seed", type=int, default=0)
+    q.add_argument("--dry", action="store_true", help="plan and price only: nothing fetched, nothing sent")
+    q.add_argument("--yes", action="store_true", help="don't ask before spending")
+    sub.add_parser("pairs-report", help="what the full run's answers so far show")
     a = ap.parse_args(argv)
+    if a.cmd in ("pairs", "pairs-report"):
+        from . import teacher_pairs
+        return teacher_pairs.main(a)
     if a.cmd == "report":
         print(report(read_answers()))
         return 0

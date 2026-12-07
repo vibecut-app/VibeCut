@@ -36,6 +36,8 @@ signal there is (each task's weight is a setting):
     picks     her card picks after Make ($VIBECUT_CACHE/taste/personal.json)
     made      a pro's edit over one VibeCut made (descriptions with
               source "vibecut")
+    teacher   the vlog GPT called better edited, asked both ways and sure
+              both times (teacher_pairs.py; the opening stretches it saw)
 
 A round is tested on creators the network never saw (folds by creator):
 every pair whose videos all belong to the left-out creators is a test pair.
@@ -50,6 +52,7 @@ settings and seeds -> the same network.
     python -m taste.net train [--group long|short|all] [--quick]
     python -m taste.net score <desc.json> [--group long|short]
     python -m taste.net rounds [--group long|short]
+    python -m taste.net compare [teacher] [--group long|short] [--quick]
 """
 
 from __future__ import annotations
@@ -83,10 +86,10 @@ DEFAULTS = {
     "l2": 0.001, "dropout": 0.1, "seeds": 3, "folds": 5, "max_shots": 200, "unseen_damage": True,
     "eye_dims": 32,
     "weight": {"broken": 1.0, "likes": 1.0, "ordinary": 1.0, "small": 0.5, "admin": 3.0, "picks": 2.0,
-               "made": 1.0},
+               "made": 1.0, "teacher": 1.0},
     "likes_min_ratio": 1.15,
 }
-TASKS = ("broken", "likes", "ordinary", "small", "admin", "picks", "made")
+TASKS = ("broken", "likes", "ordinary", "small", "admin", "picks", "made", "teacher")
 TASK_SAYS = {
     "broken": "a pro's real cut over a copy the computer broke",
     "unseen_damage": "the same, for a kind of breakage it was never shown",
@@ -96,6 +99,7 @@ TASK_SAYS = {
     "admin": "the videos you marked good over the ones you didn't",
     "picks": "the version you picked on the cards after Make",
     "made": "a pro's cut over one VibeCut made",
+    "teacher": "the vlog GPT called better edited (asked both ways, sure both times)",
 }
 YOU = "__you__"            # her picks: their own "creator", so they can be held out like one
 VIBECUT = "__vibecut__"    # VibeCut's own edits
@@ -391,9 +395,9 @@ def read_marks(path: Path | None = None) -> dict[str, str]:
 
 
 def gather(group: str, descs: list[dict], rows: list[dict], seed: int = 0, marks: dict | None = None,
-           personal: dict | None = None, eye_folder: Path | None = None) -> Data:
+           personal: dict | None = None, eye_folder: Path | None = None, taught: list[dict] | None = None) -> Data:
     """The group's items and pairs from the descriptions, the sheets, her
-    marks and her picks."""
+    marks, her picks and the teacher's lessons."""
     cfg_w = settings()["weight"]
     D = Data(group)
     in_csv = {r["id"]: r for r in rows}
@@ -486,6 +490,21 @@ def gather(group: str, descs: list[dict], rows: list[dict], seed: int = 0, marks
         k = D.add(d, VIBECUT)
         for g in rng.choice([idx[x] for x in goods], size=min(SMALL_PER, len(goods)), replace=False) if goods else []:
             D.pair("made", int(g), k, 1.0)
+    # teacher: GPT's sure, both-ways answers on two real vlogs. It saw each
+    # vlog's opening stretch, so that stretch is the item, not the whole vlog
+    if taught is None:
+        from . import teacher_pairs
+        taught = teacher_pairs.labels()
+    stretch: dict[str, int] = {}
+    for lab in taught:
+        if lab.get("group") != group or lab.get("better") not in by_id or lab.get("worse") not in by_id:
+            continue
+        for v in (lab["better"], lab["worse"]):
+            if v not in stretch:
+                from . import teacher
+                stretch[v] = D.add(teacher.window(_tagged(by_id[v])),
+                                   _key((in_csv.get(v) or {}).get("creator") or by_id[v].get("creator") or v))
+        D.pair("teacher", stretch[lab["better"]], stretch[lab["worse"]], 1.0, lab.get("kind") or "")
     for t in D.pairs:
         D.pairs[t] = [(a, b, w * float(cfg_w.get(t, 1.0)), tag) for a, b, w, tag in D.pairs[t]]
     for d in D.items:
@@ -651,9 +670,13 @@ def _linear(V: np.ndarray, a, b, w) -> np.ndarray:
     return tm._fit_pairs(V[a] - V[b], w, tm.L2) if len(a) else np.zeros(V.shape[1])
 
 
-def run_round(D: Data, cfg: dict, seed: int = 0, quick: bool = False, log=print) -> tuple[dict, dict]:
+def run_round(D: Data, cfg: dict, seed: int = 0, quick: bool = False, log=print, test_only: tuple = (),
+              final: bool = True) -> tuple[dict, dict | None]:
     """Test on creators it never saw, then fit on everything. Returns the
-    scorecard and the network (params, standardisation, base model)."""
+    scorecard and the network (params, standardisation, base model).
+    `test_only`: tasks whose pairs are only tested, never learnt from (the
+    round without them, for `compare`); `final` False skips the network to
+    keep."""
     t0 = time.time()
     if not D.pairs["broken"]:
         raise ValueError(f"{D.group}: no real edits to learn from")
@@ -663,6 +686,7 @@ def run_round(D: Data, cfg: dict, seed: int = 0, quick: bool = False, log=print)
     mats, eyev, Lmax = _shots(D, int(cfg["max_shots"]))
     ed = int(cfg.get("eye_dims") or 0)
     a, b, w, task, tag = _arrays(D)
+    learn = ~np.isin(task, list(test_only)) if len(task) else np.zeros(0, bool)
     fa = np.array([fold[D.who[i]] for i in a])
     fb = np.array([fold[D.who[i]] for i in b])
     item_fold = np.array([fold[x] for x in D.who])
@@ -672,7 +696,7 @@ def run_round(D: Data, cfg: dict, seed: int = 0, quick: bool = False, log=print)
     res["unseen_damage"] = {"net": [], "today": [], "linear_all": []}
     folds = sorted(set(fold.values()))
     for f in folds:
-        tr = (fa != f) & (fb != f)
+        tr = (fa != f) & (fb != f) & learn
         te = (fa == f) & (fb == f)
         if not tr.any() or not te.any():
             continue
@@ -715,10 +739,14 @@ def run_round(D: Data, cfg: dict, seed: int = 0, quick: bool = False, log=print)
         if t != "unseen_damage":
             card[t]["low"], card[t]["high"] = _ci(np.array(by["net"]), seed)
 
+    if not final:
+        card["_time_s"] = round(time.time() - t0, 1)
+        return card, None
     # the network to keep: every pair, every item
     log(f"  fitting on everything: {len(a)} pairs")
     pr = Prepared(D, mats, eyev, Lmax, Xb, np.arange(len(D.items)), ed)
-    nets = [fit(pr.P, pr.M, pr.V, a, b, w, cfg, seed * 1000 + s * 97 + 999, epochs) for s in range(nseeds)]
+    nets = [fit(pr.P, pr.M, pr.V, a[learn], b[learn], w[learn], cfg, seed * 1000 + s * 97 + 999, epochs)
+            for s in range(nseeds)]
     reals = [D.items[i] for i in range(len(D.items)) if D.real[i]]
     who = {D.items[i]["id"]: D.who[i] for i in range(len(D.items)) if D.real[i]}
     roles, _ = tm._train_roles(reals, who)
@@ -931,6 +959,33 @@ def train_group(group: str, quick: bool = False, seed: int = 0, log=print, write
     return rec
 
 
+def compare(group: str, task: str = "teacher", quick: bool = False, seed: int = 0, log=print) -> str:
+    """The same round twice, on the same folds: once only tested on `task`'s
+    pairs, once learning from them too. Whether a signal helps is whether
+    the other columns move on creators the network never saw. Nothing is
+    saved."""
+    cfg = settings()
+    descs, rows = _load_all()
+    D = gather(group, descs, rows, seed=seed)
+    g = tm.GROUP_WORDS.get(group, group)
+    if not D.pairs.get(task):
+        return f"{g.capitalize()}: no {task} pairs yet."
+    log(f"{group}: without {task}")
+    off, _ = run_round(D, cfg, seed=seed, quick=quick, log=log, test_only=(task,), final=False)
+    log(f"{group}: with {task}")
+    on, _ = run_round(D, cfg, seed=seed, quick=quick, log=log, final=False)
+    lines = [f"# {g.capitalize()}: learning from {TASK_SAYS[task]}", "",
+             f"{len(D.pairs[task])} {task} pairs. Tested only on creators the network never saw; 50% is a coin toss.", "",
+             "| Does it put… | Without | With | Change | Pairs |", "| --- | --- | --- | --- | --- |"]
+    for t in ("broken", "unseen_damage") + TASKS[1:]:
+        a, b = off.get(t), on.get(t)
+        if not a and not b:
+            continue
+        ch = "–" if not (a and b) else f"{100 * (b['net'] - a['net']):+.0f} points"
+        lines.append(f"| {TASK_SAYS[t]} | {_p(a and a['net'])} | **{_p(b and b['net'])}** | {ch} | {(b or a)['pairs']} |")
+    return "\n".join(lines) + "\n"
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="python -m taste.net", description="The taste network: train, score, rounds.")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -943,7 +998,16 @@ def main(argv=None) -> int:
     s.add_argument("--group", choices=list(tm.GROUPS))
     r = sub.add_parser("rounds", help="every round's scorecard, oldest first")
     r.add_argument("--group", choices=list(tm.GROUPS) + ["all"], default="all")
+    c = sub.add_parser("compare", help="a round with and without one signal (default: the teacher's lessons)")
+    c.add_argument("task", nargs="?", default="teacher", choices=list(TASKS[1:]))
+    c.add_argument("--group", choices=["long", "short", "all"], default="all")
+    c.add_argument("--quick", action="store_true")
+    c.add_argument("--seed", type=int, default=0)
     a = ap.parse_args(argv)
+    if a.cmd == "compare":
+        for g in (tm.GROUPS if a.group == "all" else (a.group,)):
+            print(compare(g, a.task, quick=a.quick, seed=a.seed))
+        return 0
     if a.cmd == "score":
         desc = json.loads(Path(a.desc).read_text())
         group = a.group or desc.get("group") or tm.GROUP_OF_ID.get(str(desc.get("id") or "")[:1]) or "short"
