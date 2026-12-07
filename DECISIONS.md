@@ -83,3 +83,11 @@ Architecture decisions with their reason. Product decisions are in
   her 115-clip shoot, where it scored -9.1 against -12.1; one 31-clip
   shoot of Live Photos doesn't overturn that. Decide on more shoots
   (TASKS next 0).
+- **2026-12-07 (cycle 18) A plan is read with each clip's frame-rate
+  motion.** This is a second decode per clip (`media.load` at 48x27), against
+  the rule that pixels are touched once, taken because the index's
+  once-a-second motion didn't rank shots the way the file's reader (the one
+  the pros were read with) does, and Make's taste pick and the editor pass
+  choose by it. Read once per clip at Make and kept on disk (shared with the
+  montage cuts' cache), so a later Make costs nothing; `VIBECUT_FINE=0`
+  turns it off. The editor pass stays off: closer, still a loss.

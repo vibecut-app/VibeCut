@@ -875,8 +875,19 @@ a feature works without a test or a benchmark run behind it.
   plan's reading and the file's disagree, so the pass optimises the wrong
   one. Off the Mac it also read every shot as talk (the level-only voiced
   intervals) and touched nothing; `_talking` now needs the classifier's
-  voice reading, as `tempo.talking` does. Priors.
-  `tests/test_agent.py`, `makeShow.test.ts`;
+  voice reading, as `tempo.talking` does. **Cycle 18**: most of the
+  disagreement was the plan's motion, read from the index's one sample a
+  second (no relation to the file's frame-to-frame motion on London) and
+  blind to a montage clip's own cuts. A plan is now read with each clip's
+  frame-rate motion and cuts (`inner.reading`: one `media.load` per clip,
+  cached in `inner_cuts.json`; `inner.warm_all` at Make before the taste
+  pick, ~2 s a clip here; `describe._fine_track` lays it on the edit's clock
+  and leaves out the frames at every cut, as `from_video` does; one clip
+  unread = the whole plan on the index's scale; `VIBECUT_FINE=0` = the
+  index). Like for like the London plan then reads 9.2 against its file's
+  8.35 (was 4.43). The pass on: scene grammar 7.43 (off 8.35), beat sheet
+  2.62 (off 3.28): a smaller loss, still a loss, so still off. Priors.
+  `tests/test_agent.py`, `tests/test_board_reading.py`, `makeShow.test.ts`;
   `/mnt/project-files/editor-agent/*.png` (synthetic clips).
 - **Music that matches a reel's feel** (2026-10-18): `music.brightness`
   (median spectral centroid over the middle minute, Hz) joins every track's

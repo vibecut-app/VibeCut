@@ -498,6 +498,66 @@ def _words_of_board(board: dict, fmt: str) -> list[dict]:
     return out
 
 
+def _fine_track(sp: list[dict], idx: list[int]) -> dict | None:
+    """The plan as the file's reader would see its motion (from_video): every
+    shot's frames laid on the edit's clock from its clip's frame-rate motion
+    (web.backend.inner.reading, taken by `warm` before the plan is read),
+    split at the clip's own cuts, and the frames at every cut left out.
+    None unless every shot's clip has that reading: one shot on the index's
+    one-a-second scale would rank against the rest on another scale (cycle 18:
+    that scale ranked the London plan's shots in no relation to the file's)."""
+    try:
+        from web.backend import inner
+    except Exception:  # noqa: BLE001 -- without the app, the index's reading
+        return None
+    if not idx:
+        return None
+    got = {}
+    for k in idx:
+        cid = sp[k]["clip_id"]
+        if cid not in got:
+            got[cid] = inner.held(cid)
+            if got[cid] is None:
+                return None
+    n = max(1, int(round(max(float(sp[k]["seq_end"]) for k in idx) * FPS)))
+    track = np.zeros(n)
+    skip = np.zeros(n, dtype=bool)
+    skip[0] = True
+    pieces: dict = {}
+    for k in idx:
+        it = sp[k]
+        r = got[it["clip_id"]]
+        mo, fps = r["motion"], float(r["fps"]) or 30.0
+        lo, hi = float(it["src_start"]), float(it["src_end"])
+        spd = float(it.get("speed") or 1.0)
+        i0 = int(round(float(it["seq_start"]) * FPS))
+        i1 = min(n, i0 + int(it["frames"]))
+        for i in range(i0, i1):
+            if it.get("freeze"):
+                track[i] = 0.0
+                continue
+            off = (i - i0) / FPS * spd
+            src = hi - off if it.get("reverse") else lo + off
+            track[i] = float(mo[min(len(mo) - 1, max(1, int(round(src * fps))))]) if mo else 0.0
+        skip[max(0, i0 - 1):min(n, i0 + 2)] = True
+        inside = [] if it.get("freeze") else sorted(t for t in r["cuts"] if lo + 0.05 < t < hi - 0.05)
+        if it.get("reverse"):
+            inside = []      # a montage played backwards: rare; read whole
+        edges = [lo, *inside, hi]
+        out = []
+        for a, b in zip(edges, edges[1:]):
+            t0 = float(it["seq_start"]) + (a - lo) / spd
+            out.append((a, b, t0, (b - a) / spd))
+            if a > lo:
+                i = int(round(t0 * FPS))
+                skip[max(0, i - 1):min(n, i + 2)] = True
+        # the last piece ends where the shot does on the edit's frames
+        a, b, t0, _ = out[-1]
+        out[-1] = (a, b, t0, float(it["seq_start"]) + int(it["frames"]) / FPS - t0)
+        pieces[k] = out
+    return {"track": track, "skip": skip, "pieces": pieces}
+
+
 def from_board(board: dict, clips, cat=None, fmt: str = "short", *, roles: dict | None = None,
                track=None) -> dict:
     """A board as the same description, with no rendering and no decode:
@@ -518,46 +578,59 @@ def from_board(board: dict, clips, cat=None, fmt: str = "short", *, roles: dict 
     order = {b["id"]: i for i, b in enumerate(board.get("beats", []))}
     idx = [k for k, it in enumerate(sp) if it["kind"] == "shot"]
 
+    fine = _fine_track(sp, idx)
     shots, joins, seen = [], [], {"motion": 0, "faces": 0, "sound": 0, "labels": 0}
     for j, k in enumerate(idx):
         it = sp[k]
         c = clips.get(it["clip_id"]) or {}
-        a, b = float(it["src_start"]), float(it["src_end"])
+        lo, hi = float(it["src_start"]), float(it["src_end"])
         sig = (c.get("signals") or {}).get("motion")
-        face, facing, people = face_reading(c.get("faces"), a, b)
         snd = c.get("sound") or {}
         labels, aesthetic = _labels_of(it["shot_id"], c, cat)
         role = (roles or {}).get(it["key"]) or (roles or {}).get(it["shot_id"])
-        s = _shot(it["seq_start"], it["frames"] / FPS,
-                  motion=span_mean(sig, a, b), motion_in=span_mean(sig, a, min(b, a + EDGE_S)),
-                  motion_out=span_mean(sig, max(a, b - EDGE_S), b),
-                  face=face, facing=facing, people=people,
-                  voice=span_mean(snd.get("voice"), a, b), music=span_mean(snd.get("music"), a, b),
-                  laugh=span_mean(snd.get("laughter"), a, b),
-                  labels=labels, aesthetic=aesthetic, speed=float(it.get("speed") or 1.0),
-                  role=role if role in ROLES else None, chapter=order.get(it["beat_id"]))
-        seen["motion"] += s["motion"] is not None
-        seen["faces"] += s["face"] is not None
-        seen["sound"] += s["voice"] is not None
-        seen["labels"] += s["labels"] is not None
-        if j:
-            p = idx[j - 1]
-            prev = sp[p]
-            drawn = None
-            if k != p + 1:
-                # a gap between them is black: a dip as long as the gap
-                kind, jd = "dip_black", (it["seq_start"] - prev["seq_end"])
+        # a clip that is already a montage plays as its pieces: the file's reader
+        # sees each as a shot of its own (cycle 18)
+        parts = fine["pieces"][k] if fine else [(lo, hi, float(it["seq_start"]), it["frames"] / FPS)]
+        for q, (a, b, t0, dur) in enumerate(parts):
+            face, facing, people = face_reading(c.get("faces"), a, b)
+            if fine:
+                tr, skip = fine["track"], fine["skip"]
+                motion = (_mean(tr, skip, t0, t0 + dur, FPS), _mean(tr, skip, t0, min(t0 + dur, t0 + EDGE_S), FPS),
+                          _mean(tr, skip, max(t0, t0 + dur - EDGE_S), t0 + dur, FPS))
             else:
-                kind, jd, drawn = _join_kind(plan, p)
-                # the same clip again, further on: the talking vlog's jump cut
-                if (kind == "cut" and not drawn and prev["clip_id"] == it["clip_id"]
-                        and a > float(prev["src_end"]) + 1 / FPS):
-                    kind = "jump"
-            s["same"] = kind == "jump"
-            joins.append({"t": _r(it["seq_start"]), "kind": kind, "dur": _r(jd)})
-            if drawn:
-                joins[-1]["drawn"] = drawn
-        shots.append(s)
+                motion = (span_mean(sig, a, b), span_mean(sig, a, min(b, a + EDGE_S)), span_mean(sig, max(a, b - EDGE_S), b))
+            s = _shot(t0, dur, motion=motion[0], motion_in=motion[1], motion_out=motion[2],
+                      face=face, facing=facing, people=people,
+                      voice=span_mean(snd.get("voice"), a, b), music=span_mean(snd.get("music"), a, b),
+                      laugh=span_mean(snd.get("laughter"), a, b),
+                      labels=labels, aesthetic=aesthetic, speed=float(it.get("speed") or 1.0),
+                      role=role if role in ROLES else None, chapter=order.get(it["beat_id"]))
+            seen["motion"] += s["motion"] is not None
+            seen["faces"] += s["face"] is not None
+            seen["sound"] += s["voice"] is not None
+            seen["labels"] += s["labels"] is not None
+            if q:
+                # the montage's own cut: a hard cut in the file
+                s["same"] = False
+                joins.append({"t": _r(t0), "kind": "cut", "dur": 0.0})
+            elif j:
+                p = idx[j - 1]
+                prev = sp[p]
+                drawn = None
+                if k != p + 1:
+                    # a gap between them is black: a dip as long as the gap
+                    kind, jd = "dip_black", (it["seq_start"] - prev["seq_end"])
+                else:
+                    kind, jd, drawn = _join_kind(plan, p)
+                    # the same clip again, further on: the talking vlog's jump cut
+                    if (kind == "cut" and not drawn and prev["clip_id"] == it["clip_id"]
+                            and lo > float(prev["src_end"]) + 1 / FPS):
+                        kind = "jump"
+                s["same"] = kind == "jump"
+                joins.append({"t": _r(it["seq_start"]), "kind": kind, "dur": _r(jd)})
+                if drawn:
+                    joins[-1]["drawn"] = drawn
+            shots.append(s)
 
     mus = board.get("music") or {}
     on = bool(mus.get("track"))

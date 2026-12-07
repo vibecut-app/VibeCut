@@ -58,6 +58,11 @@ SPREAD = (0.6, 1.5)                        # shot-to-shot variety around the med
 LEVELS = {"short": {"gain": remix.MUSIC_GAIN, "original": remix.ORIGINAL_GAIN},
           "tall": {"gain": audiomix.MUSIC_GAIN, "original": 1.0},
           "wide": {"gain": audiomix.MUSIC_GAIN, "original": 1.0}}
+def agent_on() -> bool:
+    from . import agent
+    return agent.enabled()
+
+
 STAGES = {"choosing": "Choosing the moments…", "music": "Finding music and its drop…",
           "words": "Writing the words…", "editing": "Watching it back and tightening the cut…",
           "checking": "Checking its own edit…", "landing": "Putting it on your timeline…",
@@ -981,6 +986,16 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
             wrote = bool(lines) and lines != plain_now
             made = ops(plan, fp, mx, fmt, look, about, talking, lines=lines, chapters=chapters, clips=clips)
             picked = deck = None
+            if raw is not None or agent_on():
+                # the taste model reads the plan as a viewer sees the file: each clip's
+                # frame-rate motion and its own cuts, read once and kept (cycle 18)
+                try:
+                    from . import inner
+                    if inner.fine_enabled():
+                        job.line = "Watching the clips closely…"
+                        inner.warm_all(clips)
+                except Exception as e:  # noqa: BLE001 -- the index's reading stands
+                    print(f"inner.warm: {e!r}", file=sys.stderr)
             if raw is not None:
                 job.line = "Weighing a few cuts…"
                 base = (plan, mx, made)

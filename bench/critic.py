@@ -46,7 +46,40 @@ def like_for_like(pro: dict, mine: dict) -> dict:
     return {**pro, "have": [x for x in (pro.get("have") or []) if x in have]}
 
 
-def judge(path: str, fmt: str) -> dict:
+def shape(desc: dict) -> dict:
+    """A description's plain outline: shots, their lengths, the joins."""
+    ls = [float(s.get("d") or 0) for s in desc.get("shots") or []]
+    kinds: dict = {}
+    for j in desc.get("joins") or []:
+        kinds[j.get("kind")] = kinds.get(j.get("kind"), 0) + 1
+    return {"shots": len(ls), "seconds": round(sum(ls), 2),
+            "median_s": round(float(np.median(ls)), 2) if ls else None,
+            "under_1s": sum(x < 1.0 for x in ls), "joins": kinds}
+
+
+def board_vs_file(model, board: dict, file: dict, top: int = 8) -> dict:
+    """The same edit read twice: from its plan (describe.from_board, what Make's
+    taste pick and the editor pass score) and from the rendered file (what the
+    critic scores). Read like for like (only the readings both have), so what
+    differs is how the plan reads, not what the file can't be read for; the
+    plan's full reading's score is said beside it (cycle 18, KNOWN_ISSUES 25)."""
+    fh = set(file.get("have") or [])
+    both = [x for x in (board.get("have") or []) if x in fh]
+    plan = {**board, "have": both}
+    # words and music are read whatever `have` says: a file read without OCR or
+    # the sound classifier has neither, so the plan's are left out too
+    if "words" not in fh:
+        plan["words"] = file.get("words")
+    if "music" not in fh:
+        plan["music"] = file.get("music")
+    return {"plan_score": round(model.score(board), 2), "plan_score_like_file": round(model.score(plan), 2),
+            "file_score": round(model.score(file), 2), "read_with": both,
+            "plan": shape(board), "file": shape(file),
+            "differs": model.explain(plan, top=top, against=file)}
+
+
+def judge(path: str, fmt: str, board: dict | None = None) -> dict:
+    """`board`: the same edit's describe.from_board, to set its reading beside the file's."""
     group = ds.GROUP_OF_FORMAT.get(fmt, "long")
     model = tm.load(group, personal=False)
     if model is None:
@@ -102,7 +135,8 @@ def judge(path: str, fmt: str) -> dict:
             "like_for_like": {"have": list(desc.get("have") or []),
                               "pros": [round(min(level), 2), round(float(np.median(level)), 2), round(max(level), 2)] if level else None,
                               "above_share_of_pros": round(sum(g < score for g in level) / len(level), 2) if level else None},
-            "furthest": far[:FAR]}
+            "furthest": far[:FAR],
+            **({"board_vs_file": board_vs_file(model, board, desc)} if board is not None else {})}
 
 
 def main() -> int:

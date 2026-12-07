@@ -148,6 +148,12 @@ date; details live in `DECISIONS.md` / `BENCHMARKS.md`.
    PR: 131 pass on Linux, Mac-only tests skipped by name with the reason.
    Fixed: importing the exporter ran ffmpeg. Cycle 15 adds the frontend:
    142 `src/*.test.ts` (node --test), `tsc -b` and the Vite build.
+27. 2026-12-07 (cycle 18) The plan is read as the file is: each clip's
+   frame-rate motion and its own cuts (`inner.reading`, read once per clip
+   at Make, kept on disk; `VIBECUT_FINE=0` = the index's reading), so the
+   taste pick and the editor pass score motion the viewer sees. The
+   benchmark row now carries `critic.board_vs_file` (the plan's reading
+   beside the file's). Editor pass re-measured: still a small loss, off.
 
 ## Next, in order
 1. **Taste network on her Mac**: the eye (SigLIP 2), the search collector

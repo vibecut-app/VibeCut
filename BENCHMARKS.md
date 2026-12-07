@@ -208,3 +208,24 @@ test_voiceover_record, test_habits, test_techniques), ffmpeg 6 behaviour
 test_adjust's colour readback, test_moods small drift, test_taste_describe),
 and test_dna ("the cut, the look and the music are all there", failing on
 main before this work).
+
+**Cycle 18 (2026-12-07): the plan beside its file.** Every row's critic now
+carries `board_vs_file`: the edit as Make's taste pick and the editor pass
+read it (`describe.from_board`) beside the rendered file, like for like
+(only the readings both have; words and music left out when the file's
+reader can't see them), with the readings that differ most. On London's
+scene grammar the plan read 4.43 and the file 8.35 because the plan's
+motion was the index's once-a-second reading; read with each clip's
+frame-rate motion and own cuts it reads 9.2. Wide, London, cozy:
+
+| run | critic | network | shots | length |
+| --- | --- | --- | --- | --- |
+| scene grammar | 8.35 | 7.49 | 24 | 57.8 s |
+| scene grammar + editor pass | 7.43 | 7.64 | 24 | 56.4 s |
+| beat sheet (default) | 3.28 | 4.77 | 24 | 54.6 s |
+| beat sheet + editor pass | 2.62 | 1.96 | 25 | 55.2 s |
+
+No hard fails; the only file-check notes are the known fall-backs (1 swipe,
+7 sound carries became cuts). The scene grammar made the same edit as
+before (edit_sig 24ed53dd2ddb); the beat sheet's taste pick chose another
+version with the new reading (3.14 -> 3.28 critic, 5.02 -> 4.77 network).

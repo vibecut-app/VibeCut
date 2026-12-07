@@ -95,3 +95,17 @@
     (`describe.from_video`) fell from 8.35 to 4.58. Anything that picks
     versions by the board's score (the editor pass, tastepick's versions)
     may be choosing on a reading the viewer never sees. The pass is off.
+    **Cycle 18, mostly found and fixed**: the plan's motion came from the
+    index's one reading a second (change against a frame a second earlier),
+    which on the London edit ranked the shots in no relation to the file's
+    frame-to-frame motion (rank correlation -0.01), and the plan didn't know
+    the montage clip's own cuts (24 shots read, 31 in the file). Read like
+    for like, the plan scored 4.43 against the file's 8.35; with each clip's
+    frame-rate motion and own cuts (`inner.reading`, `describe._fine_track`)
+    it scores 9.2. With it, the editor pass costs the file 0.9 (scene
+    grammar) and 0.7 (beat sheet) instead of 3.8 and 3.5, still a loss, so
+    it stays off. What's left: the plan carries words and music the file's
+    reader (no OCR, no sound classifier here) can't see, so the plan and
+    the file still move apart on any change that touches them; the swipes
+    are drawn motion in the file and none in the plan (emulating it didn't
+    bring the two closer, so it isn't).

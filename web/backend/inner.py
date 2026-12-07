@@ -13,7 +13,8 @@ own cuts.
 
 The hard-cut detector (cutgrammar.shots.detect over media.load) runs once
 per clip at full frame rate and 48x27, cached as inner_cuts.json beside the
-index. Only hard cuts: the critic's reader also calls dissolves and jump
+index, with the frame-rate motion of the same read (`reading`), which
+describe.from_board reads a plan with. Only hard cuts: the critic's reader also calls dissolves and jump
 cuts, but a phone's exposure settling or a slow zoom reads as those too
 (tests/test_inner_cuts.py), and they would chop real footage.
 
@@ -27,7 +28,7 @@ import os
 
 from . import indexer
 
-VERSION = 2
+VERSION = 3       # 3: the frame-rate motion rides with the cuts (cycle 18)
 EDGE_S = 0.08     # a piece starts this far after a cut: the cut frame itself can blend [prior]
 
 
@@ -37,31 +38,87 @@ def enabled() -> bool:
     return os.environ.get("VIBECUT_INNER", "0") == "1"
 
 
-def cuts(clip: dict) -> list[float]:
-    """Seconds (clip time) of every cut inside the clip; [] when it holds one
-    shot or can't be read. Cached per clip."""
+def reading(clip: dict) -> dict | None:
+    """The clip read once at its full frame rate (media.load, 48x27): the
+    cuts inside it and how much the picture changes into each frame
+    (features.motion). {"fps", "cuts", "motion"}; None when it can't be read.
+    Cached per clip beside the index.
+
+    The motion is what the taste model's reader of a finished file sees
+    (describe.from_video); the index's one-a-second reading of the same
+    clip ranked 31 London shots in no relation to it (cycle 18), so a plan
+    read from the index was scored on motion nobody would see."""
     cid, path = clip.get("id"), clip.get("path")
     if not cid or not path or not os.path.exists(path):
-        return []
+        return None
     f = indexer.clip_dir(cid) / "inner_cuts.json"
     try:
         j = json.loads(f.read_text())
         if j.get("v") == VERSION:
-            return [float(t) for t in j["cuts"]]
-    except (OSError, ValueError, KeyError):
+            return {"fps": float(j["fps"]), "cuts": [float(t) for t in j["cuts"]], "motion": j["motion"]}
+    except (OSError, ValueError, KeyError, TypeError):
         pass
     try:
-        from cutgrammar import media, shots
+        from cutgrammar import features, media, shots
         m = media.load(path)
-        out = [round(float(s.start_t), 3) for s in shots.detect(m)[1:]]
+        out = {"fps": float(m.fps or 30.0),
+               "cuts": [round(float(s.start_t), 3) for s in shots.detect(m)[1:]],
+               "motion": [round(float(x), 2) for x in features.motion(m)]}
     except Exception:
-        return []
+        return None
     try:
         f.parent.mkdir(parents=True, exist_ok=True)
-        f.write_text(json.dumps({"v": VERSION, "cuts": out}))
+        f.write_text(json.dumps({"v": VERSION, **out}))
     except OSError:
         pass
     return out
+
+
+def cuts(clip: dict) -> list[float]:
+    """Seconds (clip time) of every cut inside the clip; [] when it holds one
+    shot or can't be read."""
+    r = reading(clip)
+    return r["cuts"] if r else []
+
+
+def fine_enabled() -> bool:
+    # the plan read with each clip's frame-rate motion and its own cuts (cycle 18);
+    # VIBECUT_FINE=0 = the index's one-a-second reading, as before
+    return os.environ.get("VIBECUT_FINE", "1") != "0"
+
+
+_HELD: dict = {}   # clip id -> reading, for the plan reader (in memory; the disk cache is per clip)
+
+
+def warm(clips: dict, ids=None) -> int:
+    """Read the clips a plan uses (`ids`, else all of `clips`) for
+    describe.from_board, which only looks them up (`held`) and never decodes.
+    Returns how many have a reading."""
+    n = 0
+    for cid in (ids if ids is not None else list(clips)):
+        if cid not in _HELD and clips.get(cid):
+            r = reading(clips[cid])
+            if r is not None:
+                _HELD[cid] = r
+        n += cid in _HELD
+    return n
+
+
+def warm_all(clips: dict, workers: int = 4) -> int:
+    """`warm` over every clip a Make may use, a few at a time (each read is
+    its own ffmpeg). Read once per clip; later Makes find it on disk."""
+    from concurrent.futures import ThreadPoolExecutor
+    todo = [cid for cid in clips if cid not in _HELD and clips.get(cid)]
+    with ThreadPoolExecutor(max_workers=max(1, workers)) as ex:
+        for cid, r in zip(todo, ex.map(lambda c: reading(clips[c]), todo)):
+            if r is not None:
+                _HELD[cid] = r
+    return sum(cid in _HELD for cid in clips)
+
+
+def held(cid: str) -> dict | None:
+    """A reading `warm` already took, else None (nothing is read here)."""
+    return _HELD.get(cid) if fine_enabled() else None
 
 
 def pieces(clip: dict, lo: float, hi: float) -> list[tuple[float, float]]:

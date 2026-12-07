@@ -277,6 +277,15 @@ def run(clips: list[str], fmt: str, look: str, name: str, out: Path, music: bool
         scene = [float(z["seq_start"]) for a_, z in zip(items, items[1:]) if a_.get("beat_id") != z.get("beat_id")]
         row["scene_changes_on_beat"] = on_beat(scene, m.get("grid"), float(m.get("in") or 0))
         row["transitions"] = joins_row(timeline.layout(b), dict(backend.CLIPS), backend._style(b))
+        # the plan as Make's taste pick and the editor pass read it, to set beside the file (cycle 18)
+        try:
+            from taste import describe as ds_
+            from web.backend import board as bd_
+            board_desc = ds_.from_board(b, dict(backend.CLIPS), bd_.Catalog.from_clips(list(backend.CLIPS.values())),
+                                        fmt, track=t)
+        except Exception as e:  # noqa: BLE001 -- a reading, never the result
+            print(f"board reading: {e!r}", file=sys.stderr)
+            board_desc = None
         if plan_only:
             row["stage"] = "planned"
             return row
@@ -297,7 +306,7 @@ def run(clips: list[str], fmt: str, look: str, name: str, out: Path, music: bool
                                 "notes": [{"at": n.get("at"), "check": n.get("check"), "level": n.get("level") or n.get("verdict"),
                                            "title": n.get("title"), "lines": n.get("lines")} for n in rep.get("notes", [])],
                                 "unchecked": [u.get("label") for u in rep.get("unchecked", [])]}
-            return finish(row, music, spec, fmt, t0)
+            return finish(row, music, spec, fmt, t0, board_desc)
         job = c.post("/api/export", json={"music": music}).json()
         job = c.post(f"/api/export/{job['id']}/start", json={
             "schedule": [], "drawn": [], "left": {"words": row["overlays"], "art": len(b.get("graphics") or []), "music": False},
@@ -324,7 +333,7 @@ def run(clips: list[str], fmt: str, look: str, name: str, out: Path, music: bool
                             "notes": [{"at": n.get("at"), "check": n.get("check"), "level": n.get("level") or n.get("verdict"),
                                        "title": n.get("title"), "lines": n.get("lines")} for n in rep.get("notes", [])],
                             "unchecked": [u.get("label") for u in rep.get("unchecked", [])]}
-    return finish(row, music, spec, fmt, t0)
+    return finish(row, music, spec, fmt, t0, board_desc)
 
 
 def joins_row(layout: list[dict], clips: dict, style: dict | None) -> dict:
@@ -403,7 +412,7 @@ def ui_export(pid: str) -> tuple[dict, dict | None, dict]:
         srv.wait(timeout=30)
 
 
-def finish(row: dict, music: bool, spec, fmt: str, t0: float) -> dict:
+def finish(row: dict, music: bool, spec, fmt: str, t0: float, board_desc: dict | None = None) -> dict:
     meas = ff_measure(row["file"])
     row["file_measure"] = meas
     row["length_error_s"] = round(meas["video_s"] - row["timeline_s"], 3)
@@ -428,7 +437,7 @@ def finish(row: dict, music: bool, spec, fmt: str, t0: float) -> dict:
     # editorial: the file judged as the pros' vlogs were (bench/critic.py)
     try:
         from bench import critic
-        row["critic"] = critic.judge(row["file"], fmt)
+        row["critic"] = critic.judge(row["file"], fmt, board=board_desc)
     except Exception as e:  # noqa: BLE001 -- the critic must not cost the technical result
         row["critic"] = {"error": str(e)}
     row["stage"] = "done"
