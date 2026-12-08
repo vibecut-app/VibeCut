@@ -1,0 +1,26 @@
+{
+  "about": "The taste network's knobs (taste/net.py). Change one, run `python -m taste.net train`, and the round's scorecard says whether it helped. Every number is a starting guess.",
+  "shot_units": 16,
+  "video_units": 16,
+  "learning_rate": 0.01,
+  "epochs": 40,
+  "batch_pairs": 64,
+  "l2": 0.001,
+  "dropout": 0.1,
+  "seeds": 3,
+  "folds": 5,
+  "max_shots": 200,
+  "eye_dims": 32,
+  "unseen_damage": true,
+  "weight": {
+    "broken": 1.0,
+    "likes": 1.0,
+    "ordinary": 1.0,
+    "small": 0.5,
+    "admin": 3.0,
+    "picks": 2.0,
+    "made": 1.0
+  },
+  "likes_min_ratio": 1.15,
+  "typical": false
+}

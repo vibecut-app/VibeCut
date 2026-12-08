@@ -32,6 +32,17 @@ The promise to a user is therefore *not* "this will be beautiful." It is
 
 ## Status
 
+**Development protocol (sarah, 2026-12-06).** Work runs in cycles
+(inspect, diagnose, plan, implement, run, evaluate, debug, retest, document)
+in the priority order of her protocol, section 15. The audit and the map are
+in `ARCHITECTURE.md`; open work in `TASKS.md`; the end-to-end benchmark
+(`python -m bench.e2e`, real clips through import, Make, export and the
+rendered-file check; `--ui` exports through the real app in headless
+Chromium so captions are drawn, and `bench/critic.py` scores the file
+against the pros) in `BENCHMARKS.md`; what was tried in `EXPERIMENTS.md`;
+known defects in `KNOWN_ISSUES.md`; decisions in `DECISIONS.md`. Never claim
+a feature works without a test or a benchmark run behind it.
+
 - `cutgrammar/` — measurement. Built, tested, uncalibrated.
 - `cutfix/` — acts on the measurements. **Not built. Do not start yet.**
 - `storyline/` — proposes several edits from one shoot. Not built as a
@@ -72,6 +83,16 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   so `select.window` slides the rule's window ≤ `NUDGE` 1 s to where the
   pros cut out (`place`, only for clips with a voice reading;
   `VIBECUT_CUTS=0` = the rule). `tests/test_cuts.py`.
+  **The taste network** (`taste/net.py`, sarah 2026-12-03; merged here
+  2026-12-07): a small numpy network over every shot plus the 54 readings,
+  trained on pairs (broken copies, likes, ordinary and small vlogs, her
+  marks, her picks), the pretrained eye (`taste/eye.py`, SigLIP 2) on her
+  Mac only. Its unseen-damage test holds opposite damages out together
+  (`DAMAGE_FAMILIES`; split, it measured the opposite's leak). Round 2:
+  level with the old scorer (long 91 vs 93% on known damage, 58 vs 53% on
+  new; shorts level), so Make and the critic keep the old one and
+  `bench/critic.py` reports the network beside it. `tests/test_taste_net.py`,
+  `tests/test_damage_groups.py`.
   **What editors keep of a clip** (`taste/tutorial.py`, sarah 2026-11-24
   "build 1": "learn and imitate how humans edit"): screen recordings of
   editors at work (`data/tutorials.csv`, 43 on YouTube / Bilibili). The
@@ -92,8 +113,33 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   picture changes all at once inside a still frame, up to three viewers
   (source + program), "away" per viewer, the host's talk trimmed off a
   shown vlog, and a description's "final vlog" link tried as the posted
-  vlog (`collect.final_link`).
+  vlog (`collect.final_link`). Her rerun (2026-12-01, 40 of 43 fetched)
+  gave clips from 4 only; most said the finished vlog wasn't found. Record
+  version 4: the timeline played through is followed in each viewer on its
+  own and across a gap that opens on a cut (a shot too short or too still
+  to read as play, `GAP_S`), a still shot with something moving in 3% of
+  it is play, not a pause (`MOVE_SHARE`), the six longest runs are tried, playbacks
+  shown at the same time are never matched to each other, slower speeds
+  are tried (a recording sped up up to 8x), and every stretch tried is
+  checked for how much of it the preview showed (`how_seen`: in the
+  playbacks / at all / nearly), so a failure says why (`why`, also counted
+  in the report). Recordings are downloaded whole (the ffmpeg-cut
+  download stalled on YouTube and failed on Bilibili), and
+  `taste.collect --only tutorials --ids T001,T006` re-reads chosen ones.
   `tests/test_tutorial.py`.
+  **A network that keeps learning** (sarah 2026-12-03, "Build"; `taste/
+  net.py`, `eye.py`, `review.py`, `nightly.py`; README section of that
+  name): a pretrained eye (SigLIP 2 on her Mac, numbers per shot only)
+  under a small judge trained by gradient descent on pairs (broken, likes,
+  ordinary, small, her review marks ×3, her card picks, VibeCut's own
+  edits), knobs in `taste/net-settings.json`, each round scored on unseen
+  creators against today's model in `taste/rounds/`. The collector
+  searches YouTube itself and lists each creator's weakest vlog; a launchd
+  job runs it all nightly; her Good / Not good on its top picks is
+  Profile › Teach the taste model (`#/taste-review`). The taste work may
+  use PyTorch (her decision, 2026-12-03); the app stays numpy. Make
+  doesn't use the network yet. Anything paid (Claude as a teacher) waits
+  for her yes on a price sheet. `tests/test_taste_net.py`.
 - `web/` — the app (FastAPI + Vite/React). Built at the user's explicit
   request despite the "no web UI" non-goal below; scope is deliberately one
   path: **Projects → Footage → (style questions) → Story → Export**, the rough trim automatic
@@ -331,7 +377,10 @@ The promise to a user is therefore *not* "this will be beautiful." It is
 
 - Rough cut (`cutgrammar/reject.py`, `trim.py`, `signals.py`; gate in
   `web/backend/workflow.py`, design adapted from cut-motion — see NOTICE).
-  Discrimination-tested on synthetic fixtures; thresholds are guesses. The
+  Discrimination-tested on synthetic fixtures; thresholds are guesses. A
+  clip that is the same file as an earlier one (size + a hash of its first
+  MiB, `cut._digest`; a Finder " 2" copy) is left out as a copy, never kept
+  as a retake (cycle 40, `tests/test_copies.py`). The
   gate's page is gone (sarah, 2026-10-07: "skip it"): once the style questions
   are answered the trim is approved as it stands, and every trim stays
   changeable in Frames by dragging a shot's ends out to the whole shot as
@@ -460,7 +509,18 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   Remix played it twice). After Make the brief's pace / seconds / tempo
   describe the cut (`make.pace_of`), so the Frames chips tell the truth.
   Cuts sit on the half-beat grid (filler) with the hook and heroes on whole
-  beats — `remix.quantise`'s rule, now pinned in `test_make`. All priors.
+  beats — `remix.quantise`'s rule. Since 2026-12-07 that holds only for a
+  copied reel: a Make's own short puts the hook and every scene change on
+  the beat counted from the drop and lets the shots inside take lengths by
+  how still they are (`make.loosen`; the critic read the grid as a
+  metronome, 100% of lengths against pros' 20%; `tests/test_loosen.py`,
+  `VIBECUT_LOOSE=0` = the grid). (Cycle 4 made a short change scene on a
+  plain cut; cycle 5 took it back: the critic's reader had missed the
+  swipes, and once it saw them the same edit scored better with them.) A
+  blend whose shot has no footage past the cut leans
+  to the side that has some (`export._handles`), and an L cut with none
+  turns into a J cut unless the next shot is > 6 dB louder
+  (`audiomix.SWAP_LOUDER_DB`). All priors.
 - **Habits: the second video learns from the first** (`web/backend/
   habits.py`, 2026-10-18; the user's ask "do everything now"). At export,
   `habits.record` keeps the video's *signals* on its record (`events`
@@ -788,6 +848,73 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   Also found then: a paused jump inside the clip already loaded waited 4 s
   for a `loadeddata` that had come long ago (`transport.ensureClip` now
   also takes `seeked`).
+- **The editor pass** (`web/backend/agent.py`, sarah 2026-12-03 "build":
+  the AI using the tools like an editor, not a finished product appearing).
+  After Make's first cut, inside the job (stage `editing`), a free loop: the
+  board read by the taste model (`describe.from_board` → `model.score`), up
+  to `MAX_TRIES` 36 changes tried with the editor's tools as plain board ops
+  (Trim an end, let a shot run longer, Split and cut out a slow middle,
+  Delete, Move one along, Replace with a better take from clips not left
+  out), the best kept if it gains `MIN_GAIN` 0.05, again up to `ROUNDS` 5,
+  ≤ `BUDGET_S` 6 s. Safety rules: the opening, the last shot, talking, held
+  frames, sped / backwards shots and locked parts untouched; a vlog stays
+  within its length floor and ≤ `EXTEND_MAX` 1.15; no shot under `MIN_KEEP`;
+  a short holds ≤ 3.5 s; a move that takes a caption off is refused; trims
+  are half-beats; music dips and sounds follow their shots (`_retime_music`).
+  No Duplicate (sarah: never the same shot twice). Runs on an AI-planned cut too (2026-12-06: her Makes with the AI switch on skipped it; chapter titles are captions, never taken off), not on a copied reel's rhythm; the AI self-check then looks at the cut after it. One turn "Editor pass"
+  after Make (own Undo; prefer picks replace it whole via `REDRESS`).
+  Watch it edit plays it (`show._edit_steps`): the cut watched back, each
+  change as the tool picked up on its shot (`aim`) then the result with the
+  model's words and score (`done`); the editor page lights the tool in a
+  tool strip and the timeline's Split / Delete, marks the shot (trim edge,
+  blade thirds, red delete), shows "Taste check +x" against the first cut,
+  and clips fly in from Media as they land (`showFly.ts`). On a vlog already
+  at its promised length the length floor leaves few moves (13 tried, 1 kept
+  on a synthetic 24-clip day). **Off by default from 2026-12-07** (protocol
+  cycle 17 to 19; on again since cycle 20, below): on the London benchmark its five kept
+  changes read better on the plan (-4.5 -> +0.4 by `describe.from_board`)
+  but the rendered file scored lower on both judges (scene grammar 8.35 ->
+  4.58, network 7.49 -> 4.33; beat sheet 3.14 -> -0.35, 5.02 -> 1.77): the
+  plan's reading and the file's disagree, so the pass optimises the wrong
+  one. Off the Mac it also read every shot as talk (the level-only voiced
+  intervals) and touched nothing; `_talking` now needs the classifier's
+  voice reading, as `tempo.talking` does. **Cycle 18**: most of the
+  disagreement was the plan's motion, read from the index's one sample a
+  second (no relation to the file's frame-to-frame motion on London) and
+  blind to a montage clip's own cuts. A plan is now read with each clip's
+  frame-rate motion and cuts (`inner.reading`: one `media.load` per clip,
+  cached in `inner_cuts.json`; `inner.warm_all` at Make before the taste
+  pick, ~2 s a clip here; `describe._fine_track` lays it on the edit's clock
+  and leaves out the frames at every cut, as `from_video` does; one clip
+  unread = the whole plan on the index's scale; `VIBECUT_FINE=0` = the
+  index). Like for like the London plan then reads 9.2 against its file's
+  8.35 (was 4.43). The pass on: scene grammar 7.43 (off 8.35), beat sheet
+  2.62 (off 3.28): a smaller loss, still a loss, so still off. **Cycle
+  19**: the file still split shots the plan didn't (a vertical clip filled
+  into a wide frame is a zoomed third of its height, so its own movement
+  reads as cuts), so a plan is now drawn at the file reader's 48x27 as the
+  file shows it (crop at the aim or bars, `_as_shown`; blends with their
+  handles, the swipe's slide and smear, dips and fades, `_blend`) from each
+  clip's kept frames (`inner_frames.npz`) and read by the file's own reader
+  (`joins_of`, `_motion`): 31 shots against the file's 31, and the pass's
+  effect reads as the file reads it. The taste pick chose better on it
+  (scene grammar 8.35 -> 9.58, beat sheet 3.28 -> 4.90), and the pass,
+  given 120 s, raised the file on both judges (11.15 / 7.76) but used
+  76-111 s; at its 6 s it barely tries (a read is ~1.3 s). **Cycle 20, on
+  by default again** (`VIBECUT_AGENT=0` = off, `BUDGET_S` 15; a benchmark sets `VIBECUT_AGENT_TRIES` 57 to stop by tries, not seconds, cycle 34): the swipe
+  and dissolve finders remember each window's verdict by its pixels
+  (`style._SEEN`, exact, `tests/test_reader_memo.py`), so a re-read of a
+  copy changed in one shot takes ~0.36 s; at 15 s the London file rose on
+  both judges (scene grammar 9.58 -> 10.60, beat sheet 4.90 -> 6.36) and
+  Make took 6-17 s longer. Re-reading only the changed stretch was tried
+  and dropped (later shots move by a frame). **Cycle 21**: trims are whole
+  beats and no change may move a later scene change off its beat
+  (`keeps_grid`; half-beat trims had taken them off the beat on every
+  format); on the short, tall and both wide grammars the file then rose on
+  both judges (short 1.86 -> 4.32, tall 4.14 -> 5.74, wide 9.58 -> 12.02 /
+  4.90 -> 6.71). Priors.
+  `tests/test_agent.py`, `tests/test_board_reading.py`, `makeShow.test.ts`;
+  `/mnt/project-files/editor-agent/*.png` (synthetic clips).
 - **Music that matches a reel's feel** (2026-10-18): `music.brightness`
   (median spectral centroid over the middle minute, Hz) joins every track's
   features (`FEATURE_VERSION` 3: cached folders re-analyse once) and the
@@ -1211,7 +1338,16 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   a stop's last shot still goes last. Look-alike collapsing stays on craft.
   Weights are priors. `tests/test_worth.py`.
 - **Music at social volume**: the bed's `set_music` asks for levelling
-  (-14 LUFS, `audiomix.write_wav`), preview and export alike; the Oct 14
+  (-14 LUFS, `audiomix.write_wav`: since 2026-12-07 measured, one gain and a
+  numpy lookahead limiter with a hold, `level_buf` / `limit`, in place of
+  ffmpeg's one-pass loudnorm; the encoded file's peak is checked after,
+  `ship_peak`: since cycle 4 it dips only the 50 ms windows where the AAC
+  rings over -1 dBTP, the whole file turned down only if that isn't enough,
+  measured again after each turn-down since cycle 26, `SHIP_TRIES`; a song
+  mastered into hard clipping is mended first, its flat tops drawn back on
+  the curve either side, `music.declip` via `audiomix.song`, cycle 38,
+  `tests/test_declip.py`),
+  preview and export alike; the Oct 14
   school-day edit was -20 LUFS against her own -15. `tests/test_loudness.py`.
 - HDR (HLG/PQ) footage: thumbnails and samples are tone-mapped to SDR in
   `media.to_sdr` so they look like the phone showed them; measurement frames
@@ -1274,7 +1410,16 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   wide → medium → close from face area + detail labels, look-alikes apart,
   ending on a detail or a face; folded scenes keep the day's order. Holds
   follow stillness (`activity` < 15 ×1.5, > 40 ×0.7, clamped 1.5–7 s), cut
-  in before the action (`select.window`). Shorts are unchanged. Judged on
+  in before the action (`select.window`); since cycle 25 the movement is
+  read at frame rate (`vlog.read_motion`: inner.py's reading, ranked onto
+  the index's scale; the index's once-a-second reading had London's steady
+  long clips as walks; `VIBECUT_FINE_HOLD=0` = the index;
+  `tests/test_fine_hold.py`). A long still clip may be told in two
+  pieces with its middle left out (a jump cut, `vlog.jump_cuts`,
+  `remix.pieces_of`; off by default, `VIBECUT_JUMP=1`: on London both
+  judges scored it lower, cycle 26; or as a run of quick pieces over the
+  whole take, as the pros' quiet b-roll jumps are, `vlog.jump_runs`,
+  `VIBECUT_JUMP=2`, which lost harder, cycle 27; `tests/test_jump_cuts.py`). Shorts are unchanged. Judged on
   the one real shoot (42 clips: 27 shots of 0.6–3.9 s in 45-min sessions →
   20 shots of 2.6–6.8 s in 7 scenes, 73 s of the 90 asked: the footage is
   short). Every number is a prior. Then, the same day, the rest of the plan:
@@ -1290,7 +1435,11 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   not on the beat; the closing shot takes the slack); **natural sound**
   (the vlog's own sound at 1.0, music at `vlog.MUSIC_GAIN` 0.5 settling to
   `SETTLE` 0.6 of that inside each scene via the bed's duck list, so it
-  rises at a scene change; `set_join carry_out` inside a scene = L cuts);
+  rises at a scene change; `set_join carry_out` inside a scene = L cuts;
+  since cycle 22 a loud place is turned down to the edit's middle place
+  sound + `PLACE_OVER_DB` 3 dB, never up, talk as filmed,
+  `vlog.place_levels`, `VIBECUT_PLACE=0` = off: London's clips spanned
+  34 dB and the street buried the song; `tests/test_place_levels.py`);
   **one word per scene** (`POST /api/scenes/{beat}/verdict {keep|cut|
   longer}` from the Watch screen; cut and longer are one undoable turn
   each, every word is a `scene_verdict` event on the project with the
@@ -1328,7 +1477,24 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   `lift` more of the time and opens the video (a step of it, never its setup
   or payoff). A thin shoot's stops join into one chapter (`MIN_STORY`), so
   `tests/test_scene_lock.py` walks the lock through on the scene grammar.
-  `VIBECUT_BEATS=0` = the scene grammar above. `tests/test_beats.py`;
+  Spare seconds (to reach the promised length, or a scene's musical
+  phrase) are shared across the shots in even steps, each as far as its
+  footage goes (`vlog._spread`, `vlog.fill`; cycle 11: poured onto one, a
+  still shot sat at 7 s among 1-3 s ones). A clip that is already a montage
+  is read for its own cuts by `inner.py`, off by default (`VIBECUT_INNER=1`:
+  a window's ends move off slivers of its pieces; both judges scored that
+  lower on the one shoot that has such a clip).
+  `VIBECUT_BEATS=0` = the scene grammar above (on the London benchmark,
+  cycle 9, the scene grammar scored 7.74 against the beat sheet's 3.04 and a
+  plain even cut's 6.53: the reorder costs shots following on and smooth
+  lengths; kept as the default on her bigger shoot's result until more
+  shoots decide). `VIBECUT_TEASER=0` = no teaser. The teaser's glimpses
+  are each whole beats; letting them quicken into the drop off the grid
+  (`vlog.loosen_teaser`, `VIBECUT_TEASE_LOOSE=1`, cycle 23) lost on the
+  critic's alternation reading and is off (`tests/test_loosen_teaser.py`).
+  The critic's reading of lengths on the beat counts only what sits there
+  above chance (cycle 24: the pros' tempo goes unread under talk, so they
+  were measured on a coarser grid than a Make whose song is heard). `tests/test_beats.py`;
   `design/eval/beats_eval.py [--modes …]` scores it on a real shoot with the
   taste model. On her 115-clip shoot (2026-11-10, AI off): -9.1, against
   -10.2 with the setup and payoff free to move and -12.1 for the scene
@@ -2011,6 +2177,36 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   cache with synthetic clips and cached Openverse songs; the trending path
   was tried with a saved file, not a live TikTok link. Every weight and
   gain is a prior.
+- **The song library and the song chooser** (2026-12-03, sarah: "find
+  some music libraries on github … do we have a model to smartly choose
+  music", then "build everything"). **Library** (`cutgrammar/songlibrary.py`,
+  list in `songlibrary.json`, no audio in the repo): 127 recorded songs, 46
+  FreePD (CC0) and 59 Free Music Archive tracks their artists released as
+  CC0 (both through the SoundSafari/CC0-1.0-Music mirror) and 22 of Tanner
+  Helland's own compositions (CC BY 4.0; his arrangements of game / film
+  themes left out), each link pinned to a commit with its size. Chosen from
+  ~1,000 by VibeCut's own reader (steady beat, 60–140 BPM, 1–7 min, a filled
+  sound) and a title filter (horror, battles, holidays, joke cues); nobody
+  has listened to all of them. `songlibrary.warm()` fetches them once in the
+  background from the first start (and `bed.prefetch`), urllib then the
+  system's curl; a Make uses only what has arrived (`bed.library`,
+  `fetch_missing=False`), pooled with the free catalogues (`bed.BOTH`), the
+  composed pack only when both are empty. Credited in NOTICE, song by song;
+  the export's credit line as for the catalogues. `tests/test_songlibrary.py`.
+  **Chooser** (`taste/musicfit.py`): the Learning-to-Cut method on songs: a
+  pro vlog's footage (median shot, motion, voice, faces, laughter, outdoors,
+  short) chose its music (tempo folded to 70–140, brightness, fill, swell,
+  read from the seconds the Mac's classifier hears music and no voice);
+  other creators' songs are the negatives; a conditional logit over music,
+  music² and footage × music, tested leave-one-creator-out against the tempo
+  rule. `taste.collect --only music` on her Mac (sound only, deleted after;
+  records `taste/music/<id>.json`), then `train`; **not run yet**, so Make
+  keeps the rules. Once `trusted` (≥ 40 vlogs, 8 creators, bootstrap low end
+  > 0) `make.song_lean` adds ≤ `MODEL_W` 0.15 to a song's score; her swaps
+  in the Music panel teach a personal layer (`learn_pick`,
+  `$VIBECUT_CACHE/music-fit.json`) that acts from `MIN_PICKS` 3 at ≤ `MINE_W`
+  0.08. `VIBECUT_MUSICFIT=0` = rules only. On made-up pros: 84% vs the rule's
+  62%, shuffled songs at chance. `tests/test_musicfit.py`. Priors.
 - **Sound as glue** (`web/backend/audiomix.py`; research
   `design/research/08-fluency-and-motion-ux.md`, P0/P1). One numpy mixer builds the
   edit's whole sound; the preview plays it (picture muted, rate-nudged to
@@ -2303,7 +2499,17 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   a pair per rule: the file damaged or one thing wrong in the edit, found
   at its second with the size built in), `tests/test_shipcheck_api.py`
   (through the app). Every limit is a prior, uncalibrated; not yet run on
-  her footage. **What it found on its first real export**: a shot whose
+  her footage. **Since cycle 8** (2026-12-07, `bench/negatives.py`: the
+  benchmark's own export damaged eight ways): a night shot excuses black
+  only while the file keeps `KEPT_LIGHT` 0.1 of the clip's light (1 s painted
+  black over one was let through), and the same picture shown twice where the
+  edit has two different clips is a fault (`rendered.repeats`: every third
+  frame against every earlier one, `REPEAT_RMS` 2.0, `REPEAT_MIN` 0.5 s; the
+  same clip twice is the edit's, a teaser, only where both are the same
+  seconds of it, within `SAME_SECONDS_S` 0.5 s, or the clip looks the same
+  at both moments; since cycle 37 every earlier frame really is compared,
+  before only every third). The critic doesn't see any of
+  the eight. **What it found on its first real export**: a shot whose
   trim starts in the second half of a frame of its clip (about half of all
   trims at 30 fps), or on a frame whose time printed rounded up, was
   rendered one frame short, so every later cut was a frame early and the

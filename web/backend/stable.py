@@ -241,8 +241,9 @@ def _colour(src: str) -> tuple[str, str]:
     tags = [f"colorspace={space}", f"range={c['range']}"]
     if c["hdr"]:
         tags += [f"color_trc={c['transfer']}", f"color_primaries={c['primaries'] or 'bt2020'}"]
-    return c["assume"], (f"format=yuv420p:color_spaces={space}:color_ranges={c['range']},"
-                         f"setparams={':'.join(tags)}")
+    conv = (f"format=yuv420p:color_spaces={space}:color_ranges={c['range']}" if "color_spaces" in export.ONE
+            else f"scale=out_color_matrix={space}:out_range={c['range']},format=yuv420p")   # ffmpeg 6 (export._one)
+    return c["assume"], f"{conv},setparams={':'.join(tags)}"
 
 
 def _numpy_steady(src: str, inp: list[str], frames: int, strength: float, height: int, enc: list[str]) -> None:

@@ -59,6 +59,20 @@ FLAT = 0.006          # samples closer than this are the same level
 FLAT_RUN = 12
 FLAT_LOUD = 0.5       # a plateau quieter than this isn't a cut-off top
 FLAT_EDGE = (8, 0.1)  # ...and this many samples outside it the wave is at least this far away
+# A levelled mix is loud: a crest of bass with a little treble on it sits
+# loud and nearly still with a steep way out, and was read as cut off
+# (bench 2026-12-07: 56 a minute on a clean, limited song, against 258 on
+# the same song clipped). Under FLAT_HIGH a plateau must be truly level
+# across its whole run, as a cut top is and a rounded crest isn't. [priors]
+FLAT_HIGH = 0.85
+FLAT_SPAN = 0.008
+# ...and has company: a clipped recording turned down is cut off on crest
+# after crest, while a level crest of a clean mix comes alone (bench
+# 2026-12-07, cycle 4: one 13-sample crest at -3.6 dB in a short whose mix
+# never passed -1.8 dB). Under FLAT_HIGH, a plateau with no other within
+# FLAT_NEAR_S is not called cut off. [prior]
+FLAT_NEAR_S = 0.25
+FLAT_SR = 48000
 SILENT_DB = -70.0  # under this a window is digital silence, not a quiet room
 
 
@@ -250,11 +264,19 @@ def _plateaus(x: np.ndarray) -> list[tuple[int, int]]:
         if b - a + 1 < FLAT_RUN:
             continue
         lvl = float(x[a])
+        run = x[a:b + 1]
+        if abs(lvl) < FLAT_HIGH and float(run.max() - run.min()) > FLAT_SPAN:
+            continue
         before = abs(float(x[a - back]) - lvl) if a >= back else 0.0
         after = abs(float(x[b + back]) - lvl) if b + back < len(x) else 0.0
         if max(before, after) >= far:
             out.append((a, b + 1))
-    return out
+    near = int(FLAT_NEAR_S * FLAT_SR)
+    starts = [a for a, _ in out]
+
+    def alone(i: int) -> bool:
+        return not any(j != i and abs(starts[j] - starts[i]) <= near for j in range(max(0, i - 1), min(len(out), i + 2)))
+    return [r for i, r in enumerate(out) if abs(float(x[r[0]])) >= FLAT_HIGH or not alone(i)]
 
 
 def db(x: float) -> float:
@@ -273,6 +295,64 @@ def _runs(mask: np.ndarray) -> list[tuple[int, int]]:
 # --------------------------------------------------------------------------
 # the picture
 # --------------------------------------------------------------------------
+
+REPEAT_RMS = 2.0       # two frames this close (grid RMS, 0-255) are the same picture: a second
+                       # take of the same view, handheld, sits 5-15 apart; the same frames, re-encoded, under 1 [prior]
+REPEAT_FLAT = 8.0      # a frame with less spread than this (black, a blank wall) proves nothing [prior]
+REPEAT_STEP = 3        # frames compared: every third, so a long video stays cheap
+
+
+def repeats(r: Rendered, min_frames: int = 15, apart: int = 30) -> list[dict]:
+    """Stretches of picture the file shows twice: [{a, b (later
+    stretch, frames), src (where it was shown first)}]. Every third frame is
+    compared with every earlier one; a run of matches along one diagonal at
+    least `min_frames` long, `apart` frames or more after the first showing,
+    is one repeat. A still shot matches itself, so the caller drops a pair
+    inside one shot of its plan. A viewer sees the same few seconds again as a mistake
+    unless the edit meant it (a teaser, a callback), which the caller knows."""
+    if r.n < min_frames + apart:
+        return []
+    idx = np.arange(0, r.n, REPEAT_STEP)
+    G = r.grid.reshape(r.n, -1).astype(np.float32)   # every frame
+    g = G[idx]                                       # every third, compared with all of them
+    flat_all = G.std(axis=1) < REPEAT_FLAT
+    flat = flat_all[idx]
+    sq_all = (G * G).sum(axis=1)
+    sq = sq_all[idx]
+    d = G.shape[1]
+    need = max(2, min_frames // REPEAT_STEP)
+    # offsets in frames: a sample against every earlier frame, so a repeat is
+    # found whatever its distance (cycle 37: comparing samples with samples
+    # saw only repeats a multiple of three frames apart)
+    hits: dict[int, list[int]] = {}           # offset in frames -> later sample indices that match
+    for i0 in range(0, len(idx), 256):
+        i1 = min(len(idx), i0 + 256)
+        dist = (sq[i0:i1, None] + sq_all[None, :] - 2 * g[i0:i1] @ G.T) / d
+        ok = np.sqrt(np.maximum(dist, 0)) <= REPEAT_RMS
+        for li, j in zip(*np.nonzero(ok)):
+            i = i0 + int(li)
+            off = int(idx[i]) - int(j)
+            if off >= apart and not flat[i] and not flat_all[j]:
+                hits.setdefault(off, []).append(i)
+    out = []
+    for off, rows in hits.items():
+        rows.sort()
+        a = prev = rows[0]
+        for i in rows[1:] + [None]:
+            if i is not None and i - prev <= 2:
+                prev = i
+                continue
+            if prev - a + 1 >= need:
+                out.append({"a": int(idx[a]), "b": int(idx[prev]) + REPEAT_STEP, "src": int(idx[a]) - off})
+            if i is not None:
+                a = prev = i
+    out.sort(key=lambda x: (x["a"], -(x["b"] - x["a"])))
+    keep: list[dict] = []
+    for x in out:                              # one repeat, said once
+        if not any(x["a"] < y["b"] and y["a"] < x["b"] for y in keep):
+            keep.append(x)
+    return keep
+
 
 def black_runs(r: Rendered, min_frames: int = 1) -> list[dict]:
     """Stretches where the picture is black: [{a, b (frames, b exclusive), luma}].
@@ -318,7 +398,13 @@ def cut_side(r: Rendered, f: int, reach: int = 4, ref: int = 6) -> dict:
     for j in range(max(lo + 1, f - reach), min(hi, f + reach)):
         db_, da = float(np.abs(g[j] - before).mean()), float(np.abs(g[j] - after).mean())
         if min(db_, da) > 0.6 * sep:
-            odd.append(j)
+            # like neither side -- but a whip pan or a turn of the phone at a shot's
+            # end looks like neither too, and its frames flow into each other. A stray
+            # frame is also unlike the frame beside it on its own side (bench
+            # 2026-12-06: a pan's last two frames were called stray).
+            k = j - 1 if j < f else j + 1
+            if float(np.abs(g[j] - g[k]).mean()) > 0.5 * sep:
+                odd.append(j)
         elif j < f and da < 0.5 * db_:
             early += 1
         elif j >= f and db_ < 0.5 * da:

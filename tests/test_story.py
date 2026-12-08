@@ -36,6 +36,7 @@ os.environ["ANTHROPIC_API_KEY"] = ""
 os.environ["OPENAI_API_KEY"] = ""
 os.environ.setdefault("VIBECUT_BED", "0")
 os.environ["VIBECUT_REMIX_JUDGE"] = "0"
+os.environ["VIBECUT_AGENT"] = "0"   # Make and the AI check as turns; the editor pass (on by default since cycle 20) has test_agent
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import numpy as np  # noqa: E402

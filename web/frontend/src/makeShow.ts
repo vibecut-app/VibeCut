@@ -13,7 +13,15 @@ import type { InspectorTab } from './components/Inspector'
 // Skip (or Escape) goes straight to the result.
 
 export type ShowKind = 'read' | 'lay' | 'trim' | 'hook' | 'order' | 'teaser' | 'music' | 'frame' | 'look'
-  | 'words' | 'push' | 'speed' | 'joins' | 'graphics' | 'other' | 'turn'
+  | 'words' | 'push' | 'speed' | 'joins' | 'graphics' | 'other' | 'turn' | 'check' | 'tool'
+
+/** The editor's tools, as the show uses them: one is lit at a time. */
+export type ShowTool = 'add' | 'trim' | 'split' | 'delete' | 'move' | 'replace' | 'song' | 'text' | 'look'
+export const TOOLS: { id: ShowTool; label: string }[] = [
+  { id: 'add', label: 'Add' }, { id: 'trim', label: 'Trim' }, { id: 'split', label: 'Split' },
+  { id: 'delete', label: 'Delete' }, { id: 'move', label: 'Move' }, { id: 'replace', label: 'Replace' },
+  { id: 'song', label: 'Music' }, { id: 'text', label: 'Text' }, { id: 'look', label: 'Look' },
+]
 
 /** The parts of a session one step changes (backend app._view_of). */
 export type ShowView = Pick<Session, 'board' | 'timeline' | 'overlays' | 'graphics' | 'music' | 'mix' | 'seams' | 'last'>
@@ -30,6 +38,15 @@ export type ShowStep = {
   shot?: string | null
   overlay?: string
   join?: string | null
+  /** the editor pass (agent.py): the tool in hand, picked up (`aim`, the shot before) or used (`done`) */
+  tool?: ShowTool
+  phase?: 'aim' | 'done'
+  /** which change: trim_out / trim_in / middle / delete / move / replace */
+  move?: string
+  key?: string
+  /** the taste model's reading at this step, and the first cut's */
+  score?: number | null
+  base?: number | null
 }
 
 export type MakeShow = { steps: ShowStep[]; views: ShowView[] }
@@ -44,12 +61,17 @@ export const WORDS_MS = 6000
 const SHARED: Partial<Record<ShowKind, [number, number, number]>> = {
   lay: [LAY_MS, 140, 450], trim: [TRIM_MS, 450, 1000], words: [WORDS_MS, 800, 1400],
 }
-const HOLD_MS: Partial<Record<ShowKind, number>> = { read: 1400, music: 1800, look: 1500 }
+const HOLD_MS: Partial<Record<ShowKind, number>> = { read: 1400, music: 1800, look: 1500, check: 2000 }
 const STEP_MS = 1200
+// a change the editor pass made: the tool picked up and the shot it works
+// on held long enough to see, then the result with its score [priors]
+export const AIM_MS = 1100
+export const DONE_MS = 1500
 
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x))
 
 export function dwell(step: ShowStep, steps: ShowStep[]): number {
+  if (step.kind === 'tool') return step.phase === 'aim' ? AIM_MS : DONE_MS
   const share = SHARED[step.kind]
   if (share) return Math.round(clamp(share[0] / steps.filter((s) => s.kind === step.kind).length, share[1], share[2]))
   return HOLD_MS[step.kind] ?? STEP_MS
@@ -90,6 +112,8 @@ export function panelOf(kind: ShowKind): Panels {
     case 'words': return { side: 'text', tab: 'captions', lit: ['preview', 'side'] }
     case 'joins': return { side: null, tab: 'effects', lit: ['timeline', 'inspector'] }
     case 'graphics': return { side: null, tab: 'graphics', lit: ['preview', 'inspector'] }
+    case 'check': return { side: null, tab: 'edit', lit: ['preview', 'timeline'] }
+    case 'tool': return { side: 'media', tab: 'edit', lit: ['timeline'] }
     default: return { side: null, tab: 'edit', lit: ['preview', 'inspector'] }
   }
 }
@@ -113,4 +137,28 @@ export function showFit(show: MakeShow): { total: number; count: number } {
     total: Math.max(0, ...show.views.map((v) => v.timeline.total)),
     count: Math.max(0, ...show.views.map((v) => v.timeline.items.length)),
   }
+}
+
+/** The tool in hand at this step, if any: the editor pass names its own; the moves before it are the same tools. */
+export function toolOf(step: ShowStep | undefined): ShowTool | null {
+  if (!step) return null
+  if (step.tool) return step.tool
+  switch (step.kind) {
+    case 'lay': return 'add'
+    case 'trim': return 'trim'
+    case 'hook': case 'order': case 'teaser': return 'move'
+    case 'music': return 'song'
+    case 'words': return 'text'
+    case 'look': return 'look'
+    default: return null
+  }
+}
+
+/** The taste model's reading so far, against the first cut's: null before it has watched the cut. */
+export function scoreAt(steps: ShowStep[], k: number): { now: number; base: number; gain: number } | null {
+  for (let i = Math.min(k, steps.length - 1); i >= 0; i--) {
+    const s = steps[i]
+    if (s.score != null && s.base != null) return { now: s.score, base: s.base, gain: s.score - s.base }
+  }
+  return null
 }

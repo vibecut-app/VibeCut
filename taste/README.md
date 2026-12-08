@@ -483,3 +483,90 @@ show` draws the replay. Known: many recordings
 skim clips rather than play them, or never show the finished vlog, and
 those give nothing. The picture is read once a second on the clip's clock,
 as in Make, so the scorer can't place a window more finely than its readings.
+
+## A network that keeps learning (2026-12-03, `net.py`, `eye.py`, `review.py`, `nightly.py`)
+
+sarah, 2026-12-03: a model "that actively searches ... and then learns",
+by gradient descent, with metrics that improve and can be tuned; "once in a
+while it asks me (admin) which videos they scored as high to be actually
+good"; and "I don't think our own trained model would be good enough on a
+small sample size". So the picture is read by a public image model already
+trained on millions of pictures, and only a small judge on top learns from
+our pairs. No public model judges an edit (the research thread looked).
+
+**The eye** (`eye.py`): Google's SigLIP 2 (base, patch 16, 224 px,
+Apache-2.0, ~375 MB, downloaded once). For each shot of a description, 3
+stills from one ffmpeg decode at 4 fps become one vector of 768 numbers,
+saved as `taste/eyes/<id>.npz` (float16, the model's name). It never scores
+anything. Runs on her Mac while the collector has the video (PyTorch +
+transformers, Apple's GPU); numbers only, the video is deleted as before.
+`python -m taste.eye check` says whether it can run.
+
+**The judge** (`net.py`, numpy): each shot is ~40 readings (length, join,
+movement, face, voice, music, laugh, words, labels...) plus the eye's 32 main
+directions (`eye_dims`, PCA on the training shots; NaN + "no picture" when a
+video has none), with the change to the next shot. A shared layer reads
+every shot (`shot_units`), the video is its mean and max, a second layer
+adds the 54 readings of today's model (`video_units`), and a straight path
+on those readings keeps today's model inside it. About 3,000 weights at 16
++ 16 without the eye. Trained by Adam on pairs (better over worse, logistic
+loss), with dropout, L2 and `seeds` networks averaged. Pairs, each with a
+weight in `net-settings.json`:
+
+| Pair | Where from | Weight |
+| --- | --- | --- |
+| broken | a pro's real cut over a copy the computer broke | 1 |
+| likes | a creator's vlog with more likes per view over their other one (≥ 1.15×) | 1 |
+| ordinary | a creator's best over their own weakest (collector: verdict `ordinary`) | 1 |
+| small | a pro's vlog over a small account's (search: verdict `small`) | 0.5 |
+| admin | what she marked Good over what she marked Not good | 3 |
+| picks | the version she picked on the cards after Make | 2 |
+| made | a pro's cut over one VibeCut made | 1 |
+
+**Rounds**: `python -m taste.net train` tests on creators it never saw
+(`folds` creator-grouped folds), against today's linear model on the same
+folds, plus damage it was never shown; then trains on everything and saves
+`taste/model/<group>-net.json`. Each round is `taste/rounds/<group>-NNN.json`
+and a plain-words `<group>-latest.md` with the change since the last round.
+Change a knob in `net-settings.json`, train, and the scorecard says whether
+it helped. Make doesn't use the network yet: once it beats today's model on
+her marks it takes over in `tastepick.py`.
+
+Round one (2026-12-03, no eye yet): level with today's model where today's
+is good, a little better on damage it never saw, both still under a coin
+toss there.
+
+| | long: network | long: today | shorts: network | shorts: today |
+| --- | --- | --- | --- | --- |
+| real cut over a broken copy | 91% | 93% | 85% | 85% |
+| breakage never shown | 48% | 40% | 45% | 38% |
+| better liked of a creator's two (37 / 18 pairs) | 54% | 57% | 72% | 56% |
+
+**Collecting by itself** (`collect.py`): `--search` reads YouTube's search
+(a few of `QUERIES` a day, in turn): a channel over 100k followers is a new
+creator to learn from, a vlog from one under 5k is a `small` row; nothing
+is downloaded to decide. Each creator discovered also gets their weakest
+recent vlog listed as `ordinary` (`weakest`: fewest likes per view among
+those watched ≥ 0.3 of the middle one); `--only ordinary` lists it for
+creators found before. `--eye` reads the eye while a video is downloaded;
+`--only eye` catches up on vlogs described before.
+
+**Every night** (`nightly.py`, launchd at 02:30 on her Mac): sync, search,
+discover, weaker vlogs, download + measure + describe + eye (new downloads
+stop after 5 h), the eye's backlog (40 a night), a training round for both
+groups, the review queue. Keeps the Mac awake while it works, never two at
+once, a step that fails never loses the others; logs in
+`taste/nightly/<date>.log`. `install` / `uninstall` / `status`.
+
+**Her review** (`review.py`, the app's Profile › Teach the taste model,
+`#/taste-review`, `/api/taste/review`): after each round, the 8 vlogs it
+rates highest per group that she hasn't answered, and the 2 nearest the
+line between the pros and the rest (they teach it most). The platform's own
+thumbnail and link; Good / Not good / Can't tell (never learnt from). Her
+marks are `taste/review/marks.csv`, on her Mac only like the eye's numbers
+and the logs (`.gitignore`); the next round learns from them at weight 3 and
+says how often it agrees with her on creators it never saw.
+
+Free: the eye, the judge, the collector and the review run on her Mac with
+no AI call. Claude as a teacher labelling pairs is priced and waits for her
+yes. `tests/test_taste_net.py`.

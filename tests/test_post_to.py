@@ -41,7 +41,7 @@ def check(name: str, cond: bool, got: str = "") -> None:
 
 def upright(path: Path, d: float, col: str, when: str) -> str:
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"testsrc2=size=360x640:rate=30:duration={d}",
-                    "-f", "lavfi", "-i", f"anoisesrc=d={d}:c=pink:r=16000:a=0.02",
+                    "-f", "lavfi", "-i", f"anoisesrc=d={d}:c=pink:r=16000:a=0.02:seed=7",
                     "-vf", f"drawbox=x=0:y=0:w=360:h=120:color={col}:t=fill", "-metadata", f"creation_time={when}",
                     "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(path)], check=True)
     return str(path)

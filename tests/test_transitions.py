@@ -72,9 +72,10 @@ def main() -> int:
     clips = {c: {"id": c, "path": str(p), "duration": 8.0, "width": 320, "height": 180}
              for c, p in (("A", A), ("B", B), ("C", C))}
     cat = bd.Catalog.from_clips([shot("A"), shot("B"), shot("C")])
-    # A then B with footage either side of their cut; C starts at the start of its file
+    # A then B with footage either side of their cut; B runs to the end of its
+    # file and C starts at the start of its own: nothing to blend with at B | C
     option = {"key": "o", "name": "Three", "summary": "", "beats": [{"title": "All", "detail": "", "shots": [
-        {"id": "A:0", "start": 2.0, "end": 4.0}, {"id": "B:0", "start": 2.0, "end": 4.0},
+        {"id": "A:0", "start": 2.0, "end": 4.0}, {"id": "B:0", "start": 6.0, "end": 8.0},
         {"id": "C:0", "start": 0.0, "end": 2.0}]}]}
     mk = lambda d: {"options": [option]}  # noqa: E731
     s = bd.Session()
@@ -162,6 +163,33 @@ def main() -> int:
     s.add({"kind": "direct", "text": "j", "ops": [{"op": "set_transition", "all": True, "kind": "slide_up"}]}, cat, mk)
     _, job = render(looks.picture(s.board, None), "all")
     check("a blend that can't fit becomes a cut, and the export says so", any("slide up" in n for n in job.notes), str(job.notes))
+
+    # footage on one side only: the blend leans to that side instead of
+    # becoming a cut (a phone clip used to its last frame, then one with room
+    # before its in point). B now stops 2 s before its end, C still starts at 0.
+    one = [dict(it) for it in items]
+    one[1]["src_start"], one[1]["src_end"] = 2.0, 4.0
+    sty = {"transitions": {"between": "cut", "within": "cut", "dur": 0.4,
+                           "at": {one[1]["key"]: {"kind": "dissolve", "dur": 0.4}}}}
+    per, said = export.plan_transitions(export.spans(one), clips, sty)
+    check("one side short: the other takes the whole blend", per[1]["tail"] == 12 and per[2]["head"] == 0 and not said,
+          f"tail {per[1]['tail']}, head {per[2]['head']}, {said}")
+    one[1]["src_start"], one[1]["src_end"] = 6.0, 8.0 - 3 / FPS   # two frames of room past B, C none
+    per, said = export.plan_transitions(export.spans(one), clips, sty)
+    check("under 4 frames of footage in all: still a cut, said", per[1]["tail"] == 0 and bool(said), f"{per[1]}, {said}")
+    one[1]["src_start"], one[1]["src_end"] = 2.0, 4.0
+    job = export.create(one, clips, "lean", None, sty)
+    export.start(job, [])
+    while job.stage not in ("done", "error", "cancelled"):
+        time.sleep(0.2)
+    fr = frames(job.path)
+    c2 = one[2]["seq_start"]
+    k2 = int(round(c2 * FPS))
+    d = between(fr[k2 - 12:k2 + 18], fr)
+    mixed = np.flatnonzero(d > 0.08)
+    check("leaning blend: frames in between, all after the cut",
+          len(mixed) >= 6 and mixed.min() + k2 - 12 >= k2 - 1, f"{len(mixed)} frames from {mixed.min() + k2 - 12 if len(mixed) else -1} (cut {k2})")
+    check("leaning blend: exactly as long as the timeline", abs(len(fr) - total) <= 1, f"{len(fr)} vs {total} frames")
 
     print()
     if failures:

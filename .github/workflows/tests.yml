@@ -1,0 +1,42 @@
+# The frontend tests and build, and the Python test scripts on Linux (tests/run_all.py). Tests that need the Mac
+# (swiftc, say, Vision) or ffmpeg 7's colour readings are skipped by name with
+# the reason; on her Mac `python tests/run_all.py` runs them all.
+# The repository is public, so GitHub's runners cost nothing here.
+name: tests
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  python:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: ffmpeg
+        run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
+      - name: packages
+        run: pip install -q -r requirements.txt -r web/requirements.txt python-multipart httpx
+      - name: tests
+        run: python tests/run_all.py -j 4
+  frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: web/frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: packages
+        run: npm ci --no-audit --no-fund
+      - name: tests (src/*.test.ts)
+        run: npm test
+      - name: type check and build
+        run: npm run build

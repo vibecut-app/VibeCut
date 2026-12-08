@@ -348,7 +348,7 @@ def _fits(s: sb.Shot, taken: list[sb.Shot], clips: dict) -> bool:
     if sum(t.clip_id == s.clip_id for t in taken) >= _cap(s, clips):
         return False
     near = [t for t in taken if t.when is None or s.when is None or abs(t.when - s.when) <= sb.SESSION_GAP]
-    return sel._novel(s, near) >= sel.NOVELTY_MIN
+    return sel._novel(s, near) >= sel.novelty_min(s)
 
 
 def setup_of(cands: list[sb.Shot], val: dict[str, float]) -> sb.Shot:
@@ -414,10 +414,11 @@ def fill(cands: list[sb.Shot], k: int, val: dict[str, float], clips: dict, talki
     if pay is not None:
         taken.append(pay)
     steps: list[sb.Shot] = []
+    floor = sel.floor_of(list(val.values()))   # the shoot's own floor (select.floor_of)
     for s in sorted((s for s in cands if s not in taken), key=lambda s: -val[s.id]):
         if len(taken) + len(steps) >= k:
             break
-        if val[s.id] < sel.SCORE_FLOOR and steps:
+        if val[s.id] < floor and steps:
             break          # the rest of the chapter is weaker than the floor: it runs short instead
         if _fits(s, taken + steps, clips):
             steps.append(s)
@@ -425,7 +426,7 @@ def fill(cands: list[sb.Shot], k: int, val: dict[str, float], clips: dict, talki
     # pros' chapters show the plate, the cup, the hands in two of three)
     if len(steps) >= 2 and not any(job_of(s, talking) == "detail" for s in steps):
         det = [s for s in cands if s not in taken and s not in steps and job_of(s, talking) == "detail"
-               and val[s.id] >= sel.SCORE_FLOOR and _fits(s, taken + steps[:-1], clips)]
+               and val[s.id] >= floor and _fits(s, taken + steps[:-1], clips)]
         if det:
             weakest = min(steps, key=lambda s: val[s.id])
             steps[steps.index(weakest)] = max(det, key=lambda s: val[s.id])

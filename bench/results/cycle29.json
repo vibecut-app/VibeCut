@@ -1,0 +1,324 @@
+{
+ "stage": "done",
+ "shots": 26,
+ "timeline_s": 22.066,
+ "critic": {
+  "group": "long",
+  "score": 4.46,
+  "net": {
+   "score": -0.07,
+   "above_share_of_pros": 0.0,
+   "pros": [
+    0.02,
+    12.92,
+    18.79
+   ]
+  },
+  "pros": [
+   -3.77,
+   8.12,
+   18.51
+  ],
+  "above_share_of_pros": 0.22,
+  "n_pros": 54,
+  "read_without": [
+   "vision",
+   "sound classifier"
+  ],
+  "like_for_like": {
+   "have": [
+    "motion"
+   ],
+   "pros": [
+    -4.44,
+    6.66,
+    16.23
+   ],
+   "above_share_of_pros": 0.28
+  },
+  "furthest": [
+   {
+    "reading": "lengths_on_grid",
+    "ours": 0.474,
+    "pros_middle": 0.021,
+    "pros_middle_half": [
+     -0.046,
+     0.064
+    ],
+    "off": 4.14
+   },
+   {
+    "reading": "far_longest_hold",
+    "ours": 3.754,
+    "pros_middle": 0.338,
+    "pros_middle_half": [
+     0.12,
+     1.139
+    ],
+    "off": 3.35
+   },
+   {
+    "reading": "far_rhythm_spread",
+    "ours": 5.178,
+    "pros_middle": 0.514,
+    "pros_middle_half": [
+     0.178,
+     1.796
+    ],
+    "off": 2.88
+   },
+   {
+    "reading": "grammar_dur",
+    "ours": 1.37,
+    "pros_middle": 0.343,
+    "pros_middle_half": [
+     0.17,
+     0.532
+    ],
+    "off": 2.84
+   },
+   {
+    "reading": "grammar_role",
+    "ours": 1.989,
+    "pros_middle": 0.008,
+    "pros_middle_half": [
+     -0.32,
+     0.406
+    ],
+    "off": 2.73
+   }
+  ],
+  "board_vs_file": {
+   "plan_score": -8.6,
+   "plan_score_like_file": 0.86,
+   "file_score": 4.46,
+   "read_with": [
+    "motion"
+   ],
+   "plan": {
+    "shots": 26,
+    "seconds": 22.07,
+    "median_s": 0.87,
+    "under_1s": 25,
+    "joins": {
+     "cut": 25
+    }
+   },
+   "file": {
+    "shots": 27,
+    "seconds": 22.07,
+    "median_s": 0.87,
+    "under_1s": 25,
+    "joins": {
+     "cut": 26
+    }
+   },
+   "differs": [
+    {
+     "feature": "rhythm_spread",
+     "says": "Shot lengths are all alike (+0.14 here, +0.28 in the other version), which counts against it.",
+     "value": 0.142,
+     "typical": 0.283,
+     "effect": -1.925
+    },
+    {
+     "feature": "rhythm_alternation",
+     "says": "Neighbouring shots swing between quick and held (+0.64 here, +0.57 in the other version), which counts against it.",
+     "value": 0.642,
+     "typical": 0.571,
+     "effect": -1.405
+    },
+    {
+     "feature": "continuity",
+     "says": "Shots jump between unrelated things (+0.49 here, +0.57 in the other version), which counts against it.",
+     "value": 0.49,
+     "typical": 0.567,
+     "effect": -1.128
+    },
+    {
+     "feature": "chapters_per_min",
+     "says": "Many parts a minute (16.3 a minute here), which helps.",
+     "value": 16.314,
+     "typical": null,
+     "effect": 1.042
+    },
+    {
+     "feature": "lengths_on_grid",
+     "says": "Shot lengths are whole beats, like a metronome (54% here, 47% in the other version), which counts against it.",
+     "value": 0.541,
+     "typical": 0.474,
+     "effect": -0.323
+    },
+    {
+     "feature": "longest_hold",
+     "says": "One shot inside runs far longer than the rest (1.2\u00d7 here, 1.2\u00d7 in the other version), which helps.",
+     "value": 0.17,
+     "typical": 0.145,
+     "effect": 0.114
+    },
+    {
+     "feature": "order_dur",
+     "says": "Quick and held shots come in the good edits' order (+0.27 here, +0.23 in the other version), which helps.",
+     "value": 0.273,
+     "typical": 0.23,
+     "effect": 0.085
+    },
+    {
+     "feature": "grammar_dur",
+     "says": "The rhythm reads like the good edits (+1.49 here, +1.37 in the other version), which counts against it.",
+     "value": 1.494,
+     "typical": 1.37,
+     "effect": -0.04
+    }
+   ]
+  }
+ },
+ "hard_fails": [],
+ "file_measure": {
+  "lufs": -14.1,
+  "true_peak_db": -1.9,
+  "black": [],
+  "frozen": [],
+  "silent": [],
+  "video_s": 22.066667,
+  "audio_s": 22.066,
+  "size": [
+   1920,
+   1080
+  ]
+ },
+ "same_seconds_twice": 0,
+ "teaser_seconds_again": 3,
+ "sequence": [
+  [
+   12,
+   "rt",
+   0.6
+  ],
+  [
+   13,
+   "rt",
+   0.92
+  ],
+  [
+   21,
+   "rt",
+   0.6
+  ],
+  [
+   24,
+   "r0",
+   0.6
+  ],
+  [
+   0,
+   "r1",
+   0.9
+  ],
+  [
+   4,
+   "r1",
+   0.92
+  ],
+  [
+   3,
+   "r1",
+   0.88
+  ],
+  [
+   6,
+   "r1",
+   0.87
+  ],
+  [
+   9,
+   "r2",
+   0.87
+  ],
+  [
+   28,
+   "r2",
+   0.87
+  ],
+  [
+   12,
+   "r2",
+   0.83
+  ],
+  [
+   13,
+   "r3",
+   0.9
+  ],
+  [
+   18,
+   "r3",
+   0.9
+  ],
+  [
+   14,
+   "r3",
+   0.9
+  ],
+  [
+   16,
+   "r3",
+   0.87
+  ],
+  [
+   17,
+   "r3",
+   0.9
+  ],
+  [
+   27,
+   "r3",
+   0.87
+  ],
+  [
+   19,
+   "r4",
+   0.87
+  ],
+  [
+   21,
+   "r4",
+   0.85
+  ],
+  [
+   5,
+   "r4",
+   0.92
+  ],
+  [
+   22,
+   "r4",
+   0.9
+  ],
+  [
+   20,
+   "r4",
+   0.87
+  ],
+  [
+   26,
+   "r4",
+   1.07
+  ],
+  [
+   30,
+   "r4",
+   0.9
+  ],
+  [
+   23,
+   "r4",
+   0.9
+  ],
+  [
+   29,
+   "r4",
+   0.6
+  ]
+ ]
+}

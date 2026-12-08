@@ -34,10 +34,11 @@ Every threshold here is a prior until the creator says otherwise.
 from __future__ import annotations
 
 import math
+import os
 
 import numpy as np
 
-from . import brief, select as sel, storyboard as sb
+from . import brief, inner, select as sel, storyboard as sb
 
 CLOSE_FACE = 0.06        # a face this big is a close shot
 MEDIUM_FACE = 0.015      # a face this big is a medium shot
@@ -57,6 +58,7 @@ MIN_PICK_S = 1.5         # a shot filmed shorter than this can't hold even a qui
                          # while every shot held 3–6 s; the good vlogs' b-roll runs about 2 s, house.py)
 LENGTH_OK = 0.9          # a vlog this close to the length asked for is left alone
 ASK_MORE_MAX = 1.6       # ...else more moments are asked for, at most this many times over
+FILL_HOOK = os.environ.get("VIBECUT_FILL_HOOK") == "1"   # cycle 32: a thin shoot's opening holds longer last; lost on both judges, off
 FILL_MAX_S = 5.0         # when the shoot has no more moments, a b-roll shot may hold this long to reach
                          # the length promised -- inside the good vlogs' held shots (p90 up to 16 s) [prior]
 
@@ -189,10 +191,147 @@ def titles(sessions: list[list[sel.Pick]]) -> list[str]:
     return out
 
 
+_ACTS: dict[str, float] = {}   # shot id -> its movement read at frame rate, on the index's scale
+
+
+def read_motion(clips: dict) -> int:
+    """Each shot's movement read from its clip at full frame rate (inner.py's
+    reading, the one the plan and the file are read with), put on the
+    index's scale by rank within the shoot, so STILL / BUSY keep their
+    meaning. The index's one-a-second reading ranked London's shots almost
+    unlike the frame-rate one (rank correlation 0.34): its four clips of
+    10-17 s, three of them steady, read as half-way to a walk and were cut
+    to 1.3-2 s, so the long footage never held and every length sat at
+    1.5-3 s (rhythm_spread 0.60 against the pros' 0.86; cycle 25). A clip
+    with cuts of its own (a montage) keeps the index's reading: the motion
+    between its pieces isn't the camera's. Any other clip unread = the whole
+    shoot on the index's reading, as describe does. VIBECUT_FINE_HOLD=0 = the
+    index's. Returns how many shots it read."""
+    _ACTS.clear()
+    if os.environ.get("VIBECUT_FINE_HOLD", "1") == "0" or not inner.fine_enabled():
+        return 0
+    idx, fine = {}, {}
+    for cid, c in (clips or {}).items():
+        r = inner.held(cid)
+        if r is None:
+            return 0
+        if r.get("cuts"):
+            continue
+        mo, fps = np.asarray(r.get("motion") or [], dtype=float), float(r.get("fps") or 30.0)
+        for sh in c.get("shots") or []:
+            a, b = int(float(sh["start"]) * fps) + 1, int(float(sh["end"]) * fps)
+            if b - a < 3:
+                continue
+            k = f"{cid}:{sh['index']}"
+            idx[k], fine[k] = float(sh.get("activity", 0.0) or 0.0), float(np.median(mo[a:b]))
+    if len(fine) < 3:
+        return 0
+    keys = list(fine)
+    scale = np.sort([idx[k] for k in keys])
+    order = np.argsort(np.argsort([fine[k] for k in keys], kind="stable"), kind="stable")
+    q = order / max(len(keys) - 1, 1)
+    _ACTS.update({k: float(np.quantile(scale, qq)) for k, qq in zip(keys, q)})
+    return len(keys)
+
+
+JUMP_PIECE_S = 0.8       # each side of a jump cut at least this long: a beat to see where we are [prior]
+JUMP_SKIP_MIN, JUMP_SKIP_MAX = 1.5, 4.0   # time left out mid-shot: less reads as a stutter [priors]
+JUMP_WHOLE = True        # pieces may come from the whole clip, past the rough cut's window
+JUMP_SHARE = 0.15        # at most this share of the body's shots get one (the pros' joins: 19% jumps)
+
+
+def jump_cuts(plan: sel.Plan, clips: dict, talking: set[str] | None = None) -> int:
+    """A long steady b-roll clip told in two pieces with its slow middle left
+    out: the jump cut, the commonest join inside a take in the pros' vlogs
+    (19% of their joins, ours 3% on London; the critic's second-biggest gap,
+    cycle 26). The camera holds still, so across the cut the place stays and
+    only time moves on. Only where the clip has the footage (the shot plus
+    JUMP_SKIP_MIN past it), its frame-rate reading shows no cuts of its own
+    and a camera that holds still (vlog.activity under STILL: at 17.7 the one London jump read as a plain cut), and never on
+    talk or a laugh (their words run on), the hook, the teaser or the
+    sign-off. Sets Pick.skip; remix.pieces_of lays out the two pieces. The
+    pick's length is unchanged. Off by default (VIBECUT_JUMP=1 = on): on
+    London (cycle 26) the file read the jumps (joins_jump 3 -> 9%) but both
+    judges fell (wide beat sheet 7.57 -> 6.96, network 8.09 -> 6.19); with
+    the rough cut's window only, one shot qualified, read as a plain cut and
+    lost too (7.35 / 7.79). Returns how many."""
+    if os.environ.get("VIBECUT_JUMP", "0") != "1":
+        return 0
+    body = [p for sess in plan.sessions for p in sess]
+    cands = []
+    for p in body:
+        p.skip, p.span = 0.0, None
+        r = inner.held(p.shot.clip_id)
+        if (r is None or r.get("cuts") or _talks(p, talking) or laughs(p, clips)
+                or getattr(p, "job", None) == "signoff" or activity(p.shot) >= STILL):
+            continue
+        # the whole clip as filmed, not only the rough cut's window: the trim keeps
+        # about what a shot shows (London: every window within 0.1 s of its pick),
+        # so a jump's second piece comes from past it, in a clip whose camera holds
+        whole = float((clips.get(p.shot.clip_id) or {}).get("duration") or (p.shot.end - p.shot.start))
+        p.span = (0.0, whole) if JUMP_WHOLE else None
+        lo, hi = p.span or (float(p.shot.start), float(p.shot.end))
+        d, room = p.duration, (hi - lo) - p.duration
+        if d < 2 * JUMP_PIECE_S or room < JUMP_SKIP_MIN:
+            continue
+        cands.append((activity(p.shot), -room, id(p), p, min(JUMP_SKIP_MAX, room)))
+    n = int(round(JUMP_SHARE * len(body)))
+    for *_, p, skip in sorted(cands)[:n]:
+        p.skip = round(skip, 3)
+    return min(n, len(cands))
+
+
+RUN_PIECE_S = 0.9        # the pros' quiet b-roll jumps sit on pieces of 0.9 s median (other quiet cuts 1.8 s; cycle 27)
+RUN_MAX = 4              # ...in runs: 79 of 211 runs of quiet jumps are 2-5 long
+RUN_ROOM_S = 3.0         # the clip has at least this much past the pick to spread over
+
+
+def jump_runs(plan: sel.Plan, clips: dict, talking: set[str] | None = None) -> int:
+    """A long b-roll clip told as a run of quick pieces spread over the whole
+    take (jumps inside one take, the place held, time moving on). Measured on
+    the pros (cycle 27, 104 described vlogs): 1,838 jump joins, 56% with no
+    talk on either side and 28% with neither talk nor a face; those sit on
+    pieces of 0.9 s median against 1.8 s for their other quiet cuts, often
+    in runs. Same exclusions as jump_cuts; any movement (the pros' jumps are
+    split about evenly between still and moving shots). Sets Pick.pieces.
+    Off by default (VIBECUT_JUMP=2 = on). Returns how many."""
+    if os.environ.get("VIBECUT_JUMP", "0") != "2":
+        return 0
+    body = [p for sess in plan.sessions for p in sess]
+    cands = []
+    for p in body:
+        p.pieces, p.span = 0, None
+        r = inner.held(p.shot.clip_id)
+        if (r is None or r.get("cuts") or _talks(p, talking) or laughs(p, clips)
+                or getattr(p, "job", None) == "signoff"):
+            continue
+        whole = float((clips.get(p.shot.clip_id) or {}).get("duration") or 0.0)
+        d = p.duration
+        n = max(2, min(RUN_MAX, int(round(d / RUN_PIECE_S))))
+        if d < 2 * JUMP_PIECE_S or whole - d < RUN_ROOM_S:
+            continue
+        cands.append((-(whole - d), id(p), p, n, whole))
+    k = int(round(JUMP_SHARE * len(body)))
+    for *_, p, n, whole in sorted(cands)[:k]:
+        p.pieces, p.span = n, (0.0, whole)
+    return min(k, len(cands))
+
+
+def forget_motion() -> None:
+    """Back to the index's reading for every shot."""
+    _ACTS.clear()
+
+
+def activity(s) -> float:
+    """A shot's movement: frame-rate (read_motion) where read, else the index's."""
+    v = _ACTS.get(getattr(s, "id", ""))
+    return float(v if v is not None else (getattr(s, "activity", 0.0) or 0.0))
+
+
 def stillness(s) -> float:
     """How much longer (or shorter) a shot may hold than the median: still
     frames rest, handheld walks don't."""
-    a = float(getattr(s, "activity", 0.0) or 0.0)
+    a = activity(s)
     if a < STILL:
         return STILL_HOLD
     # between rest and a walk the hold shortens with the movement, so a
@@ -207,8 +346,8 @@ def _house(fp: dict) -> dict:
 
 def rest_of(sess: list[sel.Pick], talking: set[str] | None) -> sel.Pick | None:
     """The scene's one long rest: its stillest b-roll shot, if any is still."""
-    still = [p for p in sess if not _talks(p, talking) and float(getattr(p.shot, "activity", 99.0) or 0.0) < STILL]
-    return min(still, key=lambda p: float(getattr(p.shot, "activity", 0.0) or 0.0)) if still else None
+    still = [p for p in sess if not _talks(p, talking) and activity(p.shot) < STILL]
+    return min(still, key=lambda p: activity(p.shot)) if still else None
 
 
 LAUGH_S = 1              # a heard second of laughter (worth.py's reading)...
@@ -248,6 +387,7 @@ def breathe(plan: sel.Plan, clips: dict, fp: dict, talking: set[str] | None = No
     word moves every hold with the house median. Returns a small report."""
     seq = [p for sess in plan.sessions for p in sess]
     n = max(len(seq), 1)
+    read_motion(clips)
     h = dict(_house(fp))
     scale = float(fp.get("median_s") or h["shot_s"]) / float(h["shot_s"] or 1.0)
     h["broll_s"] = h["broll_s"] * scale
@@ -289,16 +429,41 @@ def fill(plan: sel.Plan, clips: dict, target: float, talking: set[str] | None = 
         return 0.0
     added = 0.0
     seq = [p for sess in plan.sessions for p in sess if not _talks(p, talking)]
-    for p in sorted(seq, key=lambda p: float(getattr(p.shot, "activity", 0.0) or 0.0)):
-        room = min(FILL_MAX_S, float(p.shot.end - p.shot.start)) - p.duration
-        if room <= 0.05:
-            continue
-        give = min(room, short - added)
-        before = p.duration
-        p.start, p.end, p.short = sel.window(clips, p.shot, before + give)
-        added += p.duration - before
-        if added >= short - 0.05:
+    seq.sort(key=lambda p: activity(p.shot))
+    # shared in even rounds, the stillest first within a round: poured into the
+    # stillest shot up to FILL_MAX_S, one still shot sat at 5-7 s among 1-3 s ones
+    # (London benchmark, cycle 11), which the taste model reads as a stall
+    stuck: set[int] = set()
+    for _ in range(len(seq) + 1):
+        open_ = [p for p in seq if id(p) not in stuck]
+        if not open_ or added >= short - 0.05:
             break
+        each = (short - added) / len(open_)
+        for p in open_:
+            room = min(FILL_MAX_S, float(p.shot.end - p.shot.start)) - p.duration
+            if room <= 0.05:
+                stuck.add(id(p))
+                continue
+            before = p.duration
+            p.start, p.end, p.short = sel.window(clips, p.shot, before + min(room, each))
+            if p.duration - before <= 0.01:
+                stuck.add(id(p))
+            added += p.duration - before
+            if added >= short - 0.05:
+                break
+    # every body shot is held as long as it was filmed and the video is still
+    # short: the opening holds longer too (four clips, cycle 32: the hook held
+    # 3 s of a 5.4 s clip while every other shot ran whole). Last, so on any
+    # shoot with spare b-roll the hook keeps its own length.
+    if FILL_HOOK:
+        for p in plan.hook:
+            if added >= short - 0.05 or _talks(p, talking):
+                continue
+            room = min(FILL_MAX_S, float(p.shot.end - p.shot.start)) - p.duration
+            if room > 0.05:
+                before = p.duration
+                p.start, p.end, p.short = sel.window(clips, p.shot, before + min(room, short - added))
+                added += p.duration - before
     return round(added, 3)
 
 
@@ -426,6 +591,117 @@ PHRASE_BEATS = 16        # four bars: where a track's phrases turn [prior]
 HALF_PHRASE = 8          # a scene shorter than a phrase lands on two bars
 
 
+def _room(p: sel.Pick, clips: dict, grow: bool) -> float:
+    """How far a shot's end can move: out to the end of what was filmed (of
+    the piece it ends in, when the clip holds cuts of its own: inner.py, so
+    no sliver of the next piece comes in), in to the shortest hold."""
+    if not grow:
+        return max(0.0, p.end - p.start - MIN_HOLD_S)
+    end = p.shot.end
+    if inner.enabled():
+        for a, b in inner.pieces(clips.get(p.shot.clip_id) or {}, p.shot.start, p.shot.end):
+            if a < p.end - 1e-3 <= b:
+                end = min(end, b)
+                break
+    return max(0.0, end - p.end)
+
+
+def _spread(sess: list[sel.Pick], left: float, clips: dict, talking: set[str] | None) -> float:
+    """Slack to a phrase, shared by the scene's shots in even steps (each as
+    far as its footage goes) rather than poured onto one: on the London
+    benchmark (cycle 11) a whole bar landed on a single shot, held 7 s between
+    shots of 1-3 s, which reads as a stall. Talk keeps its sentence. Returns
+    what couldn't be placed."""
+    grow = left > 0
+    for _ in range(len(sess) + 1):
+        if abs(left) < 1e-3:
+            break
+        open_ = [p for p in sess if not _talks(p, talking) and _room(p, clips, grow) > 1e-3]
+        if not open_:
+            break
+        each = abs(left) / len(open_)
+        for p in reversed(open_):
+            give = min(each, _room(p, clips, grow), abs(left))
+            p.end = round(p.end + (give if grow else -give), 3)
+            left -= give if grow else -give
+    return left
+
+
+TEASE_MIN_S = 0.6       # the quickest glimpse a loosened teaser keeps [prior]
+GRID_AWAY_S = 0.07      # a loosened glimpse at least this far from the half-beat grid (the critic's GRID_TOL 0.04)
+TEASE_RAMP = 1.3        # the first glimpse this much longer than the middle one, the last as much shorter [prior]
+
+
+def loosen_teaser(teaser: list[sel.Pick], period: float) -> bool:
+    """Only the teaser as a whole must be whole beats (the drop lands at its
+    end); inside it the glimpses quicken into the drop, each a little shorter
+    than the one before. Every glimpse a whole number of beats was a
+    metronome: on London (cycle 22) four to six glimpses of exactly 1.17 s,
+    most of the vlog's lengths on the grid (31-41% against the pros' 18%).
+    Lengths by stillness (as make.loosen does for a short) were tried first:
+    the grid share fell but neighbours swung quick / held / quick, which the
+    critic reads against it (rhythm_alternation; cycle 23), so a smooth ramp.
+    Off by default (VIBECUT_TEASE_LOOSE=1): on London (cycle 23) the grid
+    share fell (beat sheet 31 -> 25%, scene grammar 41 -> 14%) but the
+    critic read the quickening as swinging lengths (rhythm_alternation):
+    beat sheet with the pass off 4.07 -> 3.47 (network 5.23 -> 5.17), tall
+    with the pass 4.96 -> 0.86; only the scene grammar rose (10.79 -> 10.80,
+    network 8.76 -> 9.65).
+    Falls back to the whole-beat glimpses when their seconds can't give it.
+    Returns whether it loosened."""
+    if len(teaser) < 2 or not period or os.environ.get("VIBECUT_TEASE_LOOSE", "0") != "1":
+        return False
+    total = sum(p.duration for p in teaser)
+    keep = [(p.start, p.end) for p in teaser]
+    rooms = [p.room or (p.shot.start, p.shot.end) for p in teaser]
+    n = len(teaser)
+    wants = [TEASE_RAMP ** (1 - 2 * i / (n - 1)) for i in range(n)]
+    k = total / sum(wants)
+    lengths = [w * k for w in wants]
+    # a ramp centred on a whole-beat glimpse puts its middle back on the grid: each
+    # glimpse but the last steps off the nearest half-beat, the last takes the rest
+    u = period / 2
+    for i in range(n - 1):
+        off = lengths[i] - round(lengths[i] / u) * u
+        if abs(off) < GRID_AWAY_S:
+            lengths[i] += (GRID_AWAY_S - off) if off >= 0 else (-GRID_AWAY_S - off)
+    lengths[-1] = total - sum(lengths[:-1])
+    for p, want, (lo, hi) in zip(teaser, lengths, rooms):
+        want = float(np.clip(want, TEASE_MIN_S, hi - lo))
+        mid = (p.start + p.end) / 2
+        p.start = round(max(lo, min(mid - want / 2, hi - want)), 3)
+        p.end = round(p.start + want, 3)
+    # what rounding and the rooms left: to the glimpses with seconds to spare
+    for _ in range(len(teaser) + 1):
+        left = round(total - sum(p.duration for p in teaser), 4)
+        if abs(left) < 5e-4:
+            break
+        if left > 0:
+            open_ = [(p, r) for p, r in zip(teaser, rooms) if (r[1] - r[0]) - p.duration > 1e-3]
+        else:
+            open_ = [(p, r) for p, r in zip(teaser, rooms) if p.duration - TEASE_MIN_S > 1e-3]
+        if not open_:
+            break
+        for p, (lo, hi) in open_:
+            if left > 0:
+                give = min(left, (hi - lo) - p.duration)
+                grow_end = min(give, hi - p.end)
+                p.end = round(p.end + grow_end, 4)
+                p.start = round(p.start - (give - grow_end), 4)
+            else:
+                give = min(-left, p.duration - TEASE_MIN_S)
+                p.end = round(p.end - give, 4)
+                give = -give
+            left = round(left - give, 4)
+            if abs(left) < 5e-4:
+                break
+    if abs(total - sum(p.duration for p in teaser)) > 2e-3:
+        for p, (a, b) in zip(teaser, keep):
+            p.start, p.end = a, b
+        return False
+    return True
+
+
 def phrase(plan: sel.Plan, clips: dict, period: float, fp: dict | None = None,
            talking: set[str] | None = None) -> dict:
     """The hook ends on a whole beat (so the drop lands), and every scene
@@ -441,9 +717,14 @@ def phrase(plan: sel.Plan, clips: dict, period: float, fp: dict | None = None,
         want = min(beats * period, hi - lo)
         p.start = round(max(lo, min(p.start, hi - want)), 3)
         p.end = round(p.start + want, 3)
+    loosen_teaser(plan.teaser, period)
     for p in plan.hook:
         beats = max(2, int(round(p.duration / period)))
         p.start, p.end, p.short = sel.window(clips, p.shot, beats * period)
+        if abs(p.duration / period - round(p.duration / period)) * period > 0.02:
+            # the clip is shorter than the beats asked (a 2-3 s Live Photo): fewer
+            # beats it does have, so the drop still lands (2026-12-06 benchmark)
+            p.start, p.end, p.short = sel.window(clips, p.shot, max(1, math.floor(p.duration / period)) * period)
     report = {"scenes": 0, "on_phrase": 0}
     # a scene rounds up to its next phrase while the video is short of its length, so
     # the beat fit doesn't take back what was promised (50 s asked, 32 cut, 29 after the fit)
@@ -466,21 +747,71 @@ def phrase(plan: sel.Plan, clips: dict, period: float, fp: dict | None = None,
             want = float(np.clip(p.duration * factor, MIN_HOLD_S, MAX_HOLD_S))
             p.start, p.end, p.short = sel.window(clips, p.shot, want)
         left = want_total - sum(p.duration for p in sess)
-        # the closing shot takes up the slack where it has footage (it rests on the detail)
-        for p in reversed(sess):
-            if abs(left) < 1e-3:
-                break
-            if _talks(p, talking):
-                continue
-            room = (p.shot.end - p.end) if left > 0 else (p.end - p.start - MIN_HOLD_S)
-            give = min(left, room) if left > 0 else max(left, -room)
-            if give > 1e-3 or give < -1e-3:
-                p.end = round(p.end + give, 3)
-                left -= give
+        left = _spread(sess, left, clips, talking)
+        if left > 0.05:
+            # the footage couldn't stretch to the phrase (short clips): the scene
+            # ends on the whole beat before instead, taken off the closing shots,
+            # so the scene change still lands on the music (2026-12-06 benchmark:
+            # on 2-3 s Live Photos, scene changes sat up to 290 ms off the beat)
+            have = sum(p.duration for p in sess)
+            cut = have - max(1, math.floor(have / period + 1e-6)) * period
+            _spread(sess, -cut, clips, talking)     # shared, not all off the last shot
         if abs(sum(p.duration for p in sess) - want_total) < 0.05:
             report["on_phrase"] += 1
         short -= sum(p.duration for p in sess) - total
+    report["alternated"] = alternate(plan, clips, talking, period)
     return report
+
+
+HELD_X = 1.6             # a shot this many times the video's median shot reads as held (taste/model.py HELD)
+
+
+def alternate(plan: sel.Plan, clips: dict, talking: set[str] | None = None, period: float | None = None) -> int:
+    """No two held shots side by side inside a scene: the second gives its
+    extra seconds to the scene's ordinary shots, so the scene (and its
+    phrase) keeps its length. The good vlogs hold one shot after quicker ones
+    (the taste model's run_then_hold, rhythm_alternation); on the London
+    benchmark (cycle 13) the scene grammar held four in a row (2.2, 3.6, 4.0,
+    6.5 s), the run the critic's grammar found least like the pros. Talk, a
+    laugh and the scene's rest keep their holds. When the others have no
+    footage to take the seconds (Live Photos used whole), the held shot is
+    shortened anyway by whole beats (`period`), so the scene change stays on
+    the music. Off by default (VIBECUT_ALTERNATE=1): on London (cycle 13) it
+    scored lower on both judges (8.35 -> 6.85, network 7.49 -> 6.58).
+    Returns how many shots gave seconds."""
+    if os.environ.get("VIBECUT_ALTERNATE", "0") != "1":
+        return 0
+    body = [p for sess in plan.sessions for p in sess]
+    if len(body) < 3:
+        return 0
+    # held against the whole video's median shot, the teaser's glimpses and the hook
+    # included, as a viewer (and the critic's reader) measures it
+    every = [*plan.teaser, *plan.hook, *body]
+    held = HELD_X * float(np.median([p.duration for p in every]))
+    moved = 0
+    for sess in plan.sessions:
+        rest = rest_of(sess, talking)
+        keep = lambda p: _talks(p, talking) or p is rest or laughs(p, clips)  # noqa: E731
+        for i in range(1, len(sess)):
+            a, b = sess[i - 1], sess[i]
+            if a.duration <= held or b.duration <= held:
+                continue
+            give = b if not keep(b) else a if not keep(a) else None
+            if give is None:
+                continue
+            x = give.duration - 0.95 * held
+            if x <= 0.05:
+                continue
+            takers = [p for p in sess if p is not give and p.duration < held and not keep(p)]
+            give.end = round(give.end - x, 3)
+            left = _spread(takers, x, clips, talking) if takers else x
+            if left > 1e-3:
+                # what the others couldn't take: dropped in whole beats, the rest back
+                drop = math.floor(left / period + 1e-6) * period if period else 0.0
+                give.end = round(give.end + left - drop, 3)
+                left -= drop
+            moved += left < x - 0.05
+    return moved
 
 
 # --------------------------------------------------------------------------
@@ -521,6 +852,93 @@ def talk_out(board: dict, talking: set[str] | None) -> list[list[float]]:
     for a, b, _g in bed.ducks(board, talking or set()):
         out.append([round(max(0.0, a - TALK_EASE_S), 3), round(b + TALK_EASE_S, 3), TALK_OUT])
     return out
+
+
+PLACE_OVER_DB = 3.0      # a shot's own sound may sit this far over the edit's middle place sound [prior]
+PLACE_MIN_GAIN = 0.25    # ...and is never turned down further than this (-12 dB): the place still sounds [prior]
+
+
+def _level_db(path: str, a: float, b: float) -> float | None:
+    from . import audiomix
+    x = audiomix.decode(path)
+    if x is None:
+        return None
+    i, j = int(a * audiomix.SR), int(b * audiomix.SR)
+    seg = np.asarray(x[max(0, i):max(i + 1, j)], np.float32)
+    if not seg.size:
+        return None
+    return float(10 * np.log10(float(np.mean(seg ** 2)) + 1e-12))
+
+
+def place_levels(board: dict, clips: dict, talking: set[str] | None) -> list[dict]:
+    """set_shot gain ops: the place's own sound evened out, loud shots only
+    turned down. Phone clips of one day differ by 30 dB and more in their own
+    sound (London: a quiet room at -44 dB, a street at -10), so with the music
+    at one level a loud street buried the song (cycle 22, KNOWN_ISSUES 26)
+    and a jump in loudness at the cut is itself an amateur tell. A shot of
+    someone talking keeps its sound as filmed; nothing is turned up, so a
+    quiet room's hiss never is."""
+    from . import timeline
+    talking = talking or set()
+    lv = []
+    for it in timeline.layout(board):
+        if it["kind"] != "shot" or it["shot_id"] in talking or it.get("freeze"):
+            continue
+        c = clips.get(it["clip_id"]) or {}
+        if not c.get("path"):
+            continue
+        d = _level_db(c["path"], float(it["src_start"]), float(it["src_end"]))
+        if d is not None and d > -70:
+            lv.append((it["key"], d))
+    if len(lv) < 3:
+        return []
+    cap = float(np.median([d for _k, d in lv])) + PLACE_OVER_DB
+    out = []
+    for k, d in lv:
+        if d > cap:
+            g = max(PLACE_MIN_GAIN, 10 ** ((cap - d) / 20))
+            out.append({"op": "set_shot", "shot": k, "gain": round(g, 3)})
+    return out
+
+
+TAIL_TRIM = os.environ.get("VIBECUT_TAIL_TRIM", "0") == "1"   # ...by shortening the shot where sliding can't
+TAIL_KEEP_S = 1.0        # never below this
+TAIL_S = 0.5             # footage left past a shot's out-point so its sound can run on (audiomix.CARRY_S)
+
+
+def leave_tails(plan: sel.Plan, clips: dict, talking: set[str] | None = None) -> int:
+    """Slide a shot's window earlier in its clip so TAIL_S of footage is left
+    after it, the sound an L cut runs on under the next shot. A phone clip is
+    used to its last frame (fill takes all it has), and an L cut with nothing
+    past the cut is a plain cut: on London 10 of 11 were (TASKS 3, cycle 30).
+    The length is kept: only seconds before the window are given up, never
+    the shot's own. Not for talk (its words were placed), the hook, the
+    teaser or the video's last shot. Off by default (VIBECUT_TAILS=1 = on):
+    on London every shot already starts at its clip's first frame, so
+    sliding moved nothing (same edit, 7.57 / 8.09), and shortening instead
+    (VIBECUT_TAIL_TRIM=1) lost on both judges (5.11 / 6.30), cycle 30.
+    Returns how many moved."""
+    if os.environ.get("VIBECUT_TAILS", "0") != "1":
+        return 0
+    body = [p for sess in plan.sessions for p in sess]
+    moved = 0
+    for p in body[:-1]:
+        if _talks(p, talking) or getattr(p, "skip", 0) or getattr(p, "pieces", 0):
+            continue
+        dur = float((clips.get(p.shot.clip_id) or {}).get("duration") or 0.0)
+        hi = min(dur, float(p.shot.end)) if dur else float(p.shot.end)
+        tail = hi - p.end
+        if tail >= TAIL_S:
+            continue
+        shift = min(TAIL_S - tail, p.start - float(p.shot.start))
+        if shift > 0.01:
+            p.start, p.end = round(p.start - shift, 3), round(p.end - shift, 3)
+            moved += 1
+            tail += shift
+        if TAIL_TRIM and tail < TAIL_S and p.duration - (TAIL_S - tail) >= TAIL_KEEP_S:
+            p.end = round(p.end - (TAIL_S - tail), 3)
+            moved += 1
+    return moved
 
 
 def carries(plan: sel.Plan) -> list[dict]:

@@ -41,10 +41,19 @@ import numpy as np
 from taste import cuts as pro_cuts
 from taste import tutorial as taught
 
-from . import storyboard as sb
+from . import inner, storyboard as sb
 
 DUP_SIM = 0.90            # embedding cosine above this, within DUP_MIN, is the same picture
 DUP_MIN = 15.0
+# Without Vision (not a Mac, or an older index) a shot's vector is its colour
+# histogram, not a picture embedding, and the lines above don't hold for it:
+# on 31 real London clips (bench 2026-12-06) histogram cosine between moments
+# filmed >= 2 min apart had median 0.74, p90 0.93, while moments seconds apart
+# sat at 0.98. With the embedding's 0.78 novelty line half the day's distinct
+# moments read as repeats. For a histogram the line is HIST_SAME [prior; 2
+# near pairs, 524 far pairs].
+HIST_SAME = 0.95
+HIST_DIM = 64      # indexer.hist: 4 levels per channel
 FACE_ON_CAMERA = (0.015, 0.30)   # face area that reads as "the creator, in the world"
 MOTION_SHAKY = 40.0       # mean luma change per keyframe-second that reads as thrown around
 MOTION_STILL = 4.0        # below this the picture is a still
@@ -58,6 +67,9 @@ LEAD_IN = 0.5             # the busiest second sits mid-window: the cut in and t
 EDGE_S = 0.6              # the first moments of a clip are the phone coming up; cut in after
 MIN_SHOT_S = 0.5          # a shot shorter than this is a detector artefact, not a moment
 SCORE_FLOOR = 0.45        # below this a shot doesn't fill a quota; the video runs shorter
+FLOOR_PCT = 25            # ... unless that is above this percentile of the shoot's own scores [prior]
+FLOOR_MIN_SHOTS = 8       # a shoot this small keeps the fixed floor
+THIN_SHOTS = 5            # a shoot of this few moments or fewer has no floor: every one it can give (cycle 31)
 W = {"craft": 0.30, "distinct": 0.25, "camera": 0.20, "subject": 0.15, "motion": 0.10}
 HOOK_W = {"distinct": 0.4, "contrast": 0.2, "late": 0.1}   # on top of the hero score
 
@@ -74,6 +86,9 @@ class Pick:
     short: bool = False             # filmed shorter than the pace asked for
     room: tuple[float, float] | None = None   # a teaser glimpse: the source seconds it may use (make.teaser)
     job: str | None = None          # its job in the story (beats.py): setup | step | detail | talk | payoff | signoff | hook
+    skip: float = 0.0               # a jump cut inside it (vlog.jump_cuts): seconds of the clip left out mid-shot
+    span: tuple[float, float] | None = None   # ...and the seconds of the clip its two pieces may use
+    pieces: int = 0                 # a run of jump cuts (vlog.jump_runs): this many short pieces spread over the clip
 
     @property
     def duration(self) -> float:
@@ -198,7 +213,17 @@ def window(clips: dict[str, dict], s: sb.Shot, want: float) -> tuple[float, floa
     (taste/cuts.py) the exact moment, on the sides where it beat this rule
     on creators it never saw. Once the scorer learnt from editors' screen
     recordings (taste/tutorial.py) is trusted, it picks the part of the
-    clip instead of the rule. `VIBECUT_CUTS=0` keeps the rule's moment."""
+    clip instead of the rule. `VIBECUT_CUTS=0` keeps the rule's moment. A
+    clip that holds cuts of its own (inner.py) may run across them, but its
+    window never starts or ends on a sliver of a piece (inner.no_slivers)."""
+    a, b, short = _window(clips, s, want)
+    if inner.enabled():
+        a, b = inner.no_slivers(clips.get(s.clip_id) or {}, s.start, s.end, a, b)
+        short = short or (b - a) < want - 1e-3
+    return a, b, short
+
+
+def _window(clips: dict[str, dict], s: sb.Shot, want: float) -> tuple[float, float, bool]:
     lo, hi = s.start, s.end
     if hi - lo <= want + 1e-3:
         return lo, hi, True
@@ -230,7 +255,7 @@ def dedupe(shots: list[sb.Shot]) -> tuple[list[sb.Shot], int]:
         for k in keep:
             if s.when and k.when and abs((s.when - k.when).total_seconds()) > DUP_MIN * 60:
                 continue
-            if s.vec.size == k.vec.size and float(np.dot(s.vec, k.vec)) >= DUP_SIM:
+            if s.vec.size == k.vec.size and float(np.dot(s.vec, k.vec)) >= same_line(s, DUP_SIM):
                 dup = True
                 break
         if dup:
@@ -280,11 +305,42 @@ def quotas(groups: list[list[sb.Shot]], n: int, lift: list[float] | None = None)
     return [int(x) for x in q]
 
 
+def is_hist(s: sb.Shot) -> bool:
+    """The shot's vector is a colour histogram (no Vision embedding)."""
+    return s.vec.size == HIST_DIM
+
+
+def same_line(s: sb.Shot, vision_line: float) -> float:
+    """Cosine at or above which two shots are the same picture, for this kind of vector."""
+    return max(vision_line, HIST_SAME) if is_hist(s) else vision_line
+
+
+def novelty_min(s: sb.Shot) -> float:
+    return 1.0 - same_line(s, 1.0 - NOVELTY_MIN)
+
+
 def _novel(s: sb.Shot, taken: list[sb.Shot]) -> float:
     if not taken:
         return 1.0
     sims = [float(np.dot(s.vec, t.vec)) for t in taken if t.vec.size == s.vec.size]
     return 1.0 - max(sims) if sims else 1.0
+
+
+def floor_of(scores: list[float]) -> float:
+    """The score under which a shot doesn't fill a quota. The fixed floor
+    was set on Mac shoots, where Vision's labels feed `distinct` and
+    `subject`; without them (no Vision, or a plain shoot) most of a day
+    scores under it, and a 60 s short came out 10 s from 31 clips
+    (bench 2026-12-06). So the floor is the shoot's own: never above its
+    lower quartile, so the weakest quarter still stays out."""
+    if len(scores) <= THIN_SHOTS:
+        # four clips made 8.5 s with one usable clip left out (cycle 31): a
+        # shoot this thin runs short of any length anyway, so the floor only
+        # takes a moment the creator filmed out of a video already too short
+        return float(min([SCORE_FLOOR] + list(scores)))
+    if len(scores) < FLOOR_MIN_SHOTS:
+        return SCORE_FLOOR
+    return float(min(SCORE_FLOOR, np.percentile(scores, FLOOR_PCT)))
 
 
 def choose(shots: list[sb.Shot], clips: dict[str, dict], n: int, hook_n: int = 1,
@@ -305,6 +361,7 @@ def choose(shots: list[sb.Shot], clips: dict[str, dict], n: int, hook_n: int = 1
     for sid, w in boost.items():
         sc, parts = scored[sid]
         scored[sid] = (sc + w, {**parts, "you said": round(w, 3)})
+    floor = floor_of([v[0] for v in scored.values()])
     groups = sessions_of(shots)
     share = [sum(s.id in boost for s in g) / len(g) for g in groups]
     q = quotas(groups, max(1, n), [1.0 + lift * x for x in share] if boost else None)
@@ -315,10 +372,10 @@ def choose(shots: list[sb.Shot], clips: dict[str, dict], n: int, hook_n: int = 1
         for s in sorted(g, key=lambda x: -scored[x.id][0]):
             if len(taken) >= k:
                 break
-            if scored[s.id][0] < SCORE_FLOOR and taken:
+            if scored[s.id][0] < floor and taken:
                 break   # the rest of this session is weaker than the floor; run short instead
             cap = 2 if (clips.get(s.clip_id) or {}).get("duration", 0) >= LONG_CLIP_S else CLIP_CAP
-            if per_clip.get(s.clip_id, 0) >= cap or _novel(s, taken) < NOVELTY_MIN:
+            if per_clip.get(s.clip_id, 0) >= cap or _novel(s, taken) < novelty_min(s):
                 continue
             taken.append(s)
             per_clip[s.clip_id] = per_clip.get(s.clip_id, 0) + 1

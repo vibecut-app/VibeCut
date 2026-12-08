@@ -71,9 +71,11 @@ def test_discover_learns_from_the_most_watched_vlogs() -> None:
         collect.discover(lambda s: None)
         rows = list(csv.DictReader(collect.GROUPS["long"].open()))
         got = [r["url_or_file"] for r in rows]
-        assert got == ["https://y/4", "https://y/1", "https://y/0"], got   # most watched vlogs, haul and short left out
-        assert {r["verdict"] for r in rows} == {"good"}
-        assert [r["id"] for r in rows] == ["L001", "L002", "L003"]
+        # most watched vlogs, haul and short left out; then the creator's weakest (fewest likes per view
+        # among the ones watched at least a third as much as the middle one) as their ordinary day
+        assert got == ["https://y/4", "https://y/1", "https://y/0", "https://y/3"], got
+        assert [r["verdict"] for r in rows] == ["good", "good", "good", "ordinary"]
+        assert [r["id"] for r in rows] == ["L001", "L002", "L003", "L004"]
         st = {r["creator"]: r["status"] for r in csv.DictReader(collect.CREATORS.open())}
         assert st == {"Some One": "discovered", "Gone": "struck"}, st
 

@@ -53,7 +53,7 @@ def main() -> int:
     print("brightness")
     check("a low tone is darker than a high one", by["dark"].meta["bright"] < by["bright"].meta["bright"],
           f"{by['dark'].meta['bright']} vs {by['bright'].meta['bright']}")
-    check("the feature is cached with its version", mu.FEATURE_VERSION == 3)
+    check("the feature is cached with its version", mu.FEATURE_VERSION == 4)   # 4: clipped master (2026-12-06)
 
     print("the pick")
     fp = make.fingerprint("short", "fast", 60.0)

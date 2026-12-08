@@ -45,7 +45,7 @@ from . import templates as tpl
 from . import audiomix, bed, brief, captionmem, cloud, cutnotes, defaults, director, habits, make, match, recipes, review, sfx, songs, trend, vibes, vlog, ytlib, tempo, ink, moment, cut, export, looks, pitch, seams, selfcheck, smooth, sound, subtitles, places, indexer, llm, locate, musiclib, oai, overlays, reference, remix, share, covers, postcopy, speech, story, storyboard, talk, timeline, vision, voiceover, youtube
 from .preferences import PreferenceError, Preferences
 from .workflow import GATE, Workflow, WorkflowError
-from . import dna, graphics, mic, resources, reverse, show, transitions
+from . import agent, dna, graphics, mic, resources, reverse, show, transitions
 from . import narration
 from . import scenes
 from . import stretch
@@ -62,8 +62,11 @@ async def lifespan(_: FastAPI):
     # before, the first time the free catalogues failed the creator waited
     # a minute while the bed rendered them inside its job.
     if os.environ.get("VIBECUT_BED", "1") != "0":
-        from cutgrammar import songpack
+        from cutgrammar import songlibrary, songpack
         songpack.warm()
+        # the song library (FreePD, Free Music Archive, Tanner Helland), ~5 MB a song,
+        # fetched once in the background; a Make only uses what has arrived
+        songlibrary.warm()
     # What the mirror knows that this Mac doesn't yet (cloud.py): defaults and
     # rules newer than the local copies. In a thread: start must not wait on the net.
     threading.Thread(target=_cloud_pull, daemon=True).start()
@@ -545,6 +548,9 @@ _NOT_SAVED += ("/api/templates/learn",)
 # and what VibeCut knows about the creator, with their answers (dna.py)
 _NO_PROJECT_OK += ("/api/dna",)
 _NOT_SAVED += ("/api/dna",)
+# and her review of what the taste network rates highest (taste/review.py): no video's state
+_NO_PROJECT_OK += ("/api/taste/review",)
+_NOT_SAVED += ("/api/taste/review",)
 
 
 @app.middleware("http")
@@ -832,7 +838,7 @@ def _mix_public(b: dict | None, tl: dict, track=_SESSION_TRACK, keep: bool = Tru
               "fade_out": list(p["fade_out"]) if p["fade_out"] else None,
               "swipe": bool(p.get("swipe"))}
              for it, p in zip(sp["items"], sp["transitions"] or [])
-             if p["head"] or p["tail"] or p["fade_in"] or p["fade_out"]]
+             if p["head"] or p["tail"] or p["fade_in"] or p["fade_out"] or p.get("blend")]
     size = tl.get("frame") or {"w": 1920, "h": 1080}
     bar = export._bar(size, _style(b))
     return {"key": k, "audio": f"/api/mix/{k}.wav" if keep else "", "transitions": trans,
@@ -2817,6 +2823,15 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
                                      "reply": job.result["reply"] + kept_said + (" " + said if said else "")
                                               + (" From what you told me: " + " ".join(heard) if heard else "")},
                                     CATALOG["cat"], _make_proposals)
+            # the editor pass (agent.py): its kept moves as a turn of their own, so one Undo takes them back
+            MAKE["agent"] = None
+            ed_ = job.result.get("agent")
+            if ed_ is not None and not kept_names:
+                a_turn = None
+                if ed_["ops"]:
+                    a_turn = SESSION.add({"kind": "direct", "text": agent.TEXT, "ops": copy.deepcopy(ed_["ops"]),
+                                          "reply": agent.reply(ed_)}, CATALOG["cat"], _make_proposals)
+                MAKE["agent"] = {**ed_, "turn": a_turn.id if a_turn else None, "make_turn": made_turn.id}
             # Watch it edit (show.py): each shot's window as picked, before the music moved it onto the beat
             raw_ = (job.result.get("remake") or {}).get("raw")
             MAKE["show"] = {"turn": made_turn.id, "raw": {p.shot.id: (p.start, p.end) for p in raw_.hook + [q for s_ in raw_.sessions for q in s_]}
@@ -2860,7 +2875,8 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
                 pace_ = make.pace_of(fp_)
                 pr_.brief = {**pr_.brief,
                              "style": {**(pr_.brief.get("style") or {}), "pace": pace_,
-                                       "seconds": round(job.result["plan"].duration, 1)},
+                                       # as it landed: the editor pass may have made it a little longer or shorter
+                                       "seconds": round(bd._total(SESSION.board) if SESSION.board else job.result["plan"].duration, 1)},
                              "tempo": f"{tempo.NAMES[pace_]}: about {fp_['median_s']:.1f} s a shot, "
                                       + ("from your reels." if fp_.get("refs_used") else "the way a short is cut." if fp_["median_s"] < 1.3 else "the way a vlog breathes.")}
             if PROJECT["p"] is not None:
@@ -2885,7 +2901,7 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
     use_ai = bool(req and req.ai_ok is not None and oai.enabled() and not vibe_fp
                   and not (mine and mine["shape"].get("refs_used")))
 
-    def check_made(ops_: list[dict], period: float | None) -> dict:
+    def check_made(ops_: list[dict], period: float | None, after: list[dict] | None = None) -> dict:
         # the finished cut as it will land, worked out on a copy of the log (the price shown covered this look)
         with LOCK:
             trial = bd.Session()
@@ -2897,6 +2913,8 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
             except scenes.CantKeep:
                 pass
             trial.add({"kind": "direct", "text": MAKE_TEXT, "ops": ops_c}, CATALOG["cat"], _make_proposals)
+            if after:       # the editor pass lands before the check, so the check looks at the cut after it
+                trial.add({"kind": "direct", "text": agent.TEXT, "ops": copy.deepcopy(after)}, CATALOG["cat"], _make_proposals)
             board_, cat_, clips_ = trial.board, CATALOG["cat"], dict(CLIPS)
         return _check(board_, cat_, clips_, style.get("format", "tall"), float(style.get("seconds") or 60.0), period)
 
@@ -3128,7 +3146,7 @@ def api_vibe_get(vid: str) -> dict:
 
 
 # the turns the app adds by itself right after Make (show.LATER, the AI's check)
-SHOW_LATER = ("Smoother cuts", "From your profile")
+SHOW_LATER = ("Smoother cuts", "From your profile", agent.TEXT)
 
 
 @app.get("/api/make/show")
@@ -3152,7 +3170,7 @@ def api_make_show() -> dict:
         raw = st.get("raw") if st.get("turn") == made.id else None
         cat = CATALOG["cat"]
         steps = show.steps(made, later, cat, SESSION.proposals, raw, clips=len(CLIPS),
-                           names={"track": t_.title if t_ else None, "look": name})
+                           names={"track": t_.title if t_ else None, "look": name}, edit=MAKE.get("agent"))
         if not steps:
             return {"steps": [], "views": []}
         tl_real = timeline.build(SESSION.board, CLIPS, _track())
@@ -3216,6 +3234,8 @@ PREFER_LOCK = threading.Lock()     # builds a card outside LOCK; never taken whi
 # on again. Under such a turn the video is still as made, so a pick may land; the picked version
 # then gets it too, inside the pick's own turn, so one Undo brings the other version back whole.
 REDRESS: dict[str, Callable[[prefer.Deck], None]] = {}
+# the editor pass is the machine's own edit of the same cut: a picked version replaces it whole
+REDRESS[agent.TEXT] = lambda d: None
 
 
 def _basis(d: prefer.Deck) -> int | None:
@@ -5152,7 +5172,7 @@ def _made_untouched() -> bool:
     make_turn = next((t for t in SESSION.turns if t.id == mt), None)
     if make_turn is None or make_turn.undone:
         return False
-    return all(t.undone or not t.ops or t.text in REDRESS or t.text == "Smoother cuts" or t.text.startswith(SONG_TEXT)
+    return all(t.undone or not t.ops or t.text in REDRESS or t.text in ("Smoother cuts", agent.TEXT) or t.text.startswith(SONG_TEXT)
                for t in SESSION.turns if t.id > mt)
 
 
@@ -5243,8 +5263,10 @@ def _swap_ops(mx: dict, guide: bool = False) -> tuple[list[dict], str]:
                         op["guide"], op["sfx"] = True, []
             return ops + copy.deepcopy(SONGS.get("extra") or []), "made again on its beat"
     if _vlog_board():
-        op = {"op": "set_music", **{k: v for k, v in cur.items() if k in bd.MUSIC_KEYS}, "track": mx["track"].id,
+        op = {"op": "set_music", **{k: v for k, v in cur.items() if k in bd.MUSIC_KEYS and k != "grid"}, "track": mx["track"].id,
               "in": mx["in"]}
+        if remix.grid_of(mx):
+            op["grid"] = remix.grid_of(mx)
         if guide:
             op["guide"], op["sfx"] = True, []
         else:
@@ -5293,6 +5315,11 @@ def api_music_swap(req: SwapReq) -> dict:
         if ops and ops[0].get("op") == "choose_option":
             PREFER["deck"] = None          # the cards were cut on the old song
         songs.remember(t, [x["track"] for x in SONGS["list"]])
+        try:      # the creator's own layer of the song chooser learns from the swap (taste.musicfit)
+            from taste import musicfit
+            musicfit.learn_pick(mx.get("footage"), t, [x["track"] for x in SONGS["list"]])
+        except Exception:  # noqa: BLE001 -- a lesson missed is not a swap failed
+            pass
         if PROJECT["p"] is not None:
             PROJECT["p"].events.append({"kind": "song_swap", "at": time.time(), "to": t.id,
                                         "from": before.id if before else None, "rank": SONGS["list"].index(mx),
@@ -5346,7 +5373,7 @@ async def api_music_library(request: Request) -> dict:
             # too short for the edit, or no steady beat: under the video as it is, from its start
             mx = {"track": t, "in": 0.0, "drop": None, "bpm": float(t.bpm or 0), "period": 60.0 / float(t.bpm) if t.bpm else 0.0,
                   "score": 0.0, "credit": _credit_line(rec)}
-            op = {"op": "set_music", **{k: v for k, v in cur.items() if k in bd.MUSIC_KEYS and k != "guide"},
+            op = {"op": "set_music", **{k: v for k, v in cur.items() if k in bd.MUSIC_KEYS and k not in ("guide", "grid")},
                   "track": t.id, "in": 0.0}
             if "gain" not in op:
                 op.update(gain=bed.MUSIC_GAIN, original=1.0, fade_out=bed.FADE_OUT_S, level=True, sfx=[])
@@ -5921,6 +5948,11 @@ app.include_router(dna_api.router)
 from . import versions, versions_api  # noqa: E402
 
 app.include_router(versions_api.router)
+
+# her review of what the taste network rates highest (taste/review.py, taste_review_api.py)
+from . import taste_review_api  # noqa: E402
+
+app.include_router(taste_review_api.router)
 
 DIST = Path(__file__).resolve().parent.parent / "frontend" / "dist"
 

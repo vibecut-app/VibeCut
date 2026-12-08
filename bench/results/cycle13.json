@@ -1,0 +1,86 @@
+{
+ "wide-scenes (cycle 12 file, like-for-like)": {
+  "critic": 8.35,
+  "above_full": 0.52,
+  "above_like_for_like": 0.63
+ },
+ "wide-beats (cycle 12 file)": {
+  "critic": 3.14,
+  "above_full": 0.17,
+  "above_like_for_like": 0.19
+ },
+ "wide-even (cycle 12 file)": {
+  "critic": 6.04,
+  "above_full": 0.41,
+  "above_like_for_like": 0.44
+ },
+ "wide-scenes VIBECUT_ALTERNATE=1": {
+  "critic": 6.85,
+  "net": 6.58,
+  "timeline_s": 53.75,
+  "like_for_like": {
+   "have": [
+    "motion"
+   ],
+   "pros": [
+    -4.36,
+    6.56,
+    16.19
+   ],
+   "above_share_of_pros": 0.54
+  },
+  "furthest": [
+   {
+    "reading": "grammar_kind",
+    "ours": 0.539,
+    "pros_middle": 1.282,
+    "pros_middle_half": [
+     1.214,
+     1.356
+    ],
+    "off": -5.21
+   },
+   {
+    "reading": "run_then_hold",
+    "ours": 0.0,
+    "pros_middle": 0.175,
+    "pros_middle_half": [
+     0.113,
+     0.231
+    ],
+    "off": -1.49
+   },
+   {
+    "reading": "rhythm_alternation",
+    "ours": 0.65,
+    "pros_middle": 0.825,
+    "pros_middle_half": [
+     0.763,
+     0.913
+    ],
+    "off": -1.16
+   },
+   {
+    "reading": "grammar_role",
+    "ours": 0.842,
+    "pros_middle": 0.008,
+    "pros_middle_half": [
+     -0.32,
+     0.406
+    ],
+    "off": 1.15
+   },
+   {
+    "reading": "far_joins_dissolve",
+    "ours": 0.016,
+    "pros_middle": 0.111,
+    "pros_middle_half": [
+     0.024,
+     0.111
+    ],
+    "off": -1.09
+   }
+  ],
+  "hard_fails": []
+ }
+}

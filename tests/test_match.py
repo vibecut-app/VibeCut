@@ -131,7 +131,7 @@ def clip(path: Path, when: str, vf: str = "") -> str:
     """Colour bars (they have greys), 6 s, optionally darkened or given a cast."""
     chain = ",".join(x for x in ["format=yuv420p", vf] if x)
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "smptehdbars=size=640x360:rate=30",
-                    "-f", "lavfi", "-i", "anoisesrc=d=6:c=pink:r=16000:a=0.02", "-t", "6", "-vf", chain,
+                    "-f", "lavfi", "-i", "anoisesrc=d=6:c=pink:r=16000:a=0.02:seed=7", "-t", "6", "-vf", chain,
                     "-metadata", f"creation_time=2026-09-20T{when}:00", "-c:v", "libx264", "-preset", "ultrafast", "-g", "15",
                     "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(path)], check=True)
     return str(path)

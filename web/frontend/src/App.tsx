@@ -41,7 +41,8 @@ import { SmoothButton, Story, type PlayItem, type Selection } from './components
 import { CutNotes } from './components/CutNotes'
 import { Timeline, type Marks } from './components/Timeline'
 import { ShowBar } from './components/ShowBar'
-import { compact, dwell, panelOf, showFit, viewOf, type MakeShow } from './makeShow'
+import { compact, dwell, panelOf, scoreAt, showFit, toolOf, viewOf, type MakeShow } from './makeShow'
+import { flyClip } from './showFly'
 import { TONES, toneOf } from './tone'
 import { Inspector, Slider, type InspectorTab, type JoinPick } from './components/Inspector'
 import { PreviewBar, type FrameChoice } from './components/PreviewBar'
@@ -671,8 +672,10 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
     setSelOverlay(s.overlay ?? null)
     setSelJoin(s.join ?? null)
     setSelAudio(null)
+    // a clip landing is carried in from Media, once the timeline has drawn it
+    const fly = s.kind === 'lay' && s.shot ? window.setTimeout(() => flyClip(s.shot!, Math.min(420, dwell(s, plan.steps) + 120)), 30) : 0
     const t = window.setTimeout(() => setShow((x) => (x && x.k === k ? { ...x, k: k + 1 } : x)), dwell(s, plan.steps))
-    return () => window.clearTimeout(t)
+    return () => { window.clearTimeout(t); window.clearTimeout(fly) }
   }, [show?.k, show?.plan]) // eslint-disable-line react-hooks/exhaustive-deps
   // the playhead on what just changed, once the transport has the step's shots
   const showAt = show?.plan.steps[show.k]?.at
@@ -690,6 +693,9 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
     return () => { window.removeEventListener('keydown', key, true); window.removeEventListener('keyup', key, true) }
   }, [!!show]) // eslint-disable-line react-hooks/exhaustive-deps
   const lit = show ? panelOf(show.plan.steps[show.k]?.kind ?? 'other').lit : []
+  const showStepNow = show?.plan.steps[show.k]
+  const acting = showStepNow ? { tool: toolOf(showStepNow), key: showStepNow.key ?? showStepNow.shot ?? null,
+                                 phase: showStepNow.phase, move: showStepNow.move } : null
   const LIT = 'ring-2 ring-accent ring-offset-2 ring-offset-ink'
   // Opening a project that's waiting on them: the questions are simply there.
   useEffect(() => {
@@ -2121,7 +2127,8 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                       max={() => window.innerWidth - (side && !narrow ? layout.side : 0) - 480} label="Drag to make the right panel wider or narrower" />
               <div className={cx(card, lit.includes('inspector') && LIT)} style={{ width: narrow ? Math.min(layout.inspector, 320) : layout.inspector }}>{inspector}</div>
             </div>
-            {show ? <ShowBar say={show.plan.steps[show.k]?.say ?? 'Done'} k={show.k} n={show.plan.steps.length} onSkip={endShow} />
+            {show ? <ShowBar say={show.plan.steps[show.k]?.say ?? 'Done'} k={show.k} n={show.plan.steps.length} onSkip={endShow}
+                             tool={toolOf(showStepNow)} score={scoreAt(show.plan.steps, show.k)} />
               : <Handle axis="y" size={layout.timeline} grow={-1} onSize={(v, save) => setSize('timeline', v, save)}
                         max={() => window.innerHeight - 56 - 300} label="Drag to make the timeline taller or shorter" />}
             {/* Watch it edit plays on the timeline, so the scenes wait until it's done */}
@@ -2145,7 +2152,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
             ) : null}
             <div className={cx(card, scenesOn && 'hidden', lit.includes('timeline') && LIT)}>
               <Timeline tl={tl} marks={marks} onMarks={(m) => markStretch(m)} marksOf={marksOf} selected={selected} flash={flash} alt={alt} height={layout.timeline}
-                        fit={show?.fit ?? null}
+                        fit={show?.fit ?? null} acting={acting}
                         onTrimEdge={(key, edge, to) => {
                           const it = tl.items.find((x) => x.key === key)
                           const longer = edge === 'out' ? to > (it?.src_end ?? to) : to < (it?.src_start ?? to)

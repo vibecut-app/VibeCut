@@ -30,6 +30,8 @@ the file. Every number in PRIOR is a guess until the creator says otherwise.
 
 from __future__ import annotations
 
+import math
+import os
 import sys
 import threading
 import time
@@ -37,7 +39,7 @@ import uuid
 
 from cutgrammar import music as mu
 
-from . import audiomix, beats, bed, chrono, habits, house, oai, places, remix, select as sel, sfx, story, storyboard as sb, tempo, timeline, vlog
+from . import audiomix, beats, bed, chrono, habits, house, inner, oai, places, remix, select as sel, sfx, story, storyboard as sb, tempo, timeline, vlog
 
 # Shot length and hook by frame and pace: since 2026-10-24 the house style
 # (house.py: what the good vlogs measured) sets them; PRIOR keeps only each
@@ -56,8 +58,14 @@ SPREAD = (0.6, 1.5)                        # shot-to-shot variety around the med
 LEVELS = {"short": {"gain": remix.MUSIC_GAIN, "original": remix.ORIGINAL_GAIN},
           "tall": {"gain": audiomix.MUSIC_GAIN, "original": 1.0},
           "wide": {"gain": audiomix.MUSIC_GAIN, "original": 1.0}}
+def agent_on() -> bool:
+    from . import agent
+    return agent.enabled()
+
+
 STAGES = {"choosing": "Choosing the moments…", "music": "Finding music and its drop…",
-          "words": "Writing the words…", "checking": "Checking its own edit…", "landing": "Putting it on your timeline…",
+          "words": "Writing the words…", "editing": "Watching it back and tightening the cut…",
+          "checking": "Checking its own edit…", "landing": "Putting it on your timeline…",
           "done": "Done", "error": "Failed"}
 
 
@@ -146,6 +154,20 @@ def time_of_day(when) -> str:
             else "afternoon" if h < 17 else "evening" if h < 20 else "night")
 
 
+def stop_hour(picks: list) -> str:
+    """The stop's time of day, only when all of it was filmed then, that day.
+    A part can hold shots from different days (a short's parts are cut by
+    count, select.sessions_of): her London-and-New-York upload had "night
+    time" over a 3 am street, a noon museum and an 8 pm walk (bench
+    2026-12-06). A stop that isn't one time says no hour."""
+    whens = [p.shot.when for p in picks if getattr(p.shot, "when", None)]
+    if not whens:
+        return ""
+    hours = {time_of_day(w) for w in whens}
+    days = {w.date() for w in whens}
+    return hours.pop() if len(hours) == 1 and len(days) == 1 else ""
+
+
 def stop_places(plan: sel.Plan, found: dict | None) -> list[str | None]:
     """Each stop's place name, from its clips' GPS through Apple's geocoder
     (places.py); None where nothing was found. The venue itself ("Joe
@@ -209,7 +231,7 @@ def plain_lines(plan: sel.Plan, found: dict | None, memory=None, fmt: str | None
             continue
         if not mem.keep_place():
             arrived = None                # she takes the place line off every time
-        hour = time_of_day(picks[0].shot.when)
+        hour = stop_hour(picks)
         labels: dict[str, float] = {}
         for p in picks[:4]:
             for k, v in (getattr(p.shot, "labels", None) or {}).items():
@@ -248,6 +270,7 @@ def moments(clips: dict[str, dict], cut, fp: dict, judge=None, taste: str = "", 
             fmt: str = "short", talking: set[str] | None = None, boost: dict | None = None,
             lift: float = 1.0) -> sel.Plan:
     if not is_vlog(fmt, fp):
+        vlog.forget_motion()    # a short reads the index, as before (make.loosen)
         plan = remix.plan_shots(clips, fp, length=fp["duration"], cut=cut, judge=judge, taste=taste, bias=bias,
                                 boost=boost, lift=lift)
     else:
@@ -256,6 +279,13 @@ def moments(clips: dict[str, dict], cut, fp: dict, judge=None, taste: str = "", 
         # what each shot is (house.py). Holds can come out shorter than asked
         # (walks are cut short, some shots were filmed short), so a vlog that
         # lands well under its length asks for more moments once.
+        # Holds follow movement read at frame rate (vlog.read_motion, cycle 25):
+        # the clips are read here, once, rather than later for the taste pick.
+        try:
+            if inner.fine_enabled() and os.environ.get("VIBECUT_FINE_HOLD", "1") != "0":
+                inner.warm_all(clips)
+        except Exception as e:  # noqa: BLE001 -- the index's reading stands
+            print(f"inner.warm: {e!r}", file=sys.stderr)
         length = fp["duration"]
         for _ in range(2):
             if beats.enabled():
@@ -273,6 +303,31 @@ def moments(clips: dict[str, dict], cut, fp: dict, judge=None, taste: str = "", 
             if plan.duration >= vlog.LENGTH_OK * fp["duration"] or plan.duration <= 0:
                 break
             length = min(fp["duration"] * fp["duration"] / plan.duration, fp["duration"] * vlog.ASK_MORE_MAX)
+        if not plan.picks:
+            # every clip filmed shorter than a vlog shot can rest (vlog.MIN_PICK_S): a phone of
+            # Live Photos and quick grabs. Quick shots, not "add more footage" (cycle 28: 31
+            # clips of 0.8 s made nothing at all).
+            # The seats are counted for vlog-length holds (~2.5 s), so quick shots fill a
+            # third of the length asked: ask again for as many more as the length needs
+            # (cycle 29: 31 clips of 0.8 s gave 10 shots, 9 s of the 28 promised). The
+            # clips themselves still bound it: one moment a clip.
+            length = fp["duration"]
+            for _ in range(3):
+                if beats.enabled():
+                    plan = beats.plan(clips, cut, fp, talking, bias, length=length, boost=boost, lift=lift,
+                                      min_s=sel.MIN_SHOT_S)
+                    vlog.flow(plan, clips, talking)
+                else:
+                    plan = remix.plan_shots(clips, fp, length=length, cut=cut, judge=judge, taste=taste,
+                                            bias=bias, min_s=sel.MIN_SHOT_S, boost=boost, lift=lift)
+                    vlog.scenes(plan, talking)
+                    vlog.flow(plan, clips, talking)
+                vlog.breathe(plan, clips, fp, talking)
+                if plan.duration >= vlog.LENGTH_OK * fp["duration"] or plan.duration <= 0:
+                    break
+                length *= min(QUICK_ASK_MAX, fp["duration"] / plan.duration)
+            if plan.picks:
+                plan.notes.append("every clip was filmed short, so the shots are quick")
         plan.notes.append(vlog.describe(plan))
     # The hook is lifted out of its stop, not copied: a Remix played the hook
     # shot again in its place (sarah: never the same shot twice). A stop that
@@ -283,7 +338,15 @@ def moments(clips: dict[str, dict], cut, fp: dict, judge=None, taste: str = "", 
     if is_vlog(fmt, fp) and plan.duration < fp["duration"]:
         # no more moments to ask for: the ones it has hold longer, so the length promised is the length made
         vlog.fill(plan, clips, fp["duration"], talking)
+    if is_vlog(fmt, fp):
+        vlog.leave_tails(plan, clips, talking)
+        n = vlog.jump_cuts(plan, clips, talking) + vlog.jump_runs(plan, clips, talking)
+        if n:
+            plan.notes.append(f"{n} long steady clip{'s' if n > 1 else ''} told in two pieces, the slow middle left out")
     return plan
+
+
+QUICK_ASK_MAX = 4.0      # a shoot of only short clips may ask for up to this many times the seats a round (cycle 29)
 
 
 END_BEATS = 2            # the last shot holds at least this many beats, so the end lands [prior]
@@ -339,8 +402,77 @@ def fit_beat(plan: sel.Plan, clips: dict[str, dict], fp: dict, fmt: str, period:
     (the good vlogs cut on a sound a third of the time, house.py)."""
     if is_vlog(fmt, fp):
         vlog.phrase(plan, clips, period, fp, talking)
+    elif fp.get("refs_used") or os.environ.get("VIBECUT_LOOSE", "1") == "0":
+        remix.quantise(plan, clips, period)      # a copied reel keeps its every-cut-on-the-grid
     else:
-        remix.quantise(plan, clips, period)
+        loosen(plan, clips, period)
+
+
+# A short of her own (no reel copied): the hook ends on a whole beat (the
+# drop), each scene as a whole lasts whole beats so the scene changes hit
+# the beat, and the shots inside take lengths by what they show -- still
+# ones longer, busy ones shorter. Before 2026-12-07 every shot was a whole
+# number of half-beats: the file critic read 100% of lengths on the grid
+# against the pro shorts' 20% (the taste model's weight on it is -0.59),
+# "a metronome cut". [MIN_S prior]
+LOOSE_MIN_S = 0.5
+
+
+def loosen(plan: sel.Plan, clips: dict[str, dict], period: float) -> None:
+    for p in plan.hook:
+        beats = max(2, int(round(p.duration / period)))
+        p.start, p.end, p.short = sel.window(clips, p.shot, beats * period)
+    # the beat is counted from the drop at the hook's end (the song is placed so),
+    # not from 0: a hook filmed shorter than its beats moved every scene change
+    # off the grid by the difference (bench 2026-12-07: 44 ms)
+    t = 0.0
+    for sess in plan.sessions:
+        if not sess:
+            continue
+        wants = [max(LOOSE_MIN_S, p.duration * vlog.stillness(p.shot)) for p in sess]
+        # the scene ends on the beat nearest where it would end, measured from where it
+        # really starts, so millisecond roundings never add up across scenes
+        end = max(round((t + sum(wants)) / period), math.floor(t / period + 1e-6) + 1) * period
+        total = end - t
+        k = total / sum(wants)
+        for p, w in zip(sess, wants):
+            p.start, p.end, p.short = sel.window(clips, p.shot, max(LOOSE_MIN_S, w * k))
+        _settle(sess, clips, total, period, t)
+        t += sum(p.duration for p in sess)
+
+
+def _settle(sess: list[sel.Pick], clips: dict[str, dict], total: float, period: float, t0: float = 0.0) -> None:
+    """Make the scene `total` seconds long: the slack goes to the shots with
+    filmed seconds to spare (the longest-filmed first); if the footage
+    can't give it, the scene is the whole beats it can fill."""
+    slack = total - sum(p.duration for p in sess)
+    if slack > 1e-3:
+        for p in sorted(sess, key=lambda q: -(q.shot.end - q.shot.start - q.duration)):
+            room = (p.shot.end - p.shot.start) - p.duration
+            if room <= 1e-3:
+                continue
+            add = min(room, slack)
+            p.start, p.end, p.short = sel.window(clips, p.shot, p.duration + add)
+            slack = total - sum(q.duration for q in sess)
+            if slack <= 1e-3:
+                break
+        if slack > 1e-3:
+            have = t0 + sum(p.duration for p in sess)
+            total = max(math.floor(t0 / period + 1e-6) + 1, math.floor(have / period + 1e-6)) * period - t0
+            slack = total - sum(p.duration for p in sess)
+    # too long (or rounded down): shave the longest, never under the floor
+    while slack < -1e-3:
+        p = max(sess, key=lambda q: q.duration)
+        cut = min(-slack, p.duration - LOOSE_MIN_S)
+        if cut <= 1e-3:
+            break
+        p.end = round(p.end - cut, 3)
+        slack += cut
+    # the last shot takes the millisecond left by rounding, so the cut is on the beat
+    last = sess[-1]
+    fix = total - sum(p.duration for p in sess)
+    if abs(fix) < 0.01 and last.duration + fix >= LOOSE_MIN_S and (fix < 0 or last.end + fix <= last.shot.end):
+        last.end = round(last.end + fix, 4)
 
 
 def music(clips: dict[str, dict], plan: sel.Plan, fp: dict, pace: str, own: list[mu.Track] | None,
@@ -355,15 +487,53 @@ def music(clips: dict[str, dict], plan: sel.Plan, fp: dict, pace: str, own: list
     # the top few, best first (songs.py): the first goes under the video, the
     # rest are the Music panel's swaps; the look and the creator's past picks lean it
     from . import songs
-    ranked = remix.rank_from(pool, fp, plan.duration + 4.0, hook_s, songs.N, songs.lean_for(look))
+    lean, footage = song_lean(plan, clips, fmt, pool, look)
+    ranked = remix.rank_from(pool, fp, plan.duration + 4.0, hook_s, songs.N, lean)
+    if not ranked and source not in ("given", bed.PACK):
+        # nothing the search found fits (2026-12-06 audit: the Make came out
+        # silent here while bed.start already fell back): VibeCut's own songs
+        pool, source = bed.fallback(pace, progress), bed.PACK
+        lean, footage = song_lean(plan, clips, fmt, pool, look)
+        ranked = remix.rank_from(pool, fp, plan.duration + 4.0, hook_s, songs.N, lean)
+    for r in ranked:
+        r["footage"] = footage     # what the creator's own swaps teach is read against this (musicfit.learn_pick)
     mx = ranked[0] if ranked else None
     if mx:
         mx["others"] = ranked[1:]
         fit_beat(plan, clips, fp, fmt, mx["period"], talking)
         hold_ending(clips, plan, mx["period"], end_beats(fp, mx["period"]))
         hook_s = opening_s(plan, fp)
-        mx["in"] = round(max(0.0, mx["drop"] - hook_s), 3)
+        start = mx["drop"] - hook_s
+        if start < 0:
+            # the opening runs longer than the song's lead-in to its drop: a later
+            # bar line, so the grid stays where the cuts were fitted (clamped to 0,
+            # every cut sat off the beat by the remainder; 2026-12-06 benchmark)
+            bar = 4 * mx["period"]
+            start += math.ceil(-start / bar - 1e-9) * bar
+            mx["drop"] = round(start + hook_s, 3)
+        mx["in"] = round(max(0.0, start), 3)
     return mx, source
+
+
+def song_lean(plan: sel.Plan, clips: dict[str, dict], fmt: str, pool: list[mu.Track], look: str | None):
+    """The lean every candidate song gets: the look and the creator's past
+    picks (songs.lean_for), plus, for this footage, the pros' song chooser
+    once it is trusted and the creator's own swaps once there are a few
+    (taste.musicfit). -> (lean, the footage numbers it read)."""
+    from . import songs
+    base = songs.lean_for(look)
+    footage = None
+    fit = None
+    if os.environ.get("VIBECUT_MUSICFIT", "1") != "0":
+        try:
+            from taste import musicfit
+            footage = musicfit.footage_of(plan, clips, short=fmt == "short")
+            fit = musicfit.lean(footage, pool)
+        except Exception:  # noqa: BLE001 -- the chooser is an opinion, never a reason to fail a Make
+            fit = None
+    if fit is None:
+        return base, footage
+    return (lambda t: base(t) + fit(t)), footage
 
 
 def words(plan: sel.Plan, about: str, taste: str = "", ask=None, fp: dict | None = None,
@@ -433,7 +603,7 @@ def teaser(plan: sel.Plan, fmt: str, fp: dict, talking: set[str] | None = None) 
     glimpses. A short already opens on its hook and the drop; a copied reel
     opens the way the reel does."""
     plan.teaser = []
-    if not is_vlog(fmt, fp) or not plan.hook:
+    if not is_vlog(fmt, fp) or not plan.hook or os.environ.get("VIBECUT_TEASER", "1") == "0":
         return 0
     talking = talking or set()
     later = []
@@ -471,6 +641,18 @@ def opening_s(plan: sel.Plan, fp: dict | None = None) -> float:
     return sum(p.duration for p in plan.hook) or float((fp or {}).get("hook_s") or 0.0)
 
 
+FILL_BARS = 0.08   # a shot that would leave more of the frame than this as bars fills it [prior]
+
+
+def bars_share(w: float, h: float, W: float, H: float) -> float:
+    """How much of a W x H frame a w x h picture fitted whole leaves empty.
+    The rule used to be "filmed the other way up"; a 4:3 Live Photo in a 9:16
+    short is the same way up and still left a quarter of the frame black
+    (bench 2026-12-06, her London clips)."""
+    a, A = w / h, W / H
+    return 1.0 - min(a / A, A / a)
+
+
 def fill_ops(plan: sel.Plan, clips: dict[str, dict] | None, fmt: str) -> list[dict]:
     """Shots filmed the other way to the frame fill it, the crop kept on the
     people in them (aim.py), as `set_shot {fill, aim}` -- board state, so the
@@ -499,7 +681,7 @@ def fill_ops(plan: sel.Plan, clips: dict[str, dict] | None, fmt: str) -> list[di
                 w, h = d["w"], d["h"]
             except Exception:  # noqa: BLE001 -- a size we can't read is left as it is
                 continue
-        if (h > w) != tall:
+        if (h > w) != tall or bars_share(w, h, W, H) > FILL_BARS:
             todo.append((p, c, w, h))
     if not todo:
         return []
@@ -552,6 +734,8 @@ def ops(plan: sel.Plan, fp: dict, mx: dict | None, fmt: str, look: str | None, a
         lv = LEVELS.get(fmt, LEVELS["tall"])
         m = {"op": "set_music", "track": mx["track"].id, "in": mx["in"], "gain": lv["gain"], "original": lv["original"],
              "level": True, "fade_out": min(3.0, max(1.5, 4 * mx["period"])), "duck": [], "sfx": []}
+        if remix.grid_of(mx):
+            m["grid"] = remix.grid_of(mx)
         if fmt != "short" and talking:
             m["duck"] = bed.ducks(board, talking)
         if is_vlog(fmt, fp):
@@ -562,6 +746,8 @@ def ops(plan: sel.Plan, fp: dict, mx: dict | None, fmt: str, look: str | None, a
         out.append(m)
     if is_vlog(fmt, fp):
         out.extend(vlog.carries(plan))                       # the place's sound runs on under the next shot
+        if os.environ.get("VIBECUT_PLACE", "1") != "0":
+            out.extend(vlog.place_levels(board, clips or {}, talking))   # loud places turned down to the rest
     if look:
         out.append({"op": "set_look", "look": look})
     if not plain:
@@ -657,6 +843,7 @@ def punches(plan: sel.Plan, mx: dict | None, on_beat: bool = True) -> list[dict]
 # so they show in History and undo like anything else.
 RAMP_SPEED = 2.0
 FLASH_LOOKS = ("hype", "playful")
+
 FLASH_S = 0.2
 
 
@@ -697,11 +884,15 @@ def say(plan: sel.Plan, fp: dict, mx: dict | None, source: str, judged: bool, ai
         parts.append(f"Music: {mx['track'].title} ({mx['bpm']:.0f} BPM, from {source}); each chapter changes on "
                      "its phrases, under the place's own sound.")
     elif mx:
-        parts.append(f"Music: {mx['track'].title} ({mx['bpm']:.0f} BPM, from {source}); every cut sits on its beat, "
+        beat_says = ("every cut sits on its beat" if fp.get("refs_used") or os.environ.get("VIBECUT_LOOSE", "1") == "0"
+                     else "every scene changes on its beat and the shots inside follow what they show")
+        parts.append(f"Music: {mx['track'].title} ({mx['bpm']:.0f} BPM, from {source}); {beat_says}, "
                      "the hook speeds into the drop, the picture pushes in on it and on every bar.")
-    elif source.startswith("off"):
+    if mx and mx.get("looped"):
+        parts.append("The song is shorter than the video, so a stretch of it repeats, cut on its bar lines.")
+    if not mx and source.startswith("off"):
         parts.append("No music, as you had it last time; Music in the rail puts one under it.")
-    else:
+    elif not mx:
         parts.append("No track fit, so it plays with its own sound; Music in the rail finds one.")
     if judged:
         parts.append("Claude judged the moments from one frame each.")
@@ -747,7 +938,7 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
     Everything the thread needs is copied in now, so later edits can't move it.
     `register(job)` is called before the thread starts: a fast job (no music,
     few clips) can finish before the caller has even seen it. `check(ops,
-    beat period) -> dict`: the AI looks at the finished cut (selfcheck.py),
+    beat period, editor pass ops) -> dict`: the AI looks at the finished cut (selfcheck.py),
     only when this edit's AI cost was agreed; its fixes land as a turn of
     their own, so they undo on their own. `told`: what the creator said in
     this video's talk, as director.effects gives it -- the highlight's
@@ -845,6 +1036,16 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
             wrote = bool(lines) and lines != plain_now
             made = ops(plan, fp, mx, fmt, look, about, talking, lines=lines, chapters=chapters, clips=clips)
             picked = deck = None
+            if raw is not None or agent_on():
+                # the taste model reads the plan as a viewer sees the file: each clip's
+                # frame-rate motion and its own cuts, read once and kept (cycle 18)
+                try:
+                    from . import inner
+                    if inner.fine_enabled():
+                        job.line = "Watching the clips closely…"
+                        inner.warm_all(clips)
+                except Exception as e:  # noqa: BLE001 -- the index's reading stands
+                    print(f"inner.warm: {e!r}", file=sys.stderr)
             if raw is not None:
                 job.line = "Weighing a few cuts…"
                 base = (plan, mx, made)
@@ -859,16 +1060,39 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
                 job.line = ""
             chose = tastepick.sentence(picked) if raw is not None else ""
             sounds = with_sounds(made, clips, mx, fmt, fp) if want_sfx and not fp.get("plain") else []
+            # the editor pass (agent.py): the first cut watched back and edited with the
+            # editor's own tools, each change kept only when the taste model reads it better.
+            # An AI-planned cut too (its chapter titles are captions, which the pass never
+            # takes off); a copied reel's rhythm is the reel's, so that one is left alone
+            edited = None
+            if not fp.get("refs_used"):
+                try:
+                    from . import agent, board as bd, tastepick
+                    m_ = tastepick.model_for(fmt) if agent.enabled() else None
+                    if m_ is not None:
+                        job.stage = "editing"
+                        cat_ = bd.Catalog.from_clips(list(clips.values()))
+                        board_ = tastepick.board_of(made, cat_)
+                        if board_:
+                            avoid = {s.split(":")[0] for s in (cut[0] if cut else set())}
+                            edited = agent.run(board_, clips, cat_, fmt, m_, float(fp.get("duration") or 0.0),
+                                               mx["period"] if mx else None, mx["track"] if mx else None, avoid=avoid,
+                                               keep_order=(told or {}).get("order") == "time")
+                except Exception as e:  # noqa: BLE001 -- the first cut stands, as made
+                    print(f"agent: {e!r}; the first cut stands", file=sys.stderr)
+                    edited = None
             remake.update(lines=lines, chosen=[c for c in ((picked or {}).get("chosen") or []) if c.get("name") != "today"],
                           clips=clips)
             job.result = {"ops": made, "music": mx, "fp": fp, "plan": plan, "taste": taste, "written": wrote,
                           "remake": None if chapters else remake,
-                          "ai": ai, "taste_pick": picked, "deck": deck,
+                          "ai": ai, "taste_pick": picked, "deck": deck, "agent": edited,
                           "reply": say(plan, fp, mx, source, judged, ai, fmt) + (" Claude wrote the lines, in your voice." if wrote else "")
                           + (" " + chose if chose else "") + (" " + sfx.say(sounds) if sounds else "")}
             if check:
                 job.stage = "checking"
-                job.result["check"] = check(job.result["ops"], mx["period"] if mx else None)
+                after = (edited or {}).get("ops")      # the editor pass lands before the check
+                job.result["check"] = (check(job.result["ops"], mx["period"] if mx else None, after) if after
+                                       else check(job.result["ops"], mx["period"] if mx else None))
             job.stage = "done"
         except Exception as e:  # noqa: BLE001 -- the dialog shows it; nothing was changed
             job.stage, job.error = "error", str(e)[:300]

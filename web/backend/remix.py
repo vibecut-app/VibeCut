@@ -165,11 +165,17 @@ def plan_shots(clips: dict[str, dict], fp: dict, length: float | None = None, ho
     if judge is not False and os.environ.get("VIBECUT_REMIX_JUDGE", "1") != "0":
         plan = sel.judge(plan, shots, clips, ask=judge if callable(judge) else None, taste=taste)
     plan.notes = notes + plan.notes
+    time_plan(plan, clips, fp)
+    return plan
+
+
+def time_plan(plan: sel.Plan, clips: dict[str, dict], fp: dict, scale: float = 1.0) -> None:
+    """Every pick's window from the fingerprint's pace; `scale` holds the
+    body's moments that much longer (a short that ran out of moments)."""
     n_body = sum(len(s) for s in plan.sessions)
-    targets = [fp["median_s"] * _curve_at(fp["curve"], (k + 0.5) / max(n_body, 1)) * _spread(fp, k)
+    targets = [scale * fp["median_s"] * _curve_at(fp["curve"], (k + 0.5) / max(n_body, 1)) * _spread(fp, k)
                for k in range(n_body)]
     sel.time_windows(plan, clips, targets, fp["hook_s"])
-    return plan
 
 
 def _spread(fp: dict, k: int) -> float:
@@ -250,19 +256,7 @@ def continuity(path: str) -> float:
     if path in _CONT:
         return _CONT[path]
     m = load_audio(path)
-    a = m.audio
-    if a.size < AUDIO_SR:
-        return 0.0
-    hop = AUDIO_SR // 4                        # 250 ms: long enough that a drum hit and its
-    n = a.size // hop                          # decay read as one filled window, not a gap
-    rms = np.sqrt(np.mean(a[:n * hop].reshape(n, hop) ** 2, axis=1))
-    # the local ceiling: the loudest window within two seconds either side
-    k = 8
-    ceil = np.array([rms[max(0, i - k):i + k + 1].max() for i in range(n)])
-    playing = ceil >= 0.3 * rms.max()          # sections of the track that are on, gaps included
-    if playing.sum() < 8:
-        return 0.0
-    filled = float(np.mean(rms[playing] >= 0.35 * ceil[playing]))
+    filled = mu.filled(m.audio)
     _CONT[path] = filled
     return filled
 
@@ -283,12 +277,41 @@ def pick_from(pool: list[mu.Track], fp: dict, need_s: float, hook_s: float, lean
     return got[0] if got else None
 
 
+CLIP_W = 0.15         # most a clipped master loses [prior]
+CLIP_FULL = 3.0       # cut-off tops a minute (music.clipped_rate) at which it loses all of it [prior]
+CLIP_MAX = 30.0       # past this it is left out while anything else fits [prior]
+LOOP_MIN_S = 16.0     # a song this long with a steady beat can be carried on by looping [prior]
+LOOP_PENALTY = 0.15   # most a looped song loses against one that plays through [prior]
+
+
+def loopable(t: mu.Track) -> bool:
+    return bool(t.bpm) and (t.meta.get("tempo") or {}).get("phase") is not None and t.duration >= LOOP_MIN_S
+
+
+def grid_of(mx: dict | None) -> dict | None:
+    """The track's own beat grid for the board's set_music (audiomix.extend
+    loops a song shorter than the video on its bar lines)."""
+    if not mx:
+        return None
+    t = mx["track"]
+    ph = ((getattr(t, "meta", None) or {}).get("tempo") or {}).get("phase")
+    if not getattr(t, "bpm", None) or ph is None:
+        return None
+    return {"bpm": round(float(t.bpm), 3), "phase": round(float(ph), 4)}
+
+
 def rank_from(pool: list[mu.Track], fp: dict, need_s: float, hook_s: float, n: int = 5, lean=None) -> list[dict]:
     """Up to `n` tracks that fit, best first, each as pick_from returns it
     (2026-10-24, the user: several suggestions to swap between; before, the
     ranking past the first fit was thrown away). The same title twice (a
     mix and its radio edit) counts once."""
-    tracks = [t for t in pool if t.duration >= need_s + 8]
+    # Long enough to play straight through, else (2026-12-06) loopable: a
+    # steady beat and enough bars for audiomix.extend to repeat a stretch on
+    # its bar lines. Before, a track shorter than the video was never picked,
+    # so with only short songs to hand the video came out silent.
+    tracks = [t for t in pool if t.duration >= need_s + 8 or loopable(t)]
+    clean = [t for t in tracks if ((t.meta or {}).get("clipped") or 0) < CLIP_MAX]
+    tracks = clean or tracks          # a badly clipped master only when nothing else fits
     if not tracks:
         return []
     lo, hi = fp["bpm"]
@@ -313,6 +336,14 @@ def rank_from(pool: list[mu.Track], fp: dict, need_s: float, hook_s: float, n: i
             score = 0.4 * tempo + 0.25 * shape + 0.25 * vibe(t) + 0.1 * continuity(t.path)
         if lean is not None:
             score += float(lean(t))
+        clip = (t.meta or {}).get("clipped")
+        if clip:
+            # mastered into hard clipping (music.clipped_rate): it crackles in the
+            # export whatever the mix does, so it ranks below a clean master
+            score -= CLIP_W * float(min(1.0, clip / CLIP_FULL))
+        if t.duration < need_s + 8:
+            # a song played through beats the same song looped: the loop is the fallback
+            score -= LOOP_PENALTY * float(np.clip(1 - t.duration / (need_s + 8), 0, 1))
         scored.append((score, t))
     if not scored:
         return []
@@ -329,15 +360,19 @@ def rank_from(pool: list[mu.Track], fp: dict, need_s: float, hook_s: float, n: i
         bpm = float(t.bpm)
         if bpm < lo * 0.8 and 2 * bpm <= hi * 1.25:
             bpm *= 2          # cut on the half-time track's eighths
-        drop = find_drop(t.path, bpm, phase, need_s, hook_s)
+        looped = t.duration < need_s + 8
+        drop = find_drop(t.path, bpm, phase, min(need_s, max(4 * 60 / bpm, t.duration * 0.5)), hook_s)
         if drop is None:
             # flat track: start it on the first beat the hook can sit before
             drop = phase + np.ceil(hook_s / (60 / bpm)) * (60 / bpm)
         start = drop - hook_s
-        if start < 0 or start + need_s > t.duration:
-            continue
+        if start < 0 or (not looped and start + need_s > t.duration):
+            if not looped and loopable(t) and start >= 0:
+                looped = True       # its drop sits late: carry the rest on by looping
+            else:
+                continue
         titles.add(key)
-        out.append({"track": t, "in": round(float(start), 3), "drop": round(float(drop), 3), "bpm": bpm,
+        out.append({"track": t, "in": round(float(start), 3), "drop": round(float(drop), 3), "bpm": bpm, "looped": looped,
                     "period": 60.0 / bpm, "score": round(float(score), 3),
                     "credit": ov.credit(t.meta["licence"]) if t.meta.get("licence") else t.title})
     return out
@@ -367,9 +402,48 @@ def quantise(plan: sel.Plan, clips: dict[str, dict], period: float) -> None:
 # the board and its words
 # --------------------------------------------------------------------------
 
+READ_PAD = 0.25   # s a title stays up past its reading time, for the entrance [prior]
+
+
 def teaser_key(p: sel.Pick, i: int) -> str:
     """A teaser glimpse's board key: its shot appears again later in the edit."""
     return f"{p.shot.id}~t{i}"
+
+
+RUN_UNEVEN = (1.0, 1.0)   # a run's piece lengths, in turn (cycle 27)
+
+
+def pieces_of(p: sel.Pick) -> list[dict]:
+    """A pick's board entries: one, or two touching pieces of the same clip
+    with `skip` seconds of it left out between them (a jump cut, vlog.jump_cuts),
+    as long in all as the pick. Laid out here, from the pick as the beat fit
+    and the taste pick left it, so the two pieces can never be parted."""
+    d = p.end - p.start
+    lo, hi = getattr(p, "span", None) or (float(p.shot.start), float(p.shot.end))
+    n = int(getattr(p, "pieces", 0) or 0)
+    if n >= 2 and hi - lo >= d + 1e-3:
+        # a run: n equal pieces laid evenly from the clip's first second to its last,
+        # the way a pro tells a long walk or a view in a few quick looks
+        # uneven, long and short by turns, as a run of looks is cut by hand
+        w = [RUN_UNEVEN[i % len(RUN_UNEVEN)] for i in range(n)]
+        parts = [d * x / sum(w) for x in w]
+        gap = (hi - lo - d) / (n - 1)
+        out, t = [], lo
+        for i, part in enumerate(parts):
+            e = {"id": p.shot.id, "start": round(t, 3), "end": round(t + part, 3)}
+            if i:
+                e.update(key=f"{p.shot.id}~j{i}", jump=True)
+            out.append(e)
+            t += part + gap
+        return out
+    skip = float(getattr(p, "skip", 0.0) or 0.0)
+    if skip > 0 and hi - lo >= d + skip - 1e-3:
+        a = max(lo, min(p.start, hi - d - skip))
+        half = round(d / 2, 3)
+        return [{"id": p.shot.id, "start": round(a, 3), "end": round(a + half, 3)},
+                {"id": p.shot.id, "key": f"{p.shot.id}~j", "start": round(a + half + skip, 3),
+                 "end": round(a + d + skip, 3), "jump": True}]
+    return [{"id": p.shot.id, "start": p.start, "end": p.end}]
 
 
 def board_of(plan: sel.Plan, fp: dict, name: str) -> dict:
@@ -387,7 +461,7 @@ def board_of(plan: sel.Plan, fp: dict, name: str) -> dict:
         if not picks:
             continue
         beats.append({"id": f"r{i}", "title": title, "detail": sb.fmt_span([p.shot for p in picks]),
-                      "shots": [{"id": p.shot.id, "start": p.start, "end": p.end} for p in picks]})
+                      "shots": [e for p in picks for e in pieces_of(p)]})
     return {"option": "remix", "name": name,
             "structure": f"Remix in the style of your references — {describe(fp)}", "beats": beats}
 
@@ -409,9 +483,19 @@ def captions(plan: sel.Plan, title: str | None, sub: str | None, hold_s: float |
     hook_end = tease + sum(p.duration for p in plan.hook)
     first = next((p.shot.when for p in plan.picks if p.shot.when), None)
     if plan.hook and with_title:
-        out.append({"kind": "title", "text": title or TAG_TEXT,
-                    "sub": sub or (first.strftime("%A, %B %-d") if first else ""),
-                    "start": round(tease, 3), "end": hook_end, "anim": "pop"})
+        # the date only when the whole edit is one day: a trip read "Thursday,
+        # November 26" over footage from three weeks (bench 2026-12-06)
+        days = {p.shot.when.date() for p in plan.picks if p.shot.when}
+        text = title or TAG_TEXT
+        sub_ = sub or (first.strftime("%A, %B %-d") if first and len(days) == 1 else "")
+        # held long enough to read (overlays.read_time), past the hook if it must:
+        # a short's 1.1 s hook flashed a 34-letter title (the file check's
+        # "too quick to read", bench 2026-12-06)
+        from . import overlays as ov
+        # plus READ_PAD: its entrance's first frames are still empty (the check read 97% of 1.3 s)
+        end = min(plan.duration, max(hook_end, tease + READ_PAD + ov.read_time(" ".join(x for x in (text, sub_) if x))))
+        out.append({"kind": "title", "text": text, "sub": sub_,
+                    "start": round(tease, 3), "end": round(end, 3), "anim": "pop"})
         t = hook_end
     total = plan.duration
     if total > hook_end + 1:
@@ -754,7 +838,8 @@ def session_ops(result: dict) -> list[dict]:
     mx, mix = result.get("music"), result.get("mix")
     if mx and mix:
         ops.append({"op": "set_music", "track": mx["track"].id,
-                    **{k: mix[k] for k in ("in", "gain", "original", "level", "fade_out", "duck", "sfx") if k in mix}})
+                    **{k: mix[k] for k in ("in", "gain", "original", "level", "fade_out", "duck", "sfx") if k in mix},
+                    **({"grid": grid_of(mx)} if grid_of(mx) else {})})
     look = (result.get("style") or {}).get("look")
     if look:
         ops.append({"op": "apply_style", "traits": ["look"], "name": "remix", "ref": result["style"].get("ref"),

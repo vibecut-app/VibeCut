@@ -7,6 +7,7 @@ import { KIND_META } from '../overlayDraw'
 import { PIECES } from '../graphicDraw'
 import { SHOT_MIME } from './Shelf'
 import { Icon, type IconName } from './icons'
+import type { ShowTool } from '../makeShow'
 import { LABEL_GAP_PX, rulerFps, rulerLabel, rulerMarks, rulerScale, TICK_GAP_PX } from '../ruler'
 import { anchoredScroll, clampZoom, fromSlider, maxZoom, toSlider, wheelFactor } from '../zoom'
 
@@ -55,7 +56,7 @@ function growOf(it: SeqItem, ed: { edge: 'in' | 'out'; to: number }): number {
 export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, onReorder,
   onInsertShot, onFillGap, onClear, onHelp, overlays = [], graphics = [], selectedOverlay = null, onSelectOverlay, onOverlayEdit, onExport, onTrimEdge,
   selectedAudio = null, onSelectAudio, onAudioMove, joins = [], selectedJoin = null, onSelectJoin,
-  music = null, onSelectMusic, onSplit, onDelete, onTap, onRecord, recording = null, height = 290, fit = null, onMarks }: {
+  music = null, onSelectMusic, onSplit, onDelete, onTap, onRecord, recording = null, height = 290, fit = null, onMarks, acting = null }: {
   tl: TimelineData
   marks: Marks
   /** a stretch dragged along the ruler with Shift held (or let go): what AI Edit and the tabs on the right then change */
@@ -106,6 +107,8 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
   /** Watch it edit (makeShow.ts): fitted to the longest the edit gets while it's being put together, so
    *  clips landing and trims shrinking are seen at one scale; back to the edit itself when it's gone */
   fit?: { total: number; count: number } | null
+  /** Watch it edit: the tool in hand and the shot it works on (`aim`: about to, `done`: just did), drawn on that shot */
+  acting?: { tool: ShowTool | null; key?: string | null; phase?: 'aim' | 'done'; move?: string } | null
 }) {
   const ph = useStore(phStore)
   const tr = useStore(transportStore)
@@ -507,8 +510,8 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
           {tr.playing && rate !== 1 && <span className="w-8 text-[11px] tabular-nums text-accent">{rate > 0 ? `${rate}×` : `−${-rate}×`}</span>}
         </div>
         <span className="h-6 w-px bg-line" aria-hidden />
-        {onSplit && <Tool icon="split" label="Split" title="Split the shot at the playhead (B)" onClick={onSplit} disabled={!items.length} />}
-        {onDelete && <Tool icon="trash" label="Delete" title="Delete the selected shot, or the marked part (Delete)" onClick={onDelete} disabled={!items.length} />}
+        {onSplit && <Tool icon="split" label="Split" title="Split the shot at the playhead (B)" onClick={onSplit} disabled={!items.length} lit={acting?.tool === 'split'} />}
+        {onDelete && <Tool icon="trash" label="Delete" title="Delete the selected shot, or the marked part (Delete)" onClick={onDelete} disabled={!items.length} lit={acting?.tool === 'delete'} />}
         {onRecord && (recording ? (
           <button type="button" onClick={onRecord} title="Stop recording (Space). Your voice lands on its own strip where you started."
                   className="flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-rose-600 px-2.5 text-[15px] text-white hover:bg-rose-700">
@@ -797,6 +800,7 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
               return (
                 <div
                   key={it.key}
+                  data-key={it.key}
                   draggable={!edge}
                   onDragStart={(e) => { if (edging.current) { e.preventDefault(); return } e.dataTransfer.setData(TL_MIME, it.key); e.dataTransfer.effectAllowed = 'move' }}
                   onPointerDown={(e) => {
@@ -825,6 +829,7 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
                   )}
                   {handle('in')}
                   {handle('out')}
+                  {acting?.key === it.key && <ActingMark tool={acting.tool} phase={acting.phase} move={acting.move} />}
                   {ed && <div className="pointer-events-none absolute left-1/2 top-1 -translate-x-1/2 rounded bg-black/80 px-1.5 text-[12px] tabular-nums text-zinc-100">{((it.src_end - it.src_start + grow) / sp).toFixed(1)}s</div>}
                   <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-1.5 pb-1 pt-3 tabular-nums text-zinc-200" style={{ fontSize: chipText - 2 }}>
                     {it.kind === 'gap' ? 'gap ' : it.n != null ? `${it.n} · ` : ''}{(it.seq_end - it.seq_start).toFixed(1)}s{it.freeze ? ' · held frame' : ''}{it.reverse ? ' · backwards' : ''}{it.stabilize ? ' · steady' : ''}{sp !== 1 ? ` · ${sp}×` : ''}{it.mute ? ' · muted' : it.gain != null ? ` · ${Math.round(it.gain * 100)}%` : ''}{silent.has(it.key) ? ' · sound below' : ''}
@@ -927,6 +932,51 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
   )
 }
 
+// What the editor pass is doing to this shot, drawn on it while Watch it edit
+// plays (makeShow.ts): picked up (`aim`) the trim's edge glows, the blade sits
+// where it cuts, a shot to delete goes red; used (`done`) the shot flashes.
+function ActingMark({ tool, phase, move }: { tool: ShowTool | null; phase?: 'aim' | 'done'; move?: string }) {
+  if (phase === 'done') {
+    return <div className="pointer-events-none absolute inset-0 z-20 rounded-md ring-2 ring-emerald-300 motion-safe:animate-pulse" />
+  }
+  const tag = (text: string, cls = 'bg-accent text-zinc-900') => (
+    <div className={`pointer-events-none absolute left-1/2 top-1 z-20 -translate-x-1/2 whitespace-nowrap rounded px-1.5 text-[11px] font-medium ${cls}`}>{text}</div>
+  )
+  switch (tool) {
+    case 'trim': {
+      const right = move !== 'trim_in'
+      return (
+        <>
+          <div className={`pointer-events-none absolute inset-y-0 z-20 w-1.5 bg-accent motion-safe:animate-pulse ${right ? 'right-0 rounded-r-md' : 'left-0 rounded-l-md'}`} />
+          {tag(move === 'extend' ? 'Let it run longer ▸' : right ? 'Trim the end ◂' : '▸ Trim the start')}
+        </>
+      )
+    }
+    case 'split':
+      return (
+        <>
+          <div className="pointer-events-none absolute inset-y-0 left-1/3 z-20 w-0.5 bg-accent" />
+          <div className="pointer-events-none absolute inset-y-0 left-2/3 z-20 w-0.5 bg-accent" />
+          <div className="pointer-events-none absolute inset-y-0 left-1/3 right-1/3 z-10 bg-rose-500/30" />
+          {tag('✂ Cut out the middle')}
+        </>
+      )
+    case 'delete':
+      return (
+        <>
+          <div className="pointer-events-none absolute inset-0 z-10 bg-rose-600/45" />
+          {tag('✕ Delete', 'bg-rose-500 text-white')}
+        </>
+      )
+    case 'move':
+      return <>{tag('Move →')}<div className="pointer-events-none absolute inset-0 z-10 rounded-md ring-2 ring-accent" /></>
+    case 'replace':
+      return <>{tag('⇄ Replace')}<div className="pointer-events-none absolute inset-0 z-10 rounded-md ring-2 ring-accent" /></>
+    default:
+      return null
+  }
+}
+
 function LaneLabel({ icon, style, children }: { icon: IconName; style: React.CSSProperties; children: React.ReactNode }) {
   return (
     <div className="absolute inset-x-0 flex items-center gap-2 px-3 text-[15px] text-zinc-200" style={style}>
@@ -935,10 +985,11 @@ function LaneLabel({ icon, style, children }: { icon: IconName; style: React.CSS
   )
 }
 
-function Tool({ icon, label, title, onClick, disabled }: { icon: IconName; label: string; title: string; onClick: () => void; disabled?: boolean }) {
+function Tool({ icon, label, title, onClick, disabled, lit }: { icon: IconName; label: string; title: string; onClick: () => void; disabled?: boolean; lit?: boolean }) {
   return (
     <button type="button" onClick={onClick} title={title} disabled={disabled}
-            className="flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-[15px] text-zinc-100 hover:bg-raised disabled:opacity-35">
+            className={`flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-[15px] transition-colors hover:bg-raised disabled:opacity-35 ${lit
+              ? 'bg-accent text-zinc-900 ring-2 ring-accent/40 motion-safe:animate-pulse' : 'text-zinc-100'}`}>
       <Icon name={icon} size={18} />{label}
     </button>
   )

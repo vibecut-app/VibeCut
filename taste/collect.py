@@ -41,6 +41,30 @@ three options:
   480p without sound, read into taste/tutorials/<id>.json (taste.tutorial:
   what they kept of each clip, numbers only) and deleted; then where
   editors cut inside a clip is tested on unseen creators. Free.
+- `--only music`: every measured vlog's sound (no picture) is fetched
+  again, the music under it read into taste/music/<id>.json
+  (taste.musicfit: tempo, brightness, how filled, numbers only) and
+  deleted; then the song chooser is tested on unseen creators against
+  Make's tempo rule. Free.
+
+- `--search`: look for new vlogs on YouTube by itself (2026-12-03, sarah:
+  a model "that actively searches the internet"): SEARCHES_A_RUN of the
+  QUERIES (a few different ones each day), read without downloading. A
+  channel with BIG_CHANNEL followers or more becomes a candidate creator
+  (discover then lists their best vlogs and their weakest); a vlog from an
+  account under SMALL_CHANNEL followers is listed as "small", the
+  amateur side the pros are learnt against. At most NEW_A_RUN rows a run.
+  TikTok can't be searched this way; its accounts can be listed by hand.
+- Each creator discovered also gives their weakest recent vlog (fewest
+  likes per view among the better-watched), verdict "ordinary": the
+  taste network learns good from ordinary on real edits, not only from
+  copies the computer broke (sarah, 2026-12-03; until then only the best
+  were learnt from, her call of 2026-10-20). `--only ordinary` adds one
+  for creators discovered before this.
+- `--eye`: while a video is on disk for describing, the pretrained eye
+  (taste.eye, SigLIP 2) reads every shot's picture into numbers
+  (taste/eyes/<id>.npz). Needs PyTorch + transformers. `--only eye` fetches
+  every described vlog without them once more for that. Free.
 
 Nothing of anyone's video is kept, and nothing here calls a paid model
 unless --ai is given with a cap.
@@ -84,6 +108,18 @@ BRANCH = "origin/claude/vlog-taste-model-i4z3mi"
 TUTORIAL_FORMAT = "bv*[height<=480]/b[height<=480]/b"   # the picture is all a recording is read for
 TUTORIAL_S = 3600      # a recording is read for its first hour (taste.tutorial.MAX_S)
 TUTORIAL_DOWNLOAD_S = 1800
+SEARCHES_A_RUN = 4     # search queries a run, a different few each day
+SEARCH_N = 25          # results read per query
+NEW_A_RUN = 20         # rows a search may add in one run (a nightly run has to finish)
+BIG_CHANNEL = 100_000  # followers that make a channel a pro worth learning from [prior]
+SMALL_CHANNEL = 5_000  # ...and under which a vlog is an amateur's [prior]
+ORDINARY_MIN_VIEWS = 0.3   # the weakest vlog is picked among those with at least this share of the
+                           # creator's median views, so a video just posted isn't "weak" [prior]
+QUERIES = ("day in my life vlog", "a day in my life", "week in my life vlog", "weekend vlog",
+           "college day in my life", "study vlog", "travel vlog", "nyc vlog", "london vlog",
+           "seoul vlog", "tokyo vlog", "summer vlog", "fall vlog", "productive day in my life",
+           "work day in my life", "solo trip vlog", "slow living vlog", "cozy vlog",
+           "day in my life shorts", "mini vlog")
 TRANSCRIBE_S = 900     # give up on hearing one video's words after this long (it's only a hint)
 AI_FAILS = 2           # this many paid calls failing in a row (a rejected key, no budget) stop the AI
 
@@ -296,10 +332,198 @@ def _discover_one(c: dict, head: list[str], creators: list[dict], log) -> None:
                    notes=f"top {PER_CREATOR} by views of {len(vids)} recent vlogs; channel {d.get('channel_follower_count') or '?'}")
         _counts(row, d)
         rows.append(row)
+    # and the weakest, as the same creator's ordinary day (an "ordinary" pair: their best over it)
+    weak = weakest(vids, picks)
+    if weak is not None and weak.get("webpage_url") not in have:
+        _list(weak, group, hd, rows, "ordinary", f"weakest by likes/view of {len(vids)} recent vlogs; "
+                                                  f"channel {weak.get('channel_follower_count') or '?'}")
     _save(GROUPS[group], hd, rows)
     c["status"] = "discovered"
     log(f"{name}: " + "; ".join(repr((d.get('title') or '')[:40]) for d in picks))
     _save(CREATORS, head, creators)
+
+
+def weakest(vids: list[dict], picks: list[dict]) -> dict | None:
+    """A creator's weakest recent vlog: fewest likes per view among the ones
+    watched at least ORDINARY_MIN_VIEWS of their median (a video posted
+    yesterday has no audience yet), never one of the picks."""
+    if len(vids) < 3:
+        return None
+    views = sorted(d.get("view_count") or 0 for d in vids)
+    floor = views[len(views) // 2] * ORDINARY_MIN_VIEWS
+    chosen = {d.get("webpage_url") for d in picks}
+    pool = [d for d in vids if d.get("webpage_url") not in chosen and (d.get("view_count") or 0) >= floor
+            and _ratio(d) is not None]
+    return min(pool, key=_ratio) if pool else None
+
+
+def _list(d: dict, group: str, hd: list[str], rows: list[dict], verdict: str, notes: str) -> dict:
+    row = {k: "" for k in hd}
+    row.update(id=_next_id(group, rows), group=group, platform=(d.get("extractor_key") or "").lower(),
+               url_or_file=d.get("webpage_url") or d.get("url") or "", source="web", verdict=verdict,
+               status="listed", notes=notes)
+    _counts(row, d)
+    rows.append(row)
+    return row
+
+
+def _group_of(d: dict) -> str | None:
+    s = d.get("duration") or 0
+    return "long" if LONG_RANGE[0] <= s <= LONG_RANGE[1] else "short" if 0 < s <= SHORT_MAX else None
+
+
+def queries_for(day: int, n: int = SEARCHES_A_RUN) -> list[str]:
+    """A different few queries each day, every one in turn."""
+    k = (day * n) % len(QUERIES)
+    return [QUERIES[(k + i) % len(QUERIES)] for i in range(min(n, len(QUERIES)))]
+
+
+def classify(d: dict) -> str | None:
+    """What a search result is to the set: "pro" (a channel to learn
+    from), "small" (an amateur's vlog), or None (neither, or not a vlog)."""
+    if not is_vlog(d) or _group_of(d) is None:
+        return None
+    f = d.get("channel_follower_count")
+    if not isinstance(f, (int, float)):
+        return None
+    return "pro" if f >= BIG_CHANNEL else "small" if f < SMALL_CHANNEL else None
+
+
+def search(log, day: int | None = None, limit: int = NEW_A_RUN) -> int:
+    """New vlogs from YouTube's search, read without downloading. -> rows
+    and creators added."""
+    day = int(time.time() // 86400) if day is None else day
+    head, creators = _rows(CREATORS)
+    known = {_key(c["creator"]) for c in creators}
+    have = {r["url_or_file"] for p in GROUPS.values() for r in _rows(p)[1]}
+    off = _struck()
+    added = 0
+    for q in queries_for(day):
+        if added >= limit:
+            break
+        try:
+            flat = _json(["--flat-playlist", f"ytsearch{SEARCH_N}:{q}"], timeout=300)
+        except Exception as e:     # a search that timed out: the next run tries others
+            log(f"search {q!r}: skipped ({_why(e)})")
+            continue
+        for e in flat:
+            if added >= limit:
+                break
+            u = e.get("url") or e.get("webpage_url")
+            if not u or u in have:
+                continue
+            name = e.get("channel") or e.get("uploader") or ""
+            if _key(name) in known or any(_same(x, name) for x in off):
+                continue
+            try:
+                d = info(u)
+            except Exception:
+                continue
+            kind = classify(d or {})
+            if kind is None:
+                continue
+            group = _group_of(d)
+            name = d.get("channel") or d.get("uploader") or name
+            if kind == "pro":
+                creators.append({k: "" for k in head} | {
+                    "group": group, "creator": name, "platform": "YouTube",
+                    "size_as_reported": f"{d.get('channel_follower_count')} followers ({time.strftime('%Y-%m-%d')})",
+                    "why_listed": f"found by searching {q!r}", "where_found": "youtube search",
+                    "status": "candidate"})
+                known.add(_key(name))
+                log(f"search {q!r}: {name} ({d.get('channel_follower_count')} followers) to learn from")
+            else:
+                hd, rows = _rows(GROUPS[group])
+                _list(d, group, hd, rows, "small",
+                      f"found by searching {q!r}; channel {d.get('channel_follower_count')}")
+                _save(GROUPS[group], hd, rows)
+                have.add(d.get("webpage_url") or u)
+                log(f"search {q!r}: a small account's vlog, {(d.get('title') or '')[:50]!r}")
+            added += 1
+    _save(CREATORS, head, creators)
+    return added
+
+
+def ordinary_backfill(log, limit: int = 10) -> None:
+    """For creators discovered before weaker vlogs were listed: their
+    weakest recent vlog, `limit` creators a run."""
+    head, creators = _rows(CREATORS)
+    rows_all = [r for p in GROUPS.values() for r in _rows(p)[1]]
+    done = 0
+    for c in creators:
+        if done >= limit or c.get("status") != "discovered":
+            continue
+        mine = [r for r in rows_all if r.get("group") == c["group"] and _same(c["creator"], r.get("creator", ""))]
+        if any(r.get("verdict") == "ordinary" for r in mine):
+            continue
+        where = _channel(c["creator"], c.get("platform", ""), c["group"])
+        if not where:
+            continue
+        try:
+            flat = _json(["--flat-playlist", "--playlist-items", f"1:{RECENT * 4}", where], timeout=300)
+        except Exception as e:
+            log(f"{c['creator']}: weakest vlog skipped this run ({_why(e)})")
+            continue
+        vids = []
+        for e in flat:
+            u = e.get("url") or e.get("webpage_url")
+            d = info(u) if u else None
+            if d and _fits(c["group"], d) and is_vlog(d) and _ratio(d) is not None:
+                vids.append(d)
+            if len(vids) >= RECENT:
+                break
+        picks = [d for d in vids if d.get("webpage_url") in {r["url_or_file"] for r in mine}]
+        weak = weakest(vids, picks)
+        if weak is None or weak.get("webpage_url") in {r["url_or_file"] for r in rows_all}:
+            continue
+        hd, rows = _rows(GROUPS[c["group"]])
+        row = _list(weak, c["group"], hd, rows, "ordinary", f"weakest by likes/view of {len(vids)} recent vlogs")
+        _save(GROUPS[c["group"]], hd, rows)
+        rows_all.append(row)
+        log(f"{c['creator']}: weakest vlog {row['id']} {(weak.get('title') or '')[:40]!r}")
+        done += 1
+
+
+# --- the eye ------------------------------------------------------------------
+
+EYE = None      # taste.eye.Eye when --eye is on (main)
+
+
+def _read_eye(row: dict, path: str, desc: dict, log) -> None:
+    """The pretrained eye over a video still on disk; nothing when it's off."""
+    if EYE is None:
+        return
+    from . import eye
+    try:
+        vec = eye.read_video(path, desc, EYE, LONG_S if row["group"] == "long" else None)
+        eye.save(row["id"], vec)
+        log(f"{row['id']}: the eye read {len(vec)} shots")
+    except Exception as e:     # the description stands; --only eye tries again
+        log(f"{row['id']}: the eye didn't read it ({type(e).__name__}: {str(e)[:100]})")
+
+
+def eyes_all(log, limit: int | None = None) -> None:
+    """Every described vlog the eye hasn't read: fetched once more, read,
+    deleted. `limit`: at most this many a run."""
+    from . import describe, eye
+    off = _struck()
+    done = 0
+    for group, p in GROUPS.items():
+        for row in _rows(p)[1]:
+            if limit is not None and done >= limit:
+                return
+            out = DESCRIPTIONS / f"{row['id']}.json"
+            if row.get("status") != "measured" or _off(row, off) or not out.exists() or eye.have(row["id"]):
+                continue
+            tmp = Path(tempfile.mkdtemp(prefix="taste-eye-"))
+            try:
+                path = _download(row, tmp)
+                _read_eye(row, path, describe.load(out), log)
+                done += 1
+            except Exception as e:
+                log(f"{row['id']}: not read by the eye ({_why(e)})")
+            finally:
+                shutil.rmtree(tmp, ignore_errors=True)
 
 
 def discover(log) -> None:
@@ -419,7 +643,8 @@ def measure_all(log, describe: bool = False, ai: "AIRun | None" = None) -> None:
         for row in rows:
             if _off(row, off):
                 continue
-            if row.get("status") == "listed" and row.get("verdict") in ("good", "ordinary") and row.get("url_or_file"):
+            if row.get("status") == "listed" and row.get("verdict") in ("good", "ordinary", "small") \
+                    and row.get("url_or_file"):
                 measure_one(row, log, describe=describe, ai=ai)
                 _save(path, head, rows)    # after each, so a stop loses one video at most
 
@@ -649,6 +874,7 @@ def describe_one(row: dict, path: str, log, ai: AIRun | None = None, lang: str |
         DESCRIPTIONS.mkdir(parents=True, exist_ok=True)
         describe.save(desc, DESCRIPTIONS / f"{row['id']}.json")
         log(f"{row['id']}: described, {len(desc['shots'])} shots ({', '.join(desc['have']) or 'nothing read'})")
+        _read_eye(row, path, desc, log)
         return True
     except Exception as e:   # the measurement stands; the next --describe run tries again
         log(f"{row['id']}: not described ({type(e).__name__}: {str(e)[:120]})")
@@ -781,11 +1007,86 @@ def cuts_all(log) -> None:
     cuts.train(log=log)
 
 
+# --- music --------------------------------------------------------------------
+
+def _music_needs(row: dict) -> bool:
+    from . import musicfit
+    out = musicfit.OUT / f"{row['id']}.json"
+    try:
+        return json.loads(out.read_text()).get("v") != musicfit.VERSION
+    except (OSError, ValueError):
+        return True
+
+
+def _fetch_audio(row: dict, tmp: Path) -> str:
+    """The row's sound only (a vlog's music needs no picture): a link
+    fetched into `tmp` (deleted by the caller), or the creator's own file."""
+    url = row["url_or_file"]
+    if not url.startswith("http"):
+        return url
+    cmd = [ytdlp(), "-q", "--no-warnings", "--no-playlist", "--socket-timeout", "30", "--retries", "3",
+           "-f", "bestaudio/best", "-o", str(tmp / "a.%(ext)s")]
+    if row["group"] == "long":
+        cmd += ["--download-sections", f"*0-{int(LONG_S)}"]
+    r = _run(cmd + [url], DOWNLOAD_S)
+    if r.returncode:
+        raise subprocess.CalledProcessError(r.returncode, cmd + [url])
+    return str(next(p for p in tmp.iterdir() if p.name.startswith("a.")))
+
+
+def _fetch_and_hear(row: dict, log) -> bool:
+    """One measured row's sound fetched again, its music read into numbers
+    (taste.musicfit), the sound deleted. -> False when the fetch failed."""
+    from . import musicfit
+    tmp = Path(tempfile.mkdtemp(prefix="taste-"))
+    try:
+        try:
+            path = _fetch_audio(row, tmp)
+        except Exception as e:   # a link gone private, a dropped connection: tried again
+            log(f"{row['id']}: music not read ({_why(e)})")
+            return False
+        try:
+            rec = musicfit.read_video(path, id=row["id"], group=row["group"],
+                                      creator=row.get("creator") or row["id"],
+                                      limit_s=LONG_S if row["group"] == "long" else None, log=log)
+            musicfit.save(rec, musicfit.OUT / f"{row['id']}.json")
+        except Exception as e:   # one unreadable file must not stop the batch
+            log(f"{row['id']}: music not read ({type(e).__name__}: {str(e)[:120]})")
+        return True
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def music_all(log) -> None:
+    """`--only music`: every measured vlog's sound fetched again and its
+    music read into taste/music/<id>.json, then the song chooser is tested
+    and fitted (taste.musicfit). Resumable. Free: nothing is sent anywhere."""
+    from . import musicfit
+    off = _struck()
+    todo = []
+    for group, path in GROUPS.items():
+        _, rows = _rows(path)
+        todo += [r for r in rows if r.get("status") == "measured" and r.get("url_or_file", "").startswith("http")
+                 and not _off(r, off)]
+    left = [r for r in todo if _music_needs(r)]
+    log(f"music: {len(todo) - len(left)} of {len(todo)} vlogs read already, {len(left)} to go")
+    again = [r for r in left if not _fetch_and_hear(r, log)]
+    for row in again:
+        if _music_needs(row):
+            log(f"{row['id']}: trying the download once more")
+            _fetch_and_hear(row, log)
+    musicfit.train(log=log)
+
+
 # --- tutorials ----------------------------------------------------------------
 
 def _fetch_video(url: str, tmp: Path, name: str, limit_s: float) -> str:
+    """The whole video, by yt-dlp's own downloader in parallel pieces: a
+    cut to the first `limit_s` (--download-sections) hands the download to
+    ffmpeg, which Bilibili refuses (exit 8) and YouTube serves slowly
+    enough to stall. The reader still reads only the first `limit_s`."""
     cmd = [ytdlp(), "-q", "--no-warnings", "--no-playlist", "--socket-timeout", "30", "--retries", "3",
-           "-f", TUTORIAL_FORMAT, "--download-sections", f"*0-{int(limit_s)}", "-o", str(tmp / f"{name}.%(ext)s")]
+           "-N", "4", "-f", TUTORIAL_FORMAT, "-o", str(tmp / f"{name}.%(ext)s")]
     r = _run(cmd + [url], TUTORIAL_DOWNLOAD_S)
     if r.returncode:
         raise subprocess.CalledProcessError(r.returncode, cmd + [url])
@@ -860,16 +1161,23 @@ def _fetch_and_read_tutorial(row: dict, log) -> bool:
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-def tutorials_all(log) -> None:
+def tutorials_all(log, ids: list[str] | None = None) -> None:
     """`--only tutorials`: every listed recording read into
     taste/tutorials/<id>.json, then the window scorer tested and fitted
     (taste.tutorial). Resumable: the record is the mark that a recording is
-    done. Free: nothing is sent anywhere."""
+    done. `ids`: only these, read again even if done. Free: nothing is sent
+    anywhere."""
     from . import tutorial
     _, rows = _rows(tutorial.LIST)
     todo = [r for r in rows if r.get("url", "").startswith("http")]
-    left = [r for r in todo if tutorial.needs(r)]
-    log(f"tutorials: {len(todo) - len(left)} of {len(todo)} read already, {len(left)} to go")
+    if ids:
+        want = {i.strip().upper() for i in ids if i.strip()}
+        todo = [r for r in todo if r["id"].upper() in want]
+        left = todo
+        log(f"tutorials: reading {len(todo)} again ({', '.join(r['id'] for r in todo) or 'none of those listed'})")
+    else:
+        left = [r for r in todo if tutorial.needs(r)]
+        log(f"tutorials: {len(todo) - len(left)} of {len(todo)} read already, {len(left)} to go")
     again = [r for r in left if not _fetch_and_read_tutorial(r, log)]
     for row in again:
         log(f"{row['id']}: trying the download once more")
@@ -886,9 +1194,10 @@ def _quit(signum, frame) -> None:
 
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(prog="python -m taste.collect")
-    ap.add_argument("--only", choices=["discover", "measure", "cuts", "tutorials"],
+    ap.add_argument("--only", choices=["discover", "measure", "cuts", "tutorials", "music", "eye", "ordinary", "search"],
                     help="cuts: read where each measured vlog's cuts fall, then test the cut scorer (free); "
-                         "tutorials: read what editors kept of each clip in screen recordings (free)")
+                         "tutorials: read what editors kept of each clip in screen recordings (free); "
+                         "music: read the song under each measured vlog, then test the song chooser (free)")
     ap.add_argument("--describe", action="store_true",
                     help="also write each measured video down shot by shot (descriptions/<id>.json)")
     ap.add_argument("--ai", action="store_true",
@@ -896,6 +1205,10 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--cap", type=float,
                     help="the most the AI editor may have spent on the set, in dollars, earlier runs included")
     ap.add_argument("--train", action="store_true", help="retrain the taste model at the end")
+    ap.add_argument("--ids", help="with --only tutorials: only these recordings (T001,T006,...), read again")
+    ap.add_argument("--search", action="store_true", help="look for new vlogs on YouTube first (free)")
+    ap.add_argument("--eye", action="store_true",
+                    help="the pretrained eye reads every described shot's picture (needs torch + transformers)")
     a = ap.parse_args(argv)
     if argv is None:           # the command line, not a test calling in
         for sig in (signal.SIGHUP, signal.SIGTERM):
@@ -913,16 +1226,41 @@ def main(argv: list[str] | None = None) -> None:
         ai = AIRun(a.cap, log=log, spent=before)
         log(f"AI editor on {oai.model()}, up to ${a.cap:.2f} in all"
             + (f"; ${before:.3f} of it spent by earlier runs" if before else ""))
+    if a.eye or a.only == "eye":
+        from . import eye
+        why = eye.missing()
+        if why:
+            ap.error(f"--eye: {why}")
+        global EYE
+        EYE = eye.Eye()
+    if a.only == "eye":
+        eyes_all(log)
+        log("done")
+        return
+    if a.only == "ordinary":
+        ordinary_backfill(log, limit=10 ** 6)
+        log("done")
+        return
+    if a.only == "search":
+        search(log)
+        log("done")
+        return
     if a.only == "cuts":
         cuts_all(log)
         log("done")
         return
-    if a.only == "tutorials":
-        tutorials_all(log)
+    if a.only == "music":
+        music_all(log)
         log("done")
         return
-    describe = a.describe or a.ai
+    if a.only == "tutorials":
+        tutorials_all(log, ids=a.ids.split(",") if a.ids else None)
+        log("done")
+        return
+    describe = a.describe or a.ai or a.eye
     sync(log)
+    if a.search and a.only != "measure":
+        search(log)
     if a.only != "measure":
         discover(log)
     if a.only != "discover":

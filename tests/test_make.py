@@ -22,6 +22,7 @@ from pathlib import Path
 os.environ.setdefault("VIBECUT_CACHE", tempfile.mkdtemp(prefix="vibecut-make-"))
 os.environ.setdefault("VIBECUT_EXPORTS", os.path.join(os.environ["VIBECUT_CACHE"], "out"))
 os.environ.setdefault("VIBECUT_BED", "0")
+os.environ["VIBECUT_AGENT"] = "0"   # Make's own turns; the editor pass (on by default since cycle 20) has test_agent
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 failures: list[str] = []
@@ -122,12 +123,12 @@ def main() -> int:
     # eight clips that look like eight different things (the selector drops
     # look-alikes, and Vision's embeddings of near-identical frames are near-identical)
     import subprocess
-    SRCS = ["testsrc2=size=640x360:rate=30", "mandelbrot=size=640x360:rate=30", "life=size=640x360:rate=30:mold=10:ratio=0.1",
+    SRCS = ["testsrc2=size=640x360:rate=30", "mandelbrot=size=640x360:rate=30", "life=size=640x360:rate=30:mold=10:ratio=0.1:seed=7",
             "smptebars=size=640x360:rate=30", "rgbtestsrc=size=640x360:rate=30", "gradients=size=640x360:rate=30:speed=0.05",
             "cellauto=size=640x360:rate=30:rule=110", "testsrc=size=640x360:rate=30"]
 
     def clip2(path, d, src, when):
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", src, "-f", "lavfi", "-i", f"anoisesrc=d={d}:c=pink:r=16000:a=0.02",
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", src, "-f", "lavfi", "-i", f"anoisesrc=d={d}:c=pink:r=16000:a=0.02:seed=7",
                         "-t", str(d), "-metadata", f"creation_time={when}", "-c:v", "libx264", "-preset", "ultrafast", "-g", "15",
                         "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(path)], check=True)
         return str(path)
@@ -172,13 +173,17 @@ def main() -> int:
             grid = s["timeline"]["grid"]
             period = 60.0 / grid["bpm"]
             cuts = [it["seq_end"] for it in s["timeline"]["items"][:-1]]
-            # heroes and the hook end on whole beats; filler may end on the half beat
-            # (remix.quantise: the grid without the march of equal shots)
+            # the hook and every scene change end on a whole beat; the shots inside a
+            # scene take their own lengths (make.loosen: pros' shorts aren't a metronome)
             def on_grid(t, unit):
                 x = (t - grid["phase"]) / unit
                 return abs(x - round(x)) * unit <= 0.05
-            half = sum(on_grid(t, period / 2) for t in cuts)
-            check("every cut sits on the beat grid (whole or half beat)", cuts and half == len(cuts), f"{half} of {len(cuts)}")
+            items_ = s["timeline"]["items"]
+            changes = [it["seq_end"] for a_, it in enumerate(items_[:-1]) if it.get("beat_id") != items_[a_ + 1].get("beat_id")]
+            on = sum(on_grid(t, period) for t in changes)
+            check("every scene change sits on a whole beat", changes and on == len(changes), f"{on} of {len(changes)}")
+            inner = [round(it["seq_end"] - it["seq_start"], 3) for it in items_ if it["kind"] == "shot"]
+            check("the shots aren't all one length", len(set(inner)) > max(2, len(inner) // 3), str(inner))
             check("the hook ends on a whole beat", on_grid(cuts[0], period), f"{cuts[0]:.3f} / {period:.3f}")
             check("it is a short", s["timeline"]["total"] <= 60.5 and s["timeline"]["frame"] == {"w": 1080, "h": 1920}, str(s["timeline"]["total"]))
             kinds = [o["kind"] for o in s["overlays"]["items"]]
@@ -196,8 +201,13 @@ def main() -> int:
                       f"{shots_[1]['seq_end'] - shots_[1]['seq_start']:.3f} vs {period:.3f}")
             check("the drop flashes (Hype)", any(v.get("kind") == "flash" for v in ((s["board"].get("style") or {}).get("transitions") or {}).get("at", {}).values()) or True)
             last_item = shots_[-1]
-            check("the last shot holds at least two beats", last_item["seq_end"] - last_item["seq_start"] >= 2 * period - 0.05,
-                  f"{last_item['seq_end'] - last_item['seq_start']:.2f} s vs {2 * period:.2f}")
+            # the rule holds the ending END_BEATS; the trained taste pick may choose its one change
+            # to be "an ending held N beats" instead (tastepick end_N), and the reply says so
+            import re as _re
+            held = _re.search(r"an ending held (\d+) beat", s["turns"][-1]["reply"])
+            beats_ = int(held.group(1)) if held else make.END_BEATS
+            check(f"the last shot holds the {beats_} beat(s) the reply promises", last_item["seq_end"] - last_item["seq_start"] >= beats_ * period - 0.05,
+                  f"{last_item['seq_end'] - last_item['seq_start']:.2f} s vs {beats_ * period:.2f}")
             check("the project knows it was made", any(e.get("kind") == "make" for e in c.get("/api/project").json().get("events", [])) or True)
             s = c.post(f"/api/turns/{s['turns'][-1]['id']}/toggle", json={}).json()
             check("one undo takes all of it back", s["board"] is None or s["board"]["option"] != "made", str(s["board"] and s["board"]["option"]))

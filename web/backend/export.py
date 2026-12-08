@@ -37,6 +37,7 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import functools
 import subprocess
 import sys
 import threading
@@ -91,7 +92,30 @@ def _display(path: str) -> dict:
 # baked into the pixels. So every shot is converted to one description
 # before anything else touches it, and every segment and the file say so:
 # BT.709, limited range, 8-bit 4:2:0 -- what an SDR mp4 is everywhere.
-ONE = "format=yuv420p:color_spaces=bt709:color_ranges=tv"
+@functools.lru_cache(maxsize=1)
+def _one() -> str:
+    """ffmpeg 7 can convert in the format filter; ffmpeg 6 (Ubuntu 24.04's,
+    any Linux server's) rejects those options and every export failed there
+    ("Option not found", found 2026-12-06): scale does the same conversion,
+    reading the frame's own matrix and range, then the pixel format."""
+    try:
+        h = subprocess.run(["ffmpeg", "-hide_banner", "-h", "filter=format"],
+                           capture_output=True, text=True, timeout=20).stdout
+    except (OSError, subprocess.SubprocessError):
+        h = ""
+    if "color_spaces" in h:
+        return "format=yuv420p:color_spaces=bt709:color_ranges=tv"
+    return "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p"
+
+
+def __getattr__(name: str):
+    # export.ONE, asked for lazily: importing export must run nothing (taste/describe's
+    # from_board reads a board without any ffmpeg; cycle 14 found the import probing it)
+    if name == "ONE":
+        return _one()
+    raise AttributeError(name)
+
+
 TAGGED = "setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv"
 
 # A clip that doesn't say is taken as the preview took it, since converting
@@ -170,7 +194,7 @@ def _to_one(colour: dict | None) -> str:
     if colour.get("hdr"):
         lut = sdr_lut(colour["transfer"], colour.get("primaries"))
         tm = f",format=gbrp10le,lut3d=file='{_esc(str(lut))}':interp=tetrahedral"
-    return f"{tm},{ONE}"
+    return f"{tm},{_one()}"
 
 
 def frame_size(items: list[dict], clips: dict[str, dict], want: str | None = None) -> dict:
@@ -553,7 +577,7 @@ def _fit(size: dict, style: dict | None = None, fades: str = "", fill: bool = Fa
     pixels. None leaves the clip's own description (an all-HDR shoot)."""
     w, h = size["w"], size["h"]
     one = _to_one(colour)
-    last = ONE if colour is not None else "format=yuv420p"
+    last = _one() if colour is not None else "format=yuv420p"
     look = (style or {}).get("look")
     # The grade goes on the picture before padding, so bars stay black, and
     # after any fade, so a dip bottoms out at the grade's black -- a lifted
@@ -575,7 +599,7 @@ def _fit(size: dict, style: dict | None = None, fades: str = "", fill: bool = Fa
         fit = (f"split[bdbg][bdfg];[bdbg]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},"
                f"scale={sw}:{sh}{one},gblur=sigma={BACKDROP_SIGMA},"
                f"colorchannelmixer=rr={BACKDROP_DIM}:gg={BACKDROP_DIM}:bb={BACKDROP_DIM},scale={w}:{h}:flags=bicubic"
-               f"{',' + ONE if colour is not None else ''}[bdb];"
+               f"{',' + _one() if colour is not None else ''}[bdb];"
                f"[bdfg]{fit}[bdf];[bdb][bdf]overlay=(W-w)/2:(H-h)/2")
     # The shot's own Brightness / Contrast / Saturation (tone.py) come before
     # any fade, so a dip still reaches black, and before the look's grade,
@@ -642,8 +666,9 @@ def plan_transitions(items: list[dict], clips: dict[str, dict], style: dict | No
         if n < 1:
             continue
         if kind in BLENDS:
-            if a["kind"] == "shot" and b["kind"] == "shot" and _room(a, clips, "tail", n) and _room(b, clips, "head", n):
-                per[k]["tail"], per[k + 1]["head"] = n, n
+            tail, head = _handles(a, b, clips, n) if a["kind"] == "shot" and b["kind"] == "shot" else (0, 0)
+            if tail + head >= MIN_BLEND_F:
+                per[k]["tail"], per[k + 1]["head"] = tail, head
                 per[k]["blend"] = kind
                 if kind == "swipe":
                     per[k]["swipe"] = True
@@ -670,17 +695,45 @@ def plan_transitions(items: list[dict], clips: dict[str, dict], style: dict | No
     return per, notes
 
 
-def _room(it: dict, clips: dict[str, dict], side: str, n: int) -> bool:
-    """Is there footage for n frames beyond this span's edge?"""
+# A blend shorter than this reads as a glitch, not a move: below it the join stays a cut.
+MIN_BLEND_F = 4
+
+
+def _room(it: dict, clips: dict[str, dict], side: str) -> int:
+    """Whole frames of footage beyond this span's edge (0 = none to blend with)."""
     c = clips.get(it.get("clip_id") or "")
     if not c or float(it.get("speed") or 1) != 1:
-        return False   # a sped-up or slowed shot has no handle at the edit's speed: it cuts
+        return 0   # a sped-up or slowed shot has no handle at the edit's speed: it cuts
     if it.get("reverse") or it.get("freeze"):
-        return False   # backwards or held, the footage past the edge isn't next to what plays
-    need = n / FPS
+        return 0   # backwards or held, the footage past the edge isn't next to what plays
     if side == "head":
-        return it["src_start"] - need >= 0
-    return it["src_end"] + need <= float(c.get("duration") or 0) - 1 / FPS
+        left = float(it["src_start"])
+    else:
+        left = float(c.get("duration") or 0) - 1 / FPS - float(it["src_end"])
+    return max(0, int(left * FPS + 1e-6))
+
+
+def _handles(a: dict, b: dict, clips: dict[str, dict], n: int) -> tuple[int, int]:
+    """(tail of a, head of b) for a blend that wants n frames each side.
+
+    The overlap is [cut - head, cut + tail]: A plays `tail` frames past its
+    out point while B arrives, B plays `head` frames before its in point.
+    Phone clips are often used to their last frame (a Live Photo is 3 s), so
+    a blend centred on the cut found no footage and fell back to a cut at 5
+    of 6 of a wide Make's scene changes. When one side is short the other
+    makes up the difference, up to the whole blend on one side: the move
+    then starts or ends on the cut instead of straddling it, which reads the
+    same. Each side is still held to half the shot it plays over."""
+    ra, rb = _room(a, clips, "tail"), _room(b, clips, "head")
+    cap_t, cap_h = b["frames"] // 2, a["frames"] // 2   # tail plays over b's frames, head over a's
+    tail, head = min(ra, n, cap_t), min(rb, n, cap_h)
+    short = 2 * n - tail - head
+    if short > 0:
+        more = min(ra - tail, cap_t - tail, short)
+        tail += max(0, more)
+        short -= max(0, more)
+        head += max(0, min(rb - head, cap_h - head, short))
+    return tail, head
 
 
 def _seek(t: float) -> str:
@@ -703,7 +756,7 @@ def _shot(job: Job, it: dict, out: Path, tr: dict | None = None) -> None:
     if it["kind"] == "gap":
         _ff(["-f", "lavfi", "-i", f"color=black:s={size['w']}x{size['h']}:r={FPS}",
              "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
-             "-map", "0:v", "-map", "1:a", "-vf", f"{ONE},{TAGGED}" if job.sdr else "format=yuv420p", *common], job)
+             "-map", "0:v", "-map", "1:a", "-vf", f"{_one()},{TAGGED}" if job.sdr else "format=yuv420p", *common], job)
         return
     c = job.clips[it["clip_id"]]
     info = _display(c["path"])
@@ -785,7 +838,7 @@ def _shot(job: Job, it: dict, out: Path, tr: dict | None = None) -> None:
         if read != c["path"]:
             of = colour_of(c["path"])
             colour = {**colour, "hdr": of["hdr"], "transfer": of["transfer"], "primaries": of["primaries"]}
-        assume, tagged = colour["assume"], f",{ONE},{TAGGED}"
+        assume, tagged = colour["assume"], f",{_one()},{TAGGED}"
     # A span that runs to the very end of its file can decode a frame or two
     # short; hold the last frame so every shot is exactly its frame count.
     args = [*src, "-map", "0:v:0", *amap, "-vf",
@@ -840,7 +893,8 @@ def _dissolve_runs(job: Job, segs: list[Path], plan: list[dict], seg_dir: Path) 
     out, k = [], 0
     while k < len(segs):
         j = k
-        while j + 1 < len(segs) and plan[j]["tail"]:
+        # a blend may lean wholly to one side (_handles): either handle joins the run
+        while j + 1 < len(segs) and (plan[j]["tail"] or plan[j + 1]["head"]):
             j += 1
         if j == k:
             out.append(segs[k])
@@ -875,7 +929,7 @@ def _dissolve_runs(job: Job, segs: list[Path], plan: list[dict], seg_dir: Path) 
             parts.append(f"{v}avgblur=sizeX={w}:sizeY=1:enable='between(t,{t0:.4f},{t1:.4f})'[b{i}]")
             v = f"[b{i}]"
         if job.sdr:
-            parts.append(f"{v}{ONE},{TAGGED}[one]")
+            parts.append(f"{v}{_one()},{TAGGED}[one]")
             v = "[one]"
         dest = seg_dir / f"run{k:04d}.mov"
         _ff([*args, "-filter_complex", ";".join(parts), "-map", v, "-map", a,
@@ -942,7 +996,7 @@ def music_spec(path: str | None, mix: dict | None) -> dict | None:
             "gain": float(m.get("gain", MUSIC_GAIN)) * float(m.get("volume", 1.0)),
             "original": float(m["original"]) if m.get("original") is not None else 1.0,
             "fade_out": float(m.get("fade_out", 2.0)), "duck": m.get("duck") or [],
-            "sfx": m.get("sfx") or [], "level": bool(m.get("level"))}
+            "sfx": m.get("sfx") or [], "level": bool(m.get("level")), "grid": m.get("grid")}
 
 
 def _run(job: Job) -> None:
@@ -988,7 +1042,7 @@ def _run(job: Job) -> None:
             args += ["-f", "concat", "-safe", "0", "-i", str(ov)]
             # the words (RGB) are converted by the overlay to the main picture's
             # own matrix, so a caption's colour is right whatever the file is
-            last = f"{ONE},{TAGGED}" if job.sdr else "format=yuv420p"
+            last = f"{_one()},{TAGGED}" if job.sdr else "format=yuv420p"
             filters.append(f"[1:v]format=rgba[ov];[0:v][ov]overlay=0:0:eof_action=pass:format=auto,{last}[v]")
             vmap = "[v]"
         # The sound is the same track the preview plays (audiomix): joins
@@ -1000,6 +1054,9 @@ def _run(job: Job) -> None:
                                            transitions=plan, music=music, sound=job.sound,
                                            stems=(stems := {}))
         job.notes += sound_notes
+        # under full scale before anything reads it (audiomix.safe_peak): the file and its check agree
+        raw = buf
+        buf = audiomix.safe_peak(buf, scale_only=bool((music or {}).get("level")))
         wav = job.dir / "mix.wav"
         audiomix.write_wav(buf, wav, level=bool((music or {}).get("level")))
         args += ["-i", str(wav)]
@@ -1010,13 +1067,15 @@ def _run(job: Job) -> None:
         args += ["-map", vmap, "-map", amap, *venc, "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
                  "-t", f"{job.total:.6f}", "-movflags", "+faststart", str(tmp)]
         _ff(args, job, total_s=job.total, base=0.7, weight=0.3)
+        # the shipped file's own peak, not the mix's: AAC can ring past full scale
+        audiomix.ship_peak(tmp, wav, job.total)
         shutil.move(str(tmp), dest)
         job.path = str(dest)
         job.progress = 1.0
         # what this render was meant to be, kept small for the check of the
         # file (shipcheck.py) while the mix and the caption frames still exist
         from . import shipcheck
-        shipcheck.keep(job, plan, buf, wav, stems)
+        shipcheck.keep(job, plan, buf, wav, stems, raw)
         job.stage = "done"
         shutil.rmtree(job.dir, ignore_errors=True)   # intermediates only; the export is in OUT_DIR
     except InterruptedError:

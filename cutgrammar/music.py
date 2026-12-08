@@ -32,7 +32,7 @@ from . import features
 from .media import AUDIO_SR, load_audio
 
 AUDIO_EXT = {".mp3", ".m4a", ".wav", ".flac"}
-FEATURE_VERSION = 3  # 2: beat phase, for the snap grid; 3: brightness (spectral centroid)
+FEATURE_VERSION = 4  # 2: beat phase, for the snap grid; 3: brightness (spectral centroid); 4: clipped master
 BRIGHT_WIN = 2048    # spectral centroid frames at AUDIO_SR; the "feel" tempo and shape can't tell
 BRIGHT_EXCERPT_S = 60.0
 
@@ -198,7 +198,94 @@ def analyse(path: str) -> Track:
         title = f"{tags['artist']} — {title}"
     bpm, tempo = estimate_bpm(m)
     return Track(path=path, duration=m.duration, bpm=bpm, energy=energy_curve(m),
-                 title=title, meta={"tempo": tempo, "bright": brightness(m)})
+                 title=title, meta={"tempo": tempo, "bright": brightness(m), "clipped": clipped_rate(m.audio, AUDIO_SR)})
+
+
+def clipped_rate(a: np.ndarray, sr: int) -> float | None:
+    """Cut-off tops per minute in the song as mastered (2026-12-06: the first
+    benchmark export crackled where the song had been mastered into hard
+    clipping; across the library this ranges from none to ~800 a minute).
+    The wave is scaled to its own peak, then a run of near-equal loud samples
+    with a steep edge either side counts, as the check of the rendered file
+    (rendered._plateaus) counts them in an export."""
+    x = np.asarray(a, np.float32)
+    if x.size < sr:
+        return None
+    pk = float(np.max(np.abs(x)))
+    if pk < 1e-4:
+        return 0.0
+    x = x / pk
+    run = max(4, int(round(0.25e-3 * sr)))   # a quarter of a millisecond held flat
+    still = (np.abs(np.diff(x)) <= 0.002) & (np.abs(x[1:]) >= 0.5)   # exact enough that a sine's round top never counts
+    m = np.concatenate(([False], still, [False]))
+    edges = np.flatnonzero(m[1:] != m[:-1])
+    n = 0
+    back = max(2, run)
+    for i in range(0, len(edges), 2):
+        a0, b0 = int(edges[i]), int(edges[i + 1])
+        if b0 - a0 < run:
+            continue
+        lvl = float(x[a0])
+        before = abs(float(x[a0 - back]) - lvl) if a0 >= back else 0.0
+        after = abs(float(x[b0 + back]) - lvl) if b0 + back < len(x) else 0.0
+        n += max(before, after) >= 0.1
+    return round(n / (x.size / sr / 60.0), 1)
+
+
+DECLIP_CAP = 1.6      # a rebuilt top rises at most this far over the flat it replaces [prior]
+
+
+def _flat_tops(x: np.ndarray, sr: int) -> list[tuple[int, int]]:
+    """The cut-off tops clipped_rate counts, as sample ranges [a, b) of a wave
+    already scaled to its own peak."""
+    run = max(4, int(round(0.25e-3 * sr)))
+    still = (np.abs(np.diff(x)) <= 0.002) & (np.abs(x[1:]) >= 0.5)
+    m = np.concatenate(([False], still, [False]))
+    edges = np.flatnonzero(m[1:] != m[:-1])
+    back = max(2, run)
+    out = []
+    for i in range(0, len(edges), 2):
+        a0, b0 = int(edges[i]), int(edges[i + 1])
+        if b0 - a0 < run or a0 < 3 or b0 + 3 >= len(x):
+            continue
+        lvl = float(x[a0])
+        before = abs(float(x[a0 - back]) - lvl) if a0 >= back else 0.0
+        after = abs(float(x[b0 + back]) - lvl) if b0 + back < len(x) else 0.0
+        if max(before, after) >= 0.1:
+            out.append((a0, b0))
+    return out
+
+
+def declip(a: np.ndarray, sr: int) -> tuple[np.ndarray, int]:
+    """A song mastered into hard clipping with its cut-off tops drawn back in
+    (cycle 38: KNOWN_ISSUES 4, such a master still crackled when nothing
+    else fitted; ffmpeg's adeclip finds nothing to mend in a decoded MP3,
+    whose flat tops ripple). Each flat top is replaced by the curve the wave
+    was on as it went in and came out (a parabola through the two samples
+    either side), never lower than the flat and at most DECLIP_CAP over it;
+    the mix's limiter holds the taller peaks. (n,) or (n, ch) float; returns
+    the mended copy and how many tops were mended. A wave with no flat tops
+    comes back unchanged."""
+    y = np.array(a, np.float32, copy=True)
+    chans = y.reshape(len(y), -1)
+    mended = 0
+    for c in range(chans.shape[1]):
+        x = chans[:, c]
+        pk = float(np.max(np.abs(x))) if x.size else 0.0
+        if pk < 1e-4:
+            continue
+        xs = x / pk
+        for a0, b0 in _flat_tops(xs, sr):
+            lvl = float(xs[a0])
+            t = np.array([a0 - 2, a0 - 1, b0, b0 + 1], np.float64)
+            v = xs[[a0 - 2, a0 - 1, b0, b0 + 1]].astype(np.float64)
+            k = np.polyfit(t - a0, v, 2)
+            fill = np.polyval(k, np.arange(b0 - a0, dtype=np.float64))
+            s = 1.0 if lvl > 0 else -1.0
+            fill = s * np.clip(s * fill, abs(lvl), abs(lvl) * DECLIP_CAP)
+            x[a0:b0] = (fill * pk).astype(np.float32)
+            mended += 1
+    return y, mended
 
 
 def brightness(m) -> float | None:
@@ -228,6 +315,25 @@ def brightness(m) -> float | None:
             continue              # silence has no colour
         cents.append(float((freqs * mag).sum() / tot))
     return round(float(np.median(cents)), 1) if cents else None
+
+
+def filled(a: np.ndarray) -> float:
+    """0..1: how much of the sound's loud part is *filled*. A plucked guitar
+    with air between notes scores low; a driving pop bed scores high
+    (remix.continuity's reading, on any mono 16 kHz array)."""
+    a = np.asarray(a, dtype=np.float32)
+    if a.size < AUDIO_SR:
+        return 0.0
+    hop = AUDIO_SR // 4                        # 250 ms: long enough that a drum hit and its
+    n = a.size // hop                          # decay read as one filled window, not a gap
+    rms = np.sqrt(np.mean(a[:n * hop].reshape(n, hop) ** 2, axis=1))
+    # the local ceiling: the loudest window within two seconds either side
+    k = 8
+    ceil = np.array([rms[max(0, i - k):i + k + 1].max() for i in range(n)])
+    playing = ceil >= 0.3 * rms.max()          # sections of the track that are on, gaps included
+    if playing.sum() < 8:
+        return 0.0
+    return float(np.mean(rms[playing] >= 0.35 * ceil[playing]))
 
 
 def _smooth(x: np.ndarray, n: int) -> np.ndarray:
