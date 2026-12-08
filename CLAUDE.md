@@ -1697,6 +1697,35 @@ a feature works without a test or a benchmark run behind it.
   talk; consent with a spoken answer); walked through in the app
   (`design/eval/2026-11-30-director-*.jpg`). `tests/test_story.py` had one
   failing check before this work ("the look lands as its own turn").
+  **Every answer is said back, and the whole video can be talked about**
+  (sarah, 2026-12-06, typed under the question about a night scene: "can
+  you not just follow chronological order"; the talk read nothing in it,
+  showed its next question and changed nothing). `director.read_wants`
+  reads words about the whole video wherever she says them (an answer or
+  the whole-video box): her sentence, "keep it in the order I filmed it",
+  "why is it out of order" ask for the filming order (`{"order": "time"}`);
+  "in order to" doesn't; "it doesn't have to be in order" gives it back.
+  Kept as `state.wants` with her words and the answer they came in; an
+  answer that was only that is marked `want`, so it is never a caption or
+  read as about its scene, and with AI agreed for the talk it isn't sent
+  (nothing to read, nothing spent). Said back at once under her words
+  (`wants[].says`, "Not what I meant" = `/api/director/unwant`), and when
+  there is a cut it is put in filming order then and there as one turn,
+  "In the order you filmed it" (`chrono.ops`: the teaser part dropped, a
+  Hook / Opening part's shots back into the stop whose hours hold them,
+  each part and the parts sorted by when each moment was filmed; a locked
+  scene or a part with voiceover gaps keeps its place and its order).
+  Every Make after it follows it (`effects` `order` → `make.start`: no
+  teaser, `chrono.plan` puts the hook back and lets the day's first shot
+  open the video, no strongest-last, no taste-model reorder; with AI
+  chapters they move with their picks and her words ride on the planner's
+  prompt). A highlight then gets more time in its place, not the opening.
+  Every other answer says what it does under it (`facts[].does`): left
+  out, the highlight, the line that goes on screen, or that the rules
+  can't act on it and it doesn't change the cut. `tests/test_told_order.py`
+  (a vlog Make out of order without the words, in order with them, the
+  turn undone and redone, AI not called for the instruction against an
+  ordinary answer that is).
 - **Where the 2026-11-30 branches meet** (merged here the same day, on
   the user's "Yes, merge them": Your style and the studio workspace, the
   lockable storyboard, time-range selection, versions of a video; each

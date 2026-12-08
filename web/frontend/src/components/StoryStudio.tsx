@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { api, type AIState, type DirectorData, type DirectorFact, type DirectorMoment, type MakeJob } from '../api'
+import { api, type AIState, type DirectorData, type DirectorFact, type DirectorMoment, type DirectorWant, type MakeJob } from '../api'
 import { cx } from '../ui'
 import type { SetupData } from './Setup'
 
@@ -159,7 +159,14 @@ export function StoryStudio({ locale, ai, made, onMake, onMore, note, cut }: {
         <div ref={thread} className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4">
           <Says>{d.opening}</Says>
           {d.story && <Said tag="About the whole video" onForget={() => run(() => api.directorAnswer({ ask: null, text: '' }))}>{d.story.text}</Said>}
-          {d.facts.map((f) => <Exchange key={f.id} f={f} moment={moments.find((x) => x.id === f.ask) ?? null} busy={busy} run={run} onPick={pick} />)}
+          {d.story && d.wants.filter((w) => w.fact === 'story').map((w) => <WantSays key={w.what} w={w} busy={busy} run={run} />)}
+          {d.facts.map((f) => <Exchange key={f.id} f={f} wants={d.wants.filter((w) => w.fact === f.id)} moment={moments.find((x) => x.id === f.ask) ?? null} busy={busy} run={run} onPick={pick} />)}
+          {d.wants.filter((w) => !(w.fact === 'story' && d.story) && !d.facts.some((f) => f.id === w.fact)).map((w) => (
+            <div key={w.what} className="space-y-2">
+              {w.text && <Said tag="About the whole video">{w.text}</Said>}
+              <WantSays w={w} busy={busy} run={run} />
+            </div>
+          ))}
           {target && !target.fact && (
             <Says tag={`${target.title}${target.time ? ` · ${target.time}` : ''}`} why={`Why I’m asking: ${target.why}.`}>{target.question}</Says>
           )}
@@ -266,9 +273,20 @@ function Said({ children, tag, onForget }: { children: ReactNode; tag?: string; 
   )
 }
 
+/** What she said about the whole video, said straight back, with a way to say it was misread. */
+function WantSays({ w, busy, run }: { w: DirectorWant; busy: boolean; run: (g: () => Promise<DirectorData>) => Promise<DirectorData | null> }) {
+  return (
+    <div className="space-y-1">
+      <Says>{w.says}</Says>
+      <button type="button" className="text-[12px] text-zinc-400 underline hover:text-zinc-200" disabled={busy}
+              onClick={() => run(() => api.directorUnwant(w.what))}>Not what I meant</button>
+    </div>
+  )
+}
+
 /** One thing she said, with the question it answered and what was made of it. */
-function Exchange({ f, moment, busy, run, onPick }: {
-  f: DirectorFact; moment: DirectorMoment | null; busy: boolean
+function Exchange({ f, wants, moment, busy, run, onPick }: {
+  f: DirectorFact; wants: DirectorWant[]; moment: DirectorMoment | null; busy: boolean
   run: (g: () => Promise<DirectorData>) => Promise<DirectorData | null>; onPick: (scene: string) => void
 }) {
   const tags = [f.means.leave_out ? 'left out' : null, f.means.highlight && !f.means.leave_out ? 'the highlight' : null,
@@ -286,6 +304,8 @@ function Exchange({ f, moment, busy, run, onPick }: {
       <Said onForget={busy ? undefined : () => run(() => api.directorDrop(f.id))}>
         {f.text || (chip ? chip : f.kind === 'story' ? 'From the story you told.' : tags.length ? `Marked as ${tags.join(' and ')}.` : 'A tap, no words.')}
       </Said>
+      {wants.map((w) => <WantSays key={w.what} w={w} busy={busy} run={run} />)}
+      {f.does && !f.want && tags.length === 0 && <Says>{f.does}</Says>}
       {f.more.map((x) => (
         <div key={x.q} className="space-y-2">
           <Says ai tag={f.title}>{x.q}</Says>
