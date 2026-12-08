@@ -377,7 +377,10 @@ a feature works without a test or a benchmark run behind it.
 
 - Rough cut (`cutgrammar/reject.py`, `trim.py`, `signals.py`; gate in
   `web/backend/workflow.py`, design adapted from cut-motion — see NOTICE).
-  Discrimination-tested on synthetic fixtures; thresholds are guesses. The
+  Discrimination-tested on synthetic fixtures; thresholds are guesses. A
+  clip that is the same file as an earlier one (size + a hash of its first
+  MiB, `cut._digest`; a Finder " 2" copy) is left out as a copy, never kept
+  as a retake (cycle 40, `tests/test_copies.py`). The
   gate's page is gone (sarah, 2026-10-07: "skip it"): once the style questions
   are answered the trim is approved as it stands, and every trim stays
   changeable in Frames by dragging a shot's ends out to the whole shot as

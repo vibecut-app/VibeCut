@@ -270,3 +270,13 @@
     the cycle-30 edit exactly again (70405083cdd7, 7.54 / 8.10, 24 s of
     reading). Benchmarks with the pass on use 57. The app keeps the time
     budget, so a slower Mac still tries fewer changes.
+35. **A byte copy of a clip could be used beside its original** (cycle 40,
+    fixed): the hard case "repeated" cut wide with the scene grammar
+    (`VIBECUT_BEATS=0`) used one of its copies (the shoot itself holds two
+    identical uploads). The rough cut's duplicate check compares pictures,
+    and a talking pair is kept as a retake; off the Mac the level-only talk
+    reading calls most clips talking, so the copy stayed. Now a clip whose
+    file is the same bytes as an earlier one (size + a hash of its first
+    MiB, `cut._digest`) is left out as "the same file as …" whatever is
+    said in it (`reject` code `copy`). The case then made the corrupt
+    case's edit (24 shots, 12.48, no hard fails). `tests/test_copies.py`.

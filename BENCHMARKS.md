@@ -514,3 +514,11 @@ change on the beat (100% within 40 ms) in all five.
 Wide beat sheet with `VIBECUT_AGENT_TRIES=57`: 7.54 / 8.10, -14.2 LUFS,
 -1.3 dBTP, no hard fails, the same as cycle 34. Its song isn't a clipped
 master, so the cycle 38 mend leaves it alone.
+
+**Cycle 40 (2026-12-08): the hard cases wide, scene grammar.** With
+`VIBECUT_BEATS=0` and `VIBECUT_AGENT_TRIES=57` (cache `cache_cases`):
+corrupt 24 shots, critic 12.48; dark 19 shots, 6.45; few 4 shots, -22.72
+(four clips is all there is); slivers 26 shots, -2.91; each -14.0 to
+-14.2 LUFS, peaks <= -1.1 dBTP, no hard fails. repeated failed: a byte copy
+sat beside its original (KNOWN_ISSUES 35). After the fix it makes the
+corrupt case's edit (24 shots, 12.48, -14.2 LUFS, no hard fails).
