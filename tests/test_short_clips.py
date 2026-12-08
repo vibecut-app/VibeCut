@@ -55,6 +55,15 @@ def main() -> int:
     d = 1.0
     check("the clips are shorter than a vlog shot", d < vlog.MIN_PICK_S, f"{d} vs {vlog.MIN_PICK_S}")
     clips = [clip(PTMP / f"sliver-{i}.mp4", d, s, f"2026-09-20T{9 + i:02d}:00:00") for i, s in enumerate(SRCS)]
+    # a local song, as test_make does: the free catalogues are slow or unreachable on CI
+    # (the first run there sat in the music stage past the wait)
+    from cutgrammar import music as mu
+    from tests.test_bed import BPM, _track
+    from web.backend import bed
+    sd = Path(tempfile.mkdtemp(prefix="vibecut-short-music-"))
+    _track(str(sd / "beat.wav"), 240.0, BPM, loud_from=24.0)
+    pool = mu.LocalFolderSource(str(sd)).list()
+    bed.candidates = lambda pace, own, progress=None: (pool, "a test track")
     with TestClient(backend.app) as c:
         c.post("/api/projects", json={"name": "Slivers"})
         wait(c, c.post("/api/import", json={"paths": clips}).json())
@@ -62,7 +71,7 @@ def main() -> int:
             for sh in rec.get("shots", []):
                 sh["utility"] = False
         job = c.post("/api/make", json={"format": "wide", "look": "cozy"}).json()
-        for _ in range(600):
+        for _ in range(2400):
             if job["stage"] in ("done", "error"):
                 break
             time.sleep(0.25)
