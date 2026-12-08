@@ -58,6 +58,7 @@ MIN_PICK_S = 1.5         # a shot filmed shorter than this can't hold even a qui
                          # while every shot held 3–6 s; the good vlogs' b-roll runs about 2 s, house.py)
 LENGTH_OK = 0.9          # a vlog this close to the length asked for is left alone
 ASK_MORE_MAX = 1.6       # ...else more moments are asked for, at most this many times over
+FILL_HOOK = os.environ.get("VIBECUT_FILL_HOOK") == "1"   # cycle 32: a thin shoot's opening holds longer last; lost on both judges, off
 FILL_MAX_S = 5.0         # when the shoot has no more moments, a b-roll shot may hold this long to reach
                          # the length promised -- inside the good vlogs' held shots (p90 up to 16 s) [prior]
 
@@ -450,6 +451,19 @@ def fill(plan: sel.Plan, clips: dict, target: float, talking: set[str] | None = 
             added += p.duration - before
             if added >= short - 0.05:
                 break
+    # every body shot is held as long as it was filmed and the video is still
+    # short: the opening holds longer too (four clips, cycle 32: the hook held
+    # 3 s of a 5.4 s clip while every other shot ran whole). Last, so on any
+    # shoot with spare b-roll the hook keeps its own length.
+    if FILL_HOOK:
+        for p in plan.hook:
+            if added >= short - 0.05 or _talks(p, talking):
+                continue
+            room = min(FILL_MAX_S, float(p.shot.end - p.shot.start)) - p.duration
+            if room > 0.05:
+                before = p.duration
+                p.start, p.end, p.short = sel.window(clips, p.shot, before + min(room, short - added))
+                added += p.duration - before
     return round(added, 3)
 
 

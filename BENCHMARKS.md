@@ -455,3 +455,11 @@ sequence readings swing: grammar_kind alone is -9.75). Read as what a 9 s
 video is, a short (`bench.critic --format short`): -1.83 / -0.74 ->
 0.35 / -0.63, better on both. Kept. London has 31 moments, so its path
 and baselines are untouched.
+
+**Cycle 32 (2026-12-08): a longer opening on a thin shoot.** Same case.
+With every body shot already whole, `vlog.fill` held the hook longer
+(`VIBECUT_FILL_HOOK=1`): 3.0 -> 4.85 s, 9.1 -> 10.4 s, no hard fails,
+-14.1 LUFS, -2.3 dBTP; read as a short 0.35 / -0.63 -> 0.12 / -1.11,
+lower on both judges. Off. (Found on the way: two edits within one second
+of the same size left Python's cached bytecode stale, so a probe ran old
+code; clear `__pycache__` after a quick toggle.)

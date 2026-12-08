@@ -231,7 +231,9 @@
     1.34 -> 4.46. The four-clip case was 8.5 s of 14.2 s filmed: one
     usable clip fell under the fixed quality floor (`select.floor_of`).
     Cycle 31: a shoot of `THIN_SHOTS` 5 moments or fewer has no floor, so
-    all four play (9.1 s). Still open: the hook holds 3 s of a 5.4 s clip.
+    all four play (9.1 s). The hook holds 3 s of a 5.4 s clip; holding it
+    longer (cycle 32, `VIBECUT_FILL_HOOK=1`) lost on both judges, so it
+    stays as it is.
     The teaser on such a shoot shows its glimpses' seconds again (no clip
     has seconds to spare, `make.teaser` takes the middle by design);
     `bench.e2e` counts that as `teaser_seconds_again`, not a repeat.
