@@ -555,8 +555,51 @@ def flex() -> None:
             os.environ["OPENAI_API_KEY"] = key
 
 
+def fetch_fallback() -> None:
+    print("a vlog the cut download can't fetch")
+    from taste import collect
+    keep = (collect._download, collect._fetch_video)
+    calls: list = []
+
+    def cut(row, tmp):
+        calls.append("cut")
+        (tmp / "v.mp4.part").write_bytes(b"half")
+        raise subprocess.CalledProcessError(8, ["yt-dlp"])
+
+    def whole(url, tmp, name, limit_s):
+        calls.append("whole")
+        left = sorted(x.name for x in tmp.iterdir())
+        p = tmp / f"{name}.mp4"
+        p.write_bytes(b"video")
+        calls.append(left)
+        return str(p)
+    collect._download, collect._fetch_video = cut, whole
+    try:
+        tmp = Path(tempfile.mkdtemp())
+        got = T._fetch({"url_or_file": "https://example.com/v", "group": "long"}, tmp)
+        check("ffmpeg's cut fails: the whole picture is fetched instead, the half file gone first",
+              calls == ["cut", "whole", []] and got.endswith("whole.mp4"), str(calls))
+
+        def stall(row, tmp):
+            raise subprocess.TimeoutExpired(["yt-dlp"], 600)
+        collect._download = stall
+        calls.clear()
+        T._fetch({"url_or_file": "https://example.com/v", "group": "long"}, Path(tempfile.mkdtemp()))
+        check("a stalled cut: the same", calls[:1] == ["whole"])
+        collect._download = cut
+        try:
+            T._fetch({"url_or_file": "/no/such/file.mp4", "group": "long"}, Path(tempfile.mkdtemp()))
+            ok = False
+        except subprocess.CalledProcessError:
+            ok = True
+        check("a file of her own isn't fetched again", ok)
+    finally:
+        collect._download, collect._fetch_video = keep
+
+
 def main() -> int:
     which()
+    fetch_fallback()
     limits()
     sent()
     lessons()

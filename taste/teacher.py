@@ -348,8 +348,20 @@ def stills_of(video: str, desc: dict, folder: Path) -> list[str | None]:
 
 
 def _fetch(row: dict, tmp: Path) -> str:
+    """The vlog on disk: a long one's first minutes (collect._download, a
+    cut that hands the download to ffmpeg), else, when that cut fails or
+    stalls, the whole picture by yt-dlp's own downloader, as the tutorials
+    are fetched (her full run, 2026-12-08: 2 of the first 36 vlogs lost to
+    ffmpeg's exit 8 and a stall)."""
     from . import collect
-    return collect._download(row, tmp)
+    try:
+        return collect._download(row, tmp)
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+        if not str(row.get("url_or_file") or "").startswith("http"):
+            raise
+    for p in list(tmp.iterdir()):      # what the failed try left
+        shutil.rmtree(p, ignore_errors=True) if p.is_dir() else p.unlink(missing_ok=True)
+    return collect._fetch_video(row["url_or_file"], tmp, "whole", collect.TUTORIAL_S)
 
 
 class Run:
