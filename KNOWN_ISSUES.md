@@ -228,8 +228,10 @@
     vlog holds (~2.5 s), so quick shots filled a third of the 28 s asked;
     it now asks again for more moments (`make.QUICK_ASK_MAX` 4x a round,
     one moment a clip still): 22.1 s, 26 shots, no hard fails, critic
-    1.34 -> 4.46. The four-clip case stays 8.5 s: its footage is 14.2 s,
-    one clip is left out and the hook holds 3 s of a 5.4 s clip; open.
+    1.34 -> 4.46. The four-clip case was 8.5 s of 14.2 s filmed: one
+    usable clip fell under the fixed quality floor (`select.floor_of`).
+    Cycle 31: a shoot of `THIN_SHOTS` 5 moments or fewer has no floor, so
+    all four play (9.1 s). Still open: the hook holds 3 s of a 5.4 s clip.
     The teaser on such a shoot shows its glimpses' seconds again (no clip
     has seconds to spare, `make.teaser` takes the middle by design);
     `bench.e2e` counts that as `teaser_seconds_again`, not a repeat.

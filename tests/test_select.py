@@ -119,10 +119,15 @@ def coverage() -> None:
     sess = [len(s) for s in plan.sessions]
     check("a 45-minute gap makes two sessions, both covered", len(sess) == 2 and min(sess) >= 1, str(sess))
 
-    weak = [shot(i, quality=0.2, aesthetic=-0.8) for i in range(5)]
-    plan = sel.choose(weak, clips_for(weak), n=5)
+    # six: a shoot of THIN_SHOTS (5) or fewer has no floor since cycle 31 (every moment it can give)
+    weak = [shot(i, quality=0.2, aesthetic=-0.8) for i in range(6)]
+    plan = sel.choose(weak, clips_for(weak), n=6)
     check("weak shots don't fill a quota; the edit runs short", len(plan.picks) - len(plan.hook) == 1,
-          f"{len(plan.picks) - len(plan.hook)} of 5")
+          f"{len(plan.picks) - len(plan.hook)} of 6")
+    thin = weak[:sel.THIN_SHOTS]
+    plan = sel.choose(thin, clips_for(thin), n=len(thin))
+    check("a thin shoot (THIN_SHOTS or fewer) uses every moment, weak or not", len({p.shot.id for p in plan.picks}) == len(thin),
+          f"{len({p.shot.id for p in plan.picks})} of {len(thin)}")
 
 
 def hook() -> None:

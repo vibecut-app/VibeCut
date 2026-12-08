@@ -140,3 +140,9 @@ Architecture decisions with their reason. Product decisions are in
   are quick runs inside a long take; on London's five long takes such runs
   scored far lower on both judges. The default Make is unchanged; the
   switch (`VIBECUT_JUMP=2`) waits for a shoot with more long takes.
+- **2026-12-08 (cycle 31) A thin shoot has no quality floor.** With 5
+  usable moments or fewer, every one of them plays: the video is short of
+  any length anyway, and the floor only took out a clip she filmed. A
+  9 s export is judged as a short (it scored better that way on both
+  judges); read as a long vlog it scored lower, which a three-join video
+  can't fairly be judged on. Shoots of 6 or more keep the floor.

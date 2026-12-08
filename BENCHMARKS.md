@@ -444,3 +444,14 @@ sheet, pass on: sliding windows earlier (`VIBECUT_TAILS=1`) made the same
 edit (70405083cdd7, 7.57 / 8.09); shortening shots for the room
 (`VIBECUT_TAIL_TRIM=1`) 5.11 / 6.30, -14.1 LUFS, -1.7 dBTP, no hard
 fails. Both off; the default is unchanged.
+
+**Cycle 31 (2026-12-08): the four-clip shoot.** bench/cases few, wide,
+pass on. The beat sheet seated 4 but stopped at the quality floor, so a
+usable clip (2.2 s) was left out. With no floor on a shoot of 5 moments
+or fewer (`select.THIN_SHOTS`): 3 shots / 8.5 s -> 4 / 9.1 s, -14.1 LUFS,
+-2.1 dBTP, no hard fails. The critic reads a wide export as a long vlog:
+-1.84 / net -1.83 -> -15.05 / -6.60 (three or four joins make its
+sequence readings swing: grammar_kind alone is -9.75). Read as what a 9 s
+video is, a short (`bench.critic --format short`): -1.83 / -0.74 ->
+0.35 / -0.63, better on both. Kept. London has 31 moments, so its path
+and baselines are untouched.

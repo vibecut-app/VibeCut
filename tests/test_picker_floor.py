@@ -57,7 +57,10 @@ def main() -> int:
     high = list(np.linspace(0.5, 0.9, 28))
     check("control: a shoot that scores like a Mac shoot keeps the fixed floor", sel.floor_of(high) == sel.SCORE_FLOOR,
           f"{sel.floor_of(high):.3f}")
-    check("a tiny shoot keeps the fixed floor", sel.floor_of(low[:5]) == sel.SCORE_FLOOR)
+    check("a small shoot keeps the fixed floor", sel.floor_of(low[:7]) == sel.SCORE_FLOOR)
+    check("a shoot of THIN_SHOTS or fewer moments has no floor (every moment it can give)",
+          all(x >= sel.floor_of(low[:4]) for x in low[:4]) and sel.floor_of(high[:4]) == sel.SCORE_FLOOR,
+          f"{sel.floor_of(low[:4]):.3f}")
 
     print("the same-picture line")
     a, b = pair(sel.HIST_DIM, 0.85)

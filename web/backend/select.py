@@ -69,6 +69,7 @@ MIN_SHOT_S = 0.5          # a shot shorter than this is a detector artefact, not
 SCORE_FLOOR = 0.45        # below this a shot doesn't fill a quota; the video runs shorter
 FLOOR_PCT = 25            # ... unless that is above this percentile of the shoot's own scores [prior]
 FLOOR_MIN_SHOTS = 8       # a shoot this small keeps the fixed floor
+THIN_SHOTS = 5            # a shoot of this few moments or fewer has no floor: every one it can give (cycle 31)
 W = {"craft": 0.30, "distinct": 0.25, "camera": 0.20, "subject": 0.15, "motion": 0.10}
 HOOK_W = {"distinct": 0.4, "contrast": 0.2, "late": 0.1}   # on top of the hero score
 
@@ -332,6 +333,11 @@ def floor_of(scores: list[float]) -> float:
     scores under it, and a 60 s short came out 10 s from 31 clips
     (bench 2026-12-06). So the floor is the shoot's own: never above its
     lower quartile, so the weakest quarter still stays out."""
+    if len(scores) <= THIN_SHOTS:
+        # four clips made 8.5 s with one usable clip left out (cycle 31): a
+        # shoot this thin runs short of any length anyway, so the floor only
+        # takes a moment the creator filmed out of a video already too short
+        return float(min([SCORE_FLOOR] + list(scores)))
     if len(scores) < FLOOR_MIN_SHOTS:
         return SCORE_FLOOR
     return float(min(SCORE_FLOOR, np.percentile(scores, FLOOR_PCT)))

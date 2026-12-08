@@ -1,0 +1,273 @@
+{
+ "name": "few_c31",
+ "format": "wide",
+ "look": "cozy",
+ "clips": 4,
+ "stage": "done",
+ "import_stage": "done",
+ "index_s": 0.8,
+ "make_s": 55.9,
+ "make_stage": "done",
+ "make_reply": null,
+ "timeline_s": 9.102,
+ "shots": 4,
+ "edit_sig": "45e648577e31",
+ "sequence": [
+  [
+   1,
+   "r0",
+   3.03
+  ],
+  [
+   2,
+   "r1",
+   1.61
+  ],
+  [
+   0,
+   "r1",
+   2.16
+  ],
+  [
+   3,
+   "r1",
+   2.31
+  ]
+ ],
+ "overlays": 1,
+ "same_seconds_twice": 0,
+ "teaser_seconds_again": 0,
+ "identical_files_used": 0,
+ "music": {
+  "track": "HoliznaCC0 \u2014 Make Funk",
+  "bpm": 98.9,
+  "duration": 163.0,
+  "in": 0.538,
+  "looped": false
+ },
+ "cuts_on_beat": {
+  "cuts": 3,
+  "median_ms": 121.6,
+  "within_40ms": 0.333,
+  "half_beat_median_ms": 88.9,
+  "half_beat_within_40ms": 0.333
+ },
+ "scene_changes_on_beat": {
+  "cuts": 1,
+  "median_ms": 0.4,
+  "within_40ms": 1.0,
+  "half_beat_median_ms": 0.4,
+  "half_beat_within_40ms": 1.0
+ },
+ "transitions": {
+  "policy": {
+   "between": "swipe",
+   "within": "cut",
+   "dur": 0.3
+  },
+  "blends": 1,
+  "fades": 0,
+  "fell_back": [],
+  "notes": []
+ },
+ "export_s": 28.0,
+ "file": "/tmp/bench/c31/files/3 days away 2026-12-08 00.49.mp4",
+ "shipcheck": {
+  "verdict": "warn",
+  "headline": "1 thing to look at before you post.",
+  "notes": [
+   {
+    "at": "all",
+    "check": "fell_back",
+    "level": "warn",
+    "title": "Some transitions came out as plain cuts",
+    "lines": [
+     "2 sound carries became a cut: the shot wasn't filmed long enough past the cut"
+    ]
+   }
+  ],
+  "unchecked": []
+ },
+ "file_measure": {
+  "lufs": -14.1,
+  "true_peak_db": -2.1,
+  "black": [],
+  "frozen": [],
+  "silent": [],
+  "video_s": 9.1,
+  "audio_s": 9.1,
+  "size": [
+   1920,
+   1080
+  ]
+ },
+ "length_error_s": -0.002,
+ "av_gap_s": 0.0,
+ "music_heard": {
+  "song": "fma-holiznacc0-make-funk.mp3",
+  "heard_share": 1.0,
+  "meant_share": 1.0,
+  "heard_where_meant": 1.0,
+  "median_r": 0.945,
+  "last_window_r": 0.949
+ },
+ "total_s": 88.6,
+ "hard_fails": [],
+ "critic": {
+  "group": "long",
+  "score": -15.05,
+  "net": {
+   "score": -6.6,
+   "above_share_of_pros": 0.0,
+   "pros": [
+    0.02,
+    12.92,
+    18.79
+   ]
+  },
+  "pros": [
+   -3.77,
+   8.12,
+   18.51
+  ],
+  "above_share_of_pros": 0.0,
+  "n_pros": 54,
+  "read_without": [
+   "vision",
+   "sound classifier"
+  ],
+  "like_for_like": {
+   "have": [
+    "motion"
+   ],
+   "pros": [
+    -4.44,
+    6.66,
+    16.23
+   ],
+   "above_share_of_pros": 0.0
+  },
+  "furthest": [
+   {
+    "reading": "grammar_kind",
+    "ours": -0.108,
+    "pros_middle": 1.282,
+    "pros_middle_half": [
+     1.214,
+     1.356
+    ],
+    "off": -9.75
+   },
+   {
+    "reading": "rhythm_alternation",
+    "ours": 1.319,
+    "pros_middle": 0.825,
+    "pros_middle_half": [
+     0.763,
+     0.913
+    ],
+    "off": 3.29
+   },
+   {
+    "reading": "far_rhythm_spread",
+    "ours": 5.25,
+    "pros_middle": 0.514,
+    "pros_middle_half": [
+     0.178,
+     1.796
+    ],
+    "off": 2.93
+   },
+   {
+    "reading": "lengths_on_grid",
+    "ours": -0.265,
+    "pros_middle": 0.021,
+    "pros_middle_half": [
+     -0.046,
+     0.064
+    ],
+    "off": -2.62
+   },
+   {
+    "reading": "order_kind",
+    "ours": -0.454,
+    "pros_middle": 0.975,
+    "pros_middle_half": [
+     0.607,
+     1.497
+    ],
+    "off": -1.61
+   }
+  ],
+  "board_vs_file": {
+   "plan_score": -20.97,
+   "plan_score_like_file": -14.21,
+   "file_score": -15.05,
+   "read_with": [
+    "motion"
+   ],
+   "plan": {
+    "shots": 4,
+    "seconds": 9.1,
+    "median_s": 2.23,
+    "under_1s": 0,
+    "joins": {
+     "cut": 3
+    }
+   },
+   "file": {
+    "shots": 4,
+    "seconds": 9.1,
+    "median_s": 2.23,
+    "under_1s": 0,
+    "joins": {
+     "cut": 3
+    }
+   },
+   "differs": [
+    {
+     "feature": "chapters_per_min",
+     "says": "Many parts a minute (13.2 a minute here), which helps.",
+     "value": 13.187,
+     "typical": null,
+     "effect": 1.042
+    },
+    {
+     "feature": "continuity",
+     "says": "Shots jump between unrelated things (+0.12 here, +0.13 in the other version), which counts against it.",
+     "value": 0.116,
+     "typical": 0.127,
+     "effect": -0.157
+    },
+    {
+     "feature": "rhythm_spread",
+     "says": "Shot lengths are all alike (+0.27 here, +0.28 in the other version), which counts against it.",
+     "value": 0.274,
+     "typical": 0.279,
+     "effect": -0.072
+    },
+    {
+     "feature": "rhythm_alternation",
+     "says": "Shot lengths change only gradually (+1.32 here, +1.32 in the other version), which helps.",
+     "value": 1.317,
+     "typical": 1.319,
+     "effect": 0.03
+    },
+    {
+     "feature": "grammar_role",
+     "says": "The story beats run unlike the good edits (-0.48 here, -0.30 in the other version), which counts against it, most of all the steps (75% of the shots here, 28% in the good long vlogs).",
+     "value": -0.476,
+     "typical": -0.296,
+     "effect": -0.007
+    },
+    {
+     "feature": "opening_hold",
+     "says": "The first shot is cut quickly (1.4\u00d7 here, 1.4\u00d7 in the other version), which helps.",
+     "value": 0.349,
+     "typical": 0.354,
+     "effect": 0.003
+    }
+   ]
+  }
+ }
+}
