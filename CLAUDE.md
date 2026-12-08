@@ -2499,7 +2499,10 @@ a feature works without a test or a benchmark run behind it.
   black over one was let through), and the same picture shown twice where the
   edit has two different clips is a fault (`rendered.repeats`: every third
   frame against every earlier one, `REPEAT_RMS` 2.0, `REPEAT_MIN` 0.5 s; the
-  same clip twice is the edit's, a teaser). The critic doesn't see any of
+  same clip twice is the edit's, a teaser, only where both are the same
+  seconds of it, within `SAME_SECONDS_S` 0.5 s, or the clip looks the same
+  at both moments; since cycle 37 every earlier frame really is compared,
+  before only every third). The critic doesn't see any of
   the eight. **What it found on its first real export**: a shot whose
   trim starts in the second half of a frame of its clip (about half of all
   trims at 30 fps), or on a frame whose time printed rounded up, was

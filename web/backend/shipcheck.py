@@ -57,6 +57,8 @@ KEPT_LIGHT = 0.1        # ...as long as the file keeps this share of the clip's 
                         # a night, it doesn't take it to nothing (cycle 8: 1 s painted black over a
                         # night shot at 60% dark was excused as the clip's own) [prior]
 REPEAT_MIN = 15         # frames (0.5 s) of the same picture again before it is said [prior]
+SAME_SECONDS_S = 0.5    # the same clip twice within this of its own seconds is the edit's repeat [prior]
+SAME_VIEW_RMS = 4.0     # the clip itself this alike (of 255, 32x18) at two moments: one view filmed twice [prior]
 FROZEN_MIN = 8          # frames a picture must stick for before it's a fault (~1/4 s)
 STILL_SRC = 0.5         # a source stretch that changes less than this is a still scene
 SEP_MIN = 8.0           # two shots less different than this (0-255) can't be told apart at a cut
@@ -604,14 +606,29 @@ def _picture(o: _Report) -> None:
         it, it0 = items[k], items[k0]
         if k == k0 or it.get("kind") != "shot" or it0.get("kind") != "shot" or it.get("freeze") or fx[k] or fx[k0]:
             continue
-        if it.get("clip_id") == it0.get("clip_id"):
-            meant_twice += 1
-            continue
+        same_clip = it.get("clip_id") == it0.get("clip_id")
+        if same_clip:
+            # the edit shows the clip twice: its own repeat (a teaser glimpse, a
+            # callback) only where both showings are the same seconds of it, or
+            # where the clip itself looks the same at both moments (a tripod).
+            # Other seconds of it pasted there are the file's (cycle 37).
+            t, t0 = _src_time(it, x["a"] - starts[k]), _src_time(it0, x["src"] - starts[k0])
+            if abs(t - t0) <= SAME_SECONDS_S:
+                meant_twice += 1
+                continue
+            clip = job.clips.get(it["clip_id"])
+            g1 = _source_gray(clip, t) if clip else None
+            g0 = _source_gray(clip, t0) if clip else None
+            if g1 is None or g0 is None or \
+                    float(np.sqrt(((g1[0].astype(np.float32) - g0[0]) ** 2).mean())) <= SAME_VIEW_RMS:
+                meant_twice += 1
+                continue
         found += 1
         n = x["b"] - x["a"]
         o.note(x["a"] / FPS, "picture", "repeat", "bad", "The same picture twice",
                [f"{n / FPS:.1f} s inside {o.n_of(k)} show what {o.n_of(k0)} showed at {clock(x['src'] / FPS)}, "
-                "though the edit has a different clip there."], "file", value=n / FPS, unit="s")
+                + (f"though the edit takes other seconds of that clip there ({t:.1f} s into it, not {t0:.1f} s)."
+                   if same_clip else "though the edit has a different clip there.")], "file", value=n / FPS, unit="s")
     if not found:
         o.ok("repeat", "No picture shown twice where the edit has different shots"
              + (f" ({meant_twice} repeat{_s(meant_twice)} of the same clip, the edit's own)" if meant_twice else ""))

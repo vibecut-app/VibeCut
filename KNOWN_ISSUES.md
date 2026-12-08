@@ -60,11 +60,16 @@
     on the wide, the four picture damages did (3.04 -> -0.13..1.89) and the
     four sound damages didn't move it (it reads no level or clipping). The
     file check caught 8 of 8 on both.
-21. **A repeat is told only between different clips**: the same clip shown
-    twice is taken as the edit's (a teaser glimpse); a file that pastes the
-    wrong seconds of the same clip is not caught. Two Live Photos of one
-    view taken a moment apart on a tripod could read as a repeat
-    (`REPEAT_RMS` 2.0 is a prior).
+21. **A repeat of the same clip** (cycle 37, fixed): the same clip shown
+    twice was taken as the edit's (a teaser glimpse), so a file that pasted
+    other seconds of that clip went unseen; and `rendered.repeats` compared
+    every third frame only with every third frame, so a repeat whose
+    distance wasn't a multiple of three frames was missed altogether. Now
+    each sample is compared with every earlier frame, and the same clip
+    twice is the edit's only within `SAME_SECONDS_S` 0.5 s of its own
+    seconds or where the clip itself looks the same at both moments
+    (`SAME_VIEW_RMS` 4, a tripod). Two Live Photos of one view a moment
+    apart could still read as a repeat (`REPEAT_RMS` 2.0 is a prior).
 22. **Make doesn't beat a plain cut on the London shoot** (cycle 9): Make's
     own shots cut even and in filming order score higher on both judges
     (short 0.36 vs -0.72, wide 6.53 vs 3.04). On the wide the beat sheet's

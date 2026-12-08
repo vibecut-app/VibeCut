@@ -313,21 +313,27 @@ def repeats(r: Rendered, min_frames: int = 15, apart: int = 30) -> list[dict]:
     if r.n < min_frames + apart:
         return []
     idx = np.arange(0, r.n, REPEAT_STEP)
-    g = r.grid[idx].reshape(len(idx), -1).astype(np.float32)
-    flat = g.std(axis=1) < REPEAT_FLAT
-    sq = (g * g).sum(axis=1)
-    d = g.shape[1]
+    G = r.grid.reshape(r.n, -1).astype(np.float32)   # every frame
+    g = G[idx]                                       # every third, compared with all of them
+    flat_all = G.std(axis=1) < REPEAT_FLAT
+    flat = flat_all[idx]
+    sq_all = (G * G).sum(axis=1)
+    sq = sq_all[idx]
+    d = G.shape[1]
     need = max(2, min_frames // REPEAT_STEP)
-    gap = max(1, apart // REPEAT_STEP)
-    hits: dict[int, list[int]] = {}           # diagonal offset -> later sample indices that match
-    for i0 in range(0, len(idx), 512):
-        i1 = min(len(idx), i0 + 512)
-        dist = (sq[i0:i1, None] + sq[None, :] - 2 * g[i0:i1] @ g.T) / d
+    # offsets in frames: a sample against every earlier frame, so a repeat is
+    # found whatever its distance (cycle 37: comparing samples with samples
+    # saw only repeats a multiple of three frames apart)
+    hits: dict[int, list[int]] = {}           # offset in frames -> later sample indices that match
+    for i0 in range(0, len(idx), 256):
+        i1 = min(len(idx), i0 + 256)
+        dist = (sq[i0:i1, None] + sq_all[None, :] - 2 * g[i0:i1] @ G.T) / d
         ok = np.sqrt(np.maximum(dist, 0)) <= REPEAT_RMS
         for li, j in zip(*np.nonzero(ok)):
             i = i0 + int(li)
-            if i - j >= gap and not flat[i] and not flat[j]:
-                hits.setdefault(i - int(j), []).append(i)
+            off = int(idx[i]) - int(j)
+            if off >= apart and not flat[i] and not flat_all[j]:
+                hits.setdefault(off, []).append(i)
     out = []
     for off, rows in hits.items():
         rows.sort()
@@ -337,7 +343,7 @@ def repeats(r: Rendered, min_frames: int = 15, apart: int = 30) -> list[dict]:
                 prev = i
                 continue
             if prev - a + 1 >= need:
-                out.append({"a": int(idx[a]), "b": int(idx[prev]) + REPEAT_STEP, "src": int(idx[a - off])})
+                out.append({"a": int(idx[a]), "b": int(idx[prev]) + REPEAT_STEP, "src": int(idx[a]) - off})
             if i is not None:
                 a = prev = i
     out.sort(key=lambda x: (x["a"], -(x["b"] - x["a"])))

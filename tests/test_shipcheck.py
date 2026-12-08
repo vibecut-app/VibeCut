@@ -201,6 +201,18 @@ def main() -> int:
           not rep["notes"] and rep["measured"]["frames"] == 180 and {"cut_frame", "length"} <= {x["key"] for x in rep["checked"]},
           said(rep) + f" | {rep['measured']['frames']} frames")
 
+    # the same seconds of one clip shown twice (a teaser glimpse) are the edit's own
+    twice = [{"key": "a:t", "kind": "shot", "clip_id": "a", "src_start": 2.0, "src_end": 3.5, "seq_start": 0.0, "seq_end": 1.5,
+              "n": 1, "beat_id": "p1"},
+             {"key": "b:t", "kind": "shot", "clip_id": "b", "src_start": 1.0, "src_end": 2.5, "seq_start": 1.5, "seq_end": 3.0,
+              "n": 2, "beat_id": "p1"},
+             {"key": "a:u", "kind": "shot", "clip_id": "a", "src_start": 2.0, "src_end": 3.5, "seq_start": 3.0, "seq_end": 4.5,
+              "n": 3, "beat_id": "p1"}]
+    tj = export.create(twice, clips, "Ship check twice", None)
+    run(tj, [])
+    rep = shipcheck.check(tj)
+    check("the same seconds of one clip shown twice by the edit are not the file's fault", not of(rep, "repeat"), said(rep))
+
     # a night shot: a bright spot, a dim stretch, the rest black (65% of it dark).
     # Graded darker it is still the clip's own night; painted black it is not
     # (cycle 8: 1 s of black over a night shot was excused as the clip's own).
@@ -257,6 +269,16 @@ def main() -> int:
     n = of(rep, "repeat")
     check("a second of the first shot pasted over the second shot (another clip) is found there", len(n) == 1
           and abs(n[0]["t"] - 70 / 30) < 0.15 and abs(n[0]["value"] - 1.0) < 0.15, said(rep))
+
+    # the same clip twice in the edit (a:0 and a:1): a stretch of the first
+    # pasted over the second is still the file's fault, since the edit takes
+    # other seconds of that clip there (cycle 37: taken as the edit's own)
+    f = with_picture(clean, "repeat-same", "[0:v]split[m][c];[c]trim=start_frame=10:end_frame=40,setpts=PTS-STARTPTS+170/30/TB[r];"
+                     "[m][r]overlay=enable='between(n,170,199)'[v]", frames=270, complex_=True)
+    rep = shipcheck.check(job, f)
+    n = of(rep, "repeat")
+    check("a second of a clip pasted over a later shot of the same clip, other seconds, is found there", len(n) == 1
+          and abs(n[0]["t"] - 170 / 30) < 0.15 and "other seconds" in n[0]["lines"][0], said(rep))
 
     f = with_picture(clean, "late", "tpad=start_mode=clone:start=2,trim=end_frame=270,setpts=N/30/TB")
     rep = shipcheck.check(job, f)
