@@ -509,3 +509,8 @@ clips is all there is); slivers 20 shots, 14.7 s, -0.51, -14.2 LUFS, the
 file check's two notes are the expected ones (3 swipes and 3 sound carries
 fell back to cuts: the slivers have no footage past the cut). Every scene
 change on the beat (100% within 40 ms) in all five.
+
+**Cycle 39 (2026-12-08): London after the repeat and declip changes.**
+Wide beat sheet with `VIBECUT_AGENT_TRIES=57`: 7.54 / 8.10, -14.2 LUFS,
+-1.3 dBTP, no hard fails, the same as cycle 34. Its song isn't a clipped
+master, so the cycle 38 mend leaves it alone.

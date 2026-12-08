@@ -41,6 +41,9 @@
 14. **The file check's flat-top rule is looser under FLAT_HIGH** only by
     span; a clipped song master quieter than 0.85 with a wobbly top can be
     missed (the song's clipping is measured at ingestion instead).
+    Accepted (cycle 39): on the library's 127 songs the looser rule would
+    find 2 more of 6 clipped masters but call 3 of 121 clean ones cut off,
+    and clipped masters are mended before the mix since cycle 38.
 15. **A whip pan that ends on a new picture reads as a join** (style._wipes);
     the pros' descriptions were read before the swipe reader, so a pro's
     rare slide was missed there (taste/descriptions not re-read: the videos
@@ -50,7 +53,8 @@
     next from its first, or the next much louder).
 17. **A lone crest under FLAT_HIGH is not called cut off** (FLAT_NEAR_S):
     a single clipped crest in a quiet passage would be missed; clipping
-    repeats, so a clipped source is still found.
+    repeats, so a clipped source is still found. Accepted (cycle 39, the
+    numbers under 14).
 18. **Neither taste model generalises to damage it wasn't shown**: 51-58%
     on unseen creators with an unseen kind of damage (50% = chance). Both
     learn the damages they're taught; real weaker vlogs and her marks (Mac
