@@ -11,8 +11,12 @@
    rules leave that much; stretching shots to fill was tried and rejected
    (EXPERIMENTS).
 4. **Song masters with clipping** still crackle slightly when chosen
-   (3 notes on the short); they now rank last but aren't excluded when
-   nothing else fits.
+   (3 notes on the short); they rank last but aren't excluded when nothing
+   else fits. Since cycle 38 such a song is mended before it goes under the
+   edit (`music.declip` through `audiomix.song`, from `DECLIP_FROM` 3 tops a
+   minute): on the worst library master (Aquatic Vision, 215 a minute) the
+   levelled AAC file's cut-off tops went 641 -> 238 in its first minute;
+   fewer, not none (an MP3's flat tops ripple, so some aren't found).
 5. **A looped song** repeats a stretch on its bar lines; musically fine for
    beds, audibly repetitive for songs with lyrics or a strong melody over
    long videos. Looping is a fallback, penalised in ranking.

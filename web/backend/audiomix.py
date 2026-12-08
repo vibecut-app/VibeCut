@@ -93,6 +93,34 @@ def decode(path: str) -> np.ndarray | None:
     return np.memmap(raw, dtype=np.float32, mode="r").reshape(-1, 2)
 
 
+DECLIP_FROM = 3.0     # cut-off tops a minute (music.clipped_rate, as the library measures) past which a song is mended [prior]
+
+
+def song(path: str) -> np.ndarray | None:
+    """A song as it goes under the edit: decoded once, and if it was mastered
+    into hard clipping (DECLIP_FROM tops a minute or more, read as the
+    library reads it: mono at 16 kHz) its flat tops drawn back in
+    (`music.declip`, cycle 38). Cached beside the plain decode."""
+    track = decode(path)
+    if track is None:
+        return None
+    k = _file_key(path)
+    mended, clean = AUDIO_CACHE / f"{k}.dc.f32", AUDIO_CACHE / f"{k}.dc.none"
+    if clean.exists():
+        return track
+    if not mended.exists():
+        from cutgrammar import music as _music
+        rate = _music.clipped_rate(np.asarray(track, np.float32).mean(axis=1)[::3], SR // 3)
+        if rate is None or rate < DECLIP_FROM:
+            clean.touch()
+            return track
+        fixed, _ = _music.declip(np.asarray(track, np.float32), SR)
+        tmp = mended.with_suffix(".part")
+        fixed.astype(np.float32).tofile(tmp)
+        tmp.replace(mended)
+    return np.memmap(mended, dtype=np.float32, mode="r").reshape(-1, 2)
+
+
 def _tempo(speed: float) -> str:
     """atempo takes 0.5–2 per stage; chain stages for 0.25 or 4."""
     stages, x = [], speed
@@ -402,7 +430,7 @@ def render(items: list[dict], clips: dict, *, joins: list[dict] | None = None,
     if under:
         m["duck"] = list(m.get("duck") or []) + under
     if m.get("path"):
-        track = decode(m["path"])
+        track = song(m["path"])
         if track is not None:
             i0 = int(round(float(m.get("in") or 0.0) * SR))
             bed = np.zeros((n, 2), np.float32)

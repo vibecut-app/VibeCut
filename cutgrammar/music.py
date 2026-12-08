@@ -232,6 +232,62 @@ def clipped_rate(a: np.ndarray, sr: int) -> float | None:
     return round(n / (x.size / sr / 60.0), 1)
 
 
+DECLIP_CAP = 1.6      # a rebuilt top rises at most this far over the flat it replaces [prior]
+
+
+def _flat_tops(x: np.ndarray, sr: int) -> list[tuple[int, int]]:
+    """The cut-off tops clipped_rate counts, as sample ranges [a, b) of a wave
+    already scaled to its own peak."""
+    run = max(4, int(round(0.25e-3 * sr)))
+    still = (np.abs(np.diff(x)) <= 0.002) & (np.abs(x[1:]) >= 0.5)
+    m = np.concatenate(([False], still, [False]))
+    edges = np.flatnonzero(m[1:] != m[:-1])
+    back = max(2, run)
+    out = []
+    for i in range(0, len(edges), 2):
+        a0, b0 = int(edges[i]), int(edges[i + 1])
+        if b0 - a0 < run or a0 < 3 or b0 + 3 >= len(x):
+            continue
+        lvl = float(x[a0])
+        before = abs(float(x[a0 - back]) - lvl) if a0 >= back else 0.0
+        after = abs(float(x[b0 + back]) - lvl) if b0 + back < len(x) else 0.0
+        if max(before, after) >= 0.1:
+            out.append((a0, b0))
+    return out
+
+
+def declip(a: np.ndarray, sr: int) -> tuple[np.ndarray, int]:
+    """A song mastered into hard clipping with its cut-off tops drawn back in
+    (cycle 38: KNOWN_ISSUES 4, such a master still crackled when nothing
+    else fitted; ffmpeg's adeclip finds nothing to mend in a decoded MP3,
+    whose flat tops ripple). Each flat top is replaced by the curve the wave
+    was on as it went in and came out (a parabola through the two samples
+    either side), never lower than the flat and at most DECLIP_CAP over it;
+    the mix's limiter holds the taller peaks. (n,) or (n, ch) float; returns
+    the mended copy and how many tops were mended. A wave with no flat tops
+    comes back unchanged."""
+    y = np.array(a, np.float32, copy=True)
+    chans = y.reshape(len(y), -1)
+    mended = 0
+    for c in range(chans.shape[1]):
+        x = chans[:, c]
+        pk = float(np.max(np.abs(x))) if x.size else 0.0
+        if pk < 1e-4:
+            continue
+        xs = x / pk
+        for a0, b0 in _flat_tops(xs, sr):
+            lvl = float(xs[a0])
+            t = np.array([a0 - 2, a0 - 1, b0, b0 + 1], np.float64)
+            v = xs[[a0 - 2, a0 - 1, b0, b0 + 1]].astype(np.float64)
+            k = np.polyfit(t - a0, v, 2)
+            fill = np.polyval(k, np.arange(b0 - a0, dtype=np.float64))
+            s = 1.0 if lvl > 0 else -1.0
+            fill = s * np.clip(s * fill, abs(lvl), abs(lvl) * DECLIP_CAP)
+            x[a0:b0] = (fill * pk).astype(np.float32)
+            mended += 1
+    return y, mended
+
+
 def brightness(m) -> float | None:
     """Where the sound's weight sits, in Hz: the median spectral centroid
     over the middle minute. An acoustic ballad and a synth-pop bed can share
