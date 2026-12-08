@@ -522,3 +522,10 @@ corrupt 24 shots, critic 12.48; dark 19 shots, 6.45; few 4 shots, -22.72
 -14.2 LUFS, peaks <= -1.1 dBTP, no hard fails. repeated failed: a byte copy
 sat beside its original (KNOWN_ISSUES 35). After the fix it makes the
 corrupt case's edit (24 shots, 12.48, -14.2 LUFS, no hard fails).
+
+**Cycle 41 (2026-12-08): the hard cases tall, scene grammar.** No hard
+fails. corrupt and repeated make the same edit (23 shots, critic 11.74;
+the broken file and the copies left out, cycle 40's fix holding in tall
+too); dark 19 shots, 2.57; few 4 shots, -23.68; slivers 26 shots, -1.22.
+All -14.0 to -14.1 LUFS, peaks <= -1.3 dBTP. The hard cases are now clean
+in every format and both grammars.
