@@ -303,6 +303,22 @@ def moments(clips: dict[str, dict], cut, fp: dict, judge=None, taste: str = "", 
             if plan.duration >= vlog.LENGTH_OK * fp["duration"] or plan.duration <= 0:
                 break
             length = min(fp["duration"] * fp["duration"] / plan.duration, fp["duration"] * vlog.ASK_MORE_MAX)
+        if not plan.picks:
+            # every clip filmed shorter than a vlog shot can rest (vlog.MIN_PICK_S): a phone of
+            # Live Photos and quick grabs. Quick shots, not "add more footage" (cycle 28: 31
+            # clips of 0.8 s made nothing at all).
+            if beats.enabled():
+                plan = beats.plan(clips, cut, fp, talking, bias, length=fp["duration"], boost=boost, lift=lift,
+                                  min_s=sel.MIN_SHOT_S)
+                vlog.flow(plan, clips, talking)
+            else:
+                plan = remix.plan_shots(clips, fp, length=fp["duration"], cut=cut, judge=judge, taste=taste,
+                                        bias=bias, min_s=sel.MIN_SHOT_S, boost=boost, lift=lift)
+                vlog.scenes(plan, talking)
+                vlog.flow(plan, clips, talking)
+            vlog.breathe(plan, clips, fp, talking)
+            if plan.picks:
+                plan.notes.append("every clip was filmed short, so the shots are quick")
         plan.notes.append(vlog.describe(plan))
     # The hook is lifted out of its stop, not copied: a Remix played the hook
     # shot again in its place (sarah: never the same shot twice). A stop that

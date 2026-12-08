@@ -54,3 +54,4 @@ Model training and evaluation runs. The taste model's own history is in
 | 2026-12-07 | Peak guard measures again after each whole turn-down (margin 0.2 dB, then 0.05 dB a step) | london wide beat sheet (cycle 25 edit) | +0.2 dBTP hard fail -> -2.2 dBTP at -16.2 LUFS (0.2) / -1.4 dBTP at -14.6 LUFS (0.05); scores 7.57 / 8.09 unchanged | Kept, 0.05 |
 | 2026-12-07 | Jump runs: a long b-roll take as 2-4 equal quick pieces spread over the whole take (vlog.jump_runs) | london wide beat sheet | 7.57 -> 4.71 (net 8.09 -> 3.41); spread 0.57 vs pros 0.86 | Off (VIBECUT_JUMP=2) |
 | 2026-12-07 | Jump runs, at most 3 pieces, long and short by turns (1.6 : 0.6) | london wide beat sheet | 7.57 -> 4.34 (net 8.09 -> 4.84) | Off |
+| 2026-12-08 | Hard cases (bench/cases.py), wide, pass on | corrupt / repeated / dark / few / slivers | all export, no hard fails, no identical files; slivers made nothing until the quick-shot fallback (then 10 shots, 8.5 s) | Kept the fallback |

@@ -226,10 +226,12 @@ date; details live in `DECISIONS.md` / `BENCHMARKS.md`.
 3. **Sound carries on phone clips**: 10 of 11 L cuts in the wide still
    become cuts (no footage past either side, or the next shot much louder).
    Make could pick windows that leave 0.5 s inside the clip.
-4. **Benchmark breadth**: add the protocol's cases (talking head with
-   pauses, multiple speakers, dialogue + music, poor footage, corrupt
-   asset, repeated clips) with legally usable footage; baselines
-   (fixed-length cuts, random music) for comparison.
+4. **Benchmark breadth**: cycle 28 added `bench/cases.py` (the shoot with
+   a cut-off / empty / fake clip, byte-identical copies, half the clips
+   three stops under, four clips, every clip 0.8 s); all five now make and
+   export with no hard fails. Still missing: talking head with pauses,
+   multiple speakers, dialogue + music (need footage with talk). Four
+   clips and the 0.8 s clips both make only 8.5 s.
 0. **Beat sheet or scene grammar?** Cycle 9: on the London shoot the
    scene grammar beats the beat sheet (7.74 vs 3.04) and a plain even cut
    (6.53); on her 115-clip shoot the beat sheet won. Run

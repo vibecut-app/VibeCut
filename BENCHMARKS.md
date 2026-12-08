@@ -414,3 +414,18 @@ wide beat sheet, pass on (no hard fails in either run):
 
 Off (`VIBECUT_JUMP=2`). Default path unchanged (test_vlog, test_beats,
 test_fine_hold, test_jump_cuts pass).
+
+**Cycle 28 (2026-12-08): hard cases.** `python -m bench.cases --clips
+<shoot> --out <dir>` builds five folders from the shoot, each with one thing
+wrong; then `bench.e2e` on each. London, wide, cozy, pass on (own cache):
+
+| case | clips | shots | length | hard fails | critic |
+| --- | --- | --- | --- | --- | --- |
+| corrupt (+ cut-off, empty, text as .mov) | 34 | 24 | 55.8 s | none | 8.06 |
+| repeated (+ 5 byte-identical copies) | 36 | 26 | 64.3 s | none, 0 identical files used | 2.50 |
+| dark (half the clips 3 stops under) | 31 | 23 | 55.6 s | none | 11.65 |
+| few (4 clips) | 4 | 3 | 8.5 s | none | -1.84 |
+| slivers (every clip 0.8 s), before | 31 | - | - | Make failed | |
+| slivers, after the quick-shot fallback | 31 | 10 | 8.5 s | none | 1.34 |
+
+Loudness -14.0 to -14.7 LUFS, true peak -1.3 to -3.1 dBTP throughout.

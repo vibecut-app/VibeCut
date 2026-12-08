@@ -217,3 +217,11 @@
     now reads "looking" until the turn has landed (`bed.Job.landed`);
     `tests/test_bed_landed.py` holds the landing open and fails on the old
     code.
+
+32. **A shoot of only short clips made nothing** (cycle 28, fixed): a wide
+    or tall Make refuses shots filmed under `vlog.MIN_PICK_S` 1.5 s, so 31
+    clips of 0.8 s (a phone of Live Photos and quick grabs) ended in "none
+    of the clips had a moment worth keeping". When the vlog plan is empty it
+    now plans again down to `select.MIN_SHOT_S` and says the shots are quick
+    (31 x 0.8 s -> 10 shots, 8.5 s, no hard fails; `tests/test_short_clips.py`
+    fails on the old code). Open: it and the four-clip case make only 8.5 s.
