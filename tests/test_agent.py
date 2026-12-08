@@ -153,6 +153,17 @@ def main() -> int:
     r4 = agent.run(board, clips, cat, "tall", flat, want)
     check("a model with no opinion changes nothing", not r4["ops"] and not r4["moves"], agent.reply(r4))
 
+    print("a benchmark's try budget (cycle 34): the same result on a slow or fast machine")
+    os.environ["VIBECUT_AGENT_TRIES"] = "7"
+    ra = agent.run(board, clips, cat, "tall", model, want, budget=0.0)
+    rb = agent.run(board, clips, cat, "tall", model, want, budget=1e6)
+    os.environ.pop("VIBECUT_AGENT_TRIES")
+    check("VIBECUT_AGENT_TRIES=7: stops after 7 reads, however little time it has", ra["tried"] == 7, str(ra["tried"]))
+    check("…and the same changes however much time it has", ra["ops"] == rb["ops"] and rb["tried"] == 7,
+          f"{ra['tried']} / {rb['tried']}")
+    r0 = agent.run(board, clips, cat, "tall", model, want, budget=0.0)
+    check("control: no try budget, no time = nothing tried", r0["tried"] == 0, str(r0["tried"]))
+
     print("scene changes stay on the beat")
     P = 0.5
     multi = [bt for bt in board["beats"][:-1] if len(bt["shots"]) > 1 and bd.seq_dur(bt["shots"][-1]) > 2.0]

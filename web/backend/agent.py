@@ -48,6 +48,17 @@ TEXT = "Editor pass"     # the turn's text
 ROUNDS = 5               # at most this many changes kept [prior]
 MIN_GAIN = 0.05          # as tastepick.MIN_GAIN: a hair's breadth on the model's scale is noise [prior]
 BUDGET_S = 15.0          # the whole pass stops trying past this, keeping what it has [prior]
+# A benchmark sets VIBECUT_AGENT_TRIES to stop after that many changes read instead
+# of after BUDGET_S: on time the pass's result moved with the machine's speed (cycle
+# 33: 31 tries after a sandbox restart against 57 before, the same first cut, 6.93 /
+# 7.71 against 7.57 / 8.09). The app keeps the time budget (0 = time).
+def tries_cap_of() -> int:
+    try:
+        return max(0, int(os.environ.get("VIBECUT_AGENT_TRIES", "0")))
+    except ValueError:
+        return 0
+
+
 MAX_TRIES = 36           # changes tried a round at most, cheapest kinds first [prior]
 MIN_KEEP = {"short": 0.5, "tall": 1.2, "wide": 1.2}     # no shot left shorter [prior]
 LONG = 1.3               # a shot held this many times the edit's median is a trim candidate [prior]
@@ -306,6 +317,7 @@ def run(board: dict, clips: dict, cat, fmt: str, model, want_s: float = 0.0, per
     filmed (the Story talk's order "time"), so no Move and no Replace, which
     could bring in a take from another hour."""
     t0 = time.time()
+    tries_cap = tries_cap_of()
     keep_min = MIN_KEEP.get(fmt, 1.2)
     total0 = bd._total(board)
     floor = 0.0 if fmt == "short" or not want_s else min(total0 - 0.5, 0.9 * want_s)
@@ -328,7 +340,11 @@ def run(board: dict, clips: dict, cat, fmt: str, model, want_s: float = 0.0, per
         for c in candidates(now, clips, cat, fmt, period, avoid):
             if keep_order and c["move"] in ("move", "replace"):
                 continue
-            if time.time() - t0 > budget:
+            if tries_cap:
+                if tried >= tries_cap:
+                    stopped = "out of time"
+                    break
+            elif time.time() - t0 > budget:
                 stopped = "out of time"
                 break
             got = _apply(now, c["ops"], cat, len(ops))

@@ -260,7 +260,8 @@ date; details live in `DECISIONS.md` / `BENCHMARKS.md`.
 6. **Candidate generation + revision**: done for now. The editor pass
    judges its changes on the plan drawn as the file shows it (cycles
    18-21) and is on by default. Open: it stops on time, not tries, so its
-   result moves with the machine's speed (KNOWN_ISSUES 34).
+   result moves with the machine's speed (KNOWN_ISSUES 34); benchmarks
+   cap it by tries (`VIBECUT_AGENT_TRIES=57`) since cycle 34.
 7. **Learned ranking** only after 3-5 beat the baseline on held-out
    footage.
 8. CI: done (cycle 14-15: Python scripts, frontend tests, type check and build on every PR).

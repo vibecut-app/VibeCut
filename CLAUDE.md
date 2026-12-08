@@ -898,7 +898,7 @@ a feature works without a test or a benchmark run behind it.
   (scene grammar 8.35 -> 9.58, beat sheet 3.28 -> 4.90), and the pass,
   given 120 s, raised the file on both judges (11.15 / 7.76) but used
   76-111 s; at its 6 s it barely tries (a read is ~1.3 s). **Cycle 20, on
-  by default again** (`VIBECUT_AGENT=0` = off, `BUDGET_S` 15): the swipe
+  by default again** (`VIBECUT_AGENT=0` = off, `BUDGET_S` 15; a benchmark sets `VIBECUT_AGENT_TRIES` 57 to stop by tries, not seconds, cycle 34): the swipe
   and dissolve finders remember each window's verdict by its pixels
   (`style._SEEN`, exact, `tests/test_reader_memo.py`), so a re-read of a
   copy changed in one shot takes ~0.36 s; at 15 s the London file rose on

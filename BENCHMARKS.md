@@ -483,3 +483,12 @@ it dips the new spot. London wide beat sheet after the fix: -14.6 LUFS,
 but the editor pass got 31 tries in its 15 s instead of 57 (the sandbox
 is slower since a restart), so it kept 2 changes instead of 3
 (KNOWN_ISSUES 34). The guard doesn't touch the edit.
+
+**Cycle 34 (2026-12-08): the editor pass by tries, not seconds.** With
+`VIBECUT_AGENT_TRIES=57` the pass stops after 57 changes read, however
+long they take. London, wide beat sheet, pass on: the same first cut
+(-6.46 on the plan), 57 tries in 24.1 s, the same 3 changes and the same
+edit as cycle 30 (70405083cdd7): 7.54 / 8.10 (cycle 30: 7.57 / 8.09; the
+file is now -14.2 LUFS, -1.3 dBTP after cycle 33's peak guard, was -14.6),
+no hard fails. **From here, benchmark runs with the pass on set
+`VIBECUT_AGENT_TRIES=57`**; the baselines stand.

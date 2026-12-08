@@ -247,10 +247,13 @@
     down: the same edit came out at -14.2 LUFS, -1.3 dBTP.
     `tests/test_ship_peak_retry.py` (the moving spike fails on the old
     code). The four other vertical cases needed no change.
-34. **The editor pass's result depends on the machine's speed** (cycle 33,
-    open): it stops at `BUDGET_S` 15 s, not after a number of tries. After
+34. **The editor pass's result depends on the machine's speed** (cycle 33;
+    benchmarks fixed in cycle 34, the app still on time): it stops at `BUDGET_S` 15 s, not after a number of tries. After
     this sandbox restarted, the same London first cut (-6.46 on the plan)
     got 31 tries instead of 57 and kept 2 changes instead of 3: 6.93 /
     7.71 against the 7.57 / 8.09 baseline, with no code on its path
-    changed. Benchmark numbers with the pass on carry this noise; compare
-    like with like (same session), or cap the tries when benchmarking.
+    changed. Cycle 34: `VIBECUT_AGENT_TRIES=N` stops the pass after N
+    changes read instead of after `BUDGET_S`; at 57 the slower sandbox made
+    the cycle-30 edit exactly again (70405083cdd7, 7.54 / 8.10, 24 s of
+    reading). Benchmarks with the pass on use 57. The app keeps the time
+    budget, so a slower Mac still tries fewer changes.
