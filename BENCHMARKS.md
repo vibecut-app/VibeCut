@@ -438,3 +438,9 @@ glimpses' seconds again (`teaser_seconds_again`, now counted apart from
 when a clip has no seconds to spare). London's default path is unchanged
 (the fallback only runs when the vlog plan is empty; London had no teaser
 repeats), so its baselines stand.
+
+**Cycle 30 (2026-12-08): room for sound to carry.** London, wide beat
+sheet, pass on: sliding windows earlier (`VIBECUT_TAILS=1`) made the same
+edit (70405083cdd7, 7.57 / 8.09); shortening shots for the room
+(`VIBECUT_TAIL_TRIM=1`) 5.11 / 6.30, -14.1 LUFS, -1.7 dBTP, no hard
+fails. Both off; the default is unchanged.

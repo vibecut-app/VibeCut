@@ -225,7 +225,12 @@ date; details live in `DECISIONS.md` / `BENCHMARKS.md`.
    separable from chance on one shoot; wait for a second shoot (item 0).
 3. **Sound carries on phone clips**: 10 of 11 L cuts in the wide still
    become cuts (no footage past either side, or the next shot much louder).
-   Make could pick windows that leave 0.5 s inside the clip.
+   Make could pick windows that leave 0.5 s inside the clip. Cycle 30:
+   on London every shot already starts at its clip's first frame (fill
+   uses all it has), so sliding the window (`vlog.leave_tails`,
+   `VIBECUT_TAILS=1`) moved nothing, and shortening shots for the room
+   (`VIBECUT_TAIL_TRIM=1`) lost on both judges (7.57 -> 5.11, 8.09 ->
+   6.30). Both off; try sliding on a shoot with longer clips.
 4. **Benchmark breadth**: cycle 28 added `bench/cases.py` (the shoot with
    a cut-off / empty / fake clip, byte-identical copies, half the clips
    three stops under, four clips, every clip 0.8 s); all five now make and

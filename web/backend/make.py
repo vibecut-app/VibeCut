@@ -339,6 +339,7 @@ def moments(clips: dict[str, dict], cut, fp: dict, judge=None, taste: str = "", 
         # no more moments to ask for: the ones it has hold longer, so the length promised is the length made
         vlog.fill(plan, clips, fp["duration"], talking)
     if is_vlog(fmt, fp):
+        vlog.leave_tails(plan, clips, talking)
         n = vlog.jump_cuts(plan, clips, talking) + vlog.jump_runs(plan, clips, talking)
         if n:
             plan.notes.append(f"{n} long steady clip{'s' if n > 1 else ''} told in two pieces, the slow middle left out")

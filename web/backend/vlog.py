@@ -887,6 +887,46 @@ def place_levels(board: dict, clips: dict, talking: set[str] | None) -> list[dic
     return out
 
 
+TAIL_TRIM = os.environ.get("VIBECUT_TAIL_TRIM", "0") == "1"   # ...by shortening the shot where sliding can't
+TAIL_KEEP_S = 1.0        # never below this
+TAIL_S = 0.5             # footage left past a shot's out-point so its sound can run on (audiomix.CARRY_S)
+
+
+def leave_tails(plan: sel.Plan, clips: dict, talking: set[str] | None = None) -> int:
+    """Slide a shot's window earlier in its clip so TAIL_S of footage is left
+    after it, the sound an L cut runs on under the next shot. A phone clip is
+    used to its last frame (fill takes all it has), and an L cut with nothing
+    past the cut is a plain cut: on London 10 of 11 were (TASKS 3, cycle 30).
+    The length is kept: only seconds before the window are given up, never
+    the shot's own. Not for talk (its words were placed), the hook, the
+    teaser or the video's last shot. Off by default (VIBECUT_TAILS=1 = on):
+    on London every shot already starts at its clip's first frame, so
+    sliding moved nothing (same edit, 7.57 / 8.09), and shortening instead
+    (VIBECUT_TAIL_TRIM=1) lost on both judges (5.11 / 6.30), cycle 30.
+    Returns how many moved."""
+    if os.environ.get("VIBECUT_TAILS", "0") != "1":
+        return 0
+    body = [p for sess in plan.sessions for p in sess]
+    moved = 0
+    for p in body[:-1]:
+        if _talks(p, talking) or getattr(p, "skip", 0) or getattr(p, "pieces", 0):
+            continue
+        dur = float((clips.get(p.shot.clip_id) or {}).get("duration") or 0.0)
+        hi = min(dur, float(p.shot.end)) if dur else float(p.shot.end)
+        tail = hi - p.end
+        if tail >= TAIL_S:
+            continue
+        shift = min(TAIL_S - tail, p.start - float(p.shot.start))
+        if shift > 0.01:
+            p.start, p.end = round(p.start - shift, 3), round(p.end - shift, 3)
+            moved += 1
+            tail += shift
+        if TAIL_TRIM and tail < TAIL_S and p.duration - (TAIL_S - tail) >= TAIL_KEEP_S:
+            p.end = round(p.end - (TAIL_S - tail), 3)
+            moved += 1
+    return moved
+
+
 def carries(plan: sel.Plan) -> list[dict]:
     """set_join ops: inside a scene the place's sound runs on under the next
     shot (an L cut); a scene change keeps the board's default."""

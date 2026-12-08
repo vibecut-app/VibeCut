@@ -56,3 +56,5 @@ Model training and evaluation runs. The taste model's own history is in
 | 2026-12-07 | Jump runs, at most 3 pieces, long and short by turns (1.6 : 0.6) | london wide beat sheet | 7.57 -> 4.34 (net 8.09 -> 4.84) | Off |
 | 2026-12-08 | Hard cases (bench/cases.py), wide, pass on | corrupt / repeated / dark / few / slivers | all export, no hard fails, no identical files; slivers made nothing until the quick-shot fallback (then 10 shots, 8.5 s) | Kept the fallback |
 | 2026-12-08 | All-short shoot asks for more moments (QUICK_ASK_MAX 4) | bench/cases slivers (31 x 0.8 s), wide | 10 shots / 8.5 s -> 26 / 22.1 s of 28 asked; critic 1.34 -> 4.46; no hard fails | Kept |
+| 2026-12-08 | Slide each shot earlier to leave 0.5 s for its sound to carry (vlog.leave_tails) | london wide beat sheet | moved 0 of 19 (every shot starts at its clip's first frame); same edit, 7.57 / 8.09 | Off (VIBECUT_TAILS=1) |
+| 2026-12-08 | ...and shorten a shot by up to 0.5 s where sliding can't (keep >= 1 s) | london wide beat sheet | 7.57 -> 5.11 (net 8.09 -> 6.30), no hard fails | Off (VIBECUT_TAIL_TRIM=1) |
