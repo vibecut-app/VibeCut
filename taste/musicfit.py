@@ -452,8 +452,8 @@ def describe_report(model: dict) -> str:
 
 def train(folder: Path | None = None, model_path: Path | None = None, report_path: Path | None = None,
           desc: Path | None = None, log=print) -> dict | None:
+    vlogs = pairs(folder, desc)      # no folder given: the taste set and the searched vlogs together
     folder, model_path, report_path = folder or OUT, model_path or MODEL, report_path or REPORT
-    vlogs = pairs(folder, desc)
     if not vlogs:
         log(f"no music records with descriptions in {folder}: run `python -m taste.collect --only music` on the Mac first")
         return None
