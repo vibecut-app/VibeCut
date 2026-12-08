@@ -30,11 +30,12 @@ def check(ok, what):
         fails.append(what)
 
 
-def run(peaks):
-    """peaks: the file's true peak before the guard, after the dip, then after each turn-down."""
-    seq, cuts = list(peaks), []
+def run(peaks, overs=()):
+    """peaks: the file's true peak before the guard, after the dip, then after each
+    further dip or turn-down; overs: what _overshoot finds each time it is asked."""
+    seq, cuts, ov = list(peaks), [], [list(o) for o in overs]
     am.true_peak = lambda v: seq.pop(0) if seq else -9.0
-    am._overshoot = lambda v, limit: []
+    am._overshoot = lambda v, limit: ov.pop(0) if ov else []
     am._mux = lambda v, w, total, down: cuts.append(down)
     d = Path(tempfile.mkdtemp(prefix="vc-tp-"))
     with wave.open(str(d / "mix.wav"), "wb") as w:
@@ -57,6 +58,15 @@ def main():
 
     took, cuts = run([0.5] * 20)                  # an encoder that never gets under
     check(len(cuts) == 1 + am.SHIP_TRIES, f"gives up after SHIP_TRIES ({len(cuts) - 1})")
+    # cycle 33: the first dip moved the AAC's ringing to a new spot (+1.1 dBTP on the
+    # dark clips' vertical vlog) and the whole file went 2.15 dB down; now the new
+    # spot is dipped too and the rest keeps its level
+    took, cuts = run([0.6, 1.1, -1.3], overs=[[(682, 1.6), (460, 0.59)], [(300, 2.0)]])
+    check(cuts == [0.0, 0.0], f"a spike that moves is dipped again, nothing turned down whole: {cuts}")
+    check(abs(took - 2.3) < 1e-6, f"reports the deepest dip ({took})")
+    took, cuts = run([0.6, 1.1, 0.4, 0.3, 0.2, -1.5], overs=[[(1, 1.0)], [(2, 1.0)], [(3, 1.0)], [(4, 1.0)]])
+    check(cuts[:1 + am.SHIP_DIP_TRIES] == [0.0] * (1 + am.SHIP_DIP_TRIES) and len(cuts) == 2 + am.SHIP_DIP_TRIES
+          and cuts[-1] > 0, f"dips at most SHIP_DIP_TRIES more times, then turns down whole: {cuts}")
     am.true_peak, am._overshoot, am._mux = real
     print(f"\n{len(fails)} failure(s)" if fails else "\nall passed")
     return 1 if fails else 0

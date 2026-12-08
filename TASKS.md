@@ -257,11 +257,10 @@ date; details live in `DECISIONS.md` / `BENCHMARKS.md`.
    picture damages did. Either teach it on damaged files
    (taste/ damages plans, not files) or keep it to style and let the file
    check gate damage. Decision recorded in DECISIONS.md: the latter, for now.
-6. **Candidate generation + revision**: the visible agent's loop is merged
-   (cycle 17) but off: it judges its changes on the plan's reading
-   (`describe.from_board`), which rose while the rendered file's score fell.
-   Next: find where the two readings disagree on the same edit (the board
-   vs the file the export wrote), then judge the pass's changes on that.
+6. **Candidate generation + revision**: done for now. The editor pass
+   judges its changes on the plan drawn as the file shows it (cycles
+   18-21) and is on by default. Open: it stops on time, not tries, so its
+   result moves with the machine's speed (KNOWN_ISSUES 34).
 7. **Learned ranking** only after 3-5 beat the baseline on held-out
    footage.
 8. CI: done (cycle 14-15: Python scripts, frontend tests, type check and build on every PR).

@@ -237,3 +237,20 @@
     The teaser on such a shoot shows its glimpses' seconds again (no clip
     has seconds to spare, `make.teaser` takes the middle by design);
     `bench.e2e` counts that as `teaser_seconds_again`, not a repeat.
+33. **The peak guard turned a whole file down for one moving spike**
+    (cycle 33, fixed): the dark-clips case as a vertical vlog came out at
+    -16.4 LUFS for a -14.1 mix. The first dip fixed the two 50 ms windows
+    where the AAC rang over -1 dBTP, but the new encode rang at a third
+    spot (+1.1 dBTP), and the guard then turned the whole sound down
+    2.15 dB. Now `audiomix.ship_peak` dips the new spot too, up to
+    `SHIP_DIP_TRIES` 3 more times, and only then turns the whole sound
+    down: the same edit came out at -14.2 LUFS, -1.3 dBTP.
+    `tests/test_ship_peak_retry.py` (the moving spike fails on the old
+    code). The four other vertical cases needed no change.
+34. **The editor pass's result depends on the machine's speed** (cycle 33,
+    open): it stops at `BUDGET_S` 15 s, not after a number of tries. After
+    this sandbox restarted, the same London first cut (-6.46 on the plan)
+    got 31 tries instead of 57 and kept 2 changes instead of 3: 6.93 /
+    7.71 against the 7.57 / 8.09 baseline, with no code on its path
+    changed. Benchmark numbers with the pass on carry this noise; compare
+    like with like (same session), or cap the tries when benchmarking.

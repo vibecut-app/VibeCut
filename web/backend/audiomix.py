@@ -737,6 +737,7 @@ SHIP_TP = -1.0      # dBTP the exported file may reach, as the platforms ask [th
 SHIP_WIN_S = 0.05    # the AAC's overshoot is looked for, and dipped, this many seconds at a time
 SHIP_TRIES = 4       # times the whole sound may be turned down further before giving up
 SHIP_MARGIN = 0.05   # dB under the limit each further turn-down aims for
+SHIP_DIP_TRIES = 3   # times the dips may be deepened where the dipped file still overshoots (cycle 33)
 SHIP_RAMP_S = 0.02   # the dip's way in and out: short enough not to pump, long enough not to click
 
 
@@ -754,34 +755,45 @@ def ship_peak(video: Path, wav: Path, total: float, limit: float = SHIP_TP) -> f
     tp = true_peak(video)
     if tp is None or tp <= limit:
         return None
-    over = _overshoot(video, limit)
     with wave.open(str(wav), "rb") as w:
         n, ch = w.getnframes(), w.getnchannels()
         buf = np.frombuffer(w.readframes(n), "<i2").reshape(-1, ch).astype(np.float32) / 32768
-    g = np.ones(len(buf), np.float32)
-    win, ramp = int(SHIP_WIN_S * SR), max(1, int(SHIP_RAMP_S * SR))
-    for i, db in over:
-        a, b = i * win, min(len(g), (i + 1) * win)
-        lo = np.float32(10 ** (-(db + 0.3) / 20))
-        g[a:b] = np.minimum(g[a:b], lo)
-        for k, (x0, x1) in enumerate(((max(0, a - ramp), a), (b, min(len(g), b + ramp)))):
-            if x1 > x0:
-                r = np.linspace(1.0, float(lo), x1 - x0, dtype=np.float32)
-                g[x0:x1] = np.minimum(g[x0:x1], r if k == 0 else r[::-1])
     dipped = wav.with_name(wav.stem + ".dip.wav")
-    with wave.open(str(dipped), "wb") as w:
-        w.setnchannels(ch)
-        w.setsampwidth(2)
-        w.setframerate(SR)
-        w.writeframes((np.clip(buf * g[:, None], -1, 1) * 32767).astype("<i2").tobytes())
-    took = max((db + 0.3 for _, db in over), default=0.0)
-    _mux(video, dipped, total, 0.0)
+    dips: dict[int, float] = {}          # window -> dB taken off there, over every pass
+
+    def dip(over: list[tuple[int, float]]) -> None:
+        for i, db in over:
+            dips[i] = dips.get(i, 0.0) + db + 0.3
+        g = _dip_gain(len(buf), dips)
+        with wave.open(str(dipped), "wb") as w:
+            w.setnchannels(ch)
+            w.setsampwidth(2)
+            w.setframerate(SR)
+            w.writeframes((np.clip(buf * g[:, None], -1, 1) * 32767).astype("<i2").tobytes())
+        _mux(video, dipped, total, 0.0)
+
+    dip(_overshoot(video, limit))
+    # dipped again where the dipped file still rings over (cycle 33: on the dark
+    # clips' vertical vlog the first dip moved the AAC's ringing to a new spot,
+    # +1.1 dBTP, and the whole file was turned down 2.15 dB: -16.4 LUFS for a
+    # -14.1 mix); only what dipping can't fix turns the whole sound down
+    tp2 = true_peak(video)
+    for _ in range(SHIP_DIP_TRIES):
+        if tp2 is None or tp2 <= limit:
+            break
+        over = _overshoot(video, limit)
+        if not over:
+            break
+        dip(over)
+        tp2 = true_peak(video)
+    took = max(dips.values(), default=0.0)
     # turned down whole if the dipped file still rings over, measured again each
     # time: the AAC rings differently at every level, so one cut of the overshoot
     # still left London's cycle 25 file at +0.2 dBTP (cycle 26)
     cut = 0.0
-    for _ in range(SHIP_TRIES):
-        tp2 = true_peak(video)
+    for k in range(SHIP_TRIES):
+        if k:
+            tp2 = true_peak(video)
         if tp2 is None or tp2 <= limit:
             break
         cut = round(cut + tp2 - limit + SHIP_MARGIN, 2)
@@ -789,6 +801,23 @@ def ship_peak(video: Path, wav: Path, total: float, limit: float = SHIP_TP) -> f
     took += cut
     dipped.unlink(missing_ok=True)
     return round(took, 2)
+
+
+def _dip_gain(n: int, dips: dict[int, float]) -> np.ndarray:
+    """A gain per sample: each SHIP_WIN_S window in `dips` down by its dB, ramped in and out."""
+    g = np.ones(n, np.float32)
+    win, ramp = int(SHIP_WIN_S * SR), max(1, int(SHIP_RAMP_S * SR))
+    for i, db in dips.items():
+        a, b = i * win, min(n, (i + 1) * win)
+        if a >= n:
+            continue
+        lo = np.float32(10 ** (-db / 20))
+        g[a:b] = np.minimum(g[a:b], lo)
+        for k, (x0, x1) in enumerate(((max(0, a - ramp), a), (b, min(n, b + ramp)))):
+            if x1 > x0:
+                r = np.linspace(1.0, float(lo), x1 - x0, dtype=np.float32)
+                g[x0:x1] = np.minimum(g[x0:x1], r if k == 0 else r[::-1])
+    return g
 
 
 def _mux(video: Path, wav: Path, total: float, down_db: float) -> None:

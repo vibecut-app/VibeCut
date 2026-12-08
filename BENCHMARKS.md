@@ -463,3 +463,23 @@ With every body shot already whole, `vlog.fill` held the hook longer
 lower on both judges. Off. (Found on the way: two edits within one second
 of the same size left Python's cached bytecode stale, so a probe ran old
 code; clear `__pycache__` after a quick toggle.)
+
+**Cycle 33 (2026-12-08): the hard cases as vertical vlogs** (tall, cozy,
+pass on; they had only been run wide):
+
+| case | shots | length | LUFS | dBTP | hard fails | critic / net |
+| --- | --- | --- | --- | --- | --- | --- |
+| corrupt | 24 | 54.3 s | -14.1 | -1.2 | none | 6.60 / 7.91 |
+| repeated | 26 | 64.3 s | -14.2 | -1.2 | none, 0 identical files | 4.00 / 5.81 |
+| dark, before | 24 | 54.3 s | -16.4 | -2.8 | none | 7.71 / 10.19 |
+| dark, after the peak guard fix | 24 | 54.3 s | -14.2 | -1.3 | none | 7.71 / 10.19 |
+| few | 4 | 10.9 s | -14.1 | -1.9 | none | -12.63 / -8.49 |
+| slivers | 26 | 22.0 s | -14.2 | -1.9 | none, 3 teaser glimpses | -1.05 / -6.25 |
+
+The dark file was 2.3 dB under its mix: the peak guard turned it down
+whole after its first dip moved the AAC's ringing (KNOWN_ISSUES 33); now
+it dips the new spot. London wide beat sheet after the fix: -14.6 LUFS,
+-1.5 dBTP, no hard fails, 6.93 / 7.71; the same first cut as cycle 30,
+but the editor pass got 31 tries in its 15 s instead of 57 (the sandbox
+is slower since a restart), so it kept 2 changes instead of 3
+(KNOWN_ISSUES 34). The guard doesn't touch the edit.
