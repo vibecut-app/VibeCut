@@ -499,7 +499,7 @@ no hard fails. **From here, benchmark runs with the pass on set
 6.20 / 7.24 (plan 6.73, Make 112 s), both exactly the earlier numbers, no
 hard fails. All three London baselines now reproduce by tries.
 
-**Cycle 35/36 (2026-12-08): the hard cases as shorts.** `bench.e2e
+**Cycle 36 (2026-12-08): the hard cases as shorts.** `bench.e2e
 --format short` on the five hard cases (`VIBECUT_AGENT_TRIES=57`, cache
 `/tmp/bench/cache_cases`): no hard fails on any. corrupt and repeated make
 the same edit (e622e07ccad4: 20 shots, 19.9 s, critic 4.35, -14.1 LUFS,
