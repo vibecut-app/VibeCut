@@ -538,3 +538,11 @@ e622e07ccad4, the same as the corrupt and repeated cases' shorts (cycle
 36), which are London with a broken file and copies added: those are left
 out, so the edit is unchanged. Baselines by tries: wide beat sheet 7.54 /
 8.10, wide scenes 12.48 / 8.53, tall 6.20 / 7.24, short 4.35 / 5.07.
+
+**Cycle 43 (2026-12-08): London after the byte-copy rule.** London holds
+two identical uploads; since cycle 40 one is left out of the rough cut.
+Wide with the scene grammar (b8955746505a) 12.48 / 8.53 and tall
+(f7e9f7da8e5d) 6.20 / 7.24, exactly the earlier baselines, -14.2 LUFS, no
+hard fails: the two never both reached an edit before either. With cycle 39
+(wide beat sheet) and 42 (short), every London baseline holds after cycles
+37-40.
