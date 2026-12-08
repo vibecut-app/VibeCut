@@ -492,3 +492,9 @@ edit as cycle 30 (70405083cdd7): 7.54 / 8.10 (cycle 30: 7.57 / 8.09; the
 file is now -14.2 LUFS, -1.3 dBTP after cycle 33's peak guard, was -14.6),
 no hard fails. **From here, benchmark runs with the pass on set
 `VIBECUT_AGENT_TRIES=57`**; the baselines stand.
+
+**Cycle 35 (2026-12-08): the other two baselines, by tries.** With
+`VIBECUT_AGENT_TRIES=57`: London wide on the scene grammar
+(`VIBECUT_BEATS=0`) 12.48 / 8.53 (plan 12.39, Make 114 s) and London tall
+6.20 / 7.24 (plan 6.73, Make 112 s), both exactly the earlier numbers, no
+hard fails. All three London baselines now reproduce by tries.
