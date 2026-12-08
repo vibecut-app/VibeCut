@@ -529,3 +529,12 @@ the broken file and the copies left out, cycle 40's fix holding in tall
 too); dark 19 shots, 2.57; few 4 shots, -23.68; slivers 26 shots, -1.22.
 All -14.0 to -14.1 LUFS, peaks <= -1.3 dBTP. The hard cases are now clean
 in every format and both grammars.
+
+**Cycle 42 (2026-12-08): the London short, by tries.** With
+`VIBECUT_AGENT_TRIES=57`: 20 shots, 19.9 s, critic 4.35 / network 5.07
+(cycle 21's by-time run: 4.32 / 4.97), -14.1 LUFS, -1.9 dBTP, every scene
+change on the beat, ship check clean, no hard fails. It is edit
+e622e07ccad4, the same as the corrupt and repeated cases' shorts (cycle
+36), which are London with a broken file and copies added: those are left
+out, so the edit is unchanged. Baselines by tries: wide beat sheet 7.54 /
+8.10, wide scenes 12.48 / 8.53, tall 6.20 / 7.24, short 4.35 / 5.07.
