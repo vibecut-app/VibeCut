@@ -230,8 +230,8 @@ date; details live in `DECISIONS.md` / `BENCHMARKS.md`.
    a cut-off / empty / fake clip, byte-identical copies, half the clips
    three stops under, four clips, every clip 0.8 s); all five now make and
    export with no hard fails. Still missing: talking head with pauses,
-   multiple speakers, dialogue + music (need footage with talk). Four
-   clips and the 0.8 s clips both make only 8.5 s.
+   multiple speakers, dialogue + music (need footage with talk). The
+   0.8 s clips now make 22 s (cycle 29); four clips still 8.5 s of 14 s.
 0. **Beat sheet or scene grammar?** Cycle 9: on the London shoot the
    scene grammar beats the beat sheet (7.74 vs 3.04) and a plain even cut
    (6.53); on her 115-clip shoot the beat sheet won. Run

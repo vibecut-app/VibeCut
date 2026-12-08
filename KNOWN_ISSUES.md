@@ -224,4 +224,12 @@
     of the clips had a moment worth keeping". When the vlog plan is empty it
     now plans again down to `select.MIN_SHOT_S` and says the shots are quick
     (31 x 0.8 s -> 10 shots, 8.5 s, no hard fails; `tests/test_short_clips.py`
-    fails on the old code). Open: it and the four-clip case make only 8.5 s.
+    fails on the old code). Cycle 29: the fallback's seats were counted for
+    vlog holds (~2.5 s), so quick shots filled a third of the 28 s asked;
+    it now asks again for more moments (`make.QUICK_ASK_MAX` 4x a round,
+    one moment a clip still): 22.1 s, 26 shots, no hard fails, critic
+    1.34 -> 4.46. The four-clip case stays 8.5 s: its footage is 14.2 s,
+    one clip is left out and the hook holds 3 s of a 5.4 s clip; open.
+    The teaser on such a shoot shows its glimpses' seconds again (no clip
+    has seconds to spare, `make.teaser` takes the middle by design);
+    `bench.e2e` counts that as `teaser_seconds_again`, not a repeat.

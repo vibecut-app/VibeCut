@@ -267,13 +267,19 @@ def run(clips: list[str], fmt: str, look: str, name: str, out: Path, music: bool
         row["sequence"] = [[pos.get(it["clip_id"], -1), it.get("beat_id"),
                             round(float(it["seq_end"]) - float(it["seq_start"]), 2)] for it in items]
         row["overlays"] = len(b.get("overlays") or [])
+        # a "coming up" glimpse previews a later shot: its seconds again when the clip has
+        # none to spare (make.teaser), as pros' previews do. Counted apart, not a fault.
+        from web.backend.board import TEASER_BEAT
+        key = lambda it: (it["clip_id"], round(float(it["src_start"]), 1))  # noqa: E731
+        tease = [it for it in items if it.get("beat_id") == TEASER_BEAT]
+        body = [it for it in items if it.get("beat_id") != TEASER_BEAT]
         seen: dict = {}
         twice = 0
-        for it in items:
-            k = (it["clip_id"], round(float(it["src_start"]), 1))
-            twice += k in seen
-            seen[k] = 1
+        for it in body:
+            twice += key(it) in seen
+            seen[key(it)] = 1
         row["same_seconds_twice"] = twice
+        row["teaser_seconds_again"] = sum(key(it) in seen for it in tease)
         clip_paths = {cid: (backend.CLIPS.get(cid) or {}).get("path") for cid in {it["clip_id"] for it in items}}
         digests = {}
         for cid, p in clip_paths.items():

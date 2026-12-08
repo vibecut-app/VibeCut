@@ -307,16 +307,25 @@ def moments(clips: dict[str, dict], cut, fp: dict, judge=None, taste: str = "", 
             # every clip filmed shorter than a vlog shot can rest (vlog.MIN_PICK_S): a phone of
             # Live Photos and quick grabs. Quick shots, not "add more footage" (cycle 28: 31
             # clips of 0.8 s made nothing at all).
-            if beats.enabled():
-                plan = beats.plan(clips, cut, fp, talking, bias, length=fp["duration"], boost=boost, lift=lift,
-                                  min_s=sel.MIN_SHOT_S)
-                vlog.flow(plan, clips, talking)
-            else:
-                plan = remix.plan_shots(clips, fp, length=fp["duration"], cut=cut, judge=judge, taste=taste,
-                                        bias=bias, min_s=sel.MIN_SHOT_S, boost=boost, lift=lift)
-                vlog.scenes(plan, talking)
-                vlog.flow(plan, clips, talking)
-            vlog.breathe(plan, clips, fp, talking)
+            # The seats are counted for vlog-length holds (~2.5 s), so quick shots fill a
+            # third of the length asked: ask again for as many more as the length needs
+            # (cycle 29: 31 clips of 0.8 s gave 10 shots, 9 s of the 28 promised). The
+            # clips themselves still bound it: one moment a clip.
+            length = fp["duration"]
+            for _ in range(3):
+                if beats.enabled():
+                    plan = beats.plan(clips, cut, fp, talking, bias, length=length, boost=boost, lift=lift,
+                                      min_s=sel.MIN_SHOT_S)
+                    vlog.flow(plan, clips, talking)
+                else:
+                    plan = remix.plan_shots(clips, fp, length=length, cut=cut, judge=judge, taste=taste,
+                                            bias=bias, min_s=sel.MIN_SHOT_S, boost=boost, lift=lift)
+                    vlog.scenes(plan, talking)
+                    vlog.flow(plan, clips, talking)
+                vlog.breathe(plan, clips, fp, talking)
+                if plan.duration >= vlog.LENGTH_OK * fp["duration"] or plan.duration <= 0:
+                    break
+                length *= min(QUICK_ASK_MAX, fp["duration"] / plan.duration)
             if plan.picks:
                 plan.notes.append("every clip was filmed short, so the shots are quick")
         plan.notes.append(vlog.describe(plan))
@@ -334,6 +343,9 @@ def moments(clips: dict[str, dict], cut, fp: dict, judge=None, taste: str = "", 
         if n:
             plan.notes.append(f"{n} long steady clip{'s' if n > 1 else ''} told in two pieces, the slow middle left out")
     return plan
+
+
+QUICK_ASK_MAX = 4.0      # a shoot of only short clips may ask for up to this many times the seats a round (cycle 29)
 
 
 END_BEATS = 2            # the last shot holds at least this many beats, so the end lands [prior]

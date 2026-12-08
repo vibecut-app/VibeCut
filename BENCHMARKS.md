@@ -429,3 +429,12 @@ wrong; then `bench.e2e` on each. London, wide, cozy, pass on (own cache):
 | slivers, after the quick-shot fallback | 31 | 10 | 8.5 s | none | 1.34 |
 
 Loudness -14.0 to -14.7 LUFS, true peak -1.3 to -3.1 dBTP throughout.
+
+**Cycle 29 (2026-12-08): the all-short shoot.** slivers, wide, pass on:
+10 shots / 8.5 s (critic 1.34) -> 26 shots / 22.1 s of the 28 s asked
+(critic 4.46), -14.1 LUFS, -1.9 dBTP, no hard fails. Its teaser shows 3
+glimpses' seconds again (`teaser_seconds_again`, now counted apart from
+`same_seconds_twice`: a preview of a later shot, `make.teaser`'s middle
+when a clip has no seconds to spare). London's default path is unchanged
+(the fallback only runs when the vlog plan is empty; London had no teaser
+repeats), so its baselines stand.
