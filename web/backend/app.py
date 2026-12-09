@@ -55,6 +55,11 @@ async def lifespan(_: FastAPI):
     # Compiling the Vision helper takes ~30s the first time ever; do it now,
     # not when the first folder lands. Same for spinning up the workers.
     threading.Thread(target=vision.ensure_built, daemon=True).start()
+    # videos named by their dates before 2026-12-09 become Project 1, 2, 3 ...
+    try:
+        pj.number_unnamed()
+    except Exception:  # noqa: BLE001 -- a label, never a reason not to start
+        pass
     indexer.pool()
     if musiclib.load_setting() and os.path.isdir(musiclib.load_setting()):
         musiclib.set_folder(musiclib.load_setting())
@@ -1064,12 +1069,6 @@ def api_import(req: ImportReq) -> dict:
             else:
                 WORKFLOW.reopen("system", f"{len(job.clips)} new clip(s) to review")
             SESSION.replay(CATALOG["cat"], _make_proposals)
-        if pr is not None and pr.auto_name and job.clips:
-            # Named from its clips' days, so a new video needs no name typed in.
-            name = pj.auto_name(list(CLIPS.values()))
-            with LOCK:
-                if pr.auto_name:
-                    pr.name = name
         if pr is not None and pr is PROJECT["p"]:
             _save()
 
