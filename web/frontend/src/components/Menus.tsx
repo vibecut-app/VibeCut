@@ -60,7 +60,7 @@ export function SwapPicker({ clips, used, current, onPick, onClose }: {
         <div className="flex items-center gap-3">
           <img src={current.thumb} className="h-12 w-20 rounded object-cover" />
           <div>
-            <h3 className="font-serif text-[20px] text-zinc-100">Swap this shot for…</h3>
+            <h3 className="text-[20px] text-zinc-100">Swap this shot for…</h3>
             <p className="text-[12px] text-muted">It takes the same place and the same length in your story.</p>
           </div>
           <button type="button" onClick={onClose} className="ml-auto text-[12px] text-muted hover:text-zinc-200">Cancel</button>

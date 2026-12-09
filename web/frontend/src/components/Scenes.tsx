@@ -68,7 +68,7 @@ export function Scenes({ board, height, onSeek, onRun }: {
                  const r = e.currentTarget.getBoundingClientRect()
                  setDropAt(e.clientX < r.left + r.width / 2 ? i : i + 1)
                }}>
-            <div className={cx('w-1 shrink-0 rounded-full', dropAt === i ? 'bg-accent' : 'bg-transparent')} aria-hidden />
+            <div className={cx('w-1 shrink-0 rounded-full', dropAt === i ? 'bg-frost' : 'bg-transparent')} aria-hidden />
             <Card c={c} n={i + 1} now={now === c.id} naming={naming === c.id}
                   onName={(on) => setNaming(on ? c.id : null)}
                   onSeek={onSeek} onRun={onRun} />
@@ -76,10 +76,10 @@ export function Scenes({ board, height, onSeek, onRun }: {
               <button type="button" title={`Join “${c.title}” and “${cards[i + 1].title}” into one scene`}
                       onClick={() => onRun([{ op: 'merge_beats', beat: c.id }], `You joined “${c.title}” and “${cards[i + 1].title}”`)}
                       className="group/j relative mx-0.5 w-4 shrink-0 self-stretch text-muted hover:text-accent" aria-label={`Join scene ${i + 1} and ${i + 2}`}>
-                <span className="absolute inset-y-6 left-1/2 w-px -translate-x-1/2 bg-line group-hover/j:bg-accent" aria-hidden />
+                <span className="absolute inset-y-6 left-1/2 w-px -translate-x-1/2 bg-line group-hover/j:bg-frost" aria-hidden />
                 <span className="absolute left-1/2 top-1/2 hidden -translate-x-1/2 -translate-y-1/2 rounded-md border border-line bg-panel px-1 py-0.5 text-[10px] leading-none group-hover/j:block">join</span>
               </button>
-            ) : <div className={cx('ml-1 w-1 shrink-0 rounded-full', dropAt === cards.length ? 'bg-accent' : 'bg-transparent')} aria-hidden />}
+            ) : <div className={cx('ml-1 w-1 shrink-0 rounded-full', dropAt === cards.length ? 'bg-frost' : 'bg-transparent')} aria-hidden />}
           </div>
         ))}
       </div>
@@ -117,9 +117,9 @@ function Card({ c, n, now, naming, onName, onSeek, onRun }: {
                  onClick={(e) => e.stopPropagation()}
                  onBlur={(e) => rename(e.currentTarget.value)}
                  onKeyDown={(e) => { if (e.key === 'Enter') rename(e.currentTarget.value); if (e.key === 'Escape') onName(false); e.stopPropagation() }}
-                 className="min-w-0 flex-1 rounded border border-accent/60 bg-ink px-1 font-serif text-[16px] leading-tight text-zinc-100 outline-none" />
+                 className="min-w-0 flex-1 rounded border border-accent/60 bg-ink px-1 text-[14px] leading-tight text-zinc-100 outline-none" />
         ) : (
-          <h3 className="min-w-0 flex-1 truncate font-serif text-[16px] leading-tight text-zinc-100" title={`${c.title} — double-click to rename`}
+          <h3 className="min-w-0 flex-1 truncate text-[14px] leading-tight text-zinc-100" title={`${c.title} — double-click to rename`}
               onDoubleClick={(e) => { e.stopPropagation(); onName(true) }}>{c.title}</h3>
         )}
         <button type="button" aria-pressed={c.locked}
@@ -161,7 +161,7 @@ function Card({ c, n, now, naming, onName, onSeek, onRun }: {
             {i > 0 && (
               <button type="button" title="Start a new scene from this shot"
                       onClick={(e) => { e.stopPropagation(); onRun([{ op: 'split_beat', shot: s.key }], `You split “${c.title}” in two`) }}
-                      className="h-9 w-1.5 shrink-0 rounded-sm bg-transparent hover:bg-accent" aria-label={`Split the scene before shot ${i + 1}`} />
+                      className="h-9 w-1.5 shrink-0 rounded-sm bg-transparent hover:bg-frost" aria-label={`Split the scene before shot ${i + 1}`} />
             )}
             <button type="button" title={`Shot ${i + 1} · ${s.seconds.toFixed(1)} s`}
                     onClick={(e) => { e.stopPropagation(); onSeek(starts[i]) }}

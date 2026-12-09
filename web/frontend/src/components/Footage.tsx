@@ -90,13 +90,13 @@ export function Footage({ clips, importing, errors, vision, onPick, onRetry, onD
       <div className="grid min-h-0 flex-1 place-items-center p-8">
         {inputs}
         <div className="w-full max-w-xl rounded-2xl border border-dashed border-zinc-700 p-10 text-center">
-          <h2 className="font-serif text-[26px] text-zinc-100">Start with your clips</h2>
-          <p className="mt-2 font-serif text-[17px] text-zinc-200">Drag a folder of videos anywhere onto this window, or choose one. Every clip is read once, on this computer.</p>
+          <h2 className="text-[26px] text-zinc-100">Start with your clips</h2>
+          <p className="mt-2 text-[14px] text-zinc-200">Drag a folder of videos anywhere onto this window, or choose one. Every clip is read once, on this computer.</p>
           <div className="mt-6 flex justify-center gap-2">
             <Button variant="primary" size="lg" onClick={() => folder.current?.click()}>Choose a folder</Button>
             <Button size="lg" onClick={() => files.current?.click()}>Choose some clips</Button>
           </div>
-          <p className="mt-4 font-serif text-[17px] text-zinc-200">.mp4 and .mov · nothing is uploaded or changed</p>
+          <p className="mt-4 text-[14px] text-zinc-200">.mp4 and .mov · nothing is uploaded or changed</p>
         </div>
       </div>
     )
@@ -113,8 +113,8 @@ export function Footage({ clips, importing, errors, vision, onPick, onRetry, onD
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-4">
         <div className="flex flex-wrap items-end gap-3">
           <div className="min-w-0">
-            <h2 className="font-serif text-[24px] leading-tight text-zinc-100">Footage</h2>
-            <p className="mt-0.5 font-serif text-[16px] text-zinc-300">
+            <h2 className="text-[24px] leading-tight text-zinc-100">Footage</h2>
+            <p className="mt-0.5 text-[14px] text-zinc-300">
               {clips.length ? <>{clips.length} clip{clips.length === 1 ? '' : 's'} · {dur(clips.reduce((n, c) => n + c.duration, 0))}</> : 'Nothing read yet'}
             </p>
           </div>
@@ -139,7 +139,7 @@ export function Footage({ clips, importing, errors, vision, onPick, onRetry, onD
         )}
 
         {vision !== 'ready' && clips.length > 0 && (
-          <p className="mt-3 font-serif text-[17px] text-zinc-200">
+          <p className="mt-3 text-[14px] text-zinc-200">
             {vision === 'building' ? 'Building the on-device helper that names what’s in each shot…'
               : 'On-device labels (what’s in each shot, faces) need macOS — shots are grouped by colour instead, so “subject by subject” is cruder.'}
           </p>
@@ -155,7 +155,7 @@ export function Footage({ clips, importing, errors, vision, onPick, onRetry, onD
                 <Stack side="kept" clips={kept} onOpen={() => setOpen('kept')} />
                 <Stack side="out" clips={out} onOpen={() => setOpen('out')} />
               </div>
-              {shown.length > 0 && <p className="text-center font-serif text-[17px] text-zinc-200">Click or swipe a stack to look through it</p>}
+              {shown.length > 0 && <p className="text-center text-[14px] text-zinc-200">Click or swipe a stack to look through it</p>}
             </div>
           )}
       </div>
@@ -166,13 +166,13 @@ export function Footage({ clips, importing, errors, vision, onPick, onRetry, onD
         {!done ? (
           <div className="mx-auto max-w-xl">
             <Progress frac={importing ? (importing.frac ?? 0.05) : dealt / Math.max(1, batch.current)} />
-            <p className="mt-1.5 truncate text-center font-serif text-[17px] text-zinc-200">
+            <p className="mt-1.5 truncate text-center text-[14px] text-zinc-200">
               {importing ? importing.text : `Sorting clip ${Math.min(dealt + 1, batch.current)} of ${batch.current}…`}
             </p>
           </div>
         ) : (
           <div className="flex items-center gap-4">
-            <div className="min-w-0 font-serif text-[17px] text-zinc-200">
+            <div className="min-w-0 text-[14px] text-zinc-200">
               {moved
                 ? <>Moved {moved.clip.name} to {moved.to === 'kept' ? 'Kept' : 'Left out'}. <button type="button" className="text-zinc-200 underline decoration-zinc-500 hover:text-white"
                     onClick={() => { const c = clips.find((x) => x.id === moved.clip.id); if (c) onDecide(c, flipAction(c)); setMoved(null) }}>Undo</button></>
@@ -204,7 +204,7 @@ export function Stack({ side: s, clips, onOpen }: { side: Side; clips: Clip[]; o
               onWheel={(e) => { if (clips.length && Math.abs(e.deltaX) > 20) onOpen() }}
               className="group relative h-[150px] w-[210px] touch-pan-y">
         {!clips.length && (
-          <div className={cx('absolute inset-0 grid place-items-center rounded-2xl border-2 border-dashed font-serif text-[17px]',
+          <div className={cx('absolute inset-0 grid place-items-center rounded-2xl border-2 border-dashed text-[14px]',
             red ? 'border-rose-900/70 text-rose-300/80' : 'border-zinc-700 text-zinc-400')}>
             {red ? 'Nothing left out' : 'Nothing yet'}
           </div>
@@ -228,7 +228,7 @@ export function Stack({ side: s, clips, onOpen }: { side: Side; clips: Clip[]; o
         )}
       </button>
       <div className="text-center">
-        <div className={cx('font-serif text-[20px]', red ? 'text-rose-200' : 'text-zinc-100')}>{red ? 'Left out' : 'Kept'}</div>
+        <div className={cx('text-[20px]', red ? 'text-rose-200' : 'text-zinc-100')}>{red ? 'Left out' : 'Kept'}</div>
       </div>
     </div>
   )
@@ -269,7 +269,7 @@ function Opened({ side: s, clips, others, onSwitch, onClose, onFlip }: {
         over ? 'scale-90 opacity-100' : dragging ? 'scale-75 opacity-90' : 'scale-[.6] opacity-75 hover:opacity-100')}>
         <Stack side={red ? 'kept' : 'out'} clips={others} onOpen={onSwitch} />
       </div>
-      <p className="max-w-[200px] text-center font-serif text-[17px] leading-snug text-zinc-200">
+      <p className="max-w-[200px] text-center text-[14px] leading-snug text-zinc-200">
         {dragging ? `Drop here to move it to ${there}` : `Drag a clip here to move it to ${there}`}
       </p>
     </div>
@@ -278,7 +278,7 @@ function Opened({ side: s, clips, others, onSwitch, onClose, onFlip }: {
   const column = (
     <div className="flex min-h-0 min-w-0 flex-col">
       {!clips.length
-        ? <p className="mt-10 text-center font-serif text-[17px] text-zinc-200">{red ? 'The rough cut kept everything.' : 'Nothing kept yet.'}</p>
+        ? <p className="mt-10 text-center text-[14px] text-zinc-200">{red ? 'The rough cut kept everything.' : 'Nothing kept yet.'}</p>
         : (
           <div className="min-h-0 flex-1 overflow-y-auto px-1 motion-safe:animate-[vc-zoom_300ms_ease-out]">
             <div className="mx-auto flex max-w-[400px] flex-col gap-4 pb-4">
@@ -341,9 +341,9 @@ function Opened({ side: s, clips, others, onSwitch, onClose, onFlip }: {
     <div className="mt-3 flex min-h-0 flex-1 flex-col">
       <div className="flex items-center justify-center gap-3">
         <Button size="sm" onClick={onClose}>‹ Both stacks</Button>
-        <h3 className={cx('font-serif text-[22px]', red ? 'text-rose-200' : 'text-zinc-100')}>{red ? 'Left out' : 'Kept'} · {clips.length}</h3>
+        <h3 className={cx('text-[22px]', red ? 'text-rose-200' : 'text-zinc-100')}>{red ? 'Left out' : 'Kept'} · {clips.length}</h3>
       </div>
-      <p className="mt-1.5 text-center font-serif text-[17px] text-zinc-200">Click a clip to play it</p>
+      <p className="mt-1.5 text-center text-[14px] text-zinc-200">Click a clip to play it</p>
       <div className="mt-3 grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,420px)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-6">
         <div className="flex min-h-0 justify-end">{red && target}</div>
         {column}

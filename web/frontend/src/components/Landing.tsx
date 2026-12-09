@@ -25,7 +25,7 @@ const NAV = [
   ['faq', 'FAQ'],
 ] as const
 
-const display = 'font-serif font-normal tracking-[-0.02em]'
+const display = 'font-normal tracking-[-0.02em]'
 const label = 'text-[11px] font-medium uppercase tracking-[0.16em] text-muted'
 
 // Minimal, refined palette: white text, one subtle accent
@@ -117,7 +117,7 @@ export function Mark({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 32 32" className={cx('shrink-0', className)} aria-hidden>
       <defs><clipPath id="vc-mark-frame"><rect x="6.5" y="9" width="19" height="14" rx="2.5" /></clipPath></defs>
-      <rect width="32" height="32" rx="9" fill="#1f5f8b" />
+      <rect width="32" height="32" rx="8" fill="#20242a" />
       <g clipPath="url(#vc-mark-frame)">
         <path d="M0 0 H18.5 L10.5 32 H0 Z" fill="#fff" />
         <path d="M20.7 0 H32 V32 H12.7 Z" fill="#fff" fillOpacity="0.6" />
@@ -141,7 +141,7 @@ function H2({ children, className }: { children: ReactNode; className?: string }
 
 /** The one italic turn in each headline. */
 function Em({ children, accent }: { children: ReactNode; accent?: boolean }) {
-  return <em className={cx('font-serif italic', accent ? 'text-white' : 'text-zinc-300')}>{children}</em>
+  return <em className={cx('italic', accent ? 'text-white' : 'text-zinc-300')}>{children}</em>
 }
 
 /** Crop marks at a figure's corners. */
@@ -191,7 +191,7 @@ function Hero({ onStart }: { onStart: () => void }) {
           <Ticks />
           <BeforeAfter />
         </div>
-        <figcaption className="mt-6 font-serif text-[15px] text-zinc-500 italic">Fig. 1 — a day's clips, and the video made from them.</figcaption>
+        <figcaption className="mt-6 text-[13px] text-zinc-500 italic">Fig. 1 — a day's clips, and the video made from them.</figcaption>
       </figure>
     </section>
   )
@@ -285,7 +285,7 @@ function Mock() {
       </div>
       <div className="space-y-1.5 px-4 pb-4">
         <div className="flex h-4 items-end gap-[3px]">
-          {Array.from({ length: 32 }).map((_, i) => <span key={i} className={cx('flex-1', i % 4 === 0 ? 'h-3 bg-accent' : 'h-1 bg-white/15')} />)}
+          {Array.from({ length: 32 }).map((_, i) => <span key={i} className={cx('flex-1', i % 4 === 0 ? 'h-3 bg-frost' : 'h-1 bg-white/15')} />)}
         </div>
         <div className="flex gap-[2px]">
           {shots.map((w, i) => (
@@ -312,7 +312,7 @@ function Mock() {
 function Marquee() {
   const tells = ['exposure jumps', 'cuts off the beat', 'a caption over a face', 'the same shot twice', 'wind in the mic', 'a 0.6 s flash of nothing', 'music drowning your voice', 'five fonts in one video', 'shaky openers', 'dark words on a dark coat', 'a chat that runs 14 s']
   const row = tells.map((t, i) => (
-    <span key={i} className="flex shrink-0 items-center gap-8 pr-8 font-serif text-[24px] text-zinc-400 italic">
+    <span key={i} className="flex shrink-0 items-center gap-8 pr-8 text-[24px] text-zinc-400 italic">
       <span className="line-through decoration-zinc-600/60 decoration-1">{t}</span>
       <span className="size-1 rounded-full bg-white/20" />
     </span>
@@ -532,7 +532,7 @@ function How({ onStart }: { onStart: () => void }) {
           <div key={s.n} className="py-10 md:px-8 md:first:pl-0 md:last:pr-0">
             <div className="grid h-[168px] place-items-center overflow-hidden rounded-[12px] border border-white/8 bg-zinc-900/40 transition-all hover:border-white/15">{s.art}</div>
             <div className="mt-7 flex items-baseline gap-3">
-              <span className="font-serif text-[16px] font-bold text-white">{s.n}</span>
+              <span className="text-[14px] font-bold text-white">{s.n}</span>
               <h3 className={cx(display, 'text-[26px] font-semibold')}>{s.title}</h3>
             </div>
             <p className="mt-2 text-[15px] text-zinc-400">{s.text}</p>
@@ -618,7 +618,7 @@ function Promise() {
             {rows.map((r) => (
               <div key={r.what} className="min-w-0" style={{ flex: r.share }}>
                 <div className="h-1" style={{ background: r.c }} />
-                <div className="mt-5 hidden font-serif text-[40px] leading-none whitespace-nowrap sm:block">{r.share}<span className="text-[0.5em] text-zinc-500">%</span></div>
+                <div className="mt-5 hidden text-[40px] leading-none whitespace-nowrap sm:block">{r.share}<span className="text-[0.5em] text-zinc-500">%</span></div>
                 <div className="mt-2 hidden text-[12px] leading-tight text-zinc-400 sm:block">{r.what}</div>
               </div>
             ))}
@@ -627,7 +627,7 @@ function Promise() {
             {rows.map((r) => (
               <div key={r.what} className="flex items-baseline gap-2.5">
                 <span className="size-2 shrink-0 self-center" style={{ background: r.c }} />
-                <span className="font-serif text-[28px] leading-none">{r.share}<span className="text-[0.5em] text-zinc-500">%</span></span>
+                <span className="text-[28px] leading-none">{r.share}<span className="text-[0.5em] text-zinc-500">%</span></span>
                 <span className="text-[12px] leading-tight text-zinc-400">{r.what}</span>
               </div>
             ))}
@@ -720,7 +720,7 @@ function Fixes() {
         <Tile className="sm:col-span-2" title="Your footage stays home" text="Read on your Mac. Every frame is one you filmed.">
           <div className={cx(label, 'flex flex-wrap gap-x-6 gap-y-2')}>
             {['On-device', 'Only your frames', 'No account', 'Every change undoable'].map((x) => (
-              <span key={x} className="flex items-center gap-2"><span className="size-1.5 bg-accent" />{x}</span>
+              <span key={x} className="flex items-center gap-2"><span className="size-1.5 bg-frost" />{x}</span>
             ))}
           </div>
         </Tile>
@@ -745,7 +745,7 @@ function Pricing({ onStart }: { onStart: () => void }) {
               <span className={label}>Early access</span>
               <span className="rounded-[6px] border border-white/20 px-2 py-1 text-[10px] font-bold tracking-[0.16em] text-white uppercase">Now</span>
             </div>
-            <div className="mt-8 font-serif text-[72px] leading-none font-bold">$0</div>
+            <div className="mt-8 text-[72px] leading-none font-bold">$0</div>
             <p className="mt-3 text-[16px] text-zinc-300">Everything, on your Mac.</p>
             <ul className="mt-8 flex-1 space-y-3 border-t border-zinc-700/30 pt-6 text-[14px] text-zinc-300">
               {inc.map((x) => <li key={x} className="flex gap-3"><span style={{ color: ACCENT }}>+</span>{x}</li>)}
@@ -754,7 +754,7 @@ function Pricing({ onStart }: { onStart: () => void }) {
           </div>
           <div className="flex flex-col rounded-[12px] border border-white/8 bg-zinc-900/40 p-8 sm:p-10">
             <span className={label}>Creator</span>
-            <div className="mt-8 font-serif text-[48px] leading-none font-semibold text-zinc-400">Coming later</div>
+            <div className="mt-8 text-[48px] leading-none font-semibold text-zinc-400">Coming later</div>
             <p className="mt-3 text-[16px] text-zinc-500">For one person posting every week.</p>
             <ul className="mt-8 space-y-3 border-t border-zinc-800/50 pt-6 text-[14px] text-zinc-400">
               {['Everything in early access', 'Smarter picks, no key needed', 'Your taste on every Mac'].map((x) => (
@@ -789,7 +789,7 @@ function Faq() {
         {qs.map(([q, a], i) => (
           <div key={q} className="border-b border-line">
             <button type="button" aria-expanded={open === i} onClick={() => setOpen(open === i ? null : i)}
-                    className="flex w-full items-center justify-between gap-6 py-5 text-left font-serif text-[22px] transition-colors hover:text-white">
+                    className="flex w-full items-center justify-between gap-6 py-5 text-left text-[22px] transition-colors hover:text-white">
               {q}
               <span aria-hidden className={cx('text-[20px] text-zinc-500 transition-transform', open === i && 'rotate-45 text-zinc-100')}>+</span>
             </button>

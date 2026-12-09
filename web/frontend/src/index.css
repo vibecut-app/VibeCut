@@ -1,42 +1,59 @@
 @import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource/instrument-serif/400.css";
+@import "@fontsource/instrument-serif/400-italic.css";
+/* EB Garamond and Nunito stay: caption looks draw with them (overlayDraw.ts). */
 @import "@fontsource/eb-garamond/400.css";
 @import "@fontsource/eb-garamond/500.css";
 @import "@fontsource/eb-garamond/600.css";
 @import "@fontsource/eb-garamond/400-italic.css";
-/* Rounded caption/title face (OFL-1.1); drawn onto the overlay canvas too. */
 @import "@fontsource/nunito/600.css";
 @import "@fontsource/nunito/800.css";
 
+/* Frost Blue (sarah's redesign brief, 2026-12-09). Every colour in the app
+   comes from here: cool neutral workspace, white surfaces, charcoal ink, one
+   pale blue for what you act on and a strong blue for what is active.
+   The footage is the only colourful thing on the page. */
 @theme {
-  /* Bright, warm paper rather than the editing-suite black: the app should
-     look simple, and the footage is the only dark thing on the page. */
-  --color-ink: #f7f4ee;
-  --color-panel: #fdfbf8;
-  --color-raised: #efebe4;
-  --color-line: #e2ddd4;
-  --color-muted: #6b6560;
-  --color-accent: #1f5f8b; /* Columbia blue, deepened to read on paper */
-  --color-accent-ink: #ffffff;
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "SF Pro Text", "Inter", sans-serif;
-  /* Garamond for words people read (chat, titles); sans for dense UI labels. */
-  --font-serif: "EB Garamond", Garamond, "Times New Roman", serif;
+  --color-ink: #f5f6f8;        /* workspace background */
+  --color-panel: #ffffff;      /* panels, menus, dialogs */
+  --color-raised: #edf0f3;     /* secondary surface, hover */
+  --color-line: #dfe3e8;       /* dividers, control edges */
+  --color-muted: #68727e;      /* secondary text */
+  --color-accent: #35638b;     /* strong blue: active icons, focus, interactive text */
+  --color-accent-ink: #20242a; /* text on a pale-blue fill */
+  --color-frost: #b9d8f4;      /* primary actions, selected clips */
+  --color-frost-hover: #a7cdef;
+  --color-selected: #e6f0fa;   /* selected tools and items */
+  --color-canvas: #212121;     /* playback: neutral, so footage colour reads true */
 
-  /* The screens were drawn dark, so their classes read light-on-dark
-     (text-zinc-100, bg-zinc-800, text-rose-300). Each scale is flipped here
-     (50 <-> 950) instead of rewriting every class: zinc becomes warm stone,
-     a "light" red becomes the dark red left-out clips use. */
-  --color-zinc-50: oklch(14.7% 0.004 49.25);
-  --color-zinc-100: oklch(21.6% 0.006 56.043);
-  --color-zinc-200: oklch(26.8% 0.007 34.298);
-  --color-zinc-300: oklch(37.4% 0.01 67.558);
-  --color-zinc-400: oklch(44.4% 0.011 73.639);
-  --color-zinc-500: oklch(55.3% 0.013 58.071);
-  --color-zinc-600: oklch(70.9% 0.01 56.259);
-  --color-zinc-700: oklch(86.9% 0.005 56.366);
-  --color-zinc-800: oklch(92.3% 0.003 48.717);
-  --color-zinc-900: oklch(97% 0.001 106.424);
-  --color-zinc-950: oklch(98.5% 0.001 106.423);
-  --color-rose-50: oklch(27.1% 0.105 12.094);
+  --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  /* The editorial serif is for big headings only (Home, landing, page titles). */
+  --font-display: "Instrument Serif", "Times New Roman", serif;
+  /* Old screens asked for font-serif on buttons and prose; controls are sans now. */
+  --font-serif: var(--font-sans);
+
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 10px;
+  --radius-2xl: 12px;
+  --radius-3xl: 14px;
+
+  /* Screens were first drawn dark, so their classes read light-on-dark
+     (text-zinc-100 = ink, bg-zinc-800 = a light fill). The scale is flipped
+     (50 <-> 950) into cool neutrals instead of rewriting every class. */
+  --color-zinc-50: #14171b;
+  --color-zinc-100: #20242a;
+  --color-zinc-200: #2a2f36;
+  --color-zinc-300: #434b55;
+  --color-zinc-400: #68727e;
+  --color-zinc-500: #8a939e;
+  --color-zinc-600: #b3bbc4;
+  --color-zinc-700: #cfd5dc;
+  --color-zinc-800: #e4e8ec;
+  --color-zinc-900: #edf0f3;
+  --color-zinc-950: #f5f6f8;
+--color-rose-50: oklch(27.1% 0.105 12.094);
   --color-rose-100: oklch(41% 0.159 10.272);
   --color-rose-200: oklch(45.5% 0.188 13.697);
   --color-rose-300: oklch(51.4% 0.222 16.935);
@@ -108,14 +125,15 @@
    dark palette still applies: light words on dark video. Anything drawn on
    a black box counts, so new badges get it without a class; full-screen
    backdrops (.fixed) don't, their dialogs sit on paper. */
-.studio, .on-video, [class*="bg-black"]:not(.fixed), [class*="from-black"] {
-  --color-ink: #0c0c0e;
-  --color-panel: #141417;
-  --color-raised: #1c1c20;
-  --color-line: #26262b;
-  --color-muted: #a1a1aa;
-  --color-accent: #b9d9eb;
-  --color-accent-ink: #0b2233;
+.on-video, [class*="bg-black"]:not(.fixed), [class*="from-black"] {
+  --color-ink: #181818;
+  --color-panel: #212121;
+  --color-raised: #2c2c2c;
+  --color-line: #3a3a3a;
+  --color-muted: #a8adb3;
+  --color-accent: #b9d8f4;
+  --color-accent-ink: #20242a;
+  --color-selected: rgb(185 216 244 / .16);
   --color-zinc-50: oklch(98.5% 0 none);
   --color-zinc-100: oklch(96.7% 0.001 286.375);
   --color-zinc-200: oklch(92% 0.004 286.32);
@@ -195,48 +213,22 @@
   --color-red-950: oklch(25.8% 0.092 26.042);
 }
 
-/* The studio (the redesign of 2026-11-30): a dark, quiet room where the
-   footage is the brightest thing. It is the dark scale above with its own
-   five colours and one sans face for the interface; expressive type stays
-   in what is drawn on the video. One class on <html> (index.html): take it
-   off and the paper theme above is back, untouched. */
-.studio {
-  --color-ink: #161619;
-  --color-panel: #1c1c21;
-  --color-raised: #222228;
-  --color-line: #2e2e36;
-  --color-muted: #b1b0b9;
-  --color-accent: #c7b5ff;
-  --color-accent-ink: #1b1530;
-  --color-zinc-100: #f5f3fa;
-  --color-zinc-200: #e6e4ee;
-  --color-zinc-300: #cfcdd8;
-  --color-zinc-400: #b1b0b9;
-  --font-serif: var(--font-sans);
-  color-scheme: dark;
-}
-.studio .on-video, .studio [class*="bg-black"]:not(.fixed), .studio [class*="from-black"] {
-  --color-accent: #c7b5ff;
-  --color-accent-ink: #1b1530;
-}
-.studio .fixed[class*="bg-black/"] { background-color: rgb(8 8 10 / .6); }
-.studio [class*="shadow-black/"] { --tw-shadow-color: rgb(0 0 0 / .5); }
-.studio ::-webkit-scrollbar-thumb { background: #3a3a44; border-radius: 6px; border: 2px solid transparent; background-clip: padding-box; }
-
 /* Dimming behind a dialog: a soft warm veil, not a black-out. */
-.fixed[class*="bg-black/"] { background-color: rgb(41 37 36 / .28); }
+.fixed[class*="bg-black/"] { background-color: rgb(20 23 27 / .32); }
 
 /* Shadows were tuned for black; on paper they only need to lift. */
-[class*="shadow-black/"] { --tw-shadow-color: rgb(41 37 36 / .16); }
+[class*="shadow-black/"] { --tw-shadow-color: rgb(20 23 27 / .12); }
 
 html, body, #root { height: 100%; }
 body {
   @apply bg-ink text-zinc-200 antialiased;
+  font-family: var(--font-sans);
   font-size: 13px;
+  font-feature-settings: "cv11", "ss01";
   overflow: hidden;
 }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
-::-webkit-scrollbar-thumb { background: #d6d1c8; border-radius: 6px; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb { background: #cfd5dc; border-radius: 6px; border: 2px solid transparent; background-clip: padding-box; }
 ::-webkit-scrollbar-track { background: transparent; }
 
 /* A clip landing on a Footage stack: dropped from above, settling with a little give. */
@@ -251,3 +243,13 @@ body {
   to { opacity: 1; }
 }
 
+
+/* One focus ring everywhere: strong blue, outside the control. */
+:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+input:focus-visible, textarea:focus-visible, select:focus-visible { outline-offset: 0; }
+
+/* A pale-blue fill always carries charcoal text, never white. */
+.bg-frost { color: var(--color-accent-ink); }
+
+/* Numbers that change while you watch (timecodes, durations) don't jitter. */
+.tabular { font-variant-numeric: tabular-nums; }

@@ -153,7 +153,7 @@ export function Setup({ data, busy, progress, onDone, onCancel, ai, estimate, on
           // what this edit will cost with AI, before anything is spent
           <div className="flex items-center gap-3 rounded-xl border border-line px-3 py-2.5">
             <AISwitch ai={ai} onToggle={onAI} busy={busy} />
-            <p className="font-serif text-[15px] leading-snug text-zinc-200">
+            <p className="text-[13px] leading-snug text-zinc-200">
               {!ai.available ? 'No AI key on this Mac, so the usual rules make the edit.'
                 : ai.on && chosenVibe ? 'Cutting it like a vibe follows that vibe, so AI doesn’t plan this one. Free.'
                 : ai.on && styleCuts ? 'Your style brings its own pace, so AI doesn’t plan this one. Free.'
@@ -171,7 +171,7 @@ export function Setup({ data, busy, progress, onDone, onCancel, ai, estimate, on
               {POST_TO.map((o) => (
                 <button key={o.label} type="button" role="radio" aria-checked={posted?.label === o.label} disabled={busy}
                         onClick={() => answerPost(o)}
-                        className={`rounded-xl border px-2 py-2.5 text-center font-serif text-[14px] leading-tight ${posted?.label === o.label ? 'border-accent bg-raised text-zinc-100' : 'border-line text-zinc-400 hover:text-zinc-200'}`}>
+                        className={`rounded-xl border px-2 py-2.5 text-center text-[13px] leading-tight ${posted?.label === o.label ? 'border-accent bg-raised text-zinc-100': 'border-line text-zinc-400 hover:text-zinc-200'}`}>
                   {o.label}
                 </button>
               ))}
@@ -193,7 +193,7 @@ export function Setup({ data, busy, progress, onDone, onCancel, ai, estimate, on
                       onClick={() => setFormat(f.key)}
                       className={`flex flex-col items-center gap-2 rounded-xl border px-2 py-3 text-center ${fmt === f.key ? 'border-accent bg-raised text-zinc-100' : 'border-line text-zinc-400 hover:text-zinc-200'}`}>
                 <span className={`block rounded-[3px] border-2 ${fmt === f.key ? 'border-accent' : 'border-zinc-500'} ${GLYPH[f.key] ?? 'h-5 w-5'}`} aria-hidden />
-                <span className="font-serif text-[14px] leading-tight">{f.label.split(' · ')[0]}</span>
+                <span className="text-[13px] leading-tight">{f.label.split(' · ')[0]}</span>
                 <span className="text-[10px] leading-tight text-muted">{f.label.split(' · ')[1]} · about {say(f.seconds)}</span>
               </button>
             ))}
@@ -215,7 +215,7 @@ export function Setup({ data, busy, progress, onDone, onCancel, ai, estimate, on
               </button>
             ))}
           </div>
-          {data && <p className="mt-1 font-serif text-[13px] text-zinc-300">{data.looks.find((l) => l.id === lk)?.line}</p>}
+          {data && <p className="mt-1 text-[13px] text-zinc-300">{data.looks.find((l) => l.id === lk)?.line}</p>}
           <p className="mt-0.5 text-[10px] text-muted">A look sets the words, the colour, how parts join and the music's feel. Change it later under Captions.</p>
         </div>
         {data && (data.styles?.length ?? 0) > 0 && (
@@ -235,7 +235,7 @@ export function Setup({ data, busy, progress, onDone, onCancel, ai, estimate, on
                 </button>
               ))}
             </div>
-            <p className="mt-1 font-serif text-[13px] text-zinc-300">
+            <p className="mt-1 text-[13px] text-zinc-300">
               {mine ? mine.line + '.' : 'Nothing of yours is laid over this one; the picks below decide.'}
               {mine && (mine.limits.words || mine.limits.plain) && <span className="text-muted"> Nothing it doesn’t ask for is added.</span>}
             </p>
@@ -259,9 +259,9 @@ export function Setup({ data, busy, progress, onDone, onCancel, ai, estimate, on
                 </button>
               ))}
             </div>
-            <p className="mt-1 font-serif text-[13px] text-zinc-300">{data.vibes!.find((v) => v.id === chosenVibe)?.line ?? 'Shot length, hook and words set by the frame you picked.'}</p>
+            <p className="mt-1 text-[13px] text-zinc-300">{data.vibes!.find((v) => v.id === chosenVibe)?.line ?? 'Shot length, hook and words set by the frame you picked.'}</p>
             {recipe && (!editing ? (
-              <p className="mt-1 flex gap-3 font-serif text-[13px]">
+              <p className="mt-1 flex gap-3 text-[13px]">
                 <button type="button" className="text-accent hover:underline" onClick={() => setEditing({ mode: 'rename', name: recipe.name, error: null })}>Rename</button>
                 <button type="button" className="text-rose-300 hover:underline" onClick={() => setEditing({ mode: 'delete', name: recipe.name, error: null })}>Delete</button>
               </p>
@@ -270,18 +270,18 @@ export function Setup({ data, busy, progress, onDone, onCancel, ai, estimate, on
                 <input autoFocus value={editing.name} maxLength={40} aria-label="Recipe name"
                        onChange={(e) => setEditing({ ...editing, name: e.target.value, error: null })}
                        onKeyDown={(e) => { if (e.key === 'Enter') renameRecipe(); if (e.key === 'Escape') setEditing(null) }}
-                       className={`max-w-[16rem] py-1 font-serif text-[14px] ${inputCls}`} />
+                       className={`max-w-[16rem] py-1 text-[13px] ${inputCls}`} />
                 <Button size="sm" variant="primary" onClick={renameRecipe} disabled={!editing.name.trim()}>Rename</Button>
                 <Button size="sm" variant="ghost" onClick={() => setEditing(null)}>Cancel</Button>
               </div>
             ) : (
               <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                <span className="font-serif text-[14px] text-zinc-200">Delete “{recipe.name}”? It can't be brought back.</span>
+                <span className="text-[13px] text-zinc-200">Delete “{recipe.name}”? It can't be brought back.</span>
                 <Button size="sm" variant="danger" onClick={deleteRecipe}>Delete</Button>
                 <Button size="sm" variant="ghost" onClick={() => setEditing(null)}>Keep it</Button>
               </div>
             ))}
-            {editing?.error && <p className="mt-1 font-serif text-[13px] text-rose-300">{editing.error}</p>}
+            {editing?.error && <p className="mt-1 text-[13px] text-rose-300">{editing.error}</p>}
           </div>
         )}
         {data && (

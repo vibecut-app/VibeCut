@@ -133,7 +133,7 @@ export function StoryStudio({ locale, ai, made, onMake, onMore, note, cut }: {
               <button type="button" onClick={onMore} className="rounded-lg px-3 py-1.5 text-[13px] text-zinc-400 hover:text-zinc-200"
                       title="Where you post, a vibe learnt from reels, AI planning at its price">More choices</button>
               <button type="button" onClick={make} disabled={busy}
-                      className="rounded-lg bg-accent px-4 py-1.5 text-[13px] font-semibold text-accent-ink hover:brightness-110 disabled:opacity-40">
+                      className="rounded-lg bg-frost px-4 py-1.5 text-[13px] font-semibold text-accent-ink hover:brightness-110 disabled:opacity-40">
                 {made ? 'Make it again' : 'Make the first cut'}
               </button>
             </>
@@ -217,7 +217,7 @@ export function StoryStudio({ locale, ai, made, onMake, onMore, note, cut }: {
                       placeholder={target?.follow ? 'In your words, or skip it' : target ? `Or type it. ${target.hints[0] ?? ''}` : 'Or type the story'}
                       className="min-h-0 w-full resize-none rounded-xl border border-line bg-ink px-3 py-2 text-[14px] leading-snug text-zinc-100 outline-none placeholder:text-zinc-500 focus:border-accent/60" />
             <button type="button" onClick={() => send()} disabled={busy || !text.trim()}
-                    className="h-9 shrink-0 rounded-xl bg-accent px-3.5 text-[13px] font-semibold text-accent-ink hover:brightness-110 disabled:opacity-30">
+                    className="h-9 shrink-0 rounded-xl bg-frost px-3.5 text-[13px] font-semibold text-accent-ink hover:brightness-110 disabled:opacity-30">
               {busy && reading ? 'Reading…' : 'Send'}
             </button>
           </div>
@@ -399,9 +399,9 @@ function Strip({ moments, sel, suggested, onPick }: { moments: DirectorMoment[];
                 className={cx('group w-[132px] shrink-0 text-left', x.emphasis === 'leave_out' && 'opacity-50')}>
           <span className={cx('relative block overflow-hidden rounded-xl border-2', sel === x.scene ? 'border-accent' : 'border-transparent group-hover:border-zinc-600')}>
             <img src={x.thumb} alt="" className="aspect-video w-full bg-black object-cover" />
-            {x.emphasis === 'highlight' && <span className="absolute left-1.5 top-1.5 rounded-full bg-accent px-1.5 py-px text-[10px] font-semibold text-accent-ink">Highlight</span>}
+            {x.emphasis === 'highlight' && <span className="absolute left-1.5 top-1.5 rounded-full bg-frost px-1.5 py-px text-[10px] font-semibold text-accent-ink">Highlight</span>}
             {x.emphasis === 'leave_out' && <span className="absolute left-1.5 top-1.5 rounded-full bg-black/70 px-1.5 py-px text-[10px] text-zinc-100">Left out</span>}
-            {x.state === 'answered' && !x.emphasis && <span className="absolute right-1.5 top-1.5 size-2 rounded-full bg-accent" title="You said something about this" />}
+            {x.state === 'answered' && !x.emphasis && <span className="absolute right-1.5 top-1.5 size-2 rounded-full bg-frost" title="You said something about this" />}
           </span>
           <span className="mt-1 block truncate text-[12px] text-zinc-200">{x.title}</span>
           <span className="block truncate text-[11px] text-zinc-400">{suggested === x.scene ? 'Suggested next' : [x.time, `${Math.round(x.seconds)} s filmed`].filter(Boolean).join(' · ')}</span>
@@ -493,7 +493,7 @@ function Voice({ locale, canHear, busy, onHeard }: {
       <button type="button" disabled={busy || !can} aria-pressed={mic === 'listening'} onClick={() => (mic === 'listening' ? stop() : start())}
               className={cx('flex h-12 w-full items-center gap-3 rounded-xl border px-4 text-left text-[14px] transition-colors disabled:cursor-default',
                 mic === 'listening' ? 'border-accent bg-accent/10 text-zinc-100' : can ? 'border-line text-zinc-100 hover:border-zinc-500' : 'border-line text-zinc-400')}>
-        <span className={cx('grid size-7 shrink-0 place-items-center rounded-full', mic === 'listening' ? 'bg-accent text-accent-ink' : 'bg-raised text-zinc-200')} aria-hidden>
+        <span className={cx('grid size-7 shrink-0 place-items-center rounded-full', mic === 'listening' ? 'bg-frost text-accent-ink' : 'bg-raised text-zinc-200')} aria-hidden>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
         </span>
         <span className="min-w-0 flex-1 truncate" role="status">{label}</span>

@@ -95,7 +95,7 @@ export function SharePanel({ job, caption: fallback, onOther }: { job: ExportJob
 
   return (
     <div className="mt-3 rounded-lg border border-line px-2.5 py-2.5">
-      <p className="font-serif text-[14px] text-zinc-100">Share it</p>
+      <p className="text-[13px] text-zinc-100">Share it</p>
 
       <div className="mt-2 flex flex-wrap gap-1.5">
         <a href={`/api/export/${job.id}/file`} download onClick={() => record('download')} className={btn}>Download</a>

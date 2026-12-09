@@ -134,7 +134,7 @@ export function Export({ tl, overlays, graphics = [], parts, music, credit, styl
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 backdrop-blur-[2px]" onPointerDown={(e) => { if (e.target === e.currentTarget && !busy) onClose() }}>
       <div role="dialog" aria-labelledby="export-title" className="max-h-[92vh] w-[460px] max-w-[92vw] overflow-y-auto rounded-2xl border border-line bg-panel p-5 shadow-2xl shadow-black/60">
         <div className="flex items-baseline gap-2">
-          <h2 id="export-title" className="font-serif text-[24px] text-zinc-100">Export</h2>
+          <h2 id="export-title" className="text-[24px] text-zinc-100">Export</h2>
           <span className="text-[12px] text-muted">{phase.kind === 'done' ? `${phase.job.size.w}×${phase.job.size.h}` : `${frame.w}×${frame.h}`} · {dur(tl.total)} · 30 fps</span>
         </div>
         <p className="mt-1 text-[12px] leading-snug text-zinc-400">
@@ -164,7 +164,7 @@ export function Export({ tl, overlays, graphics = [], parts, music, credit, styl
         {phase.kind !== 'ready' && (
           <div className="mt-4">
             <div className="h-1.5 overflow-hidden rounded-full bg-zinc-800">
-              <div className={`h-full rounded-full ${phase.kind === 'error' ? 'bg-rose-400' : 'bg-accent'} transition-[width] duration-300`} style={{ width: `${pct * 100}%` }} />
+              <div className={`h-full rounded-full ${phase.kind === 'error' ? 'bg-rose-400' : 'bg-frost'} transition-[width] duration-300`} style={{ width: `${pct * 100}%` }} />
             </div>
             {status && <p className="mt-1.5 text-[11px] tabular-nums text-muted">{status}</p>}
             {phase.kind === 'error' && <p className="mt-1.5 text-[12px] text-rose-300">{phase.message}</p>}
@@ -190,7 +190,7 @@ export function Export({ tl, overlays, graphics = [], parts, music, credit, styl
               // The one question that is the launch metric: would you post this?
               <div className="mt-3 rounded-lg border border-line px-2.5 py-2">
                 {verdict === 'sent' ? <p className="text-[12px] text-zinc-300">Noted — thank you.</p> : <>
-                  <p className="font-serif text-[14px] text-zinc-100">Would you post this?</p>
+                  <p className="text-[13px] text-zinc-100">Would you post this?</p>
                   <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="One line on what's wrong or right (optional)"
                          className="mt-1.5 w-full rounded-md border border-line bg-panel px-2 py-1 text-[12px] text-zinc-100 outline-none focus:border-zinc-500" />
                   <div className="mt-1.5 flex gap-1.5">
@@ -201,7 +201,7 @@ export function Export({ tl, overlays, graphics = [], parts, music, credit, styl
                                 try { await api.exportVerdict(base.current + made.length, k === 'yes', note); setVerdict('sent') }
                                 catch { setVerdict(null) }
                               }}
-                              className={`rounded-md px-2.5 py-1 text-[12px] ${k === 'yes' ? 'bg-accent font-semibold text-accent-ink' : 'border border-line text-zinc-200 hover:bg-raised'}`}>{label}</button>
+                              className={`rounded-md px-2.5 py-1 text-[12px] ${k === 'yes' ? 'bg-frost font-semibold text-accent-ink' : 'border border-line text-zinc-200 hover:bg-raised'}`}>{label}</button>
                     ))}
                   </div>
                 </>}
@@ -227,12 +227,12 @@ export function Export({ tl, overlays, graphics = [], parts, music, credit, styl
 
         <div className="mt-5 flex justify-end gap-2">
           {phase.kind === 'done' ? <>
-            <button type="button" onClick={onClose} className="rounded-lg bg-accent px-3 py-1.5 text-[12px] font-semibold text-accent-ink">Done</button>
+            <button type="button" onClick={onClose} className="rounded-lg bg-frost px-3 py-1.5 text-[12px] font-semibold text-accent-ink">Done</button>
           </> : busy ? (
             <button type="button" onClick={cancel} className="rounded-lg border border-line px-3 py-1.5 text-[12px] text-zinc-200 hover:bg-raised">Cancel</button>
           ) : <>
             <button type="button" onClick={onClose} className="rounded-lg px-3 py-1.5 text-[12px] text-muted hover:text-zinc-200">Close</button>
-            <button type="button" onClick={() => go()} disabled={!tl.items.length} className="rounded-lg bg-accent px-3 py-1.5 text-[12px] font-semibold text-accent-ink disabled:opacity-30">
+            <button type="button" onClick={() => go()} disabled={!tl.items.length} className="rounded-lg bg-frost px-3 py-1.5 text-[12px] font-semibold text-accent-ink disabled:opacity-30">
               {phase.kind === 'error' ? 'Try again' : 'Export video'}
             </button>
           </>}
@@ -245,7 +245,7 @@ export function Export({ tl, overlays, graphics = [], parts, music, credit, styl
 function Toggle({ on, disabled, onChange, label }: { on: boolean; disabled?: boolean; onChange: (v: boolean) => void; label: string }) {
   return (
     <label className={`flex items-center gap-2 ${disabled ? 'text-zinc-600' : 'text-zinc-200'}`}>
-      <input type="checkbox" checked={on && !disabled} disabled={disabled} onChange={(e) => onChange(e.target.checked)} className="accent-[#1f5f8b]" />
+      <input type="checkbox" checked={on && !disabled} disabled={disabled} onChange={(e) => onChange(e.target.checked)} className="accent-[#35638b]" />
       <span className="truncate">{label}</span>
     </label>
   )

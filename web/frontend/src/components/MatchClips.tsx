@@ -74,7 +74,7 @@ export function MatchClips({ items, item, onSession, onOps, onSeek, note }: {
 
   if (item?.kind === 'shot' && !p) {
     return item.tone ? (
-      <p className="font-serif text-[15px] leading-snug text-zinc-300">
+      <p className="text-[13px] leading-snug text-zinc-300">
         This shot is matched to the rest of its part ({item.tone.p < 1 ? 'brightened' : item.tone.p > 1 ? 'darkened' : 'colour only'}).{' '}
         <button type="button" className="text-accent hover:underline"
                 onClick={() => onOps([{ op: 'set_shot', shot: item.key, tone: null }], 'This shot is back to how it was filmed')}>Take it off this shot</button>
@@ -84,7 +84,7 @@ export function MatchClips({ items, item, onSession, onOps, onSeek, note }: {
 
   return (
     <div className="space-y-3">
-      <p className="font-serif text-[15px] leading-snug text-zinc-300">
+      <p className="text-[13px] leading-snug text-zinc-300">
         Shots in the same part of the day can come out lighter, darker or a different white from each other. This evens each one toward the rest of its part.
         Between parts nothing changes: a warm room after a cool street is the day.
       </p>
@@ -100,7 +100,7 @@ export function MatchClips({ items, item, onSession, onOps, onSeek, note }: {
         <>
           <ToneDefs tones={tonesOf(p.shots)} />
           {p.shots.length === 0 ? (
-            <p className="font-serif text-[15px] text-zinc-100">
+            <p className="text-[13px] text-zinc-100">
               {strength === 0 ? 'At zero nothing changes.' : 'Your clips already match inside each part. Nothing to change.'}
             </p>
           ) : (

@@ -61,7 +61,7 @@ export function HowItsCut({ rid, onApplied }: { rid: string; onApplied: (s: Sess
   if (!got) return null
   return (
     <section className="rounded-xl border border-line px-3 py-2.5" aria-label="How it's cut">
-      <h3 className="font-serif text-[16px] text-zinc-100">How it’s cut</h3>
+      <h3 className="text-[14px] text-zinc-100">How it’s cut</h3>
       {got.state === 'unread' && <div className="mt-1 text-[12px] text-zinc-300">
         <p>This reel was learnt before VibeCut read how a video is cut, shot by shot.</p>
         <button type="button" onClick={readNow} className="mt-1.5 rounded-md border border-line px-2.5 py-1 text-zinc-100 hover:bg-raised">Read how it’s cut</button>
@@ -82,7 +82,7 @@ export function HowItsCut({ rid, onApplied }: { rid: string; onApplied: (s: Sess
           <div className="mt-2 flex items-center gap-3">
             <p className="min-w-0 flex-1 text-[11px] text-muted">One change in your edit history; Undo takes all of it back.</p>
             <button type="button" disabled={!picked.length} onClick={apply}
-                    className="rounded-lg bg-accent px-3 py-1.5 text-[12px] font-semibold text-accent-ink disabled:opacity-30">
+                    className="rounded-lg bg-frost px-3 py-1.5 text-[12px] font-semibold text-accent-ink disabled:opacity-30">
               {picked.length ? `Use ${picked.length === 1 ? 'it' : `these ${picked.length}`} on my video` : 'Tick one to use'}</button>
           </div>
         )}
@@ -120,7 +120,7 @@ function Row({ r, on, onToggle, onPlay }: { r: TechniqueRow; on: boolean; onTogg
       {r.yours && <p className="mt-1 leading-snug text-emerald-200/90">Your video already has it: {r.yours}.</p>}
       {r.can_place ? (
         <label className="mt-1.5 flex items-start gap-2 text-zinc-100">
-          <input type="checkbox" checked={on} onChange={(e) => onToggle(e.target.checked)} className="mt-0.5 accent-[#1f5f8b]" />
+          <input type="checkbox" checked={on} onChange={(e) => onToggle(e.target.checked)} className="mt-0.5 accent-[#35638b]" />
           <span>In your video it would go at {r.places.slice(0, 6).map(clock).join(', ')}{r.places.length > 6 ? ` and ${r.places.length - 6} more` : ''}
             <span className="block text-[11px] text-muted">chosen from your own shots, not from the reel’s timing</span></span>
         </label>

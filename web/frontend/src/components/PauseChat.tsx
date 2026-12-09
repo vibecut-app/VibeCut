@@ -88,7 +88,7 @@ export function PauseChat({ onApply, busy, items, clipName, who, aiSwitch, aiKey
   return (
     <div className="flex min-h-0 flex-col border-t border-line bg-panel">
       <div className="flex items-center gap-2 px-3 pt-2 text-[11px]">
-        <span className="size-1.5 rounded-full bg-accent" aria-hidden />
+        <span className="size-1.5 rounded-full bg-frost" aria-hidden />
         <span className="truncate font-medium text-zinc-200">{here}</span>
         <span className="ml-auto shrink-0 text-muted">{!info || llm ? '' : 'AI off'}</span>
       </div>
@@ -132,7 +132,7 @@ export function PauseChat({ onApply, busy, items, clipName, who, aiSwitch, aiKey
         </form>
       ) : (
         <div className="flex items-center gap-3 p-3">
-          <p className="min-w-0 flex-1 font-serif text-[15px] text-zinc-300">
+          <p className="min-w-0 flex-1 text-[13px] text-zinc-300">
             {aiKey ? 'Turn AI on to ask about this moment. Each message shows what it costs before it’s sent.'
               : 'There’s no AI key on this Mac, so asking about this moment is off.'}
           </p>

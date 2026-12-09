@@ -79,7 +79,7 @@ export function Review({ locale, getTime, onSeek, onQuiet, onChanged, onClose, n
                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void add() } e.stopPropagation() }}
                placeholder="Or type what should change, and press Enter. The video keeps playing."
                aria-label="A note about what is on screen now"
-               className={cx(inputCls, 'min-w-[14rem] flex-1 font-serif text-[15px]')} />
+               className={cx(inputCls, 'min-w-[14rem] flex-1 text-[13px]')} />
         <Button variant="ghost" size="md" disabled={busy || running}
                 onClick={async () => { try { await api.reviewDone() } catch { /* closing anyway */ } onClose() }}>
           {queued.length ? 'Stop for now' : 'Done'}
@@ -97,7 +97,7 @@ export function Review({ locale, getTime, onSeek, onQuiet, onChanged, onClose, n
       )}
 
       {running && job && (
-        <p className="mt-3 flex items-center gap-2 font-serif text-[15px] text-zinc-200">
+        <p className="mt-3 flex items-center gap-2 text-[13px] text-zinc-200">
           <Spinner className="size-4" /> Making the changes: {job.done} of {job.total}{job.spent > 0 ? ` · ${cents(job.spent)} so far` : ''}
         </p>
       )}
@@ -120,7 +120,7 @@ export function Review({ locale, getTime, onSeek, onQuiet, onChanged, onClose, n
         </div>
       )}
       {!running && job?.state === 'done' && !queued.length && (
-        <p className="mt-3 font-serif text-[15px] text-zinc-200">
+        <p className="mt-3 text-[13px] text-zinc-200">
           {notes.filter((n) => n.state === 'applied').length} of {notes.length} done{job.spent > 0 ? `, for ${cents(job.spent)}` : ''}. Each is its own step in History, so each can be undone on its own.
         </p>
       )}
@@ -149,10 +149,10 @@ function Row({ n, busy, editing, setEditing, onSeek, run }: {
         {mine ? (
           <input autoFocus value={mine.text} onChange={(e) => setEditing({ id: n.id, text: e.target.value })}
                  onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter') void save(); if (e.key === 'Escape') setEditing(null); e.stopPropagation() }}
-                 className={cx(inputCls, 'min-w-0 flex-1 py-1 font-serif text-[15px]')} />
+                 className={cx(inputCls, 'min-w-0 flex-1 py-1 text-[13px]')} />
         ) : (
           <button type="button" disabled={!open || busy} onClick={() => setEditing({ id: n.id, text: n.text })} title={open ? 'Change the words' : undefined}
-                  className="min-w-0 flex-1 text-left font-serif text-[15px] leading-snug text-zinc-100 disabled:cursor-default">“{n.text}”</button>
+                  className="min-w-0 flex-1 text-left text-[13px] leading-snug text-zinc-100 disabled:cursor-default">“{n.text}”</button>
         )}
         {open && n.by && <span className="shrink-0 rounded-full border border-line px-1.5 py-px text-[10px] uppercase tracking-wider text-muted">{n.by === 'ai' ? 'AI' : 'free'}</span>}
         {!open && <span className={cx('shrink-0 text-[11px]', n.state === 'applied' ? 'text-emerald-300' : 'text-amber-200')}>{DONE[n.state]}</span>}

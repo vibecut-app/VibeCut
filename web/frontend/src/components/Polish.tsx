@@ -153,7 +153,7 @@ export function Polish() {
   return (
     <div className="flex h-full flex-col bg-panel text-zinc-200">
       <header className="flex h-12 shrink-0 items-center gap-3 border-b border-line px-4">
-        <a href="#" className="font-serif text-[20px] text-zinc-100">VibeCut</a>
+        <a href="#" className="text-[20px] text-zinc-100">VibeCut</a>
         <a href="#/" className="rounded-md px-1.5 py-0.5 text-[12px] text-muted hover:bg-raised hover:text-zinc-100">← Your videos</a>
         <span className="text-[12px] text-muted">Polish — point at a moment of a finished video, say what you want there</span>
         {v && <span className="ml-auto truncate text-[12px] text-zinc-400">{v.name}</span>}
@@ -169,11 +169,11 @@ export function Polish() {
         <div className="grid flex-1 place-items-center p-8"
              onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); open(e.dataTransfer.files) }}>
           <div className="max-w-lg rounded-2xl border border-dashed border-zinc-700 p-10 text-center">
-            <h2 className="font-serif text-[26px] text-zinc-100">Start from a video you've already cut</h2>
+            <h2 className="text-[26px] text-zinc-100">Start from a video you've already cut</h2>
             <p className="mt-2 text-[13px] text-zinc-400">Drop it here or open it. Then click any moment and say what you want there —
               “这里写上「东京第一天」”, “这里加个 boom”, “这段字大一点”.</p>
             <button type="button" disabled={busy} onClick={() => file.current?.click()}
-                    className="mt-5 rounded-lg bg-accent px-4 py-2 text-[13px] font-semibold text-accent-ink disabled:opacity-40">
+                    className="mt-5 rounded-lg bg-frost px-4 py-2 text-[13px] font-semibold text-accent-ink disabled:opacity-40">
               {busy ? 'Opening…' : 'Open a finished video'}
             </button>
             {note && <p className="mt-3 text-[12px] text-rose-300">{note}</p>}
@@ -214,7 +214,7 @@ export function Polish() {
                      placeholder={here ? '这里写上「…」 · 这里加个 boom · 这段字大一点 · 用我的配方' : ''}
                      className="min-w-0 flex-1 bg-transparent text-[14px] text-zinc-100 outline-none placeholder:text-zinc-600" />
               <button type="button" onClick={send} disabled={!here || !text.trim() || busy}
-                      className="rounded-lg bg-accent px-3 py-1 text-[12px] font-semibold text-accent-ink disabled:opacity-30">Do it</button>
+                      className="rounded-lg bg-frost px-3 py-1 text-[12px] font-semibold text-accent-ink disabled:opacity-30">Do it</button>
             </div>
             {note && <p className="text-[12px] text-zinc-300">{note}</p>}
           </main>

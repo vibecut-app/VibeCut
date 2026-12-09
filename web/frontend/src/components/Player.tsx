@@ -87,7 +87,7 @@ export function Player({ videoRef, backRef, veilRef, bars, segment, label, gap, 
   }
 
   return (
-    <div className={`flex min-h-0 flex-1 flex-col ${dark ? 'bg-[#121212]' : 'bg-raised'}`}>
+    <div className={`flex min-h-0 flex-1 flex-col ${dark ? 'bg-canvas' : 'bg-raised'}`}>
       <div ref={box} className={`relative min-h-0 flex-1 ${dark ? 'm-4 mb-2' : ''}`}>
         <div className="absolute overflow-hidden bg-black" style={staged
           ? { left: stage.left, top: stage.top, width: stage.w, height: stage.h }

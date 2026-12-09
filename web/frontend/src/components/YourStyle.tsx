@@ -69,7 +69,7 @@ export function YourStyle({ onClose, embedded }: {
       <main className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto max-w-[860px] space-y-8 px-6 py-8">
           <div>
-            <h1 className="font-serif text-[30px] leading-tight text-zinc-100">Your style</h1>
+            <h1 className="text-[30px] leading-tight text-zinc-100">Your style</h1>
             <p className="mt-1 max-w-[62ch] text-[13px] leading-relaxed text-zinc-400">
               Everything VibeCut knows about how your videos look and sound, and where each thing came from.
               What a reel showed once is not used until you say yes. Say no to anything and it stops, and isn’t offered again.
@@ -81,14 +81,14 @@ export function YourStyle({ onClose, embedded }: {
 
           {page && <>
             <section className="rounded-xl border border-line bg-panel px-4 py-3.5">
-              <p className="font-serif text-[17px] text-zinc-100">
+              <p className="text-[14px] text-zinc-100">
                 {page.in_use ? `${page.in_use} thing${page.in_use === 1 ? ' is' : 's are'} in your style now.` : 'Nothing is in your style yet.'}
                 {asks.length > 0 && <span className="text-zinc-300"> It asks for {asks.join(' and ')}, so VibeCut adds none of its own.</span>}
               </p>
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <input value={name} maxLength={40} placeholder="Everyday vlog" aria-label="A name for this style" disabled={!page.can_save}
                        onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && name.trim()) save() }}
-                       className={cx(inputCls, 'max-w-[15rem] py-1.5 font-serif text-[15px]')} />
+                       className={cx(inputCls, 'max-w-[15rem] py-1.5 text-[13px]')} />
                 <Button variant="primary" onClick={save} disabled={!page.can_save || !name.trim() || busy === 'save'}>Save as a style</Button>
                 <span className="text-[12px] text-muted">
                   {page.can_save ? 'Keeps what is yours and in use. You pick it when you make a video.'
@@ -108,7 +108,7 @@ export function YourStyle({ onClose, embedded }: {
               <section key={g.id} className="border-t border-line pt-6">
                 <header className="flex items-baseline gap-3">
                   <span className="text-[11px] tabular-nums text-muted">{String(i + 1).padStart(2, '0')}</span>
-                  <h2 className="font-serif text-[22px] leading-tight text-zinc-100">{g.name}</h2>
+                  <h2 className="text-[22px] leading-tight text-zinc-100">{g.name}</h2>
                 </header>
                 <div className="mt-3 pl-8">
                   {g.traits.length === 0
@@ -124,12 +124,12 @@ export function YourStyle({ onClose, embedded }: {
 
             {page.refused.length > 0 && (
               <details className="border-t border-line pt-6">
-                <summary className="cursor-pointer font-serif text-[17px] text-zinc-300">What you said no to ({page.refused.length})</summary>
+                <summary className="cursor-pointer text-[14px] text-zinc-300">What you said no to ({page.refused.length})</summary>
                 <ul className="mt-3 space-y-2 pl-8">
                   {page.refused.map((r) => (
                     <li key={r.id} className="flex items-start gap-3">
                       <div className="min-w-0 flex-1">
-                        <p className="font-serif text-[15px] text-zinc-400 line-through decoration-zinc-600">{r.text}</p>
+                        <p className="text-[13px] text-zinc-400 line-through decoration-zinc-600">{r.text}</p>
                         <p className="text-[12px] text-muted">{r.line}</p>
                       </div>
                       {r.back
@@ -142,7 +142,7 @@ export function YourStyle({ onClose, embedded }: {
             )}
 
             <section className="border-t border-line pt-6">
-              <h2 className="font-serif text-[17px] text-zinc-300">Take it back</h2>
+              <h2 className="text-[14px] text-zinc-300">Take it back</h2>
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <Button onClick={() => setAsking('reset')}>Reset my answers</Button>
                 <Button variant="danger" onClick={() => setAsking('forget')}>Delete everything VibeCut has learnt</Button>
@@ -197,7 +197,7 @@ function Trait({ t, busy, video, names, onAnswer, onStrength }: {
     <li className="flex flex-wrap items-start gap-x-4 gap-y-2 py-3.5">
       <Picture t={t} />
       <div className="min-w-[14rem] flex-1">
-        <p className={cx('font-serif text-[17px] leading-snug', t.in_use ? 'text-zinc-100' : 'text-zinc-300')}>{t.text}</p>
+        <p className={cx('text-[14px] leading-snug', t.in_use ? 'text-zinc-100' : 'text-zinc-300')}>{t.text}</p>
         <p className="mt-0.5 text-[12px] text-muted">{t.source.line}</p>
         <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
           <span title={STATUS_WHY[t.status]}
@@ -239,7 +239,7 @@ function Trait({ t, busy, video, names, onAnswer, onStrength }: {
   )
 }
 
-const Dot = () => <span className="inline-block size-1.5 rounded-full bg-accent" aria-hidden />
+const Dot = () => <span className="inline-block size-1.5 rounded-full bg-frost" aria-hidden />
 
 /** The evidence you can see: a frame of the video a recipe was saved from, or a swatch of the colours. */
 function Picture({ t }: { t: StyleTrait }) {
@@ -267,16 +267,16 @@ function SavedStyle({ style, busy, onRename, onDelete }: {
       {mode === 'rename' ? <>
         <input autoFocus value={name} maxLength={40} aria-label="Style name" onChange={(e) => setName(e.target.value)}
                onKeyDown={(e) => { if (e.key === 'Enter' && name.trim()) onRename(name.trim()); if (e.key === 'Escape') setMode(null) }}
-               className={cx(inputCls, 'max-w-[14rem] py-1 font-serif text-[14px]')} />
+               className={cx(inputCls, 'max-w-[14rem] py-1 text-[13px]')} />
         <Button size="sm" variant="primary" disabled={busy || !name.trim()} onClick={() => onRename(name.trim())}>Rename</Button>
         <Button size="sm" variant="ghost" onClick={() => setMode(null)}>Cancel</Button>
       </> : mode === 'delete' ? <>
-        <span className="font-serif text-[15px] text-zinc-200">Delete “{style.name}”? It can’t be brought back.</span>
+        <span className="text-[13px] text-zinc-200">Delete “{style.name}”? It can’t be brought back.</span>
         <Button size="sm" variant="danger" disabled={busy} onClick={onDelete}>Delete</Button>
         <Button size="sm" variant="ghost" onClick={() => setMode(null)}>Keep it</Button>
       </> : <>
         <div className="min-w-0 flex-1">
-          <p className="font-serif text-[16px] text-zinc-100">{style.name} <span className="text-[12px] text-muted">· {style.traits} thing{style.traits === 1 ? '' : 's'}</span></p>
+          <p className="text-[14px] text-zinc-100">{style.name} <span className="text-[12px] text-muted">· {style.traits} thing{style.traits === 1 ? '' : 's'}</span></p>
           <p className="text-[12px] text-muted">{style.line}</p>
         </div>
         <button type="button" className="text-[12px] text-accent hover:underline" onClick={() => setMode('rename')}>Rename</button>

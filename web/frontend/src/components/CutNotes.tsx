@@ -24,7 +24,7 @@ export function CutNotes({ turn, onJump }: { turn: number | null; onJump: (n: Cu
     <div>
       <button type="button" onClick={() => (rep && open && !stale ? setOpen(false) : check())} disabled={busy}
               title="Notes on your edit, moment by moment: where it may read as amateur, and what usually helps. Changes nothing."
-              className="w-full rounded-lg border border-line px-3 py-2 text-left font-serif text-[16px] text-zinc-100 hover:bg-raised disabled:opacity-50">
+              className="w-full rounded-lg border border-line px-3 py-2 text-left text-[14px] text-zinc-100 hover:bg-raised disabled:opacity-50">
         {busy ? 'Checking…' : 'Check my cut'}
         {rep && !busy && rep.notes.length > 0 && <span className="ml-1.5 rounded bg-amber-300/15 px-1 align-middle font-sans text-[10px] text-amber-200">{rep.notes.length}</span>}
       </button>

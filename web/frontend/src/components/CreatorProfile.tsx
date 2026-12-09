@@ -118,17 +118,17 @@ export function CreatorProfile({ onClose }: { onClose: () => void }) {
         <form id="creator-form" onSubmit={e => { e.preventDefault(); store() }} className="mx-auto grid max-w-[1000px] gap-8 px-6 py-8 lg:grid-cols-[minmax(0,1fr)_300px]">
           <div className="min-w-0 space-y-8">
             <div>
-              <h1 ref={heading} tabIndex={-1} className="font-serif text-[30px] leading-tight text-zinc-100 outline-none">A little more you</h1>
+              <h1 ref={heading} tabIndex={-1} className="text-[30px] leading-tight text-zinc-100 outline-none">A little more you</h1>
               <p className="mt-1 text-[13px] text-zinc-400">What stays the same from video to video: your name on screen, your caption style, the videos you look up to.</p>
             </div>
             {error && <Notice tone="bad">{error}</Notice>}
 
             <a href="#/style" className="flex items-center gap-4 rounded-xl border border-line bg-panel px-4 py-3.5 hover:border-zinc-500">
               <span className="min-w-0 flex-1">
-                <span className="block font-serif text-[19px] text-zinc-100">Your style</span>
+                <span className="block text-[16px] text-zinc-100">Your style</span>
                 <span className="mt-0.5 block text-[12px] text-zinc-400">Everything VibeCut knows about how your videos look and sound, in one place: where each thing came from, and yours to keep, turn down or refuse. Save it under a name and pick it for your next video.</span>
               </span>
-              <span className="font-serif text-[15px] text-accent">Open →</span>
+              <span className="text-[13px] text-accent">Open →</span>
             </a>
 
             <Section n="01" title="You" text="Used for name tags and end cards.">
@@ -144,8 +144,8 @@ export function CreatorProfile({ onClose }: { onClose: () => void }) {
             <Section n="02" title="How your videos start" text="Asked after your first export. Each tap is saved, and your next video starts this way.">
               {startPicks ? <>
                 <StartChoices picks={startPicks} onPick={pickStart} />
-                {startSaid && <p className="font-serif text-[15px] text-zinc-300" role="status">{startSaid}</p>}
-              </> : <p className="font-serif text-[15px] text-zinc-300">{start ? 'Log in to keep how your videos start.' : 'Opening…'}</p>}
+                {startSaid && <p className="text-[13px] text-zinc-300" role="status">{startSaid}</p>}
+              </> : <p className="text-[13px] text-zinc-300">{start ? 'Log in to keep how your videos start.' : 'Opening…'}</p>}
             </Section>
 
             <Section n="03" title="My resources" text="The caption looks, animations, transitions, effects, shot settings and songs you saved. Use them from My resources on the left of the edit screen.">
@@ -204,14 +204,14 @@ export function CreatorProfile({ onClose }: { onClose: () => void }) {
           <aside className="lg:sticky lg:top-0 lg:self-start">
             <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">How your words will look</div>
             <div className="relative mt-2 aspect-[9/13] overflow-hidden rounded-xl border border-line bg-[linear-gradient(155deg,#4a4d55_0%,#2b3038_48%,#15181d_100%)]" style={{ '--signature': profile.color } as CSSProperties}>
-              <div className={`absolute inset-x-4 text-center font-semibold leading-relaxed ${profile.captionPosition === 'Lower' ? 'bottom-[22%]' : 'top-[44%]'} ${profile.font === 'Editorial' ? 'font-serif text-[28px] font-normal' : profile.font === 'Rounded' ? 'text-[22px] [font-family:Nunito,ui-rounded,system-ui,sans-serif]' : 'text-[22px]'}`}>
+              <div className={`absolute inset-x-4 text-center font-semibold leading-relaxed ${profile.captionPosition === 'Lower'? 'bottom-[22%]': 'top-[44%]'} ${profile.font === 'Editorial'? 'text-[28px] font-normal': profile.font === 'Rounded'? 'text-[22px] [font-family:Nunito,ui-rounded,system-ui,sans-serif]': 'text-[22px]'}`}>
                 <span className="bg-black/70 px-2 py-0.5 text-[color:var(--signature)] [box-decoration-break:clone]">little moments,</span><br />
                 <span className="bg-black/70 px-2 py-0.5 text-[color:var(--signature)] [box-decoration-break:clone]">worth keeping.</span>
               </div>
               <span className="absolute bottom-4 left-4 right-4 truncate text-[11px] text-zinc-300">{profile.handle || 'your next story'}</span>
             </div>
             <div className="mt-4 flex items-center gap-3">
-              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-zinc-700 font-serif text-[22px] text-zinc-100">{profile.name.trim().slice(0, 1).toUpperCase() || 'Y'}</span>
+              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-zinc-700 text-[22px] text-zinc-100">{profile.name.trim().slice(0, 1).toUpperCase() || 'Y'}</span>
               <div className="min-w-0">
                 <div className="truncate text-[14px] text-zinc-100">{profile.name.trim() || 'Your name'}</div>
                 <div className="truncate text-[11px] text-muted">{profile.platforms.join(' · ') || 'Where you share'}</div>
@@ -242,7 +242,7 @@ function Section({ n, title, text, children }: { n: string; title: string; text:
       <header className="flex gap-3">
         <span className="pt-1 text-[11px] tabular-nums text-muted">{n}</span>
         <div>
-          <h2 className="font-serif text-[22px] leading-tight text-zinc-100">{title}</h2>
+          <h2 className="text-[22px] leading-tight text-zinc-100">{title}</h2>
           <p className="mt-0.5 text-[12px] text-zinc-400">{text}</p>
         </div>
       </header>

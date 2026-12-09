@@ -56,7 +56,7 @@ export function TalkCut({ onApply, onWatch, onClose }: {
           <p className="text-[12px] text-muted">Talking to camera</p>
           <button type="button" onClick={onClose} className="ml-auto text-[12px] text-accent hover:underline">Back to the story</button>
         </div>
-        <h2 className="mt-1 font-serif text-[26px] text-zinc-100">Cut by what you said</h2>
+        <h2 className="mt-1 text-[26px] text-zinc-100">Cut by what you said</h2>
         <p className="mt-1 max-w-2xl text-[13px] text-zinc-400">
           Your clips are transcribed on this Mac. Pauses are cut down to a breath, a sentence you said twice keeps its last take,
           stumbles and filler sounds go — and you see every cut before anything changes.
@@ -86,7 +86,7 @@ export function TalkCut({ onApply, onWatch, onClose }: {
               {' '}The first time, macOS downloads its speech model for the language.
             </p>
             <div className="flex gap-2">
-              <button type="button" onClick={start} className="rounded-lg bg-accent px-4 py-1.5 text-[13px] font-semibold text-accent-ink">Transcribe & cut</button>
+              <button type="button" onClick={start} className="rounded-lg bg-frost px-4 py-1.5 text-[13px] font-semibold text-accent-ink">Transcribe & cut</button>
               {plan && <button type="button" onClick={() => setRedo(false)} className="rounded-lg px-3 text-[12px] text-muted hover:text-zinc-200">Cancel</button>}
             </div>
           </div>
@@ -95,7 +95,7 @@ export function TalkCut({ onApply, onWatch, onClose }: {
         {running && (
           <div className="mt-4 max-w-2xl rounded-xl border border-line bg-raised px-4 py-3">
             <div className="h-1.5 overflow-hidden rounded-full bg-zinc-800">
-              <div className="h-full rounded-full bg-accent transition-[width]" style={{ width: `${job.stage === 'reviewing' ? 100 : (job.done / Math.max(1, job.total)) * 100}%` }} />
+              <div className="h-full rounded-full bg-frost transition-[width]" style={{ width: `${job.stage === 'reviewing' ? 100 : (job.done / Math.max(1, job.total)) * 100}%` }} />
             </div>
             <p className="mt-1.5 text-[12px] text-muted">
               {job.stage === 'reviewing' ? (st?.llm ? 'Reading the sentences for retakes…' : 'Finding pauses and retakes…')
@@ -108,7 +108,7 @@ export function TalkCut({ onApply, onWatch, onClose }: {
 
         {plan && !showSetup && !running && <>
           <div className="mt-4 rounded-xl border border-line bg-raised px-4 py-3">
-            <div className="font-serif text-[22px] text-zinc-100">{plan.summary.line_en}</div>
+            <div className="text-[22px] text-zinc-100">{plan.summary.line_en}</div>
             {plan.agent_note && <p className="mt-1.5 text-[12px] text-zinc-300">{plan.source === 'agent' ? '✦ ' : ''}{plan.agent_note}</p>}
             <button type="button" onClick={() => setRedo(true)} className="mt-1.5 text-[11px] text-muted hover:text-zinc-200">Transcribe again (other language or script)…</button>
           </div>
@@ -131,12 +131,12 @@ export function TalkCut({ onApply, onWatch, onClose }: {
       {plan && !showSetup && !running && (
         <div className="flex shrink-0 items-center gap-3 border-t border-line bg-panel px-5 py-3">
           <label className="flex items-center gap-2 text-[12px] text-zinc-200">
-            <input type="checkbox" checked={captions} onChange={(e) => setCaptions(e.target.checked)} className="accent-[#1f5f8b]" />
+            <input type="checkbox" checked={captions} onChange={(e) => setCaptions(e.target.checked)} className="accent-[#35638b]" />
             Add subtitles
           </label>
           <span className="text-[11px] text-muted">{dur(plan.summary.raw)} → {dur(plan.summary.cut)}</span>
           <button type="button" onClick={apply} disabled={applying}
-                  className="ml-auto rounded-lg bg-accent px-4 py-1.5 text-[13px] font-semibold text-accent-ink disabled:opacity-40">
+                  className="ml-auto rounded-lg bg-frost px-4 py-1.5 text-[13px] font-semibold text-accent-ink disabled:opacity-40">
             {applying ? 'Building…' : 'Use this cut'}
           </button>
         </div>
@@ -166,7 +166,7 @@ function Row({ it, onToggle, onWatch }: {
               title={`${it.clip_name} · ${it.start.toFixed(1)}s — play it`}
               className="w-12 shrink-0 pt-0.5 text-left text-[10px] tabular-nums text-muted hover:text-zinc-200">▶ {Math.floor(it.start / 60)}:{String(Math.floor(it.start % 60)).padStart(2, '0')}</button>
       <div className="min-w-0 flex-1">
-        <p className={`font-serif text-[16px] leading-snug ${it.removed ? 'text-zinc-500 line-through decoration-rose-400/70' : 'text-zinc-100'}`}>
+        <p className={` text-[14px] leading-snug ${it.removed ? 'text-zinc-500 line-through decoration-rose-400/70': 'text-zinc-100'}`}>
           {it.parts.map((p, k) => <Part key={k} p={p} sentenceGone={it.removed} onToggle={onToggle} />)}
         </p>
         {(it.code || it.removed) && (

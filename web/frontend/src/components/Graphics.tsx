@@ -55,15 +55,15 @@ export function GraphicAnimations({ data, selected, thumb, onAdd, onSelect, onEd
                            onDone={() => onSelect(null)} saveReady={saveReady} onSave={onSave} />}
       {!selected && items.length > 0 && (
         <section className="space-y-2">
-          <h3 className="font-serif text-[18px] font-medium text-zinc-100">On your video</h3>
+          <h3 className="text-[15px] font-medium text-zinc-100">On your video</h3>
           <ul className="space-y-1.5">
             {items.map((g) => (
               <li key={g.id}>
                 <button type="button" onClick={() => onSelect(g.id)}
                         className="flex w-full items-center gap-3 rounded-xl border border-line bg-panel px-2 py-1.5 text-left hover:bg-raised">
                   <Still g={g} size={40} />
-                  <span className="min-w-0 flex-1 truncate font-serif text-[16px] text-zinc-100">{PIECES[g.piece].name}{g.text ? ` · ${g.text}` : ''}</span>
-                  <span className="shrink-0 font-serif text-[15px] tabular-nums text-zinc-300">{clock(g.start)}</span>
+                  <span className="min-w-0 flex-1 truncate text-[14px] text-zinc-100">{PIECES[g.piece].name}{g.text ? ` · ${g.text}` : ''}</span>
+                  <span className="shrink-0 text-[13px] tabular-nums text-zinc-300">{clock(g.start)}</span>
                 </button>
               </li>
             ))}
@@ -71,7 +71,7 @@ export function GraphicAnimations({ data, selected, thumb, onAdd, onSelect, onEd
         </section>
       )}
       <section className="space-y-3">
-        <h3 className="font-serif text-[18px] font-medium text-zinc-100">{items.length ? 'Add another at the playhead' : 'Add one at the playhead'}</h3>
+        <h3 className="text-[15px] font-medium text-zinc-100">{items.length ? 'Add another at the playhead' : 'Add one at the playhead'}</h3>
         <div className={GRID}>
           {PIECE_ORDER.map((piece) => {
             const no = can?.[piece] ?? null
@@ -87,8 +87,8 @@ export function GraphicAnimations({ data, selected, thumb, onAdd, onSelect, onEd
           })}
         </div>
         {why && can?.[why]
-          ? <p role="status" className="rounded-lg bg-raised px-3 py-2 font-serif text-[15px] leading-snug text-zinc-100">{PIECES[why].name}: {can[why]}.</p>
-          : <p className="font-serif text-[15px] leading-snug text-zinc-300">Drag one on the picture to move it, or a corner to size it.</p>}
+          ? <p role="status" className="rounded-lg bg-raised px-3 py-2 text-[13px] leading-snug text-zinc-100">{PIECES[why].name}: {can[why]}.</p>
+          : <p className="text-[13px] leading-snug text-zinc-300">Drag one on the picture to move it, or a corner to size it.</p>}
       </section>
     </>
   )
@@ -143,7 +143,7 @@ function Picked({ g, onEdit, onDelete, onWatch, onDone, saveReady, onSave }: {
   const size = g.size ?? 1
   return (
     <section className="space-y-3">
-      <h3 className="font-serif text-[18px] font-medium text-zinc-100">{name} · {clock(g.start)}</h3>
+      <h3 className="text-[15px] font-medium text-zinc-100">{name} · {clock(g.start)}</h3>
       <div><SaveChip what="graphic animation" ready={saveReady} onClick={onSave} /></div>
       {words?.map((label, i) => {
         const key = i === 0 ? 'text' : 'sub'
@@ -179,7 +179,7 @@ function Picked({ g, onEdit, onDelete, onWatch, onDone, saveReady, onSave }: {
                 onCommit={(v) => onEdit({ dur: v }, `You made the ${lower} ${v > g.dur! ? 'longer' : 'shorter'}`)} />
       )}
       {g.dur == null && (
-        <p className="font-serif text-[15px] leading-snug text-zinc-300">
+        <p className="text-[13px] leading-snug text-zinc-300">
           {g.piece === 'progress' ? 'It runs for the whole video.' : 'It runs to the end of this part. Drag its end on the timeline to stop it sooner.'}
         </p>
       )}
@@ -190,7 +190,7 @@ function Picked({ g, onEdit, onDelete, onWatch, onDone, saveReady, onSave }: {
               <button key={id} type="button" aria-pressed={row === id}
                       onClick={() => row !== id && onEdit({ place: id === 'usual' ? null : { x: 0.5, y: id === 'top' ? 0.2 : id === 'middle' ? 0.5 : 0.8, scale: 1 } },
                         id === 'usual' ? `You put the ${lower} back in its usual place` : `You moved the ${lower} to the ${id}`)}
-                      className={cx('flex-1 rounded-md px-2 py-1.5 font-serif text-[15px]',
+                      className={cx('flex-1 rounded-md px-2 py-1.5 text-[13px]',
                         row === id ? 'bg-panel text-accent shadow-sm' : 'text-zinc-300 hover:text-zinc-100')}>{label}</button>
             ))}
           </div>
@@ -208,7 +208,7 @@ function Picked({ g, onEdit, onDelete, onWatch, onDone, saveReady, onSave }: {
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex items-center gap-3">
-      <span className="w-24 shrink-0 font-serif text-[16px] text-zinc-100">{label}</span>
+      <span className="w-24 shrink-0 text-[14px] text-zinc-100">{label}</span>
       <div className="flex min-w-0 flex-1 items-center gap-2">{children}</div>
     </div>
   )
@@ -224,7 +224,7 @@ function WordsLine({ value, label, onCommit }: { value: string; label: string; o
              if (e.key === 'Enter') { e.preventDefault(); (e.target as HTMLInputElement).blur() }
              if (e.key === 'Escape') { setV(value); setTimeout(() => (e.target as HTMLInputElement).blur()) }
            }}
-           className="min-w-0 flex-1 rounded-lg border border-line bg-panel px-3 py-1.5 font-serif text-[16px] text-zinc-100 outline-none focus:border-accent" />
+           className="min-w-0 flex-1 rounded-lg border border-line bg-panel px-3 py-1.5 text-[14px] text-zinc-100 outline-none focus:border-accent" />
   )
 }
 

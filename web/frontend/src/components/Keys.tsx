@@ -30,7 +30,7 @@ export function Keys({ onClose }: { onClose: () => void }) {
     <div className="fixed inset-0 z-40 grid place-items-center bg-black/50" onClick={onClose}>
       <div className="w-[560px] rounded-xl border border-line bg-panel p-5" onClick={(e) => e.stopPropagation()}>
         <div className="mb-3 flex items-baseline justify-between">
-          <h3 className="font-serif text-[18px] text-zinc-100">Keyboard</h3>
+          <h3 className="text-[15px] text-zinc-100">Keyboard</h3>
           <span className="text-[11px] text-muted">Esc to close</span>
         </div>
         <dl className="grid grid-cols-[150px_1fr] gap-x-4 gap-y-1.5 text-[12px]">

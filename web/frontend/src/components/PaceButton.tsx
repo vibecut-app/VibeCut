@@ -37,17 +37,17 @@ export function PaceButton({ pace, why, story, onDone, wide }: {
     <div ref={box} className="relative">
       <button ref={btn} type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open}
               title="How quick the cuts are, read from your clips"
-              className={wide ? 'w-full rounded-lg border border-line px-3 py-2 text-left font-serif text-[16px] text-zinc-100 hover:bg-raised' : 'whitespace-nowrap rounded-md border border-line px-2 py-1 text-[11px] tabular-nums text-zinc-300 hover:bg-raised'}>
+              className={wide ? 'w-full rounded-lg border border-line px-3 py-2 text-left text-[14px] text-zinc-100 hover:bg-raised' : 'whitespace-nowrap rounded-md border border-line px-2 py-1 text-[11px] tabular-nums text-zinc-300 hover:bg-raised'}>
         {wide ? `Tempo · ${name}` : name}
       </button>
       {open && pos && (
-        <div className="fixed z-40 w-[320px] rounded-xl border border-line bg-raised p-4 font-serif shadow-2xl" style={pos}>
+        <div className="fixed z-40 w-[320px] rounded-xl border border-line bg-raised p-4 shadow-2xl" style={pos}>
           {why && <p className="text-[15px] leading-snug text-zinc-200">{why}</p>}
           {story && <p className="mt-2 text-[15px] leading-snug text-zinc-200">{story}</p>}
           <div className="mt-3 flex gap-1.5">
             {PACES.map(([k, label]) => (
               <button key={k} type="button" disabled={busy} onClick={() => pick(k)}
-                      className={`flex-1 rounded-md border px-2 py-1.5 font-serif text-[15px] ${k === pace ? 'border-accent text-zinc-100' : 'border-line text-zinc-300 hover:bg-zinc-800'}`}>
+                      className={`flex-1 rounded-md border px-2 py-1.5 text-[13px] ${k === pace ? 'border-accent text-zinc-100': 'border-line text-zinc-300 hover:bg-zinc-800'}`}>
                 {label.split(' ')[0]}
               </button>
             ))}

@@ -22,7 +22,7 @@ export function LengthSlider({ slider, value, onChange, onCommit, compact }: {
   return (
     <div className={cx('select-none', 'w-full')}>
       <div className="flex items-baseline gap-2">
-        <span className={cx('font-serif tabular-nums text-zinc-100', compact ? 'text-[18px]' : 'text-[28px]')}>About {lengthLabel(value)}</span>
+        <span className={cx('tabular-nums text-zinc-100', compact ? 'text-[18px]' : 'text-[28px]')}>About {lengthLabel(value)}</span>
         <span className="text-[11px] text-muted">of {lengthLabel(max)} good footage</span>
       </div>
       <div className="relative mt-3 h-9">

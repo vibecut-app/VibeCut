@@ -47,7 +47,7 @@ export function VersionSwitcher({ family, onPick, onNew, onAll }: {
     <div ref={box} className="relative shrink-0">
       <button type="button" onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open}
               title="The versions of this video: switch, compare, or try another"
-              className="flex max-w-[200px] items-center gap-1.5 rounded-full border border-line bg-panel px-3 py-1 font-serif text-[15px] text-zinc-100 hover:bg-raised">
+              className="flex max-w-[200px] items-center gap-1.5 rounded-full border border-line bg-panel px-3 py-1 text-[13px] text-zinc-100 hover:bg-raised">
         <span className="truncate">{family.name}</span>
         <span className="text-[12px] tabular-nums text-zinc-400">{family.versions.length}</span>
         <span className="text-[12px] text-zinc-400">▾</span>
@@ -60,7 +60,7 @@ export function VersionSwitcher({ family, onPick, onNew, onAll }: {
                     className={cx('flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left hover:bg-zinc-800', v.open && 'bg-raised')}>
               <Pic src={v.poster} className="h-9 w-14 shrink-0" />
               <span className="min-w-0 flex-1">
-                <span className="flex items-center gap-1.5 font-serif text-[16px] text-zinc-100">
+                <span className="flex items-center gap-1.5 text-[14px] text-zinc-100">
                   <span className="truncate">{v.name}</span>{v.main && <Badge>Main</Badge>}
                 </span>
                 <span className="block truncate text-[12px] tabular-nums text-zinc-400">{v.open ? 'You’re here' : line(v) || 'Not cut yet'}</span>
@@ -69,9 +69,9 @@ export function VersionSwitcher({ family, onPick, onNew, onAll }: {
           ))}
           <div className="my-1 h-px bg-line" />
           <button type="button" role="menuitem" onClick={() => { setOpen(false); onNew() }}
-                  className="block w-full rounded-lg px-3 py-1.5 text-left font-serif text-[16px] text-zinc-100 hover:bg-zinc-800">Try another version…</button>
+                  className="block w-full rounded-lg px-3 py-1.5 text-left text-[14px] text-zinc-100 hover:bg-zinc-800">Try another version…</button>
           <button type="button" role="menuitem" onClick={() => { setOpen(false); onAll() }}
-                  className="block w-full rounded-lg px-3 py-1.5 text-left font-serif text-[16px] text-zinc-100 hover:bg-zinc-800">Compare and manage versions…</button>
+                  className="block w-full rounded-lg px-3 py-1.5 text-left text-[14px] text-zinc-100 hover:bg-zinc-800">Compare and manage versions…</button>
         </div>
       )}
     </div>
@@ -95,17 +95,17 @@ export function CompareBar({ family, pair, onPick, onDetails, onDone }: {
   if (two.length < 2) return null
   return (
     <div className="mt-3 flex w-full max-w-[1100px] flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-line bg-panel px-3 py-2" role="group" aria-label="Comparing two versions">
-      <span className="font-serif text-[15px] text-zinc-300">Comparing</span>
+      <span className="text-[13px] text-zinc-300">Comparing</span>
       <div className="flex overflow-hidden rounded-lg border border-line" role="radiogroup" aria-label="Which version is playing">
         {two.map((v) => (
           <button key={v.id} type="button" role="radio" aria-checked={v.open} onClick={() => { if (!v.open) onPick(v.id) }}
                   title={v.open ? 'Playing now' : `Switch to ${v.name} at this moment of the story`}
-                  className={cx('max-w-[180px] truncate px-3 py-1.5 font-serif text-[15px]', v.open ? 'bg-accent text-black' : 'text-zinc-200 hover:bg-raised')}>
+                  className={cx('max-w-[180px] truncate px-3 py-1.5 text-[13px]', v.open ? 'bg-frost text-black' : 'text-zinc-200 hover:bg-raised')}>
             {v.name}{v.seconds ? ` · ${dur(v.seconds)}` : ''}
           </button>
         ))}
       </div>
-      <p className="min-w-0 flex-1 truncate font-serif text-[15px] text-zinc-200">
+      <p className="min-w-0 flex-1 truncate text-[13px] text-zinc-200">
         {!cmp ? '' : cmp.same ? 'These two are the same edit so far.' : cmp.differences.slice(0, 2).map((d) => d.text).join(' ')}
         {cmp && cmp.differences.length > 2 ? ` And ${cmp.differences.length - 2} more.` : ''}
       </p>
@@ -201,7 +201,7 @@ export function Versions({ family, view, format, getTime, onView, onClose, onSwi
   })
 
   const back = <Button variant="ghost" onClick={() => { setError(null); onView('list') }} disabled={busy}>All versions</Button>
-  const err = error && <p className="mt-3 font-serif text-[14px] text-rose-300" role="alert">{error}</p>
+  const err = error && <p className="mt-3 text-[13px] text-rose-300" role="alert">{error}</p>
 
   if (view === 'new') {
     return (
@@ -217,28 +217,28 @@ export function Versions({ family, view, format, getTime, onView, onClose, onSwi
               </>}>
         <div className="space-y-4">
           <label className="block">
-            <span className="font-serif text-[15px] text-zinc-200">Its name</span>
+            <span className="text-[13px] text-zinc-200">Its name</span>
             <input ref={nameBox} value={name} maxLength={40} onChange={(e) => setName(e.target.value)} disabled={busy}
-                   placeholder="Short, Cinematic, Without music…" className={`mt-1 font-serif text-[16px] ${inputCls}`} />
-            {taken && <span className="mt-1 block font-serif text-[14px] text-amber-200">There’s already a version called “{clean}”.</span>}
+                   placeholder="Short, Cinematic, Without music…" className={`mt-1 text-[14px] ${inputCls}`} />
+            {taken && <span className="mt-1 block text-[13px] text-amber-200">There’s already a version called “{clean}”.</span>}
           </label>
           <div role="radiogroup" aria-label="Start from">
-            <span className="font-serif text-[15px] text-zinc-200">Start from</span>
+            <span className="text-[13px] text-zinc-200">Start from</span>
             <div className="mt-1 space-y-2">
               {STARTS.map((o) => (
                 <button key={o.key} type="button" role="radio" aria-checked={start === o.key} disabled={busy} onClick={() => setStart(o.key)}
                         className={cx('block w-full rounded-xl border px-3 py-2 text-left', start === o.key ? 'border-accent bg-raised' : 'border-line hover:bg-raised')}>
-                  <span className="block font-serif text-[16px] text-zinc-100">{o.label}</span>
-                  <span className="block font-serif text-[14px] leading-snug text-zinc-300">{o.hint}</span>
+                  <span className="block text-[14px] text-zinc-100">{o.label}</span>
+                  <span className="block text-[13px] leading-snug text-zinc-300">{o.hint}</span>
                 </button>
               ))}
             </div>
           </div>
           {start === 'same' && (full?.steps.length ?? 0) > 1 && (
             <label className="block">
-              <span className="font-serif text-[15px] text-zinc-200">As it is now, or as it was earlier</span>
+              <span className="text-[13px] text-zinc-200">As it is now, or as it was earlier</span>
               <select value={before ?? ''} disabled={busy} onChange={(e) => setBefore(e.target.value ? Number(e.target.value) : null)}
-                      className={`mt-1 font-serif text-[15px] ${inputCls}`}>
+                      className={`mt-1 text-[13px] ${inputCls}`}>
                 <option value="">As it is now</option>
                 {[...(full?.steps ?? [])].reverse().slice(0, -1).map((s) => (
                   <option key={s.id} value={s.id}>As it was before “{s.text.length > 48 ? `${s.text.slice(0, 48)}…` : s.text}” ({ago(s.at)})</option>
@@ -262,14 +262,14 @@ export function Versions({ family, view, format, getTime, onView, onClose, onSwi
                 <Button onClick={() => onView({ scenes: cmpId })} disabled={!cmp}>Bring a scene from {cmp?.b.name ?? 'it'}…</Button>
                 <Button variant="primary" disabled={!cmp} onClick={() => cmp && onWatchBoth(cmp.a.id, cmp.b.id)}>Watch them in turn</Button>
               </>}>
-        {!cmp ? !error && <p className="font-serif text-[15px] text-zinc-300">Reading both edits…</p> : (
+        {!cmp ? !error && <p className="text-[13px] text-zinc-300">Reading both edits…</p> : (
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-3">
               {sides.map((s, i) => (
                 <section key={s.id} className="min-w-0 rounded-xl border border-line p-2.5" aria-label={s.name}>
                   <Pic src={s.opening} className="aspect-video w-full" />
-                  <h3 className="mt-2 flex items-center gap-2 truncate font-serif text-[18px] text-zinc-100">{s.name}{i === 0 && <Badge>Open now</Badge>}</h3>
-                  <p className="font-serif text-[15px] tabular-nums text-zinc-300">{dur(s.seconds)} · {s.scenes} scene{s.scenes === 1 ? '' : 's'} · {s.shots} shot{s.shots === 1 ? '' : 's'}</p>
+                  <h3 className="mt-2 flex items-center gap-2 truncate text-[15px] text-zinc-100">{s.name}{i === 0 && <Badge>Open now</Badge>}</h3>
+                  <p className="text-[13px] tabular-nums text-zinc-300">{dur(s.seconds)} · {s.scenes} scene{s.scenes === 1 ? '' : 's'} · {s.shots} shot{s.shots === 1 ? '' : 's'}</p>
                   <div className="mt-2 flex gap-1 overflow-x-auto pb-1" aria-label={`The scenes of ${s.name}, in order`}>
                     {s.parts.map((p) => (
                       <figure key={p.id} className="w-16 shrink-0">
@@ -282,9 +282,9 @@ export function Versions({ family, view, format, getTime, onView, onClose, onSwi
               ))}
             </div>
             <div>
-              <h3 className="font-serif text-[16px] text-zinc-100">What’s different</h3>
-              {cmp.same ? <p className="mt-1 font-serif text-[15px] text-zinc-300">Nothing yet: these two are the same edit so far.</p> : (
-                <ul className="mt-1 list-disc space-y-0.5 pl-5 font-serif text-[15px] leading-snug text-zinc-200">
+              <h3 className="text-[14px] text-zinc-100">What’s different</h3>
+              {cmp.same ? <p className="mt-1 text-[13px] text-zinc-300">Nothing yet: these two are the same edit so far.</p> : (
+                <ul className="mt-1 list-disc space-y-0.5 pl-5 text-[13px] leading-snug text-zinc-200">
                   {cmp.differences.map((d) => <li key={d.what}>{d.text}</li>)}
                 </ul>
               )}
@@ -301,14 +301,14 @@ export function Versions({ family, view, format, getTime, onView, onClose, onSwi
       <Dialog title={`Bring a scene from ${scenes?.from ?? '…'}`} onClose={onClose} busy={busy} width={560}
               sub={`It comes into ${here?.name ?? 'this version'} as it is there: its shots, their trims and settings. Your captions, look and music here stay yours. One step, and Undo takes it back.`}
               footer={<>{back}<Button variant="primary" onClick={onClose} disabled={busy}>Done</Button></>}>
-        {!scenes ? !error && <p className="font-serif text-[15px] text-zinc-300">Reading its scenes…</p> : (
+        {!scenes ? !error && <p className="text-[13px] text-zinc-300">Reading its scenes…</p> : (
           <ul className="space-y-2">
             {scenes.scenes.map((sc) => (
               <li key={sc.id} className="flex items-center gap-3 rounded-xl border border-line p-2">
                 <Pic src={sc.thumb} className="h-12 w-20 shrink-0" />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-serif text-[16px] text-zinc-100">{sc.title || 'Scene'}</p>
-                  <p className="truncate font-serif text-[14px] tabular-nums text-zinc-300">
+                  <p className="truncate text-[14px] text-zinc-100">{sc.title || 'Scene'}</p>
+                  <p className="truncate text-[13px] tabular-nums text-zinc-300">
                     {sc.shots} shot{sc.shots === 1 ? '' : 's'} · {dur(sc.seconds)} · {sc.can ? (sc.replaces ? `takes the place of “${sc.replaces}” here` : 'not in this version yet') : sc.why}
                   </p>
                 </div>
@@ -317,7 +317,7 @@ export function Versions({ family, view, format, getTime, onView, onClose, onSwi
             ))}
           </ul>
         )}
-        {brought && <p className="mt-3 font-serif text-[15px] text-emerald-300" role="status">“{brought}” is here now. Undo takes it back.</p>}
+        {brought && <p className="mt-3 text-[13px] text-emerald-300" role="status">“{brought}” is here now. Undo takes it back.</p>}
         {err}
       </Dialog>
     )
@@ -341,14 +341,14 @@ export function Versions({ family, view, format, getTime, onView, onClose, onSwi
                     <input autoFocus value={renaming.name} maxLength={40} onChange={(e) => setRenaming({ id: v.id, name: e.target.value })}
                            onKeyDown={(e) => { if (e.key === 'Enter') rename(); if (e.key === 'Escape') setRenaming(null) }}
                            onBlur={() => (renaming.name.trim() && renaming.name.trim() !== v.name ? rename() : setRenaming(null))}
-                           aria-label="This version’s name" className={`font-serif text-[16px] ${inputCls}`} />
+                           aria-label="This version’s name" className={` text-[14px] ${inputCls}`} />
                   ) : (
-                    <p className="flex items-center gap-2 font-serif text-[18px] text-zinc-100">
+                    <p className="flex items-center gap-2 text-[15px] text-zinc-100">
                       <span className="truncate">{v.name}</span>
                       {v.main && <Badge>Main</Badge>}{v.open && <Badge>Open now</Badge>}
                     </p>
                   )}
-                  <p className="truncate font-serif text-[14px] tabular-nums text-zinc-300">
+                  <p className="truncate text-[13px] tabular-nums text-zinc-300">
                     {[line(v) || 'Not cut yet', v.from ? `from ${v.from}${v.before ? ', an earlier step' : ''}` : null, `changed ${ago(v.updated)}`].filter(Boolean).join(' · ')}
                   </p>
                 </div>

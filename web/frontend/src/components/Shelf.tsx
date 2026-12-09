@@ -37,17 +37,17 @@ export function Shelf({ clips, inEdit, onPreview, onMove, onPick, busy }: {
 
   return (
     <section className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <header className="flex h-14 shrink-0 items-center gap-2 px-4">
-        <span className="font-serif text-[19px] text-zinc-100">All clips</span>
-        <span className="rounded-md bg-raised px-1.5 text-[13px] tabular-nums text-zinc-300">{clips.length}</span>
+      <header className="flex h-11 shrink-0 items-center gap-2 border-b border-line px-3">
+        <span className="text-[13px] font-semibold text-zinc-100">Media</span>
+        <span className="text-[12.5px] tabular-nums text-zinc-400">{clips.length}</span>
         <div className="flex-1" />
-        <Button size="sm" disabled={busy} onClick={() => fileInput.current?.click()}>+ Add more</Button>
+        <Button size="sm" disabled={busy} onClick={() => fileInput.current?.click()}>Add clips</Button>
         <div className="relative">
-          <Button size="sm" aria-label="More ways to add" aria-expanded={menu} onClick={() => setMenu((m) => !m)}>···</Button>
+          <Button size="sm" variant="ghost" className="w-7 px-0" aria-label="More ways to add" aria-expanded={menu} onClick={() => setMenu((m) => !m)}>···</Button>
           {menu && (
-            <div className="absolute right-0 top-9 z-30 w-48 rounded-xl border border-line bg-panel p-1.5 shadow-xl">
+            <div className="absolute right-0 top-9 z-30 w-48 rounded-lg border border-line bg-panel py-1 shadow-lg shadow-black/15">
               <button type="button" disabled={busy} onClick={() => { setMenu(false); folderInput.current?.click() }}
-                      className="block w-full rounded-md px-2.5 py-1.5 text-left font-serif text-[15px] text-zinc-100 hover:bg-raised">Add a folder…</button>
+                      className="flex h-8 w-full items-center px-3 text-left text-[13px] text-zinc-100 hover:bg-raised">Add a folder…</button>
             </div>
           )}
         </div>
@@ -62,27 +62,27 @@ export function Shelf({ clips, inEdit, onPreview, onMove, onPick, busy }: {
         <button type="button" onClick={() => folderInput.current?.click()}
                 className="m-4 grid flex-1 place-items-center rounded-xl border border-dashed border-zinc-700 text-center hover:border-zinc-500">
           <div>
-            <div className="font-serif text-[18px] text-zinc-200">Drop a folder or clips here</div>
-            <div className="mt-1 font-serif text-[16px] text-zinc-300">.mp4 and .mov · they stay on this Mac, nothing is uploaded</div>
+            <div className="text-[15px] text-zinc-200">Drop a folder or clips here</div>
+            <div className="mt-1 text-[14px] text-zinc-300">.mp4 and .mov · they stay on this Mac, nothing is uploaded</div>
           </div>
         </button>
       ) : <>
-        <div role="tablist" className="mx-4 flex shrink-0 rounded-xl bg-raised p-1">
+        <div role="tablist" className="mx-3 mt-3 flex shrink-0 rounded-md bg-raised p-0.5">
           {tabs.map(([id, name, n]) => (
             <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
-                    className={cx('flex flex-1 items-center justify-center gap-1.5 rounded-lg py-1.5 font-serif text-[15px]',
+                    className={cx('flex h-7 flex-1 items-center justify-center gap-1.5 rounded-[5px] text-[12.5px]',
                       tab === id ? 'bg-panel text-accent shadow-sm' : id === 'out' ? 'text-rose-200 hover:bg-panel/60' : 'text-zinc-300 hover:bg-panel/60')}>
               {name}
-              {n != null && <span className="rounded bg-zinc-800 px-1 text-[12px] tabular-nums text-zinc-300">{n}</span>}
+              {n != null && <span className="text-[12px] tabular-nums text-zinc-400">{n}</span>}
             </button>
           ))}
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto p-4">
+        <div className="min-h-0 flex-1 overflow-y-auto p-3">
           {!shown.length
-            ? <p className="mt-10 text-center font-serif text-[17px] text-zinc-200">{tab === 'out' ? 'Every clip is in the video.' : 'Nothing in the video yet.'}</p>
+            ? <p className="mt-10 text-center text-[14px] text-zinc-200">{tab === 'out' ? 'Every clip is in the video.' : 'Nothing in the video yet.'}</p>
             : (
-              <div className="grid auto-rows-min grid-cols-[repeat(auto-fill,minmax(92px,1fr))] gap-2.5">
+              <div className="grid auto-rows-min grid-cols-[repeat(auto-fill,minmax(76px,1fr))] gap-1.5">
                 {shown.map((c) => {
                   const on = chosen === c.id
                   const used = inEdit.has(c.id)
@@ -93,13 +93,13 @@ export function Shelf({ clips, inEdit, onPreview, onMove, onPick, busy }: {
                             onDragStart={(e) => { if (first) { e.dataTransfer.setData(SHOT_MIME, first.id); e.dataTransfer.effectAllowed = 'copy' } }}
                             onClick={() => { setChosen(on ? null : c.id); if (!on) onPreview(c) }}
                             title={c.name}
-                            className={cx('relative aspect-square select-none overflow-hidden rounded-lg bg-black outline-none',
-                              on ? 'ring-[3px] ring-accent' : used ? 'ring-1 ring-zinc-800 hover:ring-2 hover:ring-zinc-600' : 'ring-2 ring-rose-200/70 hover:ring-rose-300')}>
+                            className={cx('relative aspect-square select-none overflow-hidden rounded-[4px] bg-black outline-none',
+                              on ? 'ring-2 ring-accent ring-offset-1 ring-offset-panel' : 'hover:ring-2 hover:ring-zinc-700')}>
                       {first && <img src={first.thumb} alt="" loading="lazy" draggable={false} className="size-full object-cover" />}
                       {used
-                        ? <span aria-label="In the video" className="absolute left-1.5 top-1.5 grid size-5 place-items-center rounded-full bg-accent text-[12px] text-white ring-2 ring-white">✓</span>
-                        : <span className="absolute inset-0 bg-rose-50/25" />}
-                      <span className="absolute bottom-1.5 left-1.5 rounded bg-black/70 px-1 text-[12px] tabular-nums text-white">{dur(c.duration)}</span>
+                        ? <span aria-label="In the video" className="absolute right-1 top-1 grid size-4 place-items-center rounded-full bg-white text-accent shadow-sm"><svg width="10" height="10" viewBox="0 0 16 16" aria-hidden><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg></span>
+                        : <><span className="absolute inset-0 bg-rose-950/45" /><span className="absolute left-1 top-1 rounded-[3px] bg-black/60 px-1 text-[10.5px] font-medium text-white">Out</span></>}
+                      <span className="absolute bottom-1 right-1 rounded-[3px] bg-black/60 px-1 text-[11px] font-medium tabular-nums text-white">{dur(c.duration)}</span>
                     </button>
                   )
                 })}
@@ -110,8 +110,8 @@ export function Shelf({ clips, inEdit, onPreview, onMove, onPick, busy }: {
         {pick ? (
           <div className="flex shrink-0 flex-col gap-2 border-t border-line px-4 py-3">
             <div className="flex items-baseline gap-2">
-              <span className="min-w-0 flex-1 truncate font-serif text-[16px] text-zinc-100">{pick.name}</span>
-              <span className={cx('shrink-0 font-serif text-[15px]', inEdit.has(pick.id) ? 'text-accent' : 'text-rose-200')}>
+              <span className="min-w-0 flex-1 truncate text-[14px] text-zinc-100">{pick.name}</span>
+              <span className={cx('shrink-0 text-[13px]', inEdit.has(pick.id) ? 'text-accent' : 'text-rose-200')}>
                 {inEdit.has(pick.id) ? 'In the video' : 'Left out'}</span>
             </div>
             <Button variant="primary" disabled={moving}
@@ -122,9 +122,7 @@ export function Shelf({ clips, inEdit, onPreview, onMove, onPick, busy }: {
               {moving ? 'Moving…' : `Move to ${inEdit.has(pick.id) ? 'Left out' : 'Kept'}`}
             </Button>
           </div>
-        ) : (
-          <p className="shrink-0 border-t border-line px-4 py-3 text-center font-serif text-[16px] text-zinc-200">Click a clip to play it.</p>
-        )}
+        ) : null}
       </>}
     </section>
   )

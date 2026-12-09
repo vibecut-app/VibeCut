@@ -56,11 +56,11 @@ function About({ timeline, paused, selected, whole, onWhole, onKey }: {
   useEffect(() => { onKey(key) }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!it) return null
   const at = t >= it.seq_start && t < it.seq_end ? t : it.seq_start
-  const pill = (on: boolean) => `rounded-full px-3 py-1 font-serif text-[15px] ${on
-    ? 'bg-accent text-accent-ink' : 'text-zinc-300 hover:bg-raised'}`
+  const pill = (on: boolean) => `rounded-full px-3 py-1 text-[13px] ${on
+    ? 'bg-frost text-accent-ink': 'text-zinc-300 hover:bg-raised'}`
   return (
     <div className="flex flex-wrap items-center gap-1.5 px-1 pb-2">
-      <span className="font-serif text-[15px] text-zinc-300">About</span>
+      <span className="text-[13px] text-zinc-300">About</span>
       <button type="button" aria-pressed={!whole} onClick={() => onWhole(false)} className={pill(!whole)}>
         {it.n ? `Shot ${it.n}` : 'This shot'} · {clock(at)}
       </button>
@@ -188,9 +188,9 @@ export function Chat({ items, pending, pendingLine, onSend, onStop, onCheck, onT
   return (
     <aside className="flex min-h-0 flex-col border-r border-line bg-panel">
       <header className="flex h-14 shrink-0 items-center gap-2 px-4">
-        <span className="font-serif text-[19px] text-zinc-100">{who ? 'AI Edit' : 'History'}</span>
+        <span className="text-[16px] text-zinc-100">{who ? 'AI Edit' : 'History'}</span>
         <div className="flex-1" />
-        {!!spent && <span className="font-serif text-[15px] text-zinc-300" title="What AI has cost on this video so far">{cents(spent)} spent</span>}
+        {!!spent && <span className="text-[13px] text-zinc-300" title="What AI has cost on this video so far">{cents(spent)} spent</span>}
         {aiKey && aiSwitch}
       </header>
       {prefs && <Rules rules={prefs.rules} onRule={onRule} />}
@@ -198,7 +198,7 @@ export function Chat({ items, pending, pendingLine, onSend, onStop, onCheck, onT
 
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4">
         {hasBoard && (
-          <p className="font-serif text-[16px] leading-snug text-zinc-200">
+          <p className="text-[14px] leading-snug text-zinc-200">
             {who ? 'Your edit is ready. Tell me what to change, and every change has its Undo.'
               : aiKey ? 'Turn AI on to edit by chat. Each message shows what it costs before it’s sent. Every change you make is listed here with its Undo.'
                 : 'There’s no AI key on this Mac, so editing by chat is off. Every change you make is still listed here with its Undo.'}
@@ -214,9 +214,9 @@ export function Chat({ items, pending, pendingLine, onSend, onStop, onCheck, onT
         {pending && (
           <>
             <div className="flex justify-end">
-              <div className="max-w-[85%] rounded-2xl rounded-br-md bg-accent px-3 py-2 font-serif text-[16px] leading-snug text-accent-ink">{pending}</div>
+              <div className="max-w-[85%] rounded-2xl rounded-br-md bg-frost px-3 py-2 text-[14px] leading-snug text-accent-ink">{pending}</div>
             </div>
-            <div className="font-serif text-[15px] text-zinc-300"><span className="mr-2 inline-block size-2 animate-pulse rounded-full bg-accent align-middle" />{pendingLine ?? 'Working out the edit…'}</div>
+            <div className="text-[13px] text-zinc-300"><span className="mr-2 inline-block size-2 animate-pulse rounded-full bg-frost align-middle" />{pendingLine ?? 'Working out the edit…'}</div>
           </>
         )}
         <div ref={end} />
@@ -228,7 +228,7 @@ export function Chat({ items, pending, pendingLine, onSend, onStop, onCheck, onT
           <div className="flex flex-wrap gap-1.5 px-1 pb-2.5">
             {ideas.map((c) => (
               <button key={c} type="button" onClick={() => setText(c)}
-                      className="rounded-full border border-line px-3 py-1 font-serif text-[15px] text-zinc-200 hover:bg-raised">
+                      className="rounded-full border border-line px-3 py-1 text-[13px] text-zinc-200 hover:bg-raised">
                 {c}
               </button>
             ))}
@@ -238,7 +238,7 @@ export function Chat({ items, pending, pendingLine, onSend, onStop, onCheck, onT
           <div className="px-1 pb-2.5">
             <button type="button" onClick={() => onCheck(checkCost.dollars)} disabled={disabled}
                     title="The AI looks over every shot of your cut at once and fixes repeats, slow parts, the opening and the ending. One Undo takes it all back."
-                    className="rounded-full border border-accent/60 px-3 py-1 font-serif text-[15px] text-accent hover:bg-accent hover:text-accent-ink disabled:opacity-30">
+                    className="rounded-full border border-accent/60 px-3 py-1 text-[13px] text-accent hover:bg-frost hover:text-accent-ink disabled:opacity-30">
               ✦ Check my whole edit · {cents(checkCost.dollars)}
             </button>
           </div>
@@ -246,19 +246,19 @@ export function Chat({ items, pending, pendingLine, onSend, onStop, onCheck, onT
         {hasBoard && stretch ? (
           <div className="px-1 pb-2">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span data-stretch-chip className="rounded-full bg-accent px-3 py-1 font-serif text-[15px] tabular-nums text-accent-ink">
+              <span data-stretch-chip className="rounded-full bg-frost px-3 py-1 text-[13px] tabular-nums text-accent-ink">
                 Editing {clock(stretch.a)}–{clock(stretch.b)}{stretch.title ? ` · ${stretch.title}` : ''}
               </span>
               {onStretchClear && (
                 <button type="button" onClick={onStretchClear} title="Let the stretch go (Esc)"
-                        className="rounded-full px-3 py-1 font-serif text-[15px] text-zinc-300 hover:bg-raised">
+                        className="rounded-full px-3 py-1 text-[13px] text-zinc-300 hover:bg-raised">
                   Whole video
                 </button>
               )}
             </div>
             {/* with no AI the stretch still works: said here, where a change would be typed */}
             {!who && (
-              <p className="pt-1.5 font-serif text-[15px] leading-snug text-zinc-300">
+              <p className="pt-1.5 text-[13px] leading-snug text-zinc-300">
                 Describing a change to these seconds needs AI{aiKey ? ' (the switch is at the top)' : ', and there’s no AI key on this Mac'}.
                 Speed, Effects, Colour and a caption on the right change just this stretch.
               </p>
@@ -282,24 +282,24 @@ export function Chat({ items, pending, pendingLine, onSend, onStop, onCheck, onT
               : target ? 'What should change in this shot?'
                 : hasBoard ? 'What should change? “the opening is too slow”, “cut the market”, “end on the sunset”'
                   : `What's this video? e.g. “${EXAMPLE}”`}
-            className="block w-full resize-none bg-transparent px-3 pt-2.5 font-serif text-[15px] text-zinc-100 outline-none placeholder:text-zinc-500 disabled:opacity-50"
+            className="block w-full resize-none bg-transparent px-3 pt-2.5 text-[13px] text-zinc-100 outline-none placeholder:text-zinc-500 disabled:opacity-50"
           />
           <div className="flex items-center justify-between gap-2 px-2 pb-2">
             {!hasBoard ? (
               <button type="button" onClick={() => setText(EXAMPLE)}
-                      className="rounded-md px-1.5 py-1 font-serif text-[15px] text-zinc-300 hover:text-zinc-100">
+                      className="rounded-md px-1.5 py-1 text-[13px] text-zinc-300 hover:text-zinc-100">
                 Try an example
               </button>
             ) : costErr && who === 'openai' ? (
               <button type="button" onClick={() => setAsk((n) => n + 1)}
-                      className="rounded-md px-1.5 py-1 font-serif text-[15px] text-accent hover:underline">
+                      className="rounded-md px-1.5 py-1 text-[13px] text-accent hover:underline">
                 Couldn’t price it · Price it again
               </button>
             ) : <span />}
             {stoppable ? (
               <button type="button" onClick={onStop}
                       title="Stop: the answer changes nothing when it comes (what it cost is still counted)"
-                      className="rounded-lg border border-line px-3 py-1 font-serif text-[15px] text-zinc-100 hover:bg-raised">
+                      className="rounded-lg border border-line px-3 py-1 text-[13px] text-zinc-100 hover:bg-raised">
                 Stop
               </button>
             ) : (
@@ -308,7 +308,7 @@ export function Chat({ items, pending, pendingLine, onSend, onStop, onCheck, onT
                 onClick={() => send()}
                 disabled={disabled || !text.trim() || !priced || locked}
                 title={who ? 'What this message will cost, before it’s sent' : undefined}
-                className="rounded-lg bg-accent px-3 py-1 font-serif text-[15px] text-accent-ink disabled:opacity-30"
+                className="rounded-lg bg-frost px-3 py-1 text-[13px] text-accent-ink disabled:opacity-30"
               >
                 {label}
               </button>
@@ -324,18 +324,18 @@ function Local({ m, price, onRetry }: { m: Msg; price: string | null; onRetry?: 
   if (m.role === 'user') {
     return (
       <div className="flex justify-end">
-        <div className="max-w-[85%] rounded-2xl rounded-br-md bg-accent px-3 py-2 font-serif text-[16px] leading-snug text-accent-ink">{m.text}</div>
+        <div className="max-w-[85%] rounded-2xl rounded-br-md bg-frost px-3 py-2 text-[14px] leading-snug text-accent-ink">{m.text}</div>
       </div>
     )
   }
   return (
-    <div className="max-w-[95%] whitespace-pre-line font-serif text-[16px] leading-relaxed text-zinc-200">
-      {m.busy && <span className="mr-2 inline-block size-2 animate-pulse rounded-full bg-accent align-middle" />}
+    <div className="max-w-[95%] whitespace-pre-line text-[14px] leading-relaxed text-zinc-200">
+      {m.busy && <span className="mr-2 inline-block size-2 animate-pulse rounded-full bg-frost align-middle" />}
       {m.text}
       {onRetry && (
         <div className="mt-1.5">
           <button type="button" onClick={onRetry}
-                  className="rounded-full border border-accent/60 px-3 py-1 font-serif text-[15px] text-accent hover:bg-accent hover:text-accent-ink">
+                  className="rounded-full border border-accent/60 px-3 py-1 text-[13px] text-accent hover:bg-frost hover:text-accent-ink">
             Try again{price ? ` · ${price}` : ''}
           </button>
         </div>
@@ -352,7 +352,7 @@ function TurnView({ t, onToggle, onChoice, candidate, onClassify, review }: {
   const remember = candidate && !t.undone && t.kind !== 'check' && <Remember c={candidate} onClassify={onClassify} />
   const faded = t.undone ? 'opacity-40' : ''
   const paid = t.cost != null && t.cost > 0 && (
-    <span className="shrink-0 font-serif text-[15px] text-zinc-300" title="What the AI's answer cost">{cents(t.cost)}</span>
+    <span className="shrink-0 text-[13px] text-zinc-300" title="What the AI's answer cost">{cents(t.cost)}</span>
   )
   const undo = t.has_ops && (
     <button type="button" onClick={() => onToggle(t.id)}
@@ -379,7 +379,7 @@ function TurnView({ t, onToggle, onChoice, candidate, onClassify, review }: {
         </div>
       ) : t.kind === 'check' ? null : (
         <div className="flex justify-end">
-          <div className={`max-w-[85%] rounded-2xl rounded-br-md bg-accent px-3 py-2 font-serif text-[16px] leading-snug text-accent-ink ${faded}`}>{t.text}</div>
+          <div className={`max-w-[85%] rounded-2xl rounded-br-md bg-frost px-3 py-2 text-[14px] leading-snug text-accent-ink ${faded}`}>{t.text}</div>
         </div>
       )}
       {/* a change on a stretch of time says what it did outside those seconds (stretch.reach) */}
@@ -390,7 +390,7 @@ function TurnView({ t, onToggle, onChoice, candidate, onClassify, review }: {
       {(t.kind === 'chat' || t.kind === 'check') && (t.reply || t.question || t.lines.length > 0 || t.skipped.length > 0 || t.direction) && (
         <div className={`rounded-lg border border-line bg-raised/60 px-2.5 py-2 ${t.undone ? 'opacity-50' : ''}`}>
           <div className="flex items-start gap-2">
-            <div className={`min-w-0 flex-1 font-serif text-[16px] leading-snug ${t.undone ? 'line-through decoration-zinc-600' : ''}`}>
+            <div className={`min-w-0 flex-1 text-[14px] leading-snug ${t.undone ? 'line-through decoration-zinc-600': ''}`}>
               {t.question ? <span className="text-zinc-100">{t.question}</span>
                 : t.reply ? <span className="text-zinc-300">{t.reply}</span>
                   : t.direction ? <span className="text-zinc-300">Made your edit from your clips{t.direction.themes?.length ? `, leaning into ${t.direction.themes.join(' + ')}` : ''}.</span>
@@ -403,7 +403,7 @@ function TurnView({ t, onToggle, onChoice, candidate, onClassify, review }: {
           {t.kind === 'check' && !!t.sheets?.length && !t.undone && (
             // what the AI looked at: one still from every shot, numbered as the timeline numbers them
             <div className="mt-2">
-              <div className="mb-1 font-serif text-[15px] text-zinc-300">What it looked at</div>
+              <div className="mb-1 text-[13px] text-zinc-300">What it looked at</div>
               <div className="flex flex-wrap gap-1.5">
                 {t.sheets.map((n) => (
                   <a key={n} href={`/api/check/sheet/${n}`} target="_blank" rel="noreferrer" title="Open it full size">
@@ -418,7 +418,7 @@ function TurnView({ t, onToggle, onChoice, candidate, onClassify, review }: {
             <div className="mt-2 flex flex-wrap gap-1.5">
               {t.choices.map((c) => (
                 <button key={c} type="button" disabled={!onChoice} onClick={() => onChoice?.(c)}
-                        className="rounded-full border border-accent/50 px-2.5 py-1 text-[12px] text-accent hover:bg-accent hover:text-accent-ink disabled:border-line disabled:text-muted disabled:hover:bg-transparent">
+                        className="rounded-full border border-accent/50 px-2.5 py-1 text-[12px] text-accent hover:bg-frost hover:text-accent-ink disabled:border-line disabled:text-muted disabled:hover:bg-transparent">
                   {c}
                 </button>
               ))}
@@ -487,7 +487,7 @@ function Suggested({ items, onDone }: { items: PrefSuggestion[]; onDone?: (r: { 
                 <input value={scope} onChange={(e) => setScope(e.target.value)} placeholder="when it applies" className="w-full rounded border border-line bg-ink px-2 py-0.5 text-[12px]" />
                 <input value={counter} onChange={(e) => setCounter(e.target.value)} placeholder="when it doesn't" className="w-full rounded border border-line bg-ink px-2 py-0.5 text-[12px]" />
                 <div className="flex gap-1.5">
-                  <button type="button" className="rounded bg-accent px-2 py-0.5 text-[11px] font-semibold text-accent-ink" onClick={() => go({ id: s.id, klass: 'long_term', rule, scope, counter })}>Every video</button>
+                  <button type="button" className="rounded bg-frost px-2 py-0.5 text-[11px] font-semibold text-accent-ink" onClick={() => go({ id: s.id, klass: 'long_term', rule, scope, counter })}>Every video</button>
                   <button type="button" className="rounded border border-line px-2 py-0.5 text-[11px]" onClick={() => setOpen(null)}>Cancel</button>
                 </div>
                 {err && <div className="text-[11px] text-rose-300">{err}</div>}

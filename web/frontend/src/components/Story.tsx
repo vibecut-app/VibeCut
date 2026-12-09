@@ -51,7 +51,7 @@ export function Story({ session, clips, asking, playing, nowShot, selected, onUs
     return (
       <div className="min-h-0 flex-1 overflow-y-auto p-5">
         <div className="mb-1 flex flex-wrap items-baseline gap-3">
-          <h2 className="font-serif text-[24px] text-zinc-100">{n === 4 ? 'Four' : 'Three'} ways to tell it</h2>
+          <h2 className="text-[24px] text-zinc-100">{n === 4 ? 'Four' : 'Three'} ways to tell it</h2>
           {board && <Button variant="ghost" size="sm" className="ml-auto" onClick={() => setShowOthers(false)}>Back to my edit</Button>}
         </div>
         <p className="mb-4 text-[12px] text-zinc-400">Watch one, then start from the one closest to what you want. You can change anything after — by talking, or by hand.</p>
@@ -82,7 +82,7 @@ function OptionCard({ o, current, playing, onPlay, onUse }: {
   return (
     <article className={`flex min-w-0 flex-col rounded-xl border bg-raised ${current ? 'border-accent/60' : 'border-line'}`}>
       <div className="px-4 pt-4">
-        <h3 className="font-serif text-[20px] text-zinc-100">{o.name}</h3>
+        <h3 className="text-[20px] text-zinc-100">{o.name}</h3>
         <p className="mt-1 text-[12px] leading-snug text-zinc-400">{o.summary}</p>
         {o.notes.map((t) => <p key={t} className="mt-2 rounded-md bg-amber-300/10 px-2 py-1.5 text-[11px] text-amber-200/90">{t}</p>)}
         {o.gaps && o.gaps.length > 0 && (
@@ -103,7 +103,7 @@ function OptionCard({ o, current, playing, onPlay, onUse }: {
             {playing ? <><i className="block size-2 bg-current" /> Stop</> : <><i className="block size-0 border-y-[5px] border-l-[8px] border-y-transparent border-l-current" /> Watch</>}
           </button>
           <button type="button" onClick={onUse}
-                  className="shrink-0 whitespace-nowrap rounded-lg bg-accent px-3 py-1.5 text-[12px] font-semibold text-accent-ink hover:brightness-110">
+                  className="shrink-0 whitespace-nowrap rounded-lg bg-frost px-3 py-1.5 text-[12px] font-semibold text-accent-ink hover:brightness-110">
             {current ? 'Start over from this' : 'Use this one'}
           </button>
         </div>
@@ -114,7 +114,7 @@ function OptionCard({ o, current, playing, onPlay, onUse }: {
           <li key={i}>
             <div className="flex items-baseline gap-2">
               <span className="text-[10px] tabular-nums text-zinc-600">{i + 1}</span>
-              <span className="truncate font-serif text-[15px] text-zinc-200">{b.title}</span>
+              <span className="truncate text-[13px] text-zinc-200">{b.title}</span>
               <span className="ml-auto shrink-0 text-[10px] text-muted">{b.shots.every((s) => s.gap) ? 'nothing to show yet' : `${b.shots.filter((s) => !s.gap).length} shot${b.shots.filter((s) => !s.gap).length === 1 ? '' : 's'}`}</span>
             </div>
             <div className="mt-1 flex gap-0.5 overflow-hidden pl-4">
@@ -171,7 +171,7 @@ function BoardRows({ session, board, playing, nowShot, selected, onPlay, onSelec
   return (
     <div className="min-h-0 flex-1 overflow-y-auto p-5" onClick={(e) => { if (e.target === e.currentTarget) onSelect(null, null) }}>
       <div className="mb-1 flex flex-wrap items-center gap-2">
-        <h2 className="mr-2 font-serif text-[24px] leading-tight text-zinc-100">{board.name}</h2>
+        <h2 className="mr-2 text-[24px] leading-tight text-zinc-100">{board.name}</h2>
         <span className="text-[12px] tabular-nums text-muted">{board.beats.length} parts · {dur(total)}</span>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <button type="button" onClick={() => onPlay('board', playItems(board.beats))}
@@ -210,7 +210,7 @@ function BoardRows({ session, board, playing, nowShot, selected, onPlay, onSelec
                 const j = prev && session.mix?.joins.find((x) => x.after === prev.key)
                 return j ? <JoinChip join={j} seam={seamAt.get(j.after)} onPick={(sound) => onJoin(j.after, sound)} /> : null
               })()}
-              {dropAt === i && dragBeat && <div className="absolute -top-1.5 inset-x-0 h-0.5 rounded bg-accent" />}
+              {dropAt === i && dragBeat && <div className="absolute -top-1.5 inset-x-0 h-0.5 rounded bg-frost" />}
               <div
                 data-row
                 draggable={renaming !== b.id}
@@ -226,7 +226,7 @@ function BoardRows({ session, board, playing, nowShot, selected, onPlay, onSelec
                     <RenameField initial={b.title} onDone={(t) => { setRenaming(null); if (t && t !== b.title) onRetitle(b.id, t) }} />
                   ) : (
                     <button type="button" onClick={(e) => onSelect({ kind: 'beat', beat: b.id }, e.currentTarget.getBoundingClientRect())}
-                            className="min-w-0 truncate text-left font-serif text-[17px] text-zinc-100 hover:underline decoration-zinc-600 underline-offset-4"
+                            className="min-w-0 truncate text-left text-[14px] text-zinc-100 hover:underline decoration-zinc-600 underline-offset-4"
                             title="Click for options: rename, move, remove…">
                       {b.title}
                     </button>
@@ -265,7 +265,7 @@ function BoardRows({ session, board, playing, nowShot, selected, onPlay, onSelec
           )
         })}
         {ghosts.filter((g) => g.index >= board.beats.length).map((g) => <li key={g.title}><Ghost title={g.title} thumbs={g.thumbs} /></li>)}
-        {dropAt === board.beats.length && dragBeat && <li className="h-0.5 rounded bg-accent" />}
+        {dropAt === board.beats.length && dragBeat && <li className="h-0.5 rounded bg-frost" />}
       </ol>
     </div>
   )
@@ -325,7 +325,7 @@ export function SmoothButton({ rough, onSmooth, small, wide }: { rough: number; 
     <div ref={box} className="relative">
       <button type="button" onClick={() => setOpen((o) => !o)}
               title="See which cuts feel rough, and try a smoother version you can undo"
-              className={wide ? 'w-full rounded-lg border border-line px-3 py-2 text-left font-serif text-[16px] text-zinc-100 hover:bg-raised'
+              className={wide ? 'w-full rounded-lg border border-line px-3 py-2 text-left text-[14px] text-zinc-100 hover:bg-raised'
                 : small ? 'rounded-md border border-line px-2 py-1 text-[11px] text-zinc-300 hover:bg-raised'
                 : 'rounded-lg border border-line px-3 py-1.5 text-[12px] text-zinc-300 hover:bg-raised'}>
         Smoother cuts{rough > 0 && <span className="ml-1.5 rounded bg-amber-300/15 px-1 text-[10px] text-amber-200">{rough}{small ? '' : ' rough'}</span>}
@@ -345,7 +345,7 @@ export function SmoothButton({ rough, onSmooth, small, wide }: { rough: number; 
           <div className="mt-3 flex items-center justify-between">
             <span className="text-[10px] text-muted">One step, undoable. First guesses.</span>
             <button type="button" disabled={busy || (!order && !nudge)} onClick={go}
-                    className="rounded-lg bg-accent px-3 py-1 font-semibold text-accent-ink disabled:opacity-40">{busy ? 'Trying…' : 'Try it'}</button>
+                    className="rounded-lg bg-frost px-3 py-1 font-semibold text-accent-ink disabled:opacity-40">{busy ? 'Trying…' : 'Try it'}</button>
           </div>
         </div>
       )}
@@ -411,7 +411,7 @@ function Ghost({ title, thumbs }: { title: string; thumbs: string[] }) {
   return (
     <div className="mb-2 rounded-xl border border-dashed border-rose-400/40 bg-rose-500/5 px-3 py-2 opacity-80">
       <div className="flex items-center gap-2 pl-9">
-        <span className="font-serif text-[15px] text-rose-200 line-through">{title}</span>
+        <span className="text-[13px] text-rose-200 line-through">{title}</span>
         <span className="text-[11px] text-rose-300/80">just removed</span>
       </div>
       <div className="mt-1 flex gap-1 pl-9">
@@ -432,7 +432,7 @@ function RenameField({ initial, onDone }: { initial: string; onDone: (t: string 
              e.stopPropagation()
            }}
            onBlur={() => onDone(v.trim())}
-           className="min-w-0 flex-1 rounded-md border border-accent/60 bg-panel px-2 py-0.5 font-serif text-[17px] text-zinc-100 outline-none" />
+           className="min-w-0 flex-1 rounded-md border border-accent/60 bg-panel px-2 py-0.5 text-[14px] text-zinc-100 outline-none" />
   )
 }
 

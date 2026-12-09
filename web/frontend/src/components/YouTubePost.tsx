@@ -92,7 +92,7 @@ export function YouTubePost({ job, cover, onClose }: { job: ExportJob; cover: Sh
   const field = 'mt-1 w-full rounded-md border border-line bg-panel px-2 py-1 text-[12px] text-zinc-100 outline-none focus:border-zinc-500'
   const head = (
     <div className="flex items-baseline justify-between">
-      <p className="font-serif text-[14px] text-zinc-100">Post to YouTube</p>
+      <p className="text-[13px] text-zinc-100">Post to YouTube</p>
       {(!post || post.stage !== 'uploading') && <button type="button" onClick={onClose} className="text-[11px] text-muted hover:text-zinc-200">Back</button>}
     </div>
   )
@@ -104,7 +104,7 @@ export function YouTubePost({ job, cover, onClose }: { job: ExportJob; cover: Sh
         {head}
         {post.stage === 'uploading' && <>
           <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-zinc-800">
-            <div className="h-full rounded-full bg-accent transition-[width] duration-300" style={{ width: `${pct}%` }} />
+            <div className="h-full rounded-full bg-frost transition-[width] duration-300" style={{ width: `${pct}%` }} />
           </div>
           <div className="mt-1.5 flex items-center justify-between text-[11px] text-muted">
             <span className="tabular-nums">Uploading “{post.title}”… {pct}%</span>
@@ -137,7 +137,7 @@ export function YouTubePost({ job, cover, onClose }: { job: ExportJob; cover: Sh
       {head}
       <p className="mt-1 text-[12px] leading-snug text-zinc-300">Sign in with the Google account that owns your channel. VibeCut asks only to upload videos and to see your channel’s name, and keeps the sign-in on this Mac.</p>
       {signIn && <a href={signIn} target="_blank" rel="noopener noreferrer"
-                    className="mt-2 inline-block rounded-lg bg-accent px-3 py-1.5 text-[12px] font-semibold text-accent-ink">Sign in with Google ↗</a>}
+                    className="mt-2 inline-block rounded-lg bg-frost px-3 py-1.5 text-[12px] font-semibold text-accent-ink">Sign in with Google ↗</a>}
       {signIn && <p className="mt-1.5 text-[11px] text-muted">Waiting for you to finish on Google’s page…</p>}
       {error && <p className="mt-1.5 text-[12px] text-rose-300">{error}</p>}
     </div>
@@ -175,7 +175,7 @@ export function YouTubePost({ job, cover, onClose }: { job: ExportJob; cover: Sh
       <div className="mt-1 flex gap-1.5">
         {PRIVACY.map(([k, label]) => (
           <button key={k} type="button" onClick={() => setPrivacy(k)} aria-pressed={privacy === k}
-                  className={`rounded-md px-2.5 py-1 text-[12px] ${privacy === k ? 'bg-accent font-semibold text-accent-ink' : 'border border-line text-zinc-200 hover:bg-raised'}`}>{label}</button>
+                  className={`rounded-md px-2.5 py-1 text-[12px] ${privacy === k ? 'bg-frost font-semibold text-accent-ink' : 'border border-line text-zinc-200 hover:bg-raised'}`}>{label}</button>
         ))}
       </div>
 
@@ -183,7 +183,7 @@ export function YouTubePost({ job, cover, onClose }: { job: ExportJob; cover: Sh
       <div className="mt-1 flex gap-1.5">
         {([[false, 'No'], [true, 'Yes, it’s made for kids']] as const).map(([v, label]) => (
           <button key={label} type="button" onClick={() => setKids(v)} aria-pressed={kids === v}
-                  className={`rounded-md px-2.5 py-1 text-[12px] ${kids === v ? 'bg-accent font-semibold text-accent-ink' : 'border border-line text-zinc-200 hover:bg-raised'}`}>{label}</button>
+                  className={`rounded-md px-2.5 py-1 text-[12px] ${kids === v ? 'bg-frost font-semibold text-accent-ink' : 'border border-line text-zinc-200 hover:bg-raised'}`}>{label}</button>
         ))}
       </div>
 
@@ -205,7 +205,7 @@ export function YouTubePost({ job, cover, onClose }: { job: ExportJob; cover: Sh
         <button type="button" onClick={onClose} className="rounded-lg px-3 py-1.5 text-[12px] text-muted hover:text-zinc-200">Cancel</button>
         <button type="button" onClick={send} disabled={sending || kids === null || !title.trim()}
                 title={kids === null ? 'Say whether it’s made for kids first' : undefined}
-                className="rounded-lg bg-accent px-3 py-1.5 text-[12px] font-semibold text-accent-ink disabled:opacity-30">
+                className="rounded-lg bg-frost px-3 py-1.5 text-[12px] font-semibold text-accent-ink disabled:opacity-30">
           {sending ? 'Starting…' : `Post to YouTube · ${who[2]}`}</button>
       </div>
     </div>

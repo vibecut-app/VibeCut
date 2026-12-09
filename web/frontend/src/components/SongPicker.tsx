@@ -84,7 +84,7 @@ export function SongPicker({ session, onSession, note }: {
 
       {guide && m && (
         <section className="rounded-xl border border-accent/40 bg-raised px-3 py-2.5">
-          <h4 className="font-serif text-[15px] text-zinc-100">Cut to a trending sound</h4>
+          <h4 className="text-[13px] text-zinc-100">Cut to a trending sound</h4>
           <p className="mt-1 text-[12px] leading-snug text-zinc-300 [overflow-wrap:anywhere]">
             The cuts are on the beat of <b className="font-medium">{m.title}</b>. It plays here so you can cut by ear.
             When you post, add the same sound in TikTok or Instagram, starting at <b className="font-medium tabular-nums">{clock(m.start_at ?? 0)}</b>.
@@ -96,7 +96,7 @@ export function SongPicker({ session, onSession, note }: {
       {m && (
         <section>
           <div className="flex items-baseline gap-2">
-            <h4 className="font-serif text-[15px] text-zinc-100">Songs that fit</h4>
+            <h4 className="text-[13px] text-zinc-100">Songs that fit</h4>
             {o?.status === 'ready' && list.length > 1 && (
               <span className="ml-auto text-[10px] text-muted">{o.rebuilds ? 'Picking one makes the video again on its beat' : 'Your cuts stay where they are'}</span>
             )}
@@ -117,7 +117,7 @@ export function SongPicker({ session, onSession, note }: {
                   <div className="flex items-baseline gap-2">
                     <span className="truncate text-[12px] text-zinc-200" title={s.title}>{s.title}</span>
                     {s.in_use
-                      ? <span className="ml-auto shrink-0 rounded bg-accent px-1.5 py-px text-[10px] text-accent-ink">Playing</span>
+                      ? <span className="ml-auto shrink-0 rounded bg-frost px-1.5 py-px text-[10px] text-accent-ink">Playing</span>
                       : <button type="button" disabled={!!busy} onClick={() => swap(s)}
                                 className="ml-auto shrink-0 rounded border border-line px-1.5 py-px text-[10px] text-muted hover:text-zinc-200 disabled:opacity-40">
                           {busy === s.id ? '…' : 'Use this'}
@@ -142,7 +142,7 @@ export function SongPicker({ session, onSession, note }: {
       {m && !guide && (
         <section className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
-            <h4 className="font-serif text-[15px] text-zinc-100">Transition sounds</h4>
+            <h4 className="text-[13px] text-zinc-100">Transition sounds</h4>
             <p className="mt-0.5 text-[11px] leading-snug text-zinc-400">
               {sfxOn ? `On: ${session.music?.sfx} in this video. A whoosh where it swipes or zooms; on a short, a riser and a hit on the drop.`
                 : 'A whoosh where the video swipes or zooms; on a short, a riser and a hit on the drop. VibeCut makes these sounds itself.'}
@@ -155,7 +155,7 @@ export function SongPicker({ session, onSession, note }: {
       )}
 
       <section>
-        <h4 className="font-serif text-[15px] text-zinc-100">{guide ? 'Another trending sound' : 'Cut to a trending sound'}</h4>
+        <h4 className="text-[13px] text-zinc-100">{guide ? 'Another trending sound' : 'Cut to a trending sound'}</h4>
         <p className="mt-0.5 text-[11px] leading-snug text-zinc-400">
           {o?.can_link === false ? 'Pick the sound saved as a file' : 'Paste a TikTok, Reel or Short that uses the sound, or a saved file'}.
           The cuts go on its beat; you add the sound itself in the app when you post.
@@ -219,7 +219,7 @@ function LibraryDrop({ url, onSession, note }: {
 
   return (
     <section>
-      <h4 className="font-serif text-[15px] text-zinc-100">A song from YouTube's Audio Library</h4>
+      <h4 className="text-[13px] text-zinc-100">A song from YouTube's Audio Library</h4>
       <p className="mt-0.5 text-[11px] leading-snug text-zinc-400">
         TikTok's, Instagram's and CapCut's songs stay inside their apps, and YouTube's library has no door for other apps.
         So: open it, download a song, drop the file here.

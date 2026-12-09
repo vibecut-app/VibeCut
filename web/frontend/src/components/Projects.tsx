@@ -109,14 +109,14 @@ export function Projects() {
         {/* Polish (#polish) still works by its address; home doesn't offer it
             (sarah, 2026-10-06: no need for it there). */}
         <button type="button" title="Your profile" aria-label="Your profile" onClick={() => go({ kind: 'profile' })}
-                className="grid size-8 place-items-center rounded-full bg-zinc-700 font-serif text-[15px] font-semibold text-zinc-100 ring-1 ring-zinc-500/40 hover:ring-accent">{initial}</button>
+                className="grid size-8 place-items-center rounded-full bg-zinc-700 text-[13px] font-semibold text-zinc-100 ring-1 ring-zinc-500/40 hover:ring-accent">{initial}</button>
       </header>
 
       <main className="relative min-h-0 flex-1 overflow-y-auto">
         <div aria-hidden className="home-glow pointer-events-none absolute inset-x-0 top-0 h-[900px]" />
         <div className="relative mx-auto max-w-[1100px] px-4 py-10 sm:px-6">
-          <h1 className="font-serif text-[40px] font-normal leading-[1.04] tracking-[-0.02em] text-zinc-100 sm:text-[64px]">
-            {greeting(hello)}<br /><em className="font-serif italic text-zinc-400">What did you film?</em>
+          <h1 className="text-[40px] font-normal leading-[1.04] tracking-[-0.02em] text-zinc-100 sm:text-[64px]">
+            {greeting(hello)}<br /><em className="italic text-zinc-400">What did you film?</em>
           </h1>
           {error && <Notice tone="bad" className="mt-4">{error} <button type="button" className="underline" onClick={load}>Try again</button></Notice>}
 
@@ -127,7 +127,7 @@ export function Projects() {
                  onCreate={create} />
 
           {list === null ? (
-            <p className="mt-10 font-serif text-[17px] text-zinc-200">Loading…</p>
+            <p className="mt-10 text-[14px] text-zinc-200">Loading…</p>
           ) : list.length === 0 ? null : (
             <section className="mt-14" aria-labelledby="recent-title">
               <h2 id="recent-title"><Label n="01">Your recent videos</Label></h2>
@@ -188,12 +188,12 @@ function Card({ p, versions, onOpen, onOpenVersion, onShare, onRename, onDelete 
           <span className="block truncate text-[11px] font-semibold uppercase tracking-[0.16em] text-white/90">
             {STAGE_WORDS[p.stage]}{seconds ? <span className="tabular-nums"> · {dur(seconds)}</span> : null}
           </span>
-          <span className="mt-1 block truncate font-serif text-[22px] leading-tight text-white">{p.name}</span>
-          <span className="block truncate font-serif text-[15px] text-white/80">{line}</span>
+          <span className="mt-1 block truncate text-[22px] leading-tight text-white">{p.name}</span>
+          <span className="block truncate text-[13px] text-white/80">{line}</span>
         </span>
       </button>
       <div className="absolute right-2.5 top-2.5 flex gap-1.5">
-        {v && <button type="button" onClick={onShare} className={cx(chip, 'px-3 py-0.5 font-serif text-[15px]')}>Share</button>}
+        {v && <button type="button" onClick={onShare} className={cx(chip, 'px-3 py-0.5 text-[13px]')}>Share</button>}
         <button type="button" aria-label="Rename or delete" title="Rename or delete" onClick={() => setMenu((m) => !m)}
                 className={cx(chip, 'grid size-7 place-items-center text-[15px] leading-none')}>⋯</button>
       </div>
@@ -203,7 +203,7 @@ function Card({ p, versions, onOpen, onOpenVersion, onShare, onRename, onDelete 
           {versions.map((x) => (
             <button key={x.id} type="button" onClick={() => onOpenVersion(x)}
                     title={`Open ${x.version ?? 'this version'}${x.seconds ? `, ${dur(x.seconds)}` : ''}${x.id === p.id ? ' (the main one, shown here)' : ''}`}
-                    className={cx(chip, 'max-w-[9rem] shrink-0 truncate px-2.5 py-0.5 font-serif text-[14px]', x.id === p.id && 'border-[#FFD93D]/80')}>
+                    className={cx(chip, 'max-w-[9rem] shrink-0 truncate px-2.5 py-0.5 text-[13px]', x.id === p.id && 'border-[#FFD93D]/80')}>
               {x.version ?? 'Original'}
             </button>
           ))}
@@ -211,8 +211,8 @@ function Card({ p, versions, onOpen, onOpenVersion, onShare, onRename, onDelete 
       )}
       {menu && (
         <div className="absolute right-2.5 top-11 z-10 w-36 rounded-lg border border-line bg-panel p-1 shadow-xl" onMouseLeave={() => setMenu(false)}>
-          <button type="button" onClick={() => { setMenu(false); onRename() }} className="block w-full rounded-md px-2.5 py-1.5 text-left font-serif text-[15px] text-zinc-100 hover:bg-raised">Rename</button>
-          <button type="button" onClick={() => { setMenu(false); onDelete() }} className="block w-full rounded-md px-2.5 py-1.5 text-left font-serif text-[15px] text-rose-200 hover:bg-rose-500/10">Delete…</button>
+          <button type="button" onClick={() => { setMenu(false); onRename() }} className="block w-full rounded-md px-2.5 py-1.5 text-left text-[13px] text-zinc-100 hover:bg-raised">Rename</button>
+          <button type="button" onClick={() => { setMenu(false); onDelete() }} className="block w-full rounded-md px-2.5 py-1.5 text-left text-[13px] text-rose-200 hover:bg-rose-500/10">Delete…</button>
         </div>
       )}
     </article>
@@ -234,7 +234,7 @@ function ShareVideo({ p, onClose }: { p: ProjectMeta; onClose: () => void }) {
                className={cx('mx-auto block rounded-lg bg-black', tall ? 'h-[36vh] max-h-[340px]' : 'w-full')} />
         <SharePanel job={job} caption={p.name} />
       </> : error ? <Notice tone="bad">{error}</Notice>
-        : <p className="font-serif text-[17px] text-zinc-200">Getting it ready…</p>}
+        : <p className="text-[14px] text-zinc-200">Getting it ready…</p>}
     </Dialog>
   )
 }
@@ -263,8 +263,8 @@ function Start({ picked, dragging, creating, compact, links, onLinks, onAdd, onR
              onChange={(e) => { pick(e.target.files); e.target.value = '' }} />
       {!picked.length ? (
         <>
-          <h2 className={cx('font-serif text-zinc-100', compact ? 'text-[22px]' : 'text-[26px]')}>{dragging ? 'Drop them here' : 'Start with your clips'}</h2>
-          <p className="mt-2 font-serif text-[17px] text-zinc-200">Drag clips / folder here</p>
+          <h2 className={cx('text-zinc-100', compact ? 'text-[22px]' : 'text-[26px]')}>{dragging ? 'Drop them here' : 'Start with your clips'}</h2>
+          <p className="mt-2 text-[14px] text-zinc-200">Drag clips / folder here</p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             <Btn onClick={() => files.current?.click()}>Add clips</Btn>
             <Btn ghost onClick={() => folder.current?.click()}>Add folder</Btn>
@@ -272,15 +272,15 @@ function Start({ picked, dragging, creating, compact, links, onLinks, onAdd, onR
         </>
       ) : (
         <>
-          <h2 className="font-serif text-[22px] text-zinc-100">{picked.length} clip{picked.length === 1 ? '' : 's'}</h2>
-          <p className="mt-1 font-serif text-[17px] text-zinc-200">{bytes(size)} · drop more, or{' '}
+          <h2 className="text-[22px] text-zinc-100">{picked.length} clip{picked.length === 1 ? '' : 's'}</h2>
+          <p className="mt-1 text-[14px] text-zinc-200">{bytes(size)} · drop more, or{' '}
             <button type="button" className="text-accent hover:underline" onClick={() => files.current?.click()}>add more</button></p>
           <Thumbs picked={picked} onRemove={onRemove} />
           {/* The front door for a short (plan step 4): paste the reels it should
               feel like, and the video is made in their style as soon as the
               clips are read -- their pace, length and music feel, never their frames. */}
           <div className="mx-auto mt-5 max-w-[520px] text-left">
-            <label className="font-serif text-[15px] text-zinc-200">Make it like a reel you love <span className="text-muted">(optional)</span></label>
+            <label className="text-[13px] text-zinc-200">Make it like a reel you love <span className="text-muted">(optional)</span></label>
             <textarea value={links} onChange={(e) => onLinks(e.target.value)} rows={hasLinks ? 3 : 1} spellCheck={false}
                       placeholder="Paste one to three links — TikTok, Reels, Shorts — or files on this Mac"
                       className="mt-1 w-full resize-none rounded-lg border border-line bg-ink px-3 py-2 font-mono text-[12px] text-zinc-200 outline-none placeholder:font-sans placeholder:text-zinc-500 focus:border-accent/60" />

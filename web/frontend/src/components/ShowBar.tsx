@@ -11,16 +11,16 @@ export function ShowBar({ say, k, n, onSkip }: { say: string; k: number; n: numb
       <div className="fixed inset-0 z-[60] cursor-progress" aria-hidden onPointerDown={(e) => e.preventDefault()} />
       <div className="relative z-[61] my-1.5 flex shrink-0 items-center gap-3 rounded-2xl border border-line bg-panel px-4 py-2 shadow-sm">
         <span className="relative flex size-2.5 shrink-0" aria-hidden>
-          <span className="absolute inline-flex size-full rounded-full bg-accent opacity-60 motion-safe:animate-ping" />
-          <span className="relative inline-flex size-2.5 rounded-full bg-accent" />
+          <span className="absolute inline-flex size-full rounded-full bg-frost opacity-60 motion-safe:animate-ping" />
+          <span className="relative inline-flex size-2.5 rounded-full bg-frost" />
         </span>
         <div className="min-w-0 flex-1">
-          <p role="status" aria-live="polite" className="truncate font-serif text-[17px] text-zinc-100">{say}…</p>
+          <p role="status" aria-live="polite" className="truncate text-[14px] text-zinc-100">{say}…</p>
           <div className="mt-1 h-0.5 overflow-hidden rounded-full bg-raised" aria-hidden>
-            <div className="h-full rounded-full bg-accent transition-[width] duration-300" style={{ width: `${Math.round(((k + 1) / Math.max(1, n)) * 100)}%` }} />
+            <div className="h-full rounded-full bg-frost transition-[width] duration-300" style={{ width: `${Math.round(((k + 1) / Math.max(1, n)) * 100)}%` }} />
           </div>
         </div>
-        <span className="hidden shrink-0 font-serif text-[14px] text-muted sm:block">Watch VibeCut edit</span>
+        <span className="hidden shrink-0 text-[13px] text-muted sm:block">Watch VibeCut edit</span>
         <Button size="sm" onClick={onSkip} title="Go straight to the finished video (Esc)">Skip</Button>
       </div>
     </>

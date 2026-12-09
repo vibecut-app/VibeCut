@@ -55,7 +55,7 @@ export function Remix({ onClose, onDone, canLinks = true, initialLinks = '', aut
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/60" onClick={() => { if (!busy) onClose() }}>
       <div className="w-[560px] max-w-[94vw] rounded-2xl border border-line bg-panel p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
-        <div className="mb-1 font-serif text-[24px] text-zinc-100">Build a short from reference reels</div>
+        <div className="mb-1 text-[24px] text-zinc-100">Build a short from reference reels</div>
         <p className="mb-3 text-[12px] leading-snug text-zinc-400">
           Paste one to three reels you want yours to feel like. VibeCut picks the moments from your clips, finds free music with a drop,
           and renders a finished short — which then becomes your story, editable like any other. Nothing of theirs ends up in your video:
@@ -86,7 +86,7 @@ export function Remix({ onClose, onDone, canLinks = true, initialLinks = '', aut
             {(error || job?.error) && <div className="mt-3 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-[12px] text-red-200">{error ?? job?.error}</div>}
             <div className="mt-4 flex items-center justify-end gap-2">
               <button type="button" onClick={onClose} className="rounded-lg px-3 py-1.5 text-[12px] text-muted hover:text-zinc-200">Cancel</button>
-              <button type="button" onClick={go} className="rounded-lg bg-accent px-4 py-1.5 text-[13px] font-medium text-accent-ink hover:brightness-110">Make it</button>
+              <button type="button" onClick={go} className="rounded-lg bg-frost px-4 py-1.5 text-[13px] font-medium text-accent-ink hover:brightness-110">Make it</button>
             </div>
           </>
         ) : job.stage !== 'done' ? (
@@ -96,7 +96,7 @@ export function Remix({ onClose, onDone, canLinks = true, initialLinks = '', aut
               <span className="text-muted">{Math.round(job.progress * 100)}% · {Math.round(job.elapsed)} s</span>
             </div>
             <div className="h-1.5 overflow-hidden rounded-full bg-raised">
-              <div className="h-full bg-accent transition-[width]" style={{ width: `${Math.round(job.progress * 100)}%` }} />
+              <div className="h-full bg-frost transition-[width]" style={{ width: `${Math.round(job.progress * 100)}%` }} />
             </div>
             <ul className="mt-3 space-y-0.5 font-mono text-[11px] text-muted">
               {job.lines.map((l, i) => <li key={i} className="truncate">{l}</li>)}
@@ -119,7 +119,7 @@ export function Remix({ onClose, onDone, canLinks = true, initialLinks = '', aut
             <div className="mt-4 flex items-center justify-end gap-2">
               <a href={`/api/remix/${job.id}/file`} download className="rounded-lg border border-line px-3 py-1.5 text-[12px] text-zinc-200 hover:bg-raised">Download</a>
               <button type="button" onClick={() => { setJob(null) }} className="rounded-lg border border-line px-3 py-1.5 text-[12px] text-zinc-200 hover:bg-raised">Try other references</button>
-              <button type="button" onClick={onClose} className="rounded-lg bg-accent px-4 py-1.5 text-[13px] font-medium text-accent-ink hover:brightness-110">Edit this cut</button>
+              <button type="button" onClick={onClose} className="rounded-lg bg-frost px-4 py-1.5 text-[13px] font-medium text-accent-ink hover:brightness-110">Edit this cut</button>
             </div>
           </div>
         )}

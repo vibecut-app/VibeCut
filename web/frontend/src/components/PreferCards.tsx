@@ -12,7 +12,7 @@ import type { PreferCard, PreferSide, Session, Turn } from '../types'
 import { Button } from '../ui'
 
 const DRIFT = 0.25      // seconds the picture may wander from the sound before it is put back
-const H = 210           // a version's height on the card: big enough to judge, small enough that the video stays biggest
+const H = 132           // a version's height on the strip: big enough to judge, small enough that the video stays biggest
 const setPush = (el: HTMLVideoElement, it: SeqItem | undefined, t: number) => {
   const sc = pushAt(it, t)
   el.style.scale = sc === 1 ? '' : String(+sc.toFixed(4))
@@ -60,14 +60,14 @@ export function PreferCards({ prefer, turns, onSession }: {
   }
   // Undo only while that turn is in the video (the top bar's Undo may have taken it already: this would redo it)
   const saidLine = (x: Said) => (
-    <p className="font-serif text-[16px] text-zinc-200">
+    <p className="text-[13px] text-zinc-300">
       {x.text}{x.turn !== null && turns.some((t) => t.id === x.turn && !t.undone) &&
-        <> · <button type="button" className="underline" onClick={() => undo(x.turn!)}>Undo</button></>}
+        <> · <button type="button" className="text-accent hover:underline" onClick={() => undo(x.turn!)}>Undo</button></>}
     </p>
   )
   if (!shown) {
-    return finished && deck === null ? <div className="mt-3 max-w-[1100px] text-center">{saidLine(finished)}</div>
-      : error && deck !== null ? <p className="mt-3 text-[15px] text-rose-300">{error}</p> : null
+    return finished && deck === null ? <div className="w-full bg-panel px-4 pb-2">{saidLine(finished)}</div>
+      : error && deck !== null ? <p className="w-full bg-panel px-4 pb-2 text-[13px] text-rose-300">{error}</p> : null
   }
 
   const pick = async (i: number | null) => {
@@ -97,24 +97,24 @@ export function PreferCards({ prefer, turns, onSession }: {
   const key = `${shown.deck}-${shown.id}`
   return (
     <section aria-label="Which version do you like better?"
-             className="mt-3 flex w-full max-w-[1100px] flex-col gap-3 rounded-2xl border border-line bg-panel px-4 py-3 sm:flex-row sm:items-center">
-      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-        <h3 className="font-serif text-[19px] leading-snug text-zinc-100">{shown.ask}</h3>
-        <p className="text-[15px] text-zinc-300">Play both, then pick one. {shown.at} of {shown.of}; each pick teaches VibeCut your taste.</p>
+             className="flex w-full shrink-0 flex-col gap-3 border-t border-line bg-panel px-4 py-3 sm:flex-row sm:items-center">
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <h3 className="text-[14px] font-semibold leading-snug text-zinc-100">{shown.ask}</h3>
+        <p className="text-[13px] text-zinc-400">Play both, then pick one · {shown.at} of {shown.of}. Each pick teaches VibeCut your taste.</p>
         {said && said.deck === shown.deck && saidLine(said)}
         <div className="mt-1 flex flex-wrap gap-2">
-          <Button variant="secondary" size="md" disabled={busy} onClick={() => pick(null)}>Can't tell</Button>
-          <Button variant="ghost" size="md" disabled={busy} onClick={() => { setPlaying(null); setHidden(shown.deck) }}>Not now</Button>
+          <Button variant="secondary" size="sm" disabled={busy} onClick={() => pick(null)}>Can't tell</Button>
+          <Button variant="ghost" size="sm" disabled={busy} onClick={() => { setPlaying(null); setHidden(shown.deck) }}>Not now</Button>
         </div>
-        {error && <p className="text-[15px] text-rose-300">{error}</p>}
+        {error && <p className="text-[13px] text-rose-300">{error}</p>}
       </div>
-      <div className="flex justify-center gap-4">
+      <div className="flex justify-center gap-3">
         {shown.sides.map((s, i) => (
-          <div key={`${key}-${i}`} className="flex flex-col items-center gap-2">
+          <div key={`${key}-${i}`} className="flex flex-col items-center gap-1.5">
             <Version side={s} ratio={ratio} label={i ? 'B' : 'A'} playing={playing?.card === key && playing.i === i}
                      onPlay={() => { transport.stop(); setPlaying({ card: key, i }) }}
                      onStop={() => setPlaying((p) => (p?.card === key && p.i === i ? null : p))} />
-            <Button variant="primary" size="md" disabled={busy} onClick={() => pick(i)}>This one</Button>
+            <Button variant="secondary" size="sm" className="w-full" disabled={busy} onClick={() => pick(i)}>Pick {i ? 'B' : 'A'}</Button>
           </div>
         ))}
       </div>
@@ -211,15 +211,15 @@ function Version({ side, ratio, label, playing, onPlay, onStop }: {
   return (
     <button type="button" onClick={() => (playing ? onStop() : onPlay())}
             aria-label={`${playing ? 'Stop' : 'Play'} version ${label}`}
-            className="relative shrink-0 overflow-hidden rounded-xl bg-black"
+            className="relative shrink-0 overflow-hidden rounded-md bg-black"
             style={{ height: H, width: Math.round(H * ratio), maxWidth: '42vw' }}>
       {side.poster && !playing && <img src={side.poster} alt="" draggable={false} className="absolute inset-0 size-full object-contain" />}
       <video ref={a} muted playsInline preload="auto" className="absolute inset-0 size-full object-contain" />
       <video ref={b} muted playsInline preload="auto" aria-hidden className="absolute inset-0 size-full object-contain" style={{ opacity: 0 }} />
       {side.audio && <audio ref={audio} src={side.audio} preload="auto" />}
-      <span className="absolute left-2 top-2 rounded-md bg-black/60 px-2 py-0.5 font-serif text-[15px] text-white">{label}</span>
+      <span className="absolute left-1.5 top-1.5 rounded-[4px] bg-black/60 px-1.5 text-[12px] font-medium text-white">{label}</span>
       {!playing && <span className="absolute inset-0 grid place-items-center">
-        <span className="rounded-full bg-black/60 px-4 py-2 font-serif text-[16px] text-white">▶ Play</span>
+        <span className="grid size-9 place-items-center rounded-full bg-black/55 text-white"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden><path d="M5 3.5v9l7.5-4.5z" fill="currentColor" /></svg></span>
       </span>}
     </button>
   )

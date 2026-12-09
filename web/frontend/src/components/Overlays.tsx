@@ -56,11 +56,11 @@ export function Overlays({ data, items, level, selected, busy, onSelect, onRun, 
   return (
     <section className="rounded-xl border border-line bg-raised px-3 py-2.5">
       <div className="flex items-baseline gap-2">
-        <h4 className="font-serif text-[15px] text-zinc-100">Captions</h4>
+        <h4 className="text-[13px] text-zinc-100">Captions</h4>
         {issues > 0 && <span className="text-[10px] text-amber-300" title="Things a viewer would notice — see each item">{issues} to look at</span>}
         <button type="button" onClick={suggest} disabled={busy || suggesting}
                 title="Add a title, part labels, dates, captions from your voiceover, a name tag and an end card — only where the edit already knows the words. Nothing you added is replaced."
-                className="ml-auto rounded-md bg-accent px-2 py-0.5 text-[11px] font-semibold text-accent-ink disabled:opacity-40">
+                className="ml-auto rounded-md bg-frost px-2 py-0.5 text-[11px] font-semibold text-accent-ink disabled:opacity-40">
           {suggesting ? 'Adding…' : list.length ? '✦ Fill in the rest' : '✦ Add titles for me'}
         </button>
       </div>
@@ -193,7 +193,7 @@ function Item({ o, where, open, findings, level, onToggle, onRun, onWatch, picke
                 {GRID.map((p) => (
                   <button key={p} type="button" role="radio" aria-checked={o.pos === p} title={p.replace('-', ' ')}
                           onClick={() => o.pos !== p && edit({ pos: p }, 'place')}
-                          className={`h-3.5 w-5 rounded-[3px] ${o.pos === p ? 'bg-accent' : 'bg-zinc-700 hover:bg-zinc-500'}`} />
+                          className={`h-3.5 w-5 rounded-[3px] ${o.pos === p ? 'bg-frost' : 'bg-zinc-700 hover:bg-zinc-500'}`} />
                 ))}
               </div>
               <Seg value={o.size} options={[['S', 'S'], ['M', 'M'], ['L', 'L']]} onChange={(v) => edit({ size: v }, 'size')} />
@@ -202,7 +202,7 @@ function Item({ o, where, open, findings, level, onToggle, onRun, onWatch, picke
           {o.kind !== 'chapters' && (
             <Row label="Comes in">
               {o.kind === 'caption' && picked
-                ? <span className="font-serif text-[15px] text-zinc-100">Like every caption: change it under Animation, below the timeline</span>
+                ? <span className="text-[13px] text-zinc-100">Like every caption: change it under Animation, below the timeline</span>
                 : <Seg value={o.anim} options={ANIMS.map(([k, n]) => [k, n])} onChange={(v) => edit({ anim: v }, 'animation')} />}
             </Row>
           )}
@@ -211,7 +211,7 @@ function Item({ o, where, open, findings, level, onToggle, onRun, onWatch, picke
                      onChange={(v) => edit({ dur: Math.max(0.5, r2(v)) }, 'length')} />
             {(o.anchor.to === 'beat' || o.anchor.to === 'shot') && (
               <label className="flex items-center gap-1 text-[10px] text-muted">
-                <input type="checkbox" checked={fills} onChange={() => edit({ dur: fills ? length : null }, 'length')} className="accent-[#1f5f8b]" />
+                <input type="checkbox" checked={fills} onChange={() => edit({ dur: fills ? length : null }, 'length')} className="accent-[#35638b]" />
                 whole {o.anchor.to === 'beat' ? 'part' : 'shot'}
               </label>
             )}
@@ -248,7 +248,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 function Seg<T extends string>({ value, options, onChange, fonts }: {
   value: T; options: readonly (readonly [T | string, string])[]; onChange: (v: T) => void; fonts?: boolean
 }) {
-  const family = (k: string) => (!fonts ? undefined : k === 'Editorial' ? 'var(--font-serif)' : k === 'Rounded' ? 'Nunito, sans-serif'
+  const family = (k: string) => (!fonts ? undefined : k === 'Editorial' ? 'var(--)' : k === 'Rounded' ? 'Nunito, sans-serif'
     : k === 'Mono' ? '"Courier New", ui-monospace, monospace' : k === 'Condensed' ? 'Impact, "Arial Narrow", sans-serif' : undefined)
   return (
     <div className="flex rounded-md border border-line bg-panel p-px">

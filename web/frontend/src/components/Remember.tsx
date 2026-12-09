@@ -47,7 +47,7 @@ export function Remember({ c, onClassify }: { c: PrefCandidate; onClassify: (r: 
       <div className="flex flex-wrap gap-1">
         {CHOICES.map((x) => (
           <button key={x.klass} type="button" onClick={() => setKlass(x.klass)} title={x.hint}
-                  className={`rounded-full border px-2 py-0.5 ${klass === x.klass ? 'border-accent bg-accent text-accent-ink' : 'border-line text-zinc-300 hover:bg-raised'}`}>
+                  className={`rounded-full border px-2 py-0.5 ${klass === x.klass ? 'border-accent bg-frost text-accent-ink' : 'border-line text-zinc-300 hover:bg-raised'}`}>
             {x.label}
           </button>
         ))}
@@ -70,7 +70,7 @@ export function Remember({ c, onClassify }: { c: PrefCandidate; onClassify: (r: 
       {error && <p className="mt-1 text-rose-300">{error}</p>}
       <div className="mt-1.5 flex justify-end gap-2">
         <button type="button" onClick={() => setOpen(false)} className="px-1.5 text-muted hover:text-zinc-200">Cancel</button>
-        <button type="button" onClick={save} className="rounded bg-accent px-2 py-0.5 font-semibold text-accent-ink">Save</button>
+        <button type="button" onClick={save} className="rounded bg-frost px-2 py-0.5 font-semibold text-accent-ink">Save</button>
       </div>
     </div>
   )

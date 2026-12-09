@@ -63,11 +63,11 @@ export function Mood({ board, item, onOps }: {
   }
   const pill = (on: boolean) => cx('flex items-center gap-1 rounded-full border px-2.5 py-1 text-[12px]',
     on ? 'border-accent bg-accent/15 text-zinc-100' : 'border-line text-zinc-300 hover:text-zinc-100')
-  const dot = <span className="size-1.5 rounded-full bg-accent" aria-label="leaned" />
+  const dot = <span className="size-1.5 rounded-full bg-frost" aria-label="leaned" />
 
   return (
     <div className="space-y-3">
-      <p className="font-serif text-[15px] leading-snug text-zinc-300">
+      <p className="text-[13px] leading-snug text-zinc-300">
         Your video keeps its one look. Here you lean it a little, for all of it, for one part of the day, or for one shot. They add up.
       </p>
       <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="What to lean">
@@ -90,12 +90,12 @@ export function Mood({ board, item, onOps }: {
       <div className="flex flex-wrap gap-1.5">
         {MOODS.map((m) => (
           <button key={m.id} type="button" aria-pressed={same(now, m.levels)} title={m.line} onClick={() => set(m.levels)}
-                  className={cx('rounded-lg border px-2.5 py-1 font-serif text-[14px]', same(now, m.levels) ? 'border-accent text-accent' : 'border-line text-zinc-200 hover:bg-raised')}>
+                  className={cx('rounded-lg border px-2.5 py-1 text-[13px]', same(now, m.levels) ? 'border-accent text-accent' : 'border-line text-zinc-200 hover:bg-raised')}>
             {m.name}
           </button>
         ))}
         <button type="button" disabled={!any(now)} onClick={() => set({})}
-                className="rounded-lg border border-line px-2.5 py-1 font-serif text-[14px] text-zinc-200 hover:bg-raised disabled:opacity-40">As the look has it</button>
+                className="rounded-lg border border-line px-2.5 py-1 text-[13px] text-zinc-200 hover:bg-raised disabled:opacity-40">As the look has it</button>
       </div>
 
       <div className="space-y-2">
@@ -108,7 +108,7 @@ export function Mood({ board, item, onOps }: {
                         aria-label={v === 0 ? 'As the look has it' : `${Math.abs(v) === 1 ? 'A little' : 'More'} ${(v > 0 ? a.more : a.less).toLowerCase()}`}
                         onClick={() => set({ ...now, [a.id]: v })}
                         className="grid size-5 place-items-center rounded-full hover:bg-raised">
-                  <span className={cx('block rounded-full', lv(now, a.id) === v ? 'size-3 bg-accent' : v === 0 ? 'size-2 bg-zinc-500' : 'size-1.5 bg-zinc-600')} />
+                  <span className={cx('block rounded-full', lv(now, a.id) === v ? 'size-3 bg-frost' : v === 0 ? 'size-2 bg-zinc-500' : 'size-1.5 bg-zinc-600')} />
                 </button>
               ))}
             </div>

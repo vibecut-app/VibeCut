@@ -44,14 +44,14 @@ export function Templates() {
       <div className="flex flex-col gap-1.5">
         {list.map((t) => (
           <div key={t.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-line px-2.5 py-1.5">
-            <span className="font-serif text-[14px] text-zinc-100">{t.name}</span>
+            <span className="text-[13px] text-zinc-100">{t.name}</span>
             <span className="text-[11px] text-muted">
               {Math.round(t.seconds)} s · {t.shots} shots · {t.flashes} quick · {t.framed} framed · {t.frame === 'wide' ? 'wide' : 'vertical'}
             </span>
             <span className="flex-1" />
             <Button size="sm" variant="primary" disabled={!!running} onClick={() => make(t)}>Make it like this</Button>
             {!t.song && (
-              <p className="w-full font-serif text-[12px] text-amber-300">
+              <p className="w-full text-[12px] text-amber-300">
                 Its song isn't on this computer yet: add the template's video once (below, same name) to bring it. Until then it's made without music.
               </p>
             )}
@@ -66,7 +66,7 @@ export function Templates() {
       {job?.stage === 'done' && job.result && (
         <div className="mt-2">
           <video src={`/api/templates/jobs/${job.id}/file`} controls autoPlay playsInline className="max-h-72 w-full rounded-lg bg-black" />
-          <p className="mt-1 font-serif text-[13px] text-zinc-300">
+          <p className="mt-1 text-[13px] text-zinc-300">
             {job.result.shots} shots in {job.result.seconds.toFixed(1)} s, cut on the song's hits{job.result.song ? '' : ' (no music: add the template video to bring its song)'}. Saved with your videos.
             {' '}<a className="text-accent hover:underline" href={`/api/templates/jobs/${job.id}/file`} download>Download</a>
           </p>

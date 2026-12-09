@@ -97,7 +97,7 @@ export function Music({ board, inUse, onSession, folderOnly = false }: {
     <section className="rounded-xl border border-line bg-raised px-3 py-2.5">
       <audio ref={audio} onEnded={() => setPlaying(null)} />
       <div className="flex items-baseline gap-2">
-        <h4 className="font-serif text-[15px] text-zinc-100">Music that fits this shape</h4>
+        <h4 className="text-[13px] text-zinc-100">Music that fits this shape</h4>
         {m.folder && !showField && (
           <button type="button" onClick={() => { setFolder(m.folder ?? ''); setEditing(true) }}
                   className="ml-auto truncate text-[10px] text-muted hover:text-zinc-300" title={m.folder}>
@@ -113,7 +113,7 @@ export function Music({ board, inUse, onSession, folderOnly = false }: {
                    onKeyDown={(e) => { if (e.key === 'Enter') save() }}
                    className="min-w-0 flex-1 rounded-md border border-line bg-panel px-2 py-1 text-[12px] text-zinc-100 outline-none focus:border-zinc-500" />
             <button type="button" onClick={save} disabled={!folder.trim()}
-                    className="rounded-md bg-accent px-2.5 text-[12px] font-semibold text-accent-ink disabled:opacity-30">Set</button>
+                    className="rounded-md bg-frost px-2.5 text-[12px] font-semibold text-accent-ink disabled:opacity-30">Set</button>
           </div>
           <p className="mt-1 text-[10px] text-muted">Your own music folder — mp3, m4a, wav, flac. Read on this Mac only.</p>
           {err && <p className="mt-1 text-[11px] text-rose-300">{err}</p>}
@@ -152,13 +152,13 @@ export function Music({ board, inUse, onSession, folderOnly = false }: {
                     <button type="button" onClick={() => use(inUse === s.id ? null : s.id)}
                             title={inUse === s.id ? 'Take it out from under the edit'
                               : s.bpm ? 'Use under the edit — its beats become snap targets' : 'Use under the edit (no steady tempo, so no beat grid)'}
-                            className={`shrink-0 rounded px-1.5 py-px text-[10px] ${inUse === s.id ? 'bg-accent text-accent-ink' : 'border border-line text-muted hover:text-zinc-200'}`}>
+                            className={`shrink-0 rounded px-1.5 py-px text-[10px] ${inUse === s.id ? 'bg-frost text-accent-ink' : 'border border-line text-muted hover:text-zinc-200'}`}>
                       {inUse === s.id ? 'In use' : 'Use'}
                     </button>
                   </div>
                   <div className="mt-0.5 flex items-center gap-2">
                     <span className="h-1 w-12 shrink-0 overflow-hidden rounded-full bg-zinc-800" title={`shape correlation ${s.score.toFixed(2)}`}>
-                      <span className="block h-full bg-accent" style={{ width: `${Math.max(0, s.score) * 100}%` }} />
+                      <span className="block h-full bg-frost" style={{ width: `${Math.max(0, s.score) * 100}%` }} />
                     </span>
                     <span className="text-[11px] leading-snug text-zinc-400">
                       {s.reason || (s.score < 0.3 ? 'Weak match — the shapes barely agree.' : '')}
