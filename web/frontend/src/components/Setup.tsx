@@ -1,3 +1,4 @@
+import { MakeStages } from './MakeStages'
 import { useEffect, useRef, useState } from 'react'
 import { api, type AIEstimate, type AIState, type NamedStyle, type VibeJob } from '../api'
 import { Button, Dialog, inputCls } from '../ui'
@@ -51,7 +52,7 @@ export function Setup({ data, busy, progress, onDone, onCancel, ai, estimate, on
   onAI?: (on: boolean) => void
   busy: boolean
   onReload?: () => Promise<void>        // after a vibe is learnt in place, so it appears under Cut it like
-  progress?: { line: string; done: number; total: number; elapsed: number } | null   // where the making is
+  progress?: { stage: string; line: string; done: number; total: number; elapsed: number } | null   // where the making is
   onDone: (format: string, look: string, music: boolean, vibe: string | null, aiCost: number | null, style: string | null) => void   // aiCost: the price shown, null = no AI
   onCancel: () => void
 }) {
@@ -138,17 +139,13 @@ export function Setup({ data, busy, progress, onDone, onCancel, ai, estimate, on
             sub={data ? `${version ? 'The video you have stays exactly as it is; this one is made fresh from the same clips. ' : ''}From the clips: ${data.about}. ${told ? `The cut follows the ${told === 1 ? 'one thing' : `${told} things`} you told me. ` : ''}Length, pace and captions are read from the footage; change any of it in Frames.` : 'Reading your clips…'}
             onClose={onCancel} busy={busy} width={560}
             footer={<>
-              {busy && progress && (
-                <span className="mr-auto self-center text-[12px] text-muted">
-                  {progress.line}{progress.total ? ` ${progress.done}/${progress.total}` : ''} · {Math.round(progress.elapsed)} s
-                </span>
-              )}
               <Button variant="ghost" onClick={onCancel} disabled={busy}>Not yet</Button>
               <Button variant="primary" onClick={() => onDone(fmt, lk, withMusic, chosenVibe, cost, mine ? mine.id : null)} disabled={!data || busy || (aiOn && cost == null)}>
                 {busy ? 'Making it…' : `${version ? 'Make this version' : 'Make my video'}${cost != null ? ` · ${usd(cost)}` : ''}`}
               </Button>
             </>}>
       <div className="space-y-4">
+        {busy && progress && <div className="rounded-lg border border-line bg-zinc-950 px-4 py-3"><MakeStages job={progress} /></div>}
         {ai && onAI && (
           // what this edit will cost with AI, before anything is spent
           <div className="flex items-center gap-3 rounded-xl border border-line px-3 py-2.5">
