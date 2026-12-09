@@ -25,11 +25,11 @@ const NAV = [
   ['faq', 'FAQ'],
 ] as const
 
-const display = 'font-normal tracking-[-0.02em]'
-const label = 'text-[11px] font-medium uppercase tracking-[0.16em] text-muted'
+const display = 'font-display font-normal tracking-[-0.01em]'
+const label = 'text-[13px] font-medium text-muted'
 
-// Minimal, refined palette: white text, one subtle accent
-const ACCENT = '#d4af37'  // Warm gold, used sparingly
+// The playback palette (charcoal, as the player over footage) and the app's one light blue
+const ACCENT = '#b9d8f4'
 
 export function Landing() {
   const [scrolled, setScrolled] = useState(false)
@@ -39,8 +39,6 @@ export function Landing() {
     <div className="lc on-video relative h-full overflow-x-hidden overflow-y-auto scroll-smooth bg-ink font-sans text-zinc-100 antialiased"
          onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 8)}>
       <style>{CSS}</style>
-      <div aria-hidden className="lc-glow pointer-events-none absolute inset-x-0 top-0 h-[900px]" />
-      <div aria-hidden className="lc-grain pointer-events-none fixed inset-0 z-50" />
 
       <header className={cx('sticky top-0 z-30 border-b transition-colors', scrolled ? 'border-line bg-ink/80 backdrop-blur-md' : 'border-transparent')}>
         <div className="mx-auto flex h-14 max-w-[1120px] items-center gap-8 px-6">
@@ -162,12 +160,12 @@ function Hero({ onStart }: { onStart: () => void }) {
     <section className="relative mx-auto max-w-[1120px] px-6 pt-20 pb-16 sm:pt-28">
       <button type="button" onClick={() => jump('how')}
               className="lc-rise group inline-flex items-center gap-2.5 text-[13px] text-zinc-300 transition-colors hover:text-white">
-        <span className="rounded-[6px] border border-white/20 px-2 py-1 text-[10px] font-bold uppercase tracking-[0.16em] text-white">New</span>
+        <span className="rounded-[6px] border border-white/20 px-2 py-1 text-[13px] font-bold text-white">New</span>
         Cut your day like a reel you love
         <span aria-hidden className="transition-transform group-hover:translate-x-0.5">→</span>
       </button>
 
-      <h1 className={cx(display, 'lc-rise mt-12 text-[48px] leading-[1.1] sm:text-[120px] sm:leading-[1.05] font-bold tracking-tight')} style={{ animationDelay: '60ms' }}>
+      <h1 className={cx(display, 'lc-rise mt-12 text-[52px] leading-[1.05] sm:text-[112px] sm:leading-[1.0]')} style={{ animationDelay: '60ms' }}>
         A hundred <span className="whitespace-nowrap">clips in.<br /></span>
         <span>One video <em className="italic font-normal text-white">you'd post.</em></span>
       </h1>
@@ -249,7 +247,7 @@ function Pile() {
           return (
             <div key={i} className={cx('relative aspect-[4/3] overflow-hidden rounded-[3px]', tell && 'outline outline-1 outline-offset-1 outline-[#ff7a7a]')}
                  style={{ background: TINTS[(i * 7) % TINTS.length], filter: dark ? 'brightness(0.3)' : bright ? 'brightness(1.7) saturate(0.4)' : tell === 'shaky' ? 'blur(1.2px)' : undefined }}>
-              {tell && <span className="absolute bottom-0 left-0 bg-[#ff7a7a] px-1 text-[8px] leading-[13px] font-semibold tracking-wide text-black uppercase">{tell}</span>}
+              {tell && <span className="absolute bottom-0 left-0 bg-[#ff7a7a] px-1 text-[8px] leading-[13px] font-semibold text-black">{tell}</span>}
             </div>
           )
         })}
@@ -290,7 +288,7 @@ function Mock() {
         <div className="flex gap-[2px]">
           {shots.map((w, i) => (
             <div key={i} className="relative h-11 rounded-[2px]" style={{ flex: w, background: TINTS[i] }}>
-              {i === 0 && <span className="absolute top-1 left-1.5 text-[9px] font-semibold tracking-wider text-white uppercase">Hook</span>}
+              {i === 0 && <span className="absolute top-1 left-1.5 text-[13px] font-semibold text-white">Hook</span>}
               <span className="absolute right-1.5 bottom-1 hidden text-[9px] text-white/75 sm:inline">{(w * 0.4).toFixed(1)}s</span>
             </div>
           ))}
@@ -429,7 +427,7 @@ function Moves() {
             </div>
             <figcaption className="mt-4 flex items-baseline justify-between gap-2 px-0.5">
               <span className="text-[13px] font-semibold text-zinc-100">{m.name}</span>
-              <span className="text-[10px] tracking-[0.14em] whitespace-nowrap text-zinc-400 uppercase">{m.kind}</span>
+              <span className="text-[13px] whitespace-nowrap text-zinc-400">{m.kind}</span>
             </figcaption>
           </figure>
         ))}
@@ -632,7 +630,7 @@ function Promise() {
               </div>
             ))}
           </div>
-          <div className="mt-8 flex text-[11px] tracking-[0.16em] uppercase">
+          <div className="mt-8 flex text-[13px]">
             <span className="border-t border-zinc-600 pt-3 text-zinc-500" style={{ flex: 90 }}>VibeCut</span>
             <span className="ml-1 border-t pt-3" style={{ flex: 10, color: ACCENT, borderColor: ACCENT }}>You</span>
           </div>
@@ -670,7 +668,7 @@ function Fixes() {
             <div className="mt-2 flex gap-[3px]">
               {[4, 4, 8, 4, 4].map((w, i) => <div key={i} className="h-24 rounded-[3px]" style={{ flex: w, background: TINTS[i + 3] }} />)}
             </div>
-            <div className="mt-2 flex justify-between text-[10px] tracking-[0.14em] text-zinc-500 uppercase"><span>1</span><span>2</span><span>3</span><span>4</span><span style={{ color: ACCENT }}>Drop</span></div>
+            <div className="mt-2 flex justify-between text-[13px] text-zinc-500"><span>1</span><span>2</span><span>3</span><span>4</span><span style={{ color: ACCENT }}>Drop</span></div>
           </div>
         </Tile>
         <Tile title="One look, end to end" text="Seven looks, fitted to your footage.">
@@ -714,7 +712,7 @@ function Fixes() {
               <span className="absolute inset-[18%_22%] border border-white/45" />
               <span className="absolute inset-[34%_38%] border border-accent" />
             </div>
-            <span className="text-[10px] tracking-[0.14em] whitespace-nowrap text-zinc-500 uppercase">Wide · medium · <span className="text-accent">close</span></span>
+            <span className="text-[13px] whitespace-nowrap text-zinc-500">Wide · medium · <span className="text-accent">close</span></span>
           </div>
         </Tile>
         <Tile className="sm:col-span-2" title="Your footage stays home" text="Read on your Mac. Every frame is one you filmed.">
@@ -743,7 +741,7 @@ function Pricing({ onStart }: { onStart: () => void }) {
           <div className="flex flex-col rounded-[12px] border border-white/15 bg-zinc-900 p-8 sm:p-10 transition-all duration-300">
             <div className="flex items-center justify-between">
               <span className={label}>Early access</span>
-              <span className="rounded-[6px] border border-white/20 px-2 py-1 text-[10px] font-bold tracking-[0.16em] text-white uppercase">Now</span>
+              <span className="rounded-[6px] border border-white/20 px-2 py-1 text-[13px] font-bold text-white">Now</span>
             </div>
             <div className="mt-8 text-[72px] leading-none font-bold">$0</div>
             <p className="mt-3 text-[16px] text-zinc-300">Everything, on your Mac.</p>
@@ -807,7 +805,7 @@ function Closing({ onStart }: { onStart: () => void }) {
   return (
     <section className="border-t border-zinc-800/30">
       <div className="mx-auto max-w-[1120px] px-6 py-32 text-center sm:py-40">
-        <h2 className={cx(display, 'mx-auto max-w-[860px] text-[52px] leading-[1.1] text-balance font-bold sm:text-[96px] sm:leading-[1.05]')}>
+        <h2 className={cx(display, 'mx-auto max-w-[860px] text-[52px] leading-[1.05] text-balance sm:text-[88px]')}>
           Your video is <em className="italic font-normal" style={{ color: ACCENT }}>one drop away.</em>
         </h2>
         <div className="mt-12 flex justify-center"><Btn onClick={onStart}>Start with your clips</Btn></div>

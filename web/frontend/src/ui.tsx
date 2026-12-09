@@ -86,8 +86,8 @@ export function Dialog({ title, sub, onClose, busy, width = 480, children, foote
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4"
          onPointerDown={(e) => { if (e.target === e.currentTarget && !busy) onClose() }}>
       <div role="dialog" aria-labelledby={id} style={{ width, maxWidth: 'calc(100vw - 32px)' }}
-           className="max-h-[92vh] overflow-y-auto rounded-xl border border-line bg-panel p-6 shadow-xl shadow-black/20">
-        <div className="flex items-start gap-3">
+           className="flex max-h-[92vh] flex-col rounded-xl border border-line bg-panel shadow-xl shadow-black/20">
+        <div className="flex shrink-0 items-start gap-3 px-6 pt-6">
           <div className="min-w-0 flex-1">
             <h2 id={id} className="text-[18px] font-semibold leading-tight tracking-[-0.01em] text-zinc-100">{title}</h2>
             {sub && <p className="mt-1 text-[13px] leading-snug text-muted">{sub}</p>}
@@ -95,8 +95,8 @@ export function Dialog({ title, sub, onClose, busy, width = 480, children, foote
           <button type="button" aria-label="Close" disabled={busy} onClick={onClose}
                   className="grid size-7 shrink-0 place-items-center rounded-md text-muted hover:bg-raised hover:text-zinc-100 disabled:opacity-30"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden><path d="M4 4l8 8M12 4l-8 8" /></svg></button>
         </div>
-        <div className="mt-4">{children}</div>
-        {footer && <div className="mt-5 flex flex-wrap items-center justify-end gap-2">{footer}</div>}
+        <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6 pt-4">{children}</div>
+        {footer && <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line px-6 py-4">{footer}</div>}
       </div>
     </div>
   )

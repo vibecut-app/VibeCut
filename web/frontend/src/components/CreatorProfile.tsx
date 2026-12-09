@@ -118,7 +118,7 @@ export function CreatorProfile({ onClose }: { onClose: () => void }) {
         <form id="creator-form" onSubmit={e => { e.preventDefault(); store() }} className="mx-auto grid max-w-[1000px] gap-8 px-6 py-8 lg:grid-cols-[minmax(0,1fr)_300px]">
           <div className="min-w-0 space-y-8">
             <div>
-              <h1 ref={heading} tabIndex={-1} className="text-[30px] leading-tight text-zinc-100 outline-none">A little more you</h1>
+              <h1 ref={heading} tabIndex={-1} className="text-[30px] font-semibold leading-tight tracking-tight text-zinc-100 outline-none">A little more you</h1>
               <p className="mt-1 text-[13px] text-zinc-400">What stays the same from video to video: your name on screen, your caption style, the videos you look up to.</p>
             </div>
             {error && <Notice tone="bad">{error}</Notice>}
@@ -242,7 +242,7 @@ function Section({ n, title, text, children }: { n: string; title: string; text:
       <header className="flex gap-3">
         <span className="pt-1 text-[12px] tabular-nums text-muted">{n}</span>
         <div>
-          <h2 className="text-[22px] leading-tight text-zinc-100">{title}</h2>
+          <h2 className="text-[18px] font-semibold leading-tight text-zinc-100">{title}</h2>
           <p className="mt-0.5 text-[12px] text-zinc-400">{text}</p>
         </div>
       </header>
@@ -257,7 +257,7 @@ function Habits() {
   const [phrases, setPhrases] = useState<string[]>([])
   useEffect(() => { api.habits().then((r) => { setList(r.habits); setPhrases(r.phrases) }).catch(() => setList([])) }, [])
   if (list === null) return <p className="text-[12px] text-muted">Looking…</p>
-  if (!list.length && !phrases.length) return <p className="text-[12px] text-muted">Nothing yet. It takes the same thing on two videos.</p>
+  if (!list.length && !phrases.length) return <p className="text-[13px] text-zinc-300">Nothing yet. It takes the same thing on two videos.</p>
   return (
     <div className="space-y-2">
       {list.map((h) => (

@@ -10,6 +10,8 @@ import { Button, Confirm, Notice, Wordmark, cx, inputCls } from '../ui'
 // a style, picked in the two picks before a video is made.
 
 const STRENGTH: Record<string, string> = { '0.5': 'Less', '1': 'As it is', '1.5': 'More' }
+/** the server's group names, in the app's own words */
+const NAME: Record<string, string> = { words: 'Captions' }
 const EMPTY: Record<string, string> = {
   colour: 'Pick a look, save a video as a recipe, or learn from a reel you love.',
   rhythm: 'Save a video as a recipe, or learn from a reel you love.',
@@ -69,7 +71,7 @@ export function YourStyle({ onClose, embedded }: {
       <main className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto max-w-[860px] space-y-8 px-6 py-8">
           <div>
-            <h1 className="text-[30px] leading-tight text-zinc-100">Your style</h1>
+            <h1 className="text-[30px] font-semibold leading-tight tracking-tight text-zinc-100">Your style</h1>
             <p className="mt-1 max-w-[62ch] text-[13px] leading-relaxed text-zinc-400">
               Everything VibeCut knows about how your videos look and sound, and where each thing came from.
               What a reel showed once is not used until you say yes. Say no to anything and it stops, and isn’t offered again.
@@ -104,23 +106,37 @@ export function YourStyle({ onClose, embedded }: {
               )}
             </section>
 
-            {page.groups.map((g, i) => (
+            {page.groups.filter((g) => g.traits.length).map((g, i) => (
               <section key={g.id} className="border-t border-line pt-6">
                 <header className="flex items-baseline gap-3">
-                  <span className="text-[12px] tabular-nums text-muted">{String(i + 1).padStart(2, '0')}</span>
-                  <h2 className="text-[22px] leading-tight text-zinc-100">{g.name}</h2>
+                  <span className="text-[13px] tabular-nums text-muted">{String(i + 1).padStart(2, '0')}</span>
+                  <h2 className="text-[18px] font-semibold leading-tight text-zinc-100">{NAME[g.id] ?? g.name}</h2>
                 </header>
                 <div className="mt-3 pl-8">
-                  {g.traits.length === 0
-                    ? <p className="text-[12px] text-muted">Nothing yet. {EMPTY[g.id]}</p>
-                    : <ul className="divide-y divide-line">
-                        {g.traits.map((t) => <Trait key={t.id} t={t} busy={busy === t.id} video={page.video} names={page.status_names}
-                                                    onAnswer={(v, s) => answer(t, v, s)}
-                                                    onStrength={(x) => act(t.id, () => api.styleTrait({ id: t.id, strength: x }))} />)}
-                      </ul>}
+                  <ul className="divide-y divide-line">
+                    {g.traits.map((t) => <Trait key={t.id} t={t} busy={busy === t.id} video={page.video} names={page.status_names}
+                                                onAnswer={(v, s) => answer(t, v, s)}
+                                                onStrength={(x) => act(t.id, () => api.styleTrait({ id: t.id, strength: x }))} />)}
+                  </ul>
                 </div>
               </section>
             ))}
+
+            {page.groups.some((g) => !g.traits.length) && (
+              // one empty state for everything not learnt yet, instead of a "Nothing yet" per section
+              <section className="border-t border-line pt-6">
+                <h2 className="text-[18px] font-semibold leading-tight text-zinc-100">Not learnt yet</h2>
+                <p className="mt-1 text-[13px] text-zinc-300">VibeCut picks these up from what you do. Nothing here is guessed.</p>
+                <dl className="mt-4 grid gap-x-6 gap-y-3 sm:grid-cols-[10rem_1fr]">
+                  {page.groups.filter((g) => !g.traits.length).map((g) => (
+                    <div key={g.id} className="contents">
+                      <dt className="text-[14px] font-medium text-zinc-100">{NAME[g.id] ?? g.name}</dt>
+                      <dd className="text-[13px] leading-snug text-zinc-300">{EMPTY[g.id]}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+            )}
 
             {page.refused.length > 0 && (
               <details className="border-t border-line pt-6">

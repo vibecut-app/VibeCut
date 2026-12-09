@@ -247,6 +247,7 @@ body {
 /* One focus ring everywhere: strong blue, outside the control. */
 :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
 input:focus-visible, textarea:focus-visible, select:focus-visible { outline-offset: 0; }
+[tabindex="-1"]:focus-visible { outline: none; }
 
 /* A pale-blue fill always carries charcoal text, never white. */
 .bg-frost { color: var(--color-accent-ink); }
