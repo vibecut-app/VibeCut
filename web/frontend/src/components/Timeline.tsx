@@ -497,7 +497,7 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
     // with even-width numbers, so times don't jitter; the rest of the app
     // keeps its serif (sarah, 2026-10-18: "a more formal font").
     <section className="flex min-h-0 shrink-0 flex-col font-sans tabular-nums" style={{ height }}>
-      <header className="flex h-12 shrink-0 items-center gap-2.5 border-b border-line px-3">
+      <header className="flex h-10 shrink-0 items-center gap-2 border-b border-line px-2.5">
         <div className="flex items-center gap-1">
           <TB title="Play backwards (J — press again to go faster)" onClick={() => transport.play(rate < 0 ? Math.max(rate * 2, -8) : -1)}>◀◀</TB>
           <TB title="Play / pause (Space)" onClick={() => (tr.playing ? transport.stop() : transport.play(1))} wide>
@@ -506,7 +506,7 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
           <TB title="Play forwards (L — press again to go faster)" onClick={() => transport.play(rate > 0 ? Math.min(rate * 2, 8) : 1)}>▶▶</TB>
           {tr.playing && rate !== 1 && <span className="w-8 text-[11px] tabular-nums text-accent">{rate > 0 ? `${rate}×` : `−${-rate}×`}</span>}
         </div>
-        <span className="h-6 w-px bg-line" aria-hidden />
+        <span className="h-4 w-px bg-line" aria-hidden />
         {onSplit && <Tool icon="split" label="Split" title="Split the shot at the playhead (B)" onClick={onSplit} disabled={!items.length} />}
         {onDelete && <Tool icon="trash" label="Delete" title="Delete the selected shot, or the marked part (Delete)" onClick={onDelete} disabled={!items.length} />}
         {onRecord && (recording ? (
@@ -519,7 +519,7 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
           <Tool icon="mic" label="Record" disabled={!items.length} onClick={onRecord}
                 title="Record your voice over the video, from the playhead. The video plays while you talk; the music goes quieter under your voice." />
         ))}
-        <span className="h-6 w-px bg-line" aria-hidden />
+        <span className="h-4 w-px bg-line" aria-hidden />
 
         <input
           value={tc ?? smpte(ph, tl.fps)}
@@ -535,9 +535,9 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
             e.stopPropagation()
           }}
           title="Go to a time: type 21.3, 0:21.3 or 00:00:21:09 and press Enter. It goes exactly there."
-          className={`w-[92px] rounded-md border bg-raised px-1.5 py-0.5 font-mono text-[12px] tabular-nums outline-none ${tcBad ? 'border-rose-400 text-rose-200' : 'border-line text-zinc-100 focus:border-zinc-500'}`}
+          className={`h-7 w-[96px] rounded-md border bg-panel px-2 text-[12.5px] tabular-nums outline-none ${tcBad ? 'border-rose-400 text-rose-200' : 'border-transparent text-zinc-100 hover:border-line focus:border-accent'}`}
         />
-        <span className="shrink-0 text-[12px] tabular-nums text-zinc-100" title="What's under the playhead">
+        <span className="hidden shrink-0 text-[12px] tabular-nums text-zinc-400 xl:inline" title="What's under the playhead">
           {items.length ? readout(items, tl.grid, ph) : '—'}
         </span>
 
@@ -549,7 +549,7 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
             {marks.in != null && marks.out != null && marks.out > marks.in ? ` (${(marks.out - marks.in).toFixed(2)}s) · Esc lets it go` : ''}
           </span>
         )}
-        <span className={`flex shrink-0 items-center gap-1.5 text-[11px] ${alt ? 'text-amber-200' : 'text-muted'}`}
+        <span className={`hidden shrink-0 items-center gap-1.5 text-[12px] 2xl:flex ${alt ? 'text-amber-200' : 'text-zinc-400'}`}
               title="The playhead sticks to these moments: a new shot, sound stopping or starting, movement, a music beat. Hold ⌥ (Alt) to place it exactly where you point.">
           {alt ? 'sticking off' : 'sticks to'}
           {!alt && (['shot', 'silence', 'motion', 'beat'] as TargetType[]).map((t) => (
@@ -558,22 +558,22 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
         </span>
         <div className="flex shrink-0 items-center gap-1.5" title="Zoom the timeline. You can also hold ⌘ (or Ctrl) and scroll, or pinch on the trackpad, over the timeline">
           <button type="button" aria-label="Zoom out" onClick={() => zoomTo(zoom / 1.5)}
-                  className="grid size-7 place-items-center rounded-md text-zinc-300 hover:bg-raised"><Icon name="minus" size={18} /></button>
+                  className="grid size-7 place-items-center rounded-md text-zinc-400 hover:bg-raised hover:text-zinc-100"><Icon name="minus" size={16} /></button>
           <input type="range" min={0} max={1} step="any" value={toSlider(zoom, zoomMax)} aria-label="Zoom"
-                 onChange={(e) => zoomTo(fromSlider(Number(e.target.value), zoomMax))} className="w-24 accent-[#1f5f8b]" />
+                 onChange={(e) => zoomTo(fromSlider(Number(e.target.value), zoomMax))} className="w-20 accent-[#35638b]" />
           <button type="button" aria-label="Zoom in" onClick={() => zoomTo(zoom * 1.5)}
-                  className="grid size-7 place-items-center rounded-md text-zinc-300 hover:bg-raised"><Icon name="plus" size={18} /></button>
+                  className="grid size-7 place-items-center rounded-md text-zinc-400 hover:bg-raised hover:text-zinc-100"><Icon name="plus" size={16} /></button>
           <button type="button" onClick={() => zoomTo(1)} disabled={zoom === 1} title="Fit the whole video (⇧Z)"
-                  className="rounded-md px-1.5 py-1 font-serif text-[13px] text-zinc-300 hover:bg-raised disabled:opacity-40">Fit</button>
+                  className="h-7 rounded-md px-2 text-[12.5px] text-zinc-300 hover:bg-raised disabled:opacity-40">Fit</button>
         </div>
         {onExport && (
           <button type="button" onClick={onExport} disabled={!items.length} title="Render the edit, its captions and its music to one video file"
-                  className="shrink-0 rounded-md bg-accent px-2 py-0.5 text-[11px] font-semibold text-accent-ink disabled:opacity-30">Export…</button>
+                  className="shrink-0 rounded-md bg-frost px-2 py-0.5 text-[11px] font-semibold text-accent-ink disabled:opacity-30">Export…</button>
         )}
         <button type="button" onClick={onHelp} title="Keyboard shortcuts"
-                className="grid size-6 shrink-0 place-items-center rounded-md border border-line text-[12px] text-muted hover:text-zinc-200">?</button>
+                className="grid size-7 shrink-0 place-items-center rounded-md text-[12.5px] text-zinc-400 hover:bg-raised hover:text-zinc-100" aria-label="Keyboard shortcuts">?</button>
         <button type="button" onClick={onClear} disabled={!items.length}
-                className="shrink-0 rounded-md px-1.5 py-1 text-[11px] text-muted hover:text-zinc-200 disabled:opacity-30">Clear</button>
+                title="Take every shot off the timeline (Undo puts them back)" className="h-7 shrink-0 rounded-md px-2 text-[12.5px] text-zinc-400 hover:bg-raised hover:text-zinc-100 disabled:opacity-30">Clear</button>
       </header>
 
       <div className="flex min-h-0 flex-1 overflow-y-auto">
@@ -846,7 +846,7 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
                         onPointerDown={(e) => e.stopPropagation()}
                         onClick={(e) => { e.stopPropagation(); onSelectJoin(it.key) }}
                         className={`absolute z-20 flex size-[22px] -translate-x-1/2 items-center justify-center rounded-full border-2 text-[11px] leading-none shadow ${
-                          on ? 'border-accent bg-accent text-accent-ink ring-4 ring-accent/30'
+                          on ? 'border-accent bg-frost text-accent-ink ring-4 ring-accent/30'
                             : styled ? 'border-accent bg-white text-accent' : 'border-stone-300 bg-white text-stone-400 hover:border-accent'}`}
                         style={{ left: geo.left[k + 1] + PAD - GAP / 2, top: VIDEO_TOP + 4 }}>
                   {styled ? '✦' : '·'}
@@ -900,7 +900,7 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
             )}
 
             {dropAt != null && (
-              <div className="pointer-events-none absolute w-0.5 rounded bg-accent"
+              <div className="pointer-events-none absolute w-0.5 rounded bg-frost"
                    style={{ top: VIDEO_TOP - 4, bottom: shotsBottom - 4, left: (dropAt < items.length ? geo.left[dropAt] : geo.end + GAP) + PAD - 2 }} />
             )}
 
@@ -929,8 +929,8 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
 
 function LaneLabel({ icon, style, children }: { icon: IconName; style: React.CSSProperties; children: React.ReactNode }) {
   return (
-    <div className="absolute inset-x-0 flex items-center gap-2 px-3 text-[15px] text-zinc-200" style={style}>
-      <Icon name={icon} size={18} className="shrink-0 text-zinc-400" />{children}
+    <div className="absolute inset-x-0 flex items-center gap-1.5 px-2.5 text-[12px] text-zinc-400" style={style}>
+      <Icon name={icon} size={14} className="shrink-0" />{children}
     </div>
   )
 }
@@ -938,8 +938,8 @@ function LaneLabel({ icon, style, children }: { icon: IconName; style: React.CSS
 function Tool({ icon, label, title, onClick, disabled }: { icon: IconName; label: string; title: string; onClick: () => void; disabled?: boolean }) {
   return (
     <button type="button" onClick={onClick} title={title} disabled={disabled}
-            className="flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-[15px] text-zinc-100 hover:bg-raised disabled:opacity-35">
-      <Icon name={icon} size={18} />{label}
+            className="flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-[13px] text-zinc-200 hover:bg-raised disabled:opacity-35">
+      <Icon name={icon} size={16} />{label}
     </button>
   )
 }
@@ -947,7 +947,7 @@ function Tool({ icon, label, title, onClick, disabled }: { icon: IconName; label
 function TB({ children, onClick, title, wide }: { children: React.ReactNode; onClick: () => void; title: string; wide?: boolean }) {
   return (
     <button type="button" onClick={onClick} title={title}
-            className={`grid h-8 place-items-center rounded-md bg-raised text-[11px] text-zinc-100 hover:bg-zinc-700 ${wide ? 'w-10' : 'w-8'}`}>
+            className={`grid h-7 place-items-center rounded-md text-[10px] text-zinc-300 hover:bg-raised hover:text-zinc-100 ${wide ? 'w-8 text-zinc-100' : 'w-7'}`}>
       {children}
     </button>
   )

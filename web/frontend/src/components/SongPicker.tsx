@@ -84,26 +84,26 @@ export function SongPicker({ session, onSession, note }: {
 
       {guide && m && (
         <section className="rounded-xl border border-accent/40 bg-raised px-3 py-2.5">
-          <h4 className="font-serif text-[15px] text-zinc-100">Cut to a trending sound</h4>
+          <h4 className="text-[13px] text-zinc-100">Cut to a trending sound</h4>
           <p className="mt-1 text-[12px] leading-snug text-zinc-300 [overflow-wrap:anywhere]">
             The cuts are on the beat of <b className="font-medium">{m.title}</b>. It plays here so you can cut by ear.
             When you post, add the same sound in TikTok or Instagram, starting at <b className="font-medium tabular-nums">{clock(m.start_at ?? 0)}</b>.
           </p>
-          <p className="mt-1 text-[11px] text-muted">It isn't in the exported file: trending sounds are licensed for use inside those apps.</p>
+          <p className="mt-1 text-[12px] text-muted">It isn't in the exported file: trending sounds are licensed for use inside those apps.</p>
         </section>
       )}
 
       {m && (
         <section>
           <div className="flex items-baseline gap-2">
-            <h4 className="font-serif text-[15px] text-zinc-100">Songs that fit</h4>
+            <h4 className="text-[13px] text-zinc-100">Songs that fit</h4>
             {o?.status === 'ready' && list.length > 1 && (
-              <span className="ml-auto text-[10px] text-muted">{o.rebuilds ? 'Picking one makes the video again on its beat' : 'Your cuts stay where they are'}</span>
+              <span className="ml-auto text-[12px] text-muted">{o.rebuilds ? 'Picking one makes the video again on its beat' : 'Your cuts stay where they are'}</span>
             )}
           </div>
-          {o?.status === 'looking' && <p className="mt-1.5 text-[11px] text-muted">Looking for songs that fit…</p>}
+          {o?.status === 'looking' && <p className="mt-1.5 text-[12px] text-muted">Looking for songs that fit…</p>}
           {o?.status !== 'looking' && !list.length && (
-            <p className="mt-1.5 text-[11px] text-muted">{o?.why ?? 'No other songs fit this edit yet.'}</p>
+            <p className="mt-1.5 text-[12px] text-muted">{o?.why ?? 'No other songs fit this edit yet.'}</p>
           )}
           <ol className="mt-2 space-y-2">
             {list.map((s) => (
@@ -117,13 +117,13 @@ export function SongPicker({ session, onSession, note }: {
                   <div className="flex items-baseline gap-2">
                     <span className="truncate text-[12px] text-zinc-200" title={s.title}>{s.title}</span>
                     {s.in_use
-                      ? <span className="ml-auto shrink-0 rounded bg-accent px-1.5 py-px text-[10px] text-accent-ink">Playing</span>
+                      ? <span className="ml-auto shrink-0 rounded bg-frost px-1.5 py-px text-[12px] text-accent-ink">Playing</span>
                       : <button type="button" disabled={!!busy} onClick={() => swap(s)}
-                                className="ml-auto shrink-0 rounded border border-line px-1.5 py-px text-[10px] text-muted hover:text-zinc-200 disabled:opacity-40">
+                                className="ml-auto shrink-0 rounded border border-line px-1.5 py-px text-[12px] text-muted hover:text-zinc-200 disabled:opacity-40">
                           {busy === s.id ? '…' : 'Use this'}
                         </button>}
                   </div>
-                  <p className="mt-0.5 text-[11px] leading-snug text-zinc-400">{s.why}</p>
+                  <p className="mt-0.5 text-[12px] leading-snug text-zinc-400">{s.why}</p>
                 </div>
               </li>
             ))}
@@ -132,7 +132,7 @@ export function SongPicker({ session, onSession, note }: {
       )}
 
       {m?.yt_only && (
-        <p className="rounded-lg border border-amber-300/30 bg-amber-300/10 px-3 py-2 text-[11px] leading-snug text-amber-100">
+        <p className="rounded-lg border border-amber-300/30 bg-amber-300/10 px-3 py-2 text-[12px] leading-snug text-amber-100">
           {m.title} is from YouTube's Audio Library on its standard licence, which covers YouTube only. The Share box says so for TikTok and Instagram.
         </p>
       )}
@@ -142,8 +142,8 @@ export function SongPicker({ session, onSession, note }: {
       {m && !guide && (
         <section className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
-            <h4 className="font-serif text-[15px] text-zinc-100">Transition sounds</h4>
-            <p className="mt-0.5 text-[11px] leading-snug text-zinc-400">
+            <h4 className="text-[13px] text-zinc-100">Transition sounds</h4>
+            <p className="mt-0.5 text-[12px] leading-snug text-zinc-400">
               {sfxOn ? `On: ${session.music?.sfx} in this video. A whoosh where it swipes or zooms; on a short, a riser and a hit on the drop.`
                 : 'A whoosh where the video swipes or zooms; on a short, a riser and a hit on the drop. VibeCut makes these sounds itself.'}
             </p>
@@ -155,8 +155,8 @@ export function SongPicker({ session, onSession, note }: {
       )}
 
       <section>
-        <h4 className="font-serif text-[15px] text-zinc-100">{guide ? 'Another trending sound' : 'Cut to a trending sound'}</h4>
-        <p className="mt-0.5 text-[11px] leading-snug text-zinc-400">
+        <h4 className="text-[13px] text-zinc-100">{guide ? 'Another trending sound' : 'Cut to a trending sound'}</h4>
+        <p className="mt-0.5 text-[12px] leading-snug text-zinc-400">
           {o?.can_link === false ? 'Pick the sound saved as a file' : 'Paste a TikTok, Reel or Short that uses the sound, or a saved file'}.
           The cuts go on its beat; you add the sound itself in the app when you post.
         </p>
@@ -169,11 +169,11 @@ export function SongPicker({ session, onSession, note }: {
           </Button>
         </div>
         {trend && trend.stage !== 'done' && (
-          <p className={`mt-1 text-[11px] ${trend.stage === 'error' ? 'text-rose-300' : 'text-muted'}`}>
+          <p className={`mt-1 text-[12px] ${trend.stage === 'error' ? 'text-rose-300' : 'text-muted'}`}>
             {trend.stage === 'error' ? trend.error : trend.stage === 'fetching' ? 'Getting the sound…' : 'Finding its beat…'}
           </p>
         )}
-        {o?.can_link === false && <p className="mt-1 text-[10px] text-muted">Links need yt-dlp on this Mac (brew install yt-dlp).</p>}
+        {o?.can_link === false && <p className="mt-1 text-[12px] text-muted">Links need yt-dlp on this Mac (brew install yt-dlp).</p>}
       </section>
     </div>
   )
@@ -219,8 +219,8 @@ function LibraryDrop({ url, onSession, note }: {
 
   return (
     <section>
-      <h4 className="font-serif text-[15px] text-zinc-100">A song from YouTube's Audio Library</h4>
-      <p className="mt-0.5 text-[11px] leading-snug text-zinc-400">
+      <h4 className="text-[13px] text-zinc-100">A song from YouTube's Audio Library</h4>
+      <p className="mt-0.5 text-[12px] leading-snug text-zinc-400">
         TikTok's, Instagram's and CapCut's songs stay inside their apps, and YouTube's library has no door for other apps.
         So: open it, download a song, drop the file here.
       </p>
@@ -244,7 +244,7 @@ function LibraryDrop({ url, onSession, note }: {
             <input value={creator} onChange={(e) => setCreator(e.target.value)} placeholder="Artist"
                    className="min-w-0 flex-1 rounded-md border border-line bg-panel px-2 py-1 text-[12px] text-zinc-100 outline-none focus:border-zinc-500" />
           </div>
-          <div className="flex flex-wrap gap-1.5 text-[11px]">
+          <div className="flex flex-wrap gap-1.5 text-[12px]">
             {([['standard', 'Free to use · YouTube only'], ['cc-by', 'Creative Commons · credit written']] as [LibraryLicence, string][]).map(([k, label]) => (
               <button key={k} type="button" aria-pressed={licence === k} onClick={() => setLicence(k)}
                       className={`rounded-md border px-2 py-0.5 ${licence === k ? 'border-accent bg-accent/20 text-zinc-100' : 'border-line text-muted hover:text-zinc-200'}`}>
@@ -252,7 +252,7 @@ function LibraryDrop({ url, onSession, note }: {
               </button>
             ))}
           </div>
-          <p className="text-[10px] leading-snug text-muted">
+          <p className="text-[12px] leading-snug text-muted">
             {licence === 'standard'
               ? 'The library’s “Free to use” songs are licensed for YouTube. The Share box will say so for TikTok and Instagram.'
               : 'The library’s Creative Commons songs can go anywhere; the credit line YouTube asks for is added to the words you post with.'}
@@ -260,9 +260,9 @@ function LibraryDrop({ url, onSession, note }: {
           </p>
           <div className="flex items-center gap-2">
             <Button size="sm" variant="primary" disabled={busy} onClick={use}>{busy ? 'Reading…' : 'Use this'}</Button>
-            <button type="button" onClick={() => setFile(null)} className="text-[11px] text-muted hover:text-zinc-200">Never mind</button>
+            <button type="button" onClick={() => setFile(null)} className="text-[12px] text-muted hover:text-zinc-200">Never mind</button>
           </div>
-          {err && <p className="text-[11px] text-rose-300">{err}</p>}
+          {err && <p className="text-[12px] text-rose-300">{err}</p>}
         </div>
       )}
     </section>

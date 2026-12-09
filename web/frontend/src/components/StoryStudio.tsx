@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api, type AIState, type DirectorData, type DirectorFact, type DirectorMoment, type DirectorWant, type MakeJob } from '../api'
-import { cx } from '../ui'
+import { Button, cx, Spinner } from '../ui'
 import type { SetupData } from './Setup'
 
 // Story (the studio's first mode; the redesign of 2026-11-30). The talk
@@ -115,35 +115,37 @@ export function StoryStudio({ locale, ai, made, onMake, onMore, note, cut }: {
   }
 
   return (
-    <div className="grid h-full min-h-0 grid-cols-[minmax(0,1fr)_minmax(340px,400px)] bg-ink text-zinc-200">
+    <div className="grid h-full min-h-0 grid-cols-[minmax(0,1fr)_minmax(320px,380px)] bg-ink text-zinc-200">
       {/* the footage, or the story made of it */}
       <section className="flex min-h-0 min-w-0 flex-col">
-        <div className="flex h-12 shrink-0 items-center gap-1 px-5">
-          {(['footage', 'story'] as View[]).map((v) => (
-            <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)}
-                    className={cx('rounded-lg px-3 py-1.5 text-[13px] font-medium transition-colors', view === v ? 'bg-raised text-zinc-100' : 'text-zinc-400 hover:text-zinc-200')}>
-              {v === 'footage' ? 'Footage' : 'Story so far'}
-            </button>
-          ))}
+        <div className="flex h-12 shrink-0 items-center gap-3 border-b border-line bg-panel px-4">
+          <div role="tablist" aria-label="Show" className="flex rounded-md bg-raised p-0.5">
+            {(['footage', 'story'] as View[]).map((v) => (
+              <button key={v} type="button" role="tab" aria-selected={view === v} onClick={() => setView(v)}
+                      className={cx('h-7 rounded-[5px] px-3 text-[13px] transition-colors', view === v ? 'bg-panel font-medium text-zinc-100 shadow-sm shadow-black/10' : 'text-zinc-400 hover:text-zinc-100')}>
+                {v === 'footage' ? 'Scenes' : 'Story so far'}
+              </button>
+            ))}
+          </div>
           <div className="flex-1" />
           {job ? (
-            <span className="text-[13px] text-zinc-300" role="status">{job.line || 'Making your video…'}{job.total ? ` ${job.done}/${job.total}` : ''}</span>
+            <span className="flex items-center gap-2 text-[13px] text-zinc-300" role="status">
+              <Spinner />{job.line || 'Making your video…'}{job.total ? <span className="tabular-nums text-zinc-400">{job.done} of {job.total}</span> : null}
+            </span>
           ) : (
             <>
-              <button type="button" onClick={onMore} className="rounded-lg px-3 py-1.5 text-[13px] text-zinc-400 hover:text-zinc-200"
-                      title="Where you post, a vibe learnt from reels, AI planning at its price">More choices</button>
-              <button type="button" onClick={make} disabled={busy}
-                      className="rounded-lg bg-accent px-4 py-1.5 text-[13px] font-semibold text-accent-ink hover:brightness-110 disabled:opacity-40">
-                {made ? 'Make it again' : 'Make the first cut'}
-              </button>
+              <Button variant="ghost" onClick={onMore} title="The frame, the look, music, a vibe learnt from reels, AI planning at its price">More choices</Button>
+              <Button variant="primary" onClick={make} disabled={busy}>
+                {made ? 'Make it again' : 'Create first cut'}
+              </Button>
             </>
           )}
         </div>
 
         {view === 'footage' ? (
           <>
-            <div className="min-h-0 flex-1 px-5">
-              {m ? <Stage key={m.scene} m={m} /> : <div className="grid h-full place-items-center rounded-2xl bg-black text-zinc-400">No footage to show yet.</div>}
+            <div className="min-h-0 flex-1">
+              {m ? <Stage key={m.scene} m={m} /> : <div className="grid h-full place-items-center bg-canvas text-[13px] text-zinc-400">No footage to show yet.</div>}
             </div>
             <Strip moments={moments} sel={sel} suggested={suggested?.scene ?? null} onPick={(s) => pick(s)} />
           </>
@@ -167,10 +169,6 @@ export function StoryStudio({ locale, ai, made, onMake, onMore, note, cut }: {
               <WantSays w={w} busy={busy} run={run} />
             </div>
           ))}
-          {target && !target.fact && (
-            <Says tag={`${target.title}${target.time ? ` · ${target.time}` : ''}`} why={`Why I’m asking: ${target.why}.`}>{target.question}</Says>
-          )}
-          {target?.follow && <Says tag={target.title} ai>{target.follow}</Says>}
           {!target && !d.story && <Says>Tell me what happened, the way you’d tell a friend. A sentence is plenty.</Says>}
           {target && target.fact && !target.follow && suggested && (
             <Says>
@@ -179,50 +177,63 @@ export function StoryStudio({ locale, ai, made, onMake, onMore, note, cut }: {
             </Says>
           )}
           {d.will.length > 0 && (
-            <button type="button" onClick={() => setView('story')} className="block w-full rounded-xl border border-line px-3 py-2.5 text-left hover:border-zinc-500">
-              <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">What this changes so far</span>
-              <span className="mt-1 block text-[13px] leading-snug text-zinc-200">{d.will[0]}{d.will.length > 1 ? ` And ${d.will.length - 1} more.` : ''}</span>
-              <span className="mt-1 block text-[12px] text-accent">See the story so far →</span>
+            <button type="button" onClick={() => setView('story')} className="block w-full border-l-2 border-accent/50 py-0.5 pl-3 text-left">
+              <span className="text-[12.5px] font-medium text-zinc-300">What this changes</span>
+              <span className="mt-0.5 block text-[13px] leading-snug text-zinc-200">{d.will[0]}{d.will.length > 1 ? ` And ${d.will.length - 1} more.` : ''}</span>
+              <span className="mt-1 block text-[12.5px] text-accent hover:underline">See the story so far</span>
             </button>
           )}
         </div>
 
-        <div className="shrink-0 border-t border-line px-4 pb-4 pt-3">
-          <div className="mb-2 flex items-center gap-2 text-[12px]">
-            <span className="text-zinc-400">About</span>
-            <button type="button" aria-pressed={!whole} onClick={() => aim(false)} disabled={!m}
-                    className={cx('max-w-[11rem] truncate rounded-full border px-2.5 py-0.5', !whole && m ? 'border-accent text-zinc-100' : 'border-line text-zinc-400 hover:text-zinc-200')}>
-              {m ? m.title : 'A moment'}
-            </button>
-            <button type="button" aria-pressed={whole || !m} onClick={() => aim(true)}
-                    className={cx('rounded-full border px-2.5 py-0.5', whole || !m ? 'border-accent text-zinc-100' : 'border-line text-zinc-400 hover:text-zinc-200')}>
-              The whole video
-            </button>
-            {target && !target.follow && target.state !== 'answered' && (
-              <button type="button" onClick={skip} disabled={busy} className="ml-auto text-zinc-400 hover:text-zinc-200">Skip</button>
-            )}
-          </div>
-          {target && !target.follow && (
-            <div className="mb-2 flex flex-wrap gap-1.5" role="group" aria-label="Suggested answers">
-              {target.chips.map((c) => (
-                <button key={c.id} type="button" disabled={busy} onClick={() => send(c.id)}
-                        className="rounded-full border border-line px-3 py-1 text-[13px] text-zinc-200 hover:border-zinc-500 disabled:opacity-40">{c.label}</button>
-              ))}
+        <div className="shrink-0 border-t border-line px-4 pb-4 pt-4">
+          {/* one question at a time, with its answers right under it */}
+          {target && (!target.fact || target.follow) && (
+            <div className="mb-3">
+              <div className="flex items-baseline gap-2 text-[12.5px] text-zinc-400">
+                <button type="button" onClick={() => pick(target.scene)} className="truncate hover:text-zinc-100">{target.title}{target.time ? ` · ${target.time}` : ''}</button>
+                {target.follow && <span className="rounded-[4px] bg-raised px-1 text-[11.5px]" title="This question was written by AI from what you said">AI</span>}
+                {!target.follow && target.state !== 'answered' && (
+                  <button type="button" onClick={skip} disabled={busy} className="ml-auto shrink-0 hover:text-zinc-100">Skip</button>
+                )}
+              </div>
+              <p className="mt-1 text-[15px] font-semibold leading-snug text-zinc-100">{target.follow ?? target.question}</p>
+              {!target.follow && <p className="mt-1 text-[12.5px] leading-snug text-zinc-400">{target.why.charAt(0).toUpperCase() + target.why.slice(1)}.</p>}
+              {!target.follow && (
+                <div className="mt-2.5 flex flex-wrap gap-1.5" role="group" aria-label="Suggested answers">
+                  {target.chips.map((c) => (
+                    <button key={c.id} type="button" disabled={busy} onClick={() => send(c.id)}
+                            className="h-8 rounded-md border border-line bg-panel px-3 text-[13px] text-zinc-100 transition-colors hover:border-accent/50 hover:bg-selected disabled:opacity-40">{c.label}</button>
+                  ))}
+                </div>
+              )}
             </div>
           )}
-          <Voice locale={locale} canHear={d.can_hear} busy={busy} onHeard={(r) => { setText(r.text); setAudio(r.audio) }} />
-          <div className="mt-2 flex items-end gap-2">
+          <div className="mb-2 flex items-center gap-2 text-[12.5px]">
+            <span className="text-zinc-400">About</span>
+            <div className="flex min-w-0 rounded-md bg-raised p-0.5">
+              <button type="button" aria-pressed={!whole} onClick={() => aim(false)} disabled={!m}
+                      className={cx('h-6 max-w-[10rem] truncate rounded-[5px] px-2', !whole && m ? 'bg-panel font-medium text-zinc-100 shadow-sm shadow-black/10' : 'text-zinc-400 hover:text-zinc-100')}>
+                {m ? m.title : 'A moment'}
+              </button>
+              <button type="button" aria-pressed={whole || !m} onClick={() => aim(true)}
+                      className={cx('h-6 rounded-[5px] px-2', whole || !m ? 'bg-panel font-medium text-zinc-100 shadow-sm shadow-black/10' : 'text-zinc-400 hover:text-zinc-100')}>
+                The whole video
+              </button>
+            </div>
+          </div>
+          <div className="flex items-end gap-2 rounded-lg border border-line bg-panel p-1.5 focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/15">
             <textarea value={text} rows={2} onChange={(e) => { setText(e.target.value); if (!e.target.value.trim()) setAudio(null) }}
                       onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }}
-                      placeholder={target?.follow ? 'In your words, or skip it' : target ? `Or type it. ${target.hints[0] ?? ''}` : 'Or type the story'}
-                      className="min-h-0 w-full resize-none rounded-xl border border-line bg-ink px-3 py-2 text-[14px] leading-snug text-zinc-100 outline-none placeholder:text-zinc-500 focus:border-accent/60" />
-            <button type="button" onClick={() => send()} disabled={busy || !text.trim()}
-                    className="h-9 shrink-0 rounded-xl bg-accent px-3.5 text-[13px] font-semibold text-accent-ink hover:brightness-110 disabled:opacity-30">
+                      aria-label="Your answer"
+                      placeholder={target?.follow ? 'In your words, or skip it' : target ? (target.hints[0] ?? 'Or say it in your own words') : 'Tell the story in a sentence or two'}
+                      className="min-h-0 w-full resize-none bg-transparent px-1.5 py-1 text-[14px] leading-snug text-zinc-100 outline-none placeholder:text-zinc-500" />
+            <Voice locale={locale} canHear={d.can_hear} busy={busy} onHeard={(r) => { setText(r.text); setAudio(r.audio) }} />
+            <Button variant="primary" onClick={() => send()} disabled={busy || !text.trim()} className="shrink-0">
               {busy && reading ? 'Reading…' : 'Send'}
-            </button>
+            </Button>
           </div>
-          {audio && <p className="mt-1.5 text-[12px] text-zinc-300">That’s what I heard. Fix any word that’s wrong, then send.</p>}
-          {error && <p className="mt-1.5 text-[12px] text-amber-200" role="alert">{error}</p>}
+          {audio && <p className="mt-1.5 text-[12.5px] text-zinc-300">That’s what I heard. Fix any word that’s wrong, then send.</p>}
+          {error && <p className="mt-1.5 text-[12.5px] text-amber-200" role="alert">{error}</p>}
           <Fine d={d} />
         </div>
       </aside>
@@ -254,11 +265,11 @@ function Fine({ d }: { d: DirectorData }) {
 
 function Says({ children, tag, why, ai }: { children: ReactNode; tag?: string; why?: string; ai?: boolean }) {
   return (
-    <div className="max-w-[92%]">
-      {tag && <div className="mb-1 flex items-center gap-2 text-[11px] font-medium uppercase tracking-wider text-zinc-400">{tag}
-        {ai && <span className="rounded-full border border-line px-1.5 normal-case tracking-normal" title="This question was written by AI from what you said">AI</span>}</div>}
-      <p className="text-[15px] leading-snug text-zinc-100">{children}</p>
-      {why && <p className="mt-1 text-[12px] text-zinc-400">{why}</p>}
+    <div className="max-w-[94%]">
+      {tag && <div className="mb-1 flex items-center gap-2 text-[12px] text-zinc-400">{tag}
+        {ai && <span className="rounded-[4px] bg-raised px-1 text-[11.5px]" title="This question was written by AI from what you said">AI</span>}</div>}
+      <p className="text-[14px] leading-relaxed text-zinc-100">{children}</p>
+      {why && <p className="mt-1 text-[12.5px] text-zinc-400">{why}</p>}
     </div>
   )
 }
@@ -266,8 +277,8 @@ function Says({ children, tag, why, ai }: { children: ReactNode; tag?: string; w
 function Said({ children, tag, onForget }: { children: ReactNode; tag?: string; onForget?: () => void }) {
   return (
     <div className="ml-auto max-w-[88%]">
-      {tag && <div className="mb-1 text-right text-[11px] font-medium uppercase tracking-wider text-zinc-400">{tag}</div>}
-      <div className="rounded-2xl rounded-br-md bg-raised px-3.5 py-2.5 text-[15px] leading-snug text-zinc-100">{children}</div>
+      {tag && <div className="mb-1 text-right text-[12px] text-zinc-400">{tag}</div>}
+      <div className="rounded-lg bg-selected px-3 py-2 text-[14px] leading-snug text-zinc-100">{children}</div>
       {onForget && <button type="button" onClick={onForget} className="mt-1 block w-full text-right text-[12px] text-zinc-400 hover:text-rose-300">Forget</button>}
     </div>
   )
@@ -295,10 +306,10 @@ function Exchange({ f, wants, moment, busy, run, onPick }: {
   return (
     <div className="space-y-2">
       <button type="button" onClick={() => onPick(f.scene)} className="flex max-w-[92%] items-center gap-2 text-left" title="Show this moment">
-        {moment && <img src={moment.thumb} alt="" className="h-8 w-12 shrink-0 rounded-md bg-black object-cover" />}
+        {moment && <img src={moment.thumb} alt="" className="h-8 w-12 shrink-0 rounded-[4px] bg-black object-cover" />}
         <span className="min-w-0">
-          <span className="block truncate text-[11px] font-medium uppercase tracking-wider text-zinc-400">{f.title}{f.time ? ` · ${f.time}` : ''}</span>
-          {moment && f.kind !== 'story' && <span className="block truncate text-[13px] text-zinc-300">{moment.question}</span>}
+          <span className="block truncate text-[12px] text-zinc-400">{f.title}{f.time ? ` · ${f.time}` : ''}</span>
+          {moment && f.kind !== 'story' && <span className="block truncate text-[13px] text-zinc-200">{moment.question}</span>}
         </span>
       </button>
       <Said onForget={busy ? undefined : () => run(() => api.directorDrop(f.id))}>
@@ -354,7 +365,7 @@ function Stage({ m }: { m: DirectorMoment }) {
   }
   const pct = (x: number) => `${dur ? Math.min(100, Math.max(0, (x / dur) * 100)) : 0}%`
   return (
-    <div className="relative h-full min-h-0 overflow-hidden rounded-2xl bg-black">
+    <div className="on-video relative h-full min-h-0 overflow-hidden bg-canvas">
       <video ref={video} src={m.video} poster={m.thumb} muted={!sound} playsInline preload="auto"
              onLoadedMetadata={(e) => { setDur(e.currentTarget.duration || 0); e.currentTarget.currentTime = m.t0; e.currentTarget.play().catch(() => {}) }}
              onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}
@@ -362,26 +373,26 @@ function Stage({ m }: { m: DirectorMoment }) {
              onEnded={(e) => { e.currentTarget.currentTime = loop ? m.t0 : 0; if (loop) e.currentTarget.play().catch(() => {}) }}
              onClick={(e) => { const v = e.currentTarget; if (v.paused) v.play().catch(() => {}); else v.pause() }}
              className="h-full w-full cursor-pointer object-contain" />
-      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-4 pb-3 pt-10">
+      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent px-4 pb-3 pt-10">
         <div className="mb-1 flex items-baseline gap-2">
           <span className="text-[15px] font-medium text-zinc-100">{m.title}</span>
           <span className="text-[12px] text-zinc-300">{[m.time, m.place].filter(Boolean).join(' · ')}</span>
         </div>
         <div className="relative h-5">
           <div className="absolute inset-x-0 top-2 h-1 rounded-full bg-white/20" />
-          <div className="absolute top-2 h-1 rounded-full bg-accent/50" style={{ left: pct(m.t0), width: `calc(${pct(m.t1)} - ${pct(m.t0)})` }} title="The seconds this is about" />
+          <div className="absolute top-2 h-1 rounded-full bg-[#b9d8f4]/60" style={{ left: pct(m.t0), width: `calc(${pct(m.t1)} - ${pct(m.t0)})` }} title="The seconds this is about" />
           <div className="absolute top-2 h-1 rounded-full bg-white/80" style={{ width: pct(t) }} />
           <input type="range" min={0} max={dur || 1} step={0.05} value={Math.min(t, dur || 1)} aria-label="Scrub through this clip"
                  onChange={(e) => seek(Number(e.target.value))} className="absolute inset-0 w-full cursor-pointer opacity-0" />
         </div>
         <div className="mt-1 flex items-center gap-3 text-[12px] text-zinc-200">
           <button type="button" onClick={() => { const v = video.current; if (!v) return; if (v.paused) v.play().catch(() => {}); else v.pause() }}
-                  className="rounded-full bg-white/10 px-3 py-1 hover:bg-white/20">{playing ? 'Pause' : 'Play'}</button>
-          <button type="button" onClick={replay} className="rounded-full bg-white/10 px-3 py-1 hover:bg-white/20">Replay the moment</button>
+                  className="h-7 rounded-md bg-white/10 px-2.5 hover:bg-white/20">{playing ? 'Pause' : 'Play'}</button>
+          <button type="button" onClick={replay} className="h-7 rounded-md bg-white/10 px-2.5 hover:bg-white/20">Replay the moment</button>
           <span className="tabular-nums">{clock(t)} / {clock(dur)}</span>
           <span className="text-zinc-400">{loop ? `on ${clock(m.t0)}–${clock(m.t1)}` : 'the whole clip'}</span>
           <div className="flex-1" />
-          <button type="button" aria-pressed={sound} onClick={() => setSound(!sound)} className="rounded-full bg-white/10 px-3 py-1 hover:bg-white/20">
+          <button type="button" aria-pressed={sound} onClick={() => setSound(!sound)} className="h-7 rounded-md bg-white/10 px-2.5 hover:bg-white/20">
             {sound ? 'Sound on' : 'Sound off'}
           </button>
         </div>
@@ -393,18 +404,18 @@ function Stage({ m }: { m: DirectorMoment }) {
 /** Every scene of the day, to pick in any order. */
 function Strip({ moments, sel, suggested, onPick }: { moments: DirectorMoment[]; sel: string | null; suggested: string | null; onPick: (scene: string) => void }) {
   return (
-    <div className="flex shrink-0 gap-2.5 overflow-x-auto px-5 py-3" role="listbox" aria-label="Moments of the day">
+    <div className="flex shrink-0 gap-2 overflow-x-auto border-t border-line bg-panel px-4 py-3" role="listbox" aria-label="Scenes of the day">
       {moments.map((x) => (
         <button key={x.scene} type="button" role="option" aria-selected={sel === x.scene} onClick={() => onPick(x.scene)}
-                className={cx('group w-[132px] shrink-0 text-left', x.emphasis === 'leave_out' && 'opacity-50')}>
-          <span className={cx('relative block overflow-hidden rounded-xl border-2', sel === x.scene ? 'border-accent' : 'border-transparent group-hover:border-zinc-600')}>
+                className={cx('group w-[124px] shrink-0 text-left', x.emphasis === 'leave_out' && 'opacity-55')}>
+          <span className={cx('relative block overflow-hidden rounded-md ring-offset-2 ring-offset-panel', sel === x.scene ? 'ring-2 ring-accent' : 'group-hover:ring-2 group-hover:ring-zinc-700')}>
             <img src={x.thumb} alt="" className="aspect-video w-full bg-black object-cover" />
-            {x.emphasis === 'highlight' && <span className="absolute left-1.5 top-1.5 rounded-full bg-accent px-1.5 py-px text-[10px] font-semibold text-accent-ink">Highlight</span>}
-            {x.emphasis === 'leave_out' && <span className="absolute left-1.5 top-1.5 rounded-full bg-black/70 px-1.5 py-px text-[10px] text-zinc-100">Left out</span>}
-            {x.state === 'answered' && !x.emphasis && <span className="absolute right-1.5 top-1.5 size-2 rounded-full bg-accent" title="You said something about this" />}
+            {x.emphasis === 'highlight' && <span className="absolute left-1 top-1 rounded-[4px] bg-frost px-1.5 text-[11.5px] font-medium text-accent-ink">Highlight</span>}
+            {x.emphasis === 'leave_out' && <span className="absolute left-1 top-1 rounded-[4px] bg-black/70 px-1.5 text-[11.5px] text-white">Left out</span>}
+            {x.state === 'answered' && !x.emphasis && <span className="absolute right-1 top-1 grid size-4 place-items-center rounded-full bg-white text-accent shadow-sm" title="You said something about this"><svg width="9" height="9" viewBox="0 0 16 16" aria-hidden><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg></span>}
           </span>
-          <span className="mt-1 block truncate text-[12px] text-zinc-200">{x.title}</span>
-          <span className="block truncate text-[11px] text-zinc-400">{suggested === x.scene ? 'Suggested next' : [x.time, `${Math.round(x.seconds)} s filmed`].filter(Boolean).join(' · ')}</span>
+          <span className={cx('mt-1.5 block truncate text-[12.5px]', sel === x.scene ? 'font-medium text-zinc-100' : 'text-zinc-200')}>{x.title}</span>
+          <span className="block truncate text-[12px] text-zinc-400">{suggested === x.scene ? 'Suggested next' : [x.time, `${Math.round(x.seconds)} s filmed`].filter(Boolean).join(' · ')}</span>
         </button>
       ))}
     </div>
@@ -485,25 +496,23 @@ function Voice({ locale, canHear, busy, onHeard }: {
     } catch (e) { setMic('ready'); setWhy((e as Error).message) }
   }
 
-  const label = { ready: 'Tap to talk', asking: 'Allow the microphone…', listening: `Listening · ${secs.toFixed(0)} s · tap to stop`, processing: 'Hearing what you said…',
-    heard: 'Heard. Tap to say it again', blocked: 'Microphone off', none: 'Typing only on this computer' }[mic]
+  const label = { ready: 'Talk instead of typing', asking: 'Allow the microphone…', listening: `Listening · ${secs.toFixed(0)} s · click to stop`, processing: 'Hearing what you said…',
+    heard: 'Heard. Click to say it again', blocked: `Microphone off. ${why}`, none: '' }[mic]
+  // no recogniser on this computer: typing is the way, and no dead control is shown
+  if (mic === 'none') return null
   const can = mic === 'ready' || mic === 'heard' || mic === 'listening'
   return (
-    <div>
+    <div className="flex shrink-0 items-center gap-1.5">
+      <canvas ref={bars} width={56} height={20} className={cx('h-5 w-14 text-accent', mic === 'listening' ? 'block' : 'hidden')} aria-hidden />
       <button type="button" disabled={busy || !can} aria-pressed={mic === 'listening'} onClick={() => (mic === 'listening' ? stop() : start())}
-              className={cx('flex h-12 w-full items-center gap-3 rounded-xl border px-4 text-left text-[14px] transition-colors disabled:cursor-default',
-                mic === 'listening' ? 'border-accent bg-accent/10 text-zinc-100' : can ? 'border-line text-zinc-100 hover:border-zinc-500' : 'border-line text-zinc-400')}>
-        <span className={cx('grid size-7 shrink-0 place-items-center rounded-full', mic === 'listening' ? 'bg-accent text-accent-ink' : 'bg-raised text-zinc-200')} aria-hidden>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
-        </span>
-        <span className="min-w-0 flex-1 truncate" role="status">{label}</span>
-        <canvas ref={bars} width={112} height={24} className={cx('h-6 w-28 shrink-0 text-accent', mic === 'listening' ? 'opacity-100' : 'opacity-0')} aria-hidden />
+              title={label} aria-label={label}
+              className={cx('grid size-8 place-items-center rounded-md transition-colors disabled:opacity-40',
+                mic === 'listening' ? 'bg-rose-600 text-white' : mic === 'blocked' ? 'text-rose-300 hover:bg-raised' : 'text-zinc-400 hover:bg-raised hover:text-zinc-100')}>
+        {mic === 'processing' ? <Spinner /> : (
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
+        )}
       </button>
-      {(mic === 'blocked' || mic === 'none' || why) && (
-        <p className="mt-1 text-[12px] text-zinc-400">
-          {mic === 'none' ? 'Hearing a spoken answer needs macOS 26 on this computer. Type it below.' : `${why} Type it below instead.`}
-        </p>
-      )}
+      <span className="sr-only" role="status">{label}</span>
     </div>
   )
 }
@@ -524,29 +533,30 @@ function Proposal({ cut, d, setup, total, busy, fmt, look, music, vibe, style, o
     <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-6">
       <div className="max-w-[980px]">
         <div className="flex items-baseline gap-3">
-          <h2 className="text-[26px] font-semibold leading-tight tracking-tight text-zinc-100">{dir?.title ?? 'Your video'}</h2>
+          <h2 className="font-display text-[34px] leading-tight text-zinc-100">{dir?.title ?? 'Your video'}</h2>
           <By by="vibecut" label="Working title, from when you filmed" />
         </div>
         <button type="button" onClick={onWhole} className="mt-2 block max-w-[70ch] text-left">
           {d.story ? <><span className="text-[15px] leading-snug text-zinc-100">“{d.story.text}”</span> <By by="you" label="In your words" /></>
-            : <><span className="text-[15px] leading-snug text-zinc-300">{guess}</span> <By by="vibecut" label="A guess from the footage. Tell me the story" /></>}
+            : <><span className="text-[15px] leading-snug text-zinc-300">{guess}</span> <By by="vibecut" label="A guess from the footage · tap to tell me the story" /></>}
         </button>
 
         {cut && (
           <div className="mt-5">
-            <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">The cut you have</div>
-            <p className="mb-2 mt-1 text-[12px] text-zinc-400">Drag a scene to move it, rename it, or lock it so the next cut keeps it as it is.</p>
-            <div className="overflow-hidden rounded-2xl bg-panel">{cut}</div>
-            <div className="mt-6 text-[11px] font-medium uppercase tracking-wider text-zinc-400">For the next cut</div>
+            <h3 className="text-[16px] font-semibold text-zinc-100">Your current cut</h3>
+            <p className="mb-3 mt-0.5 text-[13px] text-zinc-300">Drag a scene to move it, rename it, or lock it so the next cut keeps it as it is.</p>
+            <div className="overflow-hidden rounded-lg border border-line bg-panel">{cut}</div>
+            <h3 className="mt-8 text-[16px] font-semibold text-zinc-100">For the next cut</h3>
+            <p className="mt-0.5 text-[13px] text-zinc-300">What each scene is for when you press Make it again.</p>
           </div>
         )}
-        <ol className={cx('grid gap-3 sm:grid-cols-2 xl:grid-cols-3', cut ? 'mt-2' : 'mt-5')}>
+        <ol className={cx('grid gap-3 sm:grid-cols-2 xl:grid-cols-3', cut ? 'mt-3' : 'mt-5')}>
           {d.moments.map((x, i) => (
-            <li key={x.scene} className={cx('overflow-hidden rounded-2xl bg-panel', x.emphasis === 'leave_out' && 'opacity-60')}>
+            <li key={x.scene} className={cx('overflow-hidden rounded-lg border border-line bg-panel', x.emphasis === 'leave_out' && 'opacity-60')}>
               <button type="button" onClick={() => onPreview(x.scene)} className="relative block w-full" title="Play this scene">
                 <img src={x.thumb} alt="" className="aspect-video w-full bg-black object-cover" />
-                <span className="absolute left-2 top-2 rounded-full bg-black/60 px-2 py-0.5 text-[11px] tabular-nums text-zinc-100">{i + 1}</span>
-                <span className="absolute bottom-2 right-2 rounded-full bg-black/60 px-2 py-0.5 text-[11px] text-zinc-100">
+                <span className="absolute left-2 top-2 rounded bg-black/65 px-1.5 py-0.5 text-[12px] font-medium tabular-nums text-zinc-100">{i + 1}</span>
+                <span className="absolute bottom-2 right-2 rounded bg-black/65 px-1.5 py-0.5 text-[12px] tabular-nums text-zinc-100">
                   {x.emphasis === 'leave_out' ? 'not in the video' : about(x.share * total)}
                 </span>
               </button>
@@ -569,7 +579,7 @@ function Proposal({ cut, d, setup, total, busy, fmt, look, music, vibe, style, o
                     return (
                       <button key={e.id} type="button" role="radio" aria-checked={on} disabled={busy}
                               onClick={() => run(() => api.directorScene(x.scene, { emphasis: e.id }))}
-                              className={cx('rounded-full border px-2.5 py-0.5 text-[12px]', on ? 'border-accent text-zinc-100' : 'border-line text-zinc-400 hover:text-zinc-200')}>
+                              className={cx('h-7 rounded-md border px-2.5 text-[13px] transition-colors', on ? 'border-accent/40 bg-selected text-accent' : 'border-line text-zinc-300 hover:bg-zinc-900')}>
                         {e.label}
                       </button>
                     )
@@ -577,7 +587,7 @@ function Proposal({ cut, d, setup, total, busy, fmt, look, music, vibe, style, o
                 </div>
                 {x.emphasis !== 'leave_out' && <Line key={x.said} scene={x} busy={busy} run={run} />}
                 {x.voice && <p className="text-[12px] text-zinc-300">Your own voice plays here.</p>}
-                <button type="button" onClick={() => onTalk(x.scene)} className="text-[12px] text-accent hover:underline">Talk about this scene</button>
+                <button type="button" onClick={() => onTalk(x.scene)} className="text-[13px] font-medium text-accent hover:underline">Talk about this scene</button>
               </div>
             </li>
           ))}
@@ -592,8 +602,8 @@ function Proposal({ cut, d, setup, total, busy, fmt, look, music, vibe, style, o
               <div className="flex flex-wrap gap-1.5">
                 {setup.looks.map((l) => (
                   <button key={l.id} type="button" aria-pressed={look === l.id} onClick={() => onPicks({ look: l.id })}
-                          className={cx('flex items-center gap-2 rounded-full border py-1 pl-1.5 pr-3 text-[12px]', look === l.id ? 'border-accent text-zinc-100' : 'border-line text-zinc-400 hover:text-zinc-200')}>
-                    <span className="flex overflow-hidden rounded-full">{l.palette.slice(0, 3).map((c) => <span key={c} className="size-3.5" style={{ background: c }} />)}</span>
+                          className={cx('flex h-8 items-center gap-2 rounded-md border pl-2 pr-3 text-[13px] transition-colors', look === l.id ? 'border-accent/40 bg-selected text-accent' : 'border-line text-zinc-300 hover:bg-zinc-900')}>
+                    <span className="flex overflow-hidden rounded-sm">{l.palette.slice(0, 3).map((c) => <span key={c} className="size-3.5" style={{ background: c }} />)}</span>
                     {l.name}
                   </button>
                 ))}
@@ -617,7 +627,7 @@ function Proposal({ cut, d, setup, total, busy, fmt, look, music, vibe, style, o
         )}
         {d.will.length > 0 && (
           <div className="mt-6 border-t border-line pt-5">
-            <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">What you said changes</div>
+            <h3 className="text-[16px] font-semibold text-zinc-100">What you said changes</h3>
             <ul className="mt-2 space-y-1 text-[13px] leading-snug text-zinc-200">{d.will.map((w) => <li key={w}>{w}</li>)}</ul>
             <button type="button" disabled={busy} onClick={() => run(() => api.directorForget())} className="mt-3 text-[12px] text-zinc-400 hover:text-rose-300">Forget everything I said</button>
           </div>
@@ -630,9 +640,10 @@ function Proposal({ cut, d, setup, total, busy, fmt, look, music, vibe, style, o
 /** Who said it: her, or only a suggestion read from the footage. */
 function By({ by, label }: { by: 'you' | 'read' | 'vibecut'; label?: string }) {
   return (
-    <span className={cx('ml-1 inline-block whitespace-nowrap rounded-full border px-1.5 py-px align-middle text-[10px] font-medium uppercase tracking-wider',
-      by === 'you' ? 'border-accent/60 text-accent' : 'border-line text-zinc-400')}>
-      {label ?? (by === 'you' ? 'You' : by === 'read' ? 'Read' : 'Suggested')}
+    <span className={cx('ml-1.5 inline-flex items-center gap-1 whitespace-nowrap align-middle text-[12px]',
+      by === 'you' ? 'font-medium text-accent' : 'text-zinc-400')}>
+      <span aria-hidden className={cx('size-1.5 rounded-full', by === 'you' ? 'bg-accent' : 'bg-zinc-500')} />
+      {label ?? (by === 'you' ? 'You said' : by === 'read' ? 'Read from your words' : 'Suggested')}
     </span>
   )
 }
@@ -645,8 +656,8 @@ function Line({ scene, busy, run }: { scene: DirectorMoment; busy: boolean; run:
     <div>
       <input value={v} maxLength={140} disabled={busy} placeholder="A line on screen here, in your words" aria-label={`Line on screen at ${scene.title}`}
              onChange={(e) => setV(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
-             className="w-full rounded-lg border border-line bg-ink px-2.5 py-1.5 text-[13px] text-zinc-100 outline-none placeholder:text-zinc-500 focus:border-accent/60" />
-      {scene.said && !scene.line && <p className="mt-1 text-[11px] text-zinc-400">Kept with the scene, not put on screen: it’s longer than a caption.</p>}
+             className="w-full h-8 rounded-md border border-line bg-panel px-2.5 text-[13px] text-zinc-100 outline-none placeholder:text-zinc-500 focus:border-accent/60" />
+      {scene.said && !scene.line && <p className="mt-1 text-[12px] text-zinc-300">Kept with the scene, not put on screen: it’s longer than a caption.</p>}
     </div>
   )
 }
@@ -654,9 +665,9 @@ function Line({ scene, busy, run }: { scene: DirectorMoment; busy: boolean; run:
 function Row({ title, note, children }: { title: string; note?: string | null; children: ReactNode }) {
   return (
     <div>
-      <div className="mb-2 text-[11px] font-medium uppercase tracking-wider text-zinc-400">{title}</div>
+      <div className="mb-2 text-[14px] font-semibold text-zinc-100">{title}</div>
       {children}
-      {note && <p className="mt-1.5 text-[12px] leading-snug text-zinc-400">{note}</p>}
+      {note && <p className="mt-1.5 text-[13px] leading-snug text-zinc-300">{note}</p>}
     </div>
   )
 }
@@ -666,7 +677,7 @@ function Chips({ items, value, onPick }: { items: { id: string; label: string }[
     <div className="flex flex-wrap gap-1.5">
       {items.map((x) => (
         <button key={x.id} type="button" aria-pressed={value === x.id} onClick={() => onPick(x.id)} title={x.label}
-                className={cx('max-w-[14rem] truncate rounded-full border px-3 py-1 text-[12px]', value === x.id ? 'border-accent text-zinc-100' : 'border-line text-zinc-400 hover:text-zinc-200')}>
+                className={cx('h-8 max-w-[14rem] truncate rounded-md border px-3 text-[13px] transition-colors', value === x.id ? 'border-accent/40 bg-selected text-accent' : 'border-line text-zinc-300 hover:bg-zinc-900')}>
           {x.label}
         </button>
       ))}

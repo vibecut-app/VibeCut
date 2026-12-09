@@ -87,7 +87,7 @@ export function Player({ videoRef, backRef, veilRef, bars, segment, label, gap, 
   }
 
   return (
-    <div className={`flex min-h-0 flex-1 flex-col ${dark ? 'bg-[#121212]' : 'bg-raised'}`}>
+    <div className={`flex min-h-0 flex-1 flex-col ${dark ? 'bg-canvas' : 'bg-raised'}`}>
       <div ref={box} className={`relative min-h-0 flex-1 ${dark ? 'm-4 mb-2' : ''}`}>
         <div className="absolute overflow-hidden bg-black" style={staged
           ? { left: stage.left, top: stage.top, width: stage.w, height: stage.h }
@@ -129,12 +129,12 @@ export function Player({ videoRef, backRef, veilRef, bars, segment, label, gap, 
           </>}
           {/* the last frame, held while the next clip loads (hold.ts) */}
           <canvas data-hold className={`pointer-events-none absolute inset-0 z-[4] size-full object-contain ${gap ? 'hidden' : ''}`} style={{ visibility: 'hidden' }} />
-          {gap && <div className="absolute inset-0 grid place-items-center text-[11px] text-zinc-700">gap</div>}
+          {gap && <div className="absolute inset-0 grid place-items-center text-[12px] text-zinc-700">gap</div>}
           {staged && overlay && (overlay.items.length > 0 || !!overlay.graphics?.length) && <OverlayCanvas view={overlay} width={stage.w} height={stage.h} edit={overlayEdit} />}
         </div>
       </div>
       {controls ?? (
-        <div className="flex h-7 shrink-0 items-center justify-between border-t border-line bg-panel px-3 text-[11px] text-muted">
+        <div className="flex h-7 shrink-0 items-center justify-between border-t border-line bg-panel px-3 text-[12px] text-muted">
           <span className="truncate">{label}</span>
           {segment && <span className="tabular-nums">{dur(segment.end - segment.start)}</span>}
         </div>

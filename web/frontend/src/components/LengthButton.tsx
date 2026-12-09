@@ -40,15 +40,15 @@ export function LengthButton({ total, onDone, wide }: { total: number; onDone: (
     <div ref={box} className="relative">
       <button ref={btn} type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open}
               title="How long the video is. Drag to make it shorter or longer."
-              className={wide ? 'w-full rounded-lg border border-line px-3 py-2 text-left font-serif text-[16px] text-zinc-100 hover:bg-raised' : 'whitespace-nowrap rounded-md border border-line px-2 py-1 text-[11px] tabular-nums text-zinc-300 hover:bg-raised'}>
+              className={wide ? 'h-9 w-full rounded-md border border-line bg-panel px-3 text-left text-[13px] text-zinc-100 hover:bg-raised' : 'h-8 whitespace-nowrap rounded-md border border-line bg-panel px-2.5 text-[13px] tabular-nums text-zinc-200 hover:bg-raised'}>
         Length {lengthLabel(total)}
       </button>
       {open && pos && (
-        <div className="fixed z-40 w-[320px] rounded-xl border border-line bg-raised p-4 shadow-2xl" style={pos}>
+        <div className="fixed z-40 w-[320px] rounded-lg border border-line bg-panel p-4 shadow-lg shadow-black/15" style={pos}>
           {slider ? (
             <>
               <LengthSlider compact slider={slider} value={value} onChange={setValue} onCommit={commit} />
-              <p className="mt-2 text-[11px] text-zinc-500">{busy ? 'Changing the edit…' : 'Let go to change the edit. Undo puts it back.'}</p>
+              <p className="mt-2 text-[12px] text-zinc-400">{busy ? 'Changing the edit…' : 'Let go to change the edit. Undo puts it back.'}</p>
             </>
           ) : <p className="w-60 text-[12px] text-muted">Reading your footage…</p>}
         </div>

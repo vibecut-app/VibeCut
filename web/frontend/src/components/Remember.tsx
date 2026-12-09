@@ -25,13 +25,13 @@ export function Remember({ c, onClassify }: { c: PrefCandidate; onClassify: (r: 
   const [error, setError] = useState<string | null>(null)
 
   if (c.status !== 'candidate') {
-    return <span className="text-[10px] text-muted">{c.klass ? `Sorted: ${CLASS_LABEL[c.klass].toLowerCase()}` : ''}</span>
+    return <span className="text-[12px] text-muted">{c.klass ? `Sorted: ${CLASS_LABEL[c.klass].toLowerCase()}` : ''}</span>
   }
   if (!c.readable) return null
   if (!open) {
     return (
       <button type="button" onClick={() => setOpen(true)}
-              className={`rounded px-1.5 py-0.5 text-[10px] hover:bg-raised ${c.suggested === 'long_term' ? 'text-accent' : 'text-muted hover:text-zinc-200'}`}
+              className={`rounded px-1.5 py-0.5 text-[12px] hover:bg-raised ${c.suggested === 'long_term' ? 'text-accent' : 'text-muted hover:text-zinc-200'}`}
               title="Should VibeCut remember this edit? Nothing is learned unless you say so.">
         {c.suggested === 'long_term' ? 'Keep this for next time?' : 'Remember…'}
       </button>
@@ -43,11 +43,11 @@ export function Remember({ c, onClassify }: { c: PrefCandidate; onClassify: (r: 
     try { await onClassify({ turn: c.turn, klass, rule, scope, counter }); setOpen(false) } catch (e) { setError((e as Error).message) }
   }
   return (
-    <div className="mt-2 w-full rounded-lg border border-line bg-panel p-2 text-[11px]">
+    <div className="mt-2 w-full rounded-lg border border-line bg-panel p-2 text-[12px]">
       <div className="flex flex-wrap gap-1">
         {CHOICES.map((x) => (
           <button key={x.klass} type="button" onClick={() => setKlass(x.klass)} title={x.hint}
-                  className={`rounded-full border px-2 py-0.5 ${klass === x.klass ? 'border-accent bg-accent text-accent-ink' : 'border-line text-zinc-300 hover:bg-raised'}`}>
+                  className={`rounded-md border px-2 py-0.5 ${klass === x.klass ? 'border-accent bg-frost text-accent-ink' : 'border-line text-zinc-300 hover:bg-raised'}`}>
             {x.label}
           </button>
         ))}
@@ -70,7 +70,7 @@ export function Remember({ c, onClassify }: { c: PrefCandidate; onClassify: (r: 
       {error && <p className="mt-1 text-rose-300">{error}</p>}
       <div className="mt-1.5 flex justify-end gap-2">
         <button type="button" onClick={() => setOpen(false)} className="px-1.5 text-muted hover:text-zinc-200">Cancel</button>
-        <button type="button" onClick={save} className="rounded bg-accent px-2 py-0.5 font-semibold text-accent-ink">Save</button>
+        <button type="button" onClick={save} className="rounded bg-frost px-2 py-0.5 font-semibold text-accent-ink">Save</button>
       </div>
     </div>
   )
@@ -80,7 +80,7 @@ export function Rules({ rules, onRule }: { rules: PrefRule[]; onRule: (id: strin
   const active = rules.filter((r) => r.active)
   if (!active.length) return null
   return (
-    <details className="border-b border-line px-4 py-2 text-[11px]">
+    <details className="border-b border-line px-4 py-2 text-[12px]">
       <summary className="cursor-pointer text-zinc-300">Remembered ({active.length})</summary>
       <ul className="mt-1.5 space-y-1.5">
         {active.map((r) => (

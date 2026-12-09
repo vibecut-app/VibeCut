@@ -153,7 +153,7 @@ export function Polish() {
   return (
     <div className="flex h-full flex-col bg-panel text-zinc-200">
       <header className="flex h-12 shrink-0 items-center gap-3 border-b border-line px-4">
-        <a href="#" className="font-serif text-[20px] text-zinc-100">VibeCut</a>
+        <a href="#" className="text-[20px] text-zinc-100">VibeCut</a>
         <a href="#/" className="rounded-md px-1.5 py-0.5 text-[12px] text-muted hover:bg-raised hover:text-zinc-100">← Your videos</a>
         <span className="text-[12px] text-muted">Polish — point at a moment of a finished video, say what you want there</span>
         {v && <span className="ml-auto truncate text-[12px] text-zinc-400">{v.name}</span>}
@@ -168,12 +168,12 @@ export function Polish() {
       {!v ? (
         <div className="grid flex-1 place-items-center p-8"
              onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); open(e.dataTransfer.files) }}>
-          <div className="max-w-lg rounded-2xl border border-dashed border-zinc-700 p-10 text-center">
-            <h2 className="font-serif text-[26px] text-zinc-100">Start from a video you've already cut</h2>
+          <div className="max-w-lg rounded-xl border border-dashed border-zinc-700 p-10 text-center">
+            <h2 className="text-[26px] text-zinc-100">Start from a video you've already cut</h2>
             <p className="mt-2 text-[13px] text-zinc-400">Drop it here or open it. Then click any moment and say what you want there —
               “这里写上「东京第一天」”, “这里加个 boom”, “这段字大一点”.</p>
             <button type="button" disabled={busy} onClick={() => file.current?.click()}
-                    className="mt-5 rounded-lg bg-accent px-4 py-2 text-[13px] font-semibold text-accent-ink disabled:opacity-40">
+                    className="mt-5 rounded-lg bg-frost px-4 py-2 text-[13px] font-semibold text-accent-ink disabled:opacity-40">
               {busy ? 'Opening…' : 'Open a finished video'}
             </button>
             {note && <p className="mt-3 text-[12px] text-rose-300">{note}</p>}
@@ -194,7 +194,7 @@ export function Polish() {
                         style={{ left: `${here.x * 100}%`, top: `${here.y * 100}%` }} />
                 )}
               </div>
-              {st.job === 'reading' && <div className="absolute left-3 top-3 rounded bg-black/70 px-2 py-1 text-[11px]">Reading the video — cuts, movement, beat{st.faces ? '' : ''}…</div>}
+              {st.job === 'reading' && <div className="absolute left-3 top-3 rounded bg-black/70 px-2 py-1 text-[12px]">Reading the video — cuts, movement, beat{st.faces ? '' : ''}…</div>}
             </div>
 
             {/* the sentence, at the anchor */}
@@ -214,7 +214,7 @@ export function Polish() {
                      placeholder={here ? '这里写上「…」 · 这里加个 boom · 这段字大一点 · 用我的配方' : ''}
                      className="min-w-0 flex-1 bg-transparent text-[14px] text-zinc-100 outline-none placeholder:text-zinc-600" />
               <button type="button" onClick={send} disabled={!here || !text.trim() || busy}
-                      className="rounded-lg bg-accent px-3 py-1 text-[12px] font-semibold text-accent-ink disabled:opacity-30">Do it</button>
+                      className="rounded-lg bg-frost px-3 py-1 text-[12px] font-semibold text-accent-ink disabled:opacity-30">Do it</button>
             </div>
             {note && <p className="text-[12px] text-zinc-300">{note}</p>}
           </main>
@@ -225,18 +225,18 @@ export function Polish() {
               setText('把这条字幕存成配方'); window.setTimeout(() => input.current?.focus(), 0)
             }} />
             {!st.faces && st.job === 'ready' && (
-              <p className="rounded-md bg-amber-300/10 px-2 py-1.5 text-[11px] text-amber-200/90">
+              <p className="rounded-md bg-amber-300/10 px-2 py-1.5 text-[12px] text-amber-200/90">
                 Faces can't be looked for on this machine, so “don't cover a face” is not checked here.</p>
             )}
             <section>
-              <h3 className="mb-1.5 text-[11px] uppercase tracking-wider text-muted">Changes</h3>
+              <h3 className="mb-1.5 text-[13px] text-muted">Changes</h3>
               {st.turns.length === 0 && <p className="text-[12px] text-zinc-500">Nothing yet.</p>}
               <ul className="space-y-2">
                 {[...st.turns].reverse().map((t) => (
                   <li key={t.id} className={`rounded-lg border border-line px-2.5 py-2 text-[12px] ${t.undone ? 'opacity-40' : ''}`}>
                     <div className="flex items-start gap-2">
                       <span className="min-w-0 flex-1 text-zinc-200">{t.anchor ? <span className="text-muted">{clock(t.anchor.t)} · </span> : null}{t.said}</span>
-                      {t.has_ops && <button type="button" onClick={() => toggle(t.id)} className="shrink-0 text-[10px] text-muted hover:text-zinc-200">{t.undone ? 'Redo' : 'Undo'}</button>}
+                      {t.has_ops && <button type="button" onClick={() => toggle(t.id)} className="shrink-0 text-[12px] text-muted hover:text-zinc-200">{t.undone ? 'Redo' : 'Undo'}</button>}
                     </div>
                     {t.reply && <p className="mt-1 text-zinc-400">{t.reply}</p>}
                     {t.lines.filter((l) => l.kind !== 'none').map((l, i) => <p key={i} className="mt-1 text-zinc-400">{l.kind === 'added' ? '+ ' : l.kind === 'removed' ? '− ' : '~ '}{l.text}</p>)}
@@ -260,7 +260,7 @@ function RecipeCard({ st, onUse, onEdit, onSave }: {
   return (
     <section className="rounded-xl border border-line bg-raised/60 p-3">
       <div className="flex items-baseline gap-2">
-        <h3 className="text-[11px] uppercase tracking-wider text-muted">My recipe</h3>
+        <h3 className="text-[13px] text-muted">My recipe</h3>
         <span className="ml-auto text-[12px] text-zinc-200">{r.name}</span>
       </div>
       <div className="mt-2 rounded-md bg-black/60 px-2 py-3 text-center"
@@ -268,8 +268,8 @@ function RecipeCard({ st, onUse, onEdit, onSave }: {
                     WebkitTextStroke: r.stroke_color ? `${Math.max(1, r.stroke_width * 8)}px ${r.stroke_color}` : undefined, fontSize: 20, paintOrder: 'stroke fill' }}>
         东京第一天
       </div>
-      <p className="mt-1.5 text-[11px] text-zinc-400">{r.family}{r.font_file ? ' (your file)' : ''} · {Math.round(r.size * 1000) / 10}% · {r.position.replace('_', ' ')} · {r.enter}</p>
-      <div className="mt-2 flex flex-wrap gap-1.5 text-[11px]">
+      <p className="mt-1.5 text-[12px] text-zinc-400">{r.family}{r.font_file ? ' (your file)' : ''} · {Math.round(r.size * 1000) / 10}% · {r.position.replace('_', ' ')} · {r.enter}</p>
+      <div className="mt-2 flex flex-wrap gap-1.5 text-[12px]">
         <button type="button" onClick={onSave} className="rounded-md border border-line px-2 py-1 hover:bg-zinc-800">Save a caption as my recipe</button>
         {(['lower_third', 'center', 'follow_speaker'] as const).map((p) => (
           <button key={p} type="button" onClick={() => onEdit({ position: p })}
@@ -278,7 +278,7 @@ function RecipeCard({ st, onUse, onEdit, onSave }: {
           </button>
         ))}
       </div>
-      <label className="mt-2 block text-[11px] text-muted">Font on this Mac
+      <label className="mt-2 block text-[12px] text-muted">Font on this Mac
         <select value={r.font_file ? '' : r.family} onChange={(e) => e.target.value && onEdit({ family: e.target.value, font_file: null })}
                 className="mt-1 block w-full rounded border border-line bg-panel px-1.5 py-1 text-[12px] text-zinc-200">
           {r.font_file && <option value="">{r.family} (your file)</option>}
@@ -287,15 +287,15 @@ function RecipeCard({ st, onUse, onEdit, onSave }: {
       </label>
       <div className="mt-1.5 flex gap-1.5">
         <input value={fontPath} onChange={(e) => setFontPath(e.target.value)} placeholder="…or a font file: ~/Library/Fonts/My.otf"
-               className="min-w-0 flex-1 rounded border border-line bg-panel px-1.5 py-1 text-[11px] text-zinc-200 outline-none" />
+               className="min-w-0 flex-1 rounded border border-line bg-panel px-1.5 py-1 text-[12px] text-zinc-200 outline-none" />
         <button type="button" disabled={!fontPath.trim()} onClick={() => onEdit({ font_file: fontPath.trim(), family: fontPath.trim().split('/').pop()!.replace(/\.\w+$/, '') })}
-                className="rounded border border-line px-2 text-[11px] disabled:opacity-40">Use</button>
+                className="rounded border border-line px-2 text-[12px] disabled:opacity-40">Use</button>
       </div>
-      <p className="mt-1 text-[10px] leading-snug text-muted">Only fonts already on your computer. A font you recognise in someone else's video isn't one you may use.</p>
+      <p className="mt-1 text-[12px] leading-snug text-muted">Only fonts already on your computer. A font you recognise in someone else's video isn't one you may use.</p>
       {st.recipes.length > 1 && (
         <div className="mt-2 flex flex-wrap gap-1">
           {st.recipes.slice(1).map((x) => (
-            <button key={x.name} type="button" onClick={() => onUse(x.name)} className="rounded border border-line px-1.5 py-0.5 text-[11px] text-zinc-400 hover:text-zinc-200">
+            <button key={x.name} type="button" onClick={() => onUse(x.name)} className="rounded border border-line px-1.5 py-0.5 text-[12px] text-zinc-400 hover:text-zinc-200">
               Use “{x.name}”
             </button>
           ))}

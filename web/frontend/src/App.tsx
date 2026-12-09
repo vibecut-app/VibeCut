@@ -61,7 +61,8 @@ import { byKey } from './joinView'
 import { go } from './router'
 import { deriveStage, reached, type Stage } from './stage'
 import { phStore, snapStore, transport, transportStore, useStore } from './transport'
-import { Button, Confirm, cx, Wordmark } from './ui'
+import { Button, Confirm, cx, Spinner } from './ui'
+import { Mark } from './components/Landing'
 import type { Capabilities, Clip, Msg, Option, Overlay, OverlayKind, Overlays as OverlayData, ProfileStart, Resource, ResourceFolder, ResourceKind, Segment, Session, StyleAnswers, StyleQuestion, TimelineData } from './types'
 
 const hello: Msg = {
@@ -144,7 +145,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
   const [selLine, setSelLine] = useState<LineRole | null>(null)
   useEffect(() => { setSelLine(null) }, [selOverlay])
   // Frames: the panel beside the rail on the left (closed by clicking its item again)
-  const [side, setSide] = useState<'media' | 'text' | 'music' | 'chat' | 'resources' | null>(() => (window.innerWidth < 1100 ? null : 'media'))
+  const [side, setSide] = useState<'media' | 'text' | 'graphics' | 'music' | 'chat' | 'resources' | null>(() => (window.innerWidth < 1100 ? null : 'media'))
   // My resources: the creator's saved looks, effects, songs... (null until the folder is first opened)
   const [folder, setFolder] = useState<ResourceFolder | null>(null)
   const [folderError, setFolderError] = useState<string | null>(null)
@@ -690,7 +691,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
     return () => { window.removeEventListener('keydown', key, true); window.removeEventListener('keyup', key, true) }
   }, [!!show]) // eslint-disable-line react-hooks/exhaustive-deps
   const lit = show ? panelOf(show.plan.steps[show.k]?.kind ?? 'other').lit : []
-  const LIT = 'ring-2 ring-accent ring-offset-2 ring-offset-ink'
+  const LIT = 'ring-2 ring-inset ring-accent'
   // Opening a project that's waiting on them: the questions are simply there.
   useEffect(() => {
     if (shown === 'brief' && !brief && clips.length && !asking) startQuestions()
@@ -1476,7 +1477,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                        onDelete={() => artSel && dropArt(artSel)}
                        onWatch={() => artSel && playArt(artSel, Math.max(0, artSel.start - 0.5))}
                        saveReady={!!artSel} onSave={() => saveResource('graphic', artSel ? null : 'Click a graphic animation on the picture or the timeline first')} />
-  ) : <p className="font-serif text-[15px] leading-snug text-zinc-300">Make your video first, then put graphic animations on it here.</p>
+  ) : <p className="text-[13px] leading-snug text-zinc-300">Make your video first, then put graphic animations on it here.</p>
   const applyTalk = async (captions: boolean) => {
     const { profile } = loadProfile(window.localStorage)
     const s = await api.talkApply(captions, profile)
@@ -1557,7 +1558,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
       <div className="grid h-full place-items-center bg-ink p-6">
         {opened === 'loading' ? <p className="text-[13px] text-muted">Opening…</p> : (
           <div className="max-w-md text-center">
-            <h2 className="font-serif text-[24px] text-zinc-100">This video couldn’t be opened</h2>
+            <h2 className="text-[24px] text-zinc-100">This video couldn’t be opened</h2>
             <p className="mt-2 text-[13px] text-zinc-400">{opened}</p>
             <Button variant="primary" className="mt-4" onClick={() => go({ kind: 'projects' })}>Back to your videos</Button>
           </div>
@@ -1631,11 +1632,11 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
   const looking = session?.bed?.stage === 'looking'
   const musicNode = session?.board ? (
     <div className="space-y-3">
-      <p className="font-serif text-[16px] leading-snug text-zinc-100 [overflow-wrap:anywhere]">
+      <p className="text-[14px] leading-snug text-zinc-100 [overflow-wrap:anywhere]">
         {looking ? `Finding a song${session.bed?.source ? ` from ${session.bed.source}` : ''}…${session.bed?.total ? ` ${session.bed.done}/${session.bed.total}` : ''}`
           : session.music ? <>Playing under the video: <b className="font-medium">{session.music.title}</b></> : 'No music under this video.'}
       </p>
-      {!session.music && !looking && session.bed?.why && <p className="font-serif text-[15px] leading-snug text-zinc-300">{session.bed.why}</p>}
+      {!session.music && !looking && session.bed?.why && <p className="text-[13px] leading-snug text-zinc-300">{session.bed.why}</p>}
       {session.music && (
         <Slider label="Volume" value={Math.round((session.music.volume ?? 1) * 100)} min={0} max={200} step={5} unit="%"
                 onCommit={async (v) => {
@@ -1700,10 +1701,10 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
         : `Shot ${shotSel.n} is as filmed: change its speed, turn, crop, colour, effect or sound first, then save it`,
     song: session?.music ? null : 'There’s no music under this video',
     graphic: artSel ? null : art.length ? 'Click a graphic animation on the picture or the timeline first'
-      : 'Put a graphic animation on your video first (Graphic animations tab), then save it',
+      : 'Put a graphic animation on your video first (Graphics, on the left), then save it',
   }
   const inspector = (
-    <Inspector tab={insTab} onTab={setInsTab}
+    <Inspector tab={insTab} onTab={setInsTab} graphicPicked={!!artSel}
                item={selItem} itemThumb={shotThumb(selItem ?? undefined)}
                clipName={selItem?.clip_id ? clips.find((c) => c.id === selItem.clip_id)?.name ?? '' : ''}
                extracted={!!selItem && !!tl.audio?.off.includes(selItem.key)}
@@ -1809,6 +1810,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
   const RAIL: { id: NonNullable<typeof side>; icon: IconName; label: string }[] = [
     { id: 'media', icon: 'media', label: 'Media' },
     { id: 'text', icon: 'text', label: 'Text' },
+    { id: 'graphics', icon: 'shapes', label: 'Graphics' },
     { id: 'music', icon: 'music', label: 'Music' },
     // the chat is the AI's way in; with the AI off it still holds every change, each with its Undo
     { id: 'chat', icon: chatWho ? 'spark' : 'history', label: chatWho ? 'AI Edit' : 'History' },
@@ -1816,8 +1818,8 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
     { id: 'resources', icon: 'resources', label: 'My resources' },
   ]
   const panelHead = (title: string, extra?: React.ReactNode) => (
-    <header className="flex h-14 shrink-0 items-center gap-2 px-4">
-      <span className="font-serif text-[19px] text-zinc-100">{title}</span>
+    <header className="flex h-11 shrink-0 items-center gap-2 border-b border-line px-3">
+      <span className="text-[13px] font-semibold text-zinc-100">{title}</span>
       <div className="flex-1" />
       {extra}
     </header>
@@ -1842,6 +1844,9 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
   ) : side === 'text' ? <>
     {panelHead('Text', <Button size="sm" aria-pressed={!!ovData.items.length} onClick={() => setCaptions(ovData.items.length ? 'off' : 'describe')}>{ovData.items.length ? 'Turn captions off' : 'Turn captions on'}</Button>)}
     <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">{overlaysPanel}</div>
+  </> : side === 'graphics' ? <>
+    {panelHead('Graphics')}
+    <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">{graphicsTab}</div>
   </> : side === 'music' ? <>
     {panelHead('Music')}
     <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 pb-4">
@@ -1860,18 +1865,19 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                  onChange={(items) => setFolder((f) => (f ? { ...f, items } : f))} />
     </div>
   </> : null
-  const card = 'flex min-h-0 shrink-0 flex-col overflow-hidden rounded-2xl border border-line bg-panel'
+  // panels sit flush, divided by hairlines: no floating cards around the footage
+  const card = 'flex min-h-0 shrink-0 flex-col overflow-hidden bg-panel'
 
   const centre = talkOpen && caps.speech
     ? <TalkCut onApply={applyTalk} onWatch={preview} onClose={() => setTalkOpen(false)} />
     : screen === 'footage' ? (
       <Footage clips={clips} importing={importing} errors={session?.import_errors ?? []} vision={caps.vision}
                onPick={(fl) => importPicked(fromInput(fl))} onRetry={retryImport}
-               onDecide={(c, a) => { cutOverride(c.id, a).catch((e) => note((e as Error).message)) }}
+               onDecide={(c, a) => cutOverride(c.id, a).catch((e) => note((e as Error).message))}
                canContinue={!!clips.length && !importing && stage !== 'footage'} briefDone={!!brief}
                onNext={() => { showStep(stage === 'story' ? 'story' : brief ? 'cut' : 'brief'); if (!brief) startQuestions() }} />
     ) : screen === 'cut' ? (
-      <div className="grid flex-1 place-items-center font-serif text-[17px] text-zinc-200">Trimming your clips…</div>
+      <div className="grid flex-1 place-items-center text-[14px] text-zinc-200">Trimming your clips…</div>
     ) : (
       <Story
         session={session}
@@ -1925,40 +1931,43 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                      onReload={async () => { const d = await api.setup(); setSetup((x) => x && { ...x, data: d }) }} />}
     {asking && <StyleQuestions questions={asking.questions} tailored={asking.tailored}
                                onDone={answered} onCancel={() => setAsking(null)} />}
-    <div className="grid h-full grid-rows-[56px_1fr] bg-ink">
-      <header className="flex items-center gap-2 border-b border-line bg-ink px-4">
-        <button type="button" onClick={() => go({ kind: 'projects' })} title="All your videos" className="flex items-center gap-2 rounded-md px-1 py-0.5 hover:bg-raised">
-          <Wordmark />
+    <div className="grid h-full grid-rows-[48px_1fr] bg-ink">
+      <header className="relative flex items-center gap-1.5 border-b border-line bg-panel px-3">
+        <button type="button" onClick={() => go({ kind: 'projects' })} title="All videos" aria-label="All videos"
+                className="flex h-8 items-center gap-1 rounded-md pl-1 pr-1.5 text-zinc-400 hover:bg-raised hover:text-zinc-100">
+          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden><path d="M10 3.5L5.5 8l4.5 4.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          <Mark className="size-6" />
         </button>
-        <span className="mx-2 h-6 w-px shrink-0 bg-line" aria-hidden />
         {renaming ? (
           <input autoFocus defaultValue={session?.project?.name ?? ''} maxLength={80}
                  onBlur={(e) => rename(e.currentTarget.value)}
                  onKeyDown={(e) => { if (e.key === 'Enter') rename(e.currentTarget.value); if (e.key === 'Escape') setRenaming(false) }}
-                 className="min-w-0 max-w-[260px] rounded-md border border-accent/60 bg-panel px-2 py-1 font-serif text-[16px] text-zinc-100 outline-none" />
+                 className="h-8 min-w-0 max-w-[260px] rounded-md border border-accent bg-panel px-2 text-[13px] font-medium text-zinc-100 outline-none" />
         ) : (
           <div className="relative min-w-0">
             <button type="button" onClick={() => setMore((m) => !m)} aria-haspopup="menu" aria-expanded={more}
-                    title="Rename, look at your footage again, and more"
-                    className="flex max-w-[280px] items-center gap-1.5 rounded-lg px-2 py-1 font-serif text-[17px] text-zinc-200 hover:bg-raised">
-              <span className="truncate">{session?.project?.name ?? '…'}</span><span className="text-[13px] text-zinc-400">▾</span>
+                    title="Rename, make it again, versions and more"
+                    className="flex h-8 max-w-[260px] items-center gap-1 rounded-md px-2 text-[13px] font-medium text-zinc-100 hover:bg-raised">
+              <span className="truncate">{session?.project?.name ?? '…'}</span>
+              <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden className="shrink-0 text-zinc-400"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
             </button>
             {more && (
               <MoreMenu onClose={() => setMore(false)} items={[
-                { label: 'Rename this video', onClick: () => setRenaming(true) },
-                { label: 'Look at your footage again', hint: 'Every clip, kept and left out', disabled: !framesView, onClick: () => showStep('footage') },
-                { label: 'Make my video again…', hint: 'The two picks (and AI, if on), then a fresh edit; Undo brings this one back', disabled: !clips.length || !session?.board, onClick: () => { transport.stop(); startQuestions() } },
-                { label: 'Try another version…', hint: 'Shorter, the other frame, another look: this one stays as it is', disabled: !session?.board, onClick: () => { transport.stop(); setVersionsView('new') } },
-                { label: 'Save as my recipe…', hint: 'Cut and dress your next video like this one', disabled: !session?.board, onClick: () => setSavingRecipe(true) },
-                { label: 'Your style…', hint: 'What VibeCut knows about your videos: say yes or no to each', onClick: () => goMode('style') },
-                { label: 'Other stories…', hint: 'The same clips told another way', disabled: !session?.proposals || !session?.board || shown !== 'story', onClick: () => { transport.stop(); setOthersOpen(true); setLevel('story') } },
-                { label: 'Feel like a video you love…', hint: 'Its pace, cuts and colour, never its frames', disabled: !clips.length || shown !== 'story', onClick: () => { transport.stop(); setMenu(null); setReferencing(true) } },
-                { label: 'Talking to camera…', hint: caps.speech ? 'Transcribe on this Mac, cut pauses and retakes' : 'Needs macOS 26 with the Xcode command-line tools', disabled: !caps.speech || !clips.length, onClick: openTalk },
-                { label: 'Talk it through…', hint: session?.director?.facts || session?.director?.story ? 'What you told me about this footage, and what it changes' : 'Tell me what happened, or let me ask about a few moments', disabled: !clips.length, onClick: () => goMode('story') },
-                { label: 'Add a voiceover…', hint: caps.speech ? 'Your narration sets the time, heard on this Mac' : 'Subtitles or a script; hearing a recording needs macOS 26', disabled: !session?.board, onClick: openVoiceover },
-                { label: 'Build a short from reference reels…', hint: caps.links ? 'Their pace and length, your clips, free music' : 'Links need yt-dlp; files work', disabled: !clips.length, onClick: openRemix },
-                { label: 'All your videos', onClick: () => go({ kind: 'projects' }) },
-                { label: 'Start this video over…', hint: 'Clears the footage list and the story; files stay', danger: true, disabled: !clips.length, onClick: () => setRestart(true) },
+                { label: 'Rename', onClick: () => setRenaming(true) },
+                { label: 'All videos', onClick: () => go({ kind: 'projects' }) },
+                // four different remakes: each runs its own part of the pipeline, so each keeps its own name
+                { label: 'Make it again…', hint: 'Fresh cut from the same clips', sep: true, disabled: !clips.length || !session?.board, onClick: () => { transport.stop(); startQuestions() } },
+                { label: 'New version…', hint: 'This one stays as it is', disabled: !session?.board, onClick: () => { transport.stop(); setVersionsView('new') } },
+                { label: 'Tell it another way…', disabled: !session?.proposals || !session?.board || shown !== 'story', onClick: () => { transport.stop(); setOthersOpen(true); setLevel('story') } },
+                { label: 'Borrow a video’s feel…', disabled: !clips.length || shown !== 'story', onClick: () => { transport.stop(); setMenu(null); setReferencing(true) } },
+                { label: 'Short from reference reels…', disabled: !clips.length, onClick: openRemix },
+                { label: 'Talk it through…', sep: true, disabled: !clips.length, onClick: () => goMode('story') },
+                { label: 'Add a voiceover…', disabled: !session?.board, onClick: openVoiceover },
+                { label: 'Talking to camera…', hint: caps.speech ? undefined : 'Needs macOS 26', disabled: !caps.speech || !clips.length, onClick: openTalk },
+                { label: 'Look at the clips again', disabled: !framesView, onClick: () => showStep('footage') },
+                { label: 'Save as my recipe…', sep: true, disabled: !session?.board, onClick: () => setSavingRecipe(true) },
+                { label: 'Your style…', onClick: () => goMode('style') },
+                { label: 'Start over…', sep: true, danger: true, disabled: !clips.length, onClick: () => setRestart(true) },
               ]} />
             )}
           </div>
@@ -1967,31 +1976,30 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
           <VersionSwitcher family={session.family} onPick={(v) => switchVersion(v)}
                            onNew={() => { transport.stop(); setVersionsView('new') }} onAll={() => { transport.stop(); setVersionsView('list') }} />
         )}
-        {importing && <span className="hidden truncate font-serif text-[15px] text-accent md:inline" title={importing.text}>reading clips…</span>}
+        {importing && <span className="hidden items-center gap-1.5 truncate text-[12.5px] text-zinc-400 md:flex" title={importing.text}><Spinner />Reading clips</span>}
 
         <div className="flex-1" />
-        <ModeNav mode={mode} can={{ footage: true, story: clips.length > 0, style: true, edit: !!session?.board, review: !!session?.board }} onGo={goMode} compact={narrow} />
-        <div className="flex-1" />
+        <div className={cx('flex items-center gap-3', !narrow && 'absolute left-1/2 -translate-x-1/2')}>
+          <ModeNav mode={mode} can={{ footage: true, story: clips.length > 0, style: false, edit: !!session?.board, review: !!session?.board }} onGo={goMode} compact={narrow} />
+          {(mode === 'edit' || mode === 'review') && <WatchSwitch watching={mode === 'review'} onPick={(w) => goMode(w ? 'review' : 'edit')} />}
+        </div>
 
         {narrow && storyStage && !framesView && <Button size="sm" onClick={() => setChatOpen((o) => !o)} aria-pressed={chatOpen}>Chat</Button>}
         <AISwitch ai={ai} onToggle={toggleAI} />
         {session?.board && <>
+          <span className="mr-1 hidden shrink-0 text-[12.5px] text-zinc-400 lg:inline" role="status">{isSaving ? 'Saving…' : 'Saved'}</span>
           <button type="button" onClick={() => undoRedo(false)} disabled={!lastDone} aria-label="Undo" title={lastDone ? `Undo: ${lastDone.lines.map((l) => l.text).join(' · ') || 'the last change'} (⌘Z)` : 'Nothing to undo'}
-                  className="grid size-9 place-items-center rounded-lg text-zinc-200 hover:bg-raised disabled:opacity-30"><Icon name="undo" /></button>
+                  className="grid size-8 place-items-center rounded-md text-zinc-200 hover:bg-raised disabled:opacity-30"><Icon name="undo" size={18} /></button>
           <button type="button" onClick={() => undoRedo(true)} disabled={!lastUndone} aria-label="Redo" title={lastUndone ? 'Redo (⇧⌘Z)' : 'Nothing to redo'}
-                  className="grid size-9 place-items-center rounded-lg text-zinc-200 hover:bg-raised disabled:opacity-30"><Icon name="redo" /></button>
-          <span className="mx-1 h-6 w-px shrink-0 bg-line" aria-hidden />
-          <span className="hidden shrink-0 items-center gap-1.5 font-serif text-[15px] text-zinc-300 md:flex" role="status">
-            {isSaving ? 'Saving…' : <><span className="grid size-5 place-items-center rounded-full bg-emerald-400/15 text-emerald-400"><Icon name="check" size={14} /></span>Draft saved</>}
-          </span>
+                  className="grid size-8 place-items-center rounded-md text-zinc-200 hover:bg-raised disabled:opacity-30"><Icon name="redo" size={18} /></button>
         </>}
         <button type="button" title="Your profile" aria-label="Your profile" onClick={() => { transport.stop(); go({ kind: 'profile' }) }}
-                className="ml-1 grid size-9 shrink-0 place-items-center rounded-full bg-zinc-700 font-serif text-[15px] font-semibold text-zinc-100 ring-1 ring-zinc-500/40 hover:ring-accent">
+                className="ml-1 grid size-7 shrink-0 place-items-center rounded-full bg-zinc-800 text-[12px] font-semibold text-zinc-200 hover:bg-zinc-700">
           {profileInitial}
         </button>
-        <Button variant="primary" disabled={!session?.board} onClick={openExport} className="ml-1 px-4"
+        <Button variant="primary" disabled={!session?.board} onClick={openExport} className="ml-1.5 px-3.5"
                 title={session?.board ? 'Render the edit, its captions and its music to one video file' : 'Your edit is still being made'}>
-          <Icon name="export" size={18} />Export{session?.exports.length ? ` · ${session.exports.length}` : ''}
+          <Icon name="export" size={16} />Export
         </Button>
       </header>
 
@@ -2013,8 +2021,8 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
         )) : chat)}
 
         {framesView && watching ? (
-          <main className="relative flex min-h-0 min-w-0 flex-col items-center px-3 pb-3">
-            <div ref={stageRef} className="mt-3 flex min-h-0 w-full max-w-[1100px] flex-1 flex-col overflow-hidden rounded-2xl bg-[#121212]">
+          <main className="relative flex min-h-0 min-w-0 flex-col">
+            <div ref={stageRef} className="flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-canvas">
               {player(true)}
             </div>
             {reviewing && (
@@ -2027,19 +2035,17 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
               <CompareBar family={session.family} pair={comparing} onPick={(v) => switchVersion(v)}
                           onDetails={(other) => { transport.stop(); setVersionsView({ compare: other }) }} onDone={() => setComparing(null)} />
             )}
-            <div className={cx('mt-3 w-full max-w-[1100px] flex-wrap items-center justify-center gap-2', reviewing ? 'hidden' : 'flex')}>
-              <Button variant="secondary" size="md" onClick={startReview}
-                      title="The video plays; you say or type what should change as you watch. Nothing changes until you say so.">
-                {session?.review?.queued ? `Watch and tell me · ${session.review.queued} note${session.review.queued === 1 ? '' : 's'} waiting` : 'Watch and tell me'}
-              </Button>
+            {/* the video's few big switches on the left, what to do next on the right */}
+            <div className={cx('w-full shrink-0 flex-wrap items-center gap-2 border-t border-line bg-panel px-4 py-2.5', reviewing ? 'hidden' : 'flex')}>
               <button type="button" disabled={session?.bed?.stage === 'looking'}
                       title={session?.music ? 'Take the music out' : 'Find a track that fits and put the cuts on its beat'}
                       onClick={async () => { try { const r = await api.bed(!session?.music); setSession(r); if (session?.music) offerUndo(r) } catch (e) { note((e as Error).message) } }}
-                      className="max-w-[18rem] truncate rounded-full border border-line bg-panel px-3 py-1.5 text-[13px] text-zinc-200 hover:bg-raised disabled:opacity-60">
-                ♪ {session?.bed?.stage === 'looking' ? 'Finding music…' : session?.music ? session.music.title : 'Music off'}
+                      className="flex h-8 max-w-[16rem] items-center gap-1.5 rounded-md border border-line bg-panel px-2.5 text-[13px] text-zinc-200 hover:bg-raised disabled:opacity-60">
+                <Icon name="music" size={16} className="shrink-0 text-zinc-400" />
+                <span className="truncate">{session?.bed?.stage === 'looking' ? 'Finding music…' : session?.music ? session.music.title : 'No music'}</span>
               </button>
               <LengthButton total={tl.total} onDone={(r) => { setSession(r); offerUndo(r); note(r.length_note) }} />
-              <button type="button" title="The look: the words, the colour, how parts join. Click for the next one."
+              <button type="button" title="The look: the colour, the captions' type, how parts join. Click for the next one."
                       onClick={() => {
                         const lk = session?.overlays?.look
                         if (!lk?.all?.length) return
@@ -2047,103 +2053,106 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                         const next = lk.all[(i + 1) % lk.all.length]
                         run([{ op: 'set_look', look: next.id }], `You chose the ${next.name} look`)
                       }}
-                      className="rounded-full border border-line bg-panel px-3 py-1.5 text-[13px] text-zinc-200 hover:bg-raised">
-                ◐ {session?.overlays?.look?.all?.find((l) => l.id === session?.overlays?.look?.id)?.name ?? 'No look'}
+                      className="flex h-8 items-center gap-1.5 rounded-md border border-line bg-panel px-2.5 text-[13px] text-zinc-200 hover:bg-raised">
+                <Icon name="adjust" size={16} className="text-zinc-400" />
+                {session?.overlays?.look?.all?.find((l) => l.id === session?.overlays?.look?.id)?.name ?? 'No look'}
               </button>
-              <button type="button" title="Words on the video: a title and a line per stop"
+              <button type="button" role="switch" aria-checked={!!ovData.items.length} title="Captions: a title and a line per stop"
                       onClick={async () => { try { const r = await api.captions(!ovData.items.length); setSession(r); offerUndo(r) } catch (e) { note((e as Error).message) } }}
-                      className="rounded-full border border-line bg-panel px-3 py-1.5 text-[13px] text-zinc-200 hover:bg-raised">
-                ¶ Words {ovData.items.length ? 'on' : 'off'}
+                      className="flex h-8 items-center gap-1.5 rounded-md border border-line bg-panel px-2.5 text-[13px] text-zinc-200 hover:bg-raised">
+                <Icon name="cc" size={16} className="text-zinc-400" />
+                Captions {ovData.items.length ? 'on' : 'off'}
               </button>
-              <span className="mx-1 h-6 w-px bg-line" aria-hidden />
-              <Button variant="primary" size="md" onClick={() => { transport.stop(); setExporting(true) }}>Download</Button>
-              <Button variant="secondary" size="md" onClick={() => setSavingRecipe(true)}
-                      title="Cut and dress your next video like this one: it shows up under Cut it like">Save as my recipe</Button>
-              <Button variant="secondary" size="md" onClick={() => { transport.stop(); setVersionsView('new') }}
-                      title="Shorter, the other frame, another look: a new version from the same clips. This one stays as it is.">Try another version…</Button>
-              <Button variant="ghost" size="md" onClick={() => setWatching(false)} title="The editor: every shot, caption, join and sound">Fine-tune</Button>
+              <div className="min-w-4 flex-1" />
+              <Button variant="secondary" onClick={startReview}
+                      title="The video plays; say or type what should change as you watch. Nothing changes until you say so.">
+                {session?.review?.queued ? `Request changes · ${session.review.queued}` : 'Request changes'}
+              </Button>
+              <Button variant="secondary" onClick={() => setWatching(false)} title="The timeline: every shot, caption, cut and sound">Edit video</Button>
             </div>
-            {undoable && <p className="mt-2 text-[12px] text-muted">{undoable.text} · <button type="button" className="underline" onClick={() => toggle(undoable.turn)}>Undo</button></p>}
-            {session?.habits?.length ? (
-              <p className="mt-1 text-[12px] text-muted">
-                Kept {session.habits.map((h) => h.text).join(' and ')}, as you did last time ·{' '}
-                <button type="button" className="underline" title="Switch this habit off and make the video again without it"
-                        onClick={async () => {
-                          try {
-                            let job = await api.habitSwitch(session.habits![0].id, true, true)
-                            while (job.stage && job.stage !== 'done' && job.stage !== 'error') {
-                              await new Promise((r) => window.setTimeout(r, 700))
-                              job = await api.makeStatus(job.id)
-                            }
-                            playOnLand.current = true
-                            setSession(await api.session())
-                          } catch (e) { note((e as Error).message) }
-                        }}>Undo that</button>
-              </p>
+            {(undoable || session?.habits?.length) ? (
+              <div className="flex w-full shrink-0 flex-wrap gap-x-4 gap-y-1 bg-panel px-4 pb-2 text-[12.5px] text-zinc-400">
+                {undoable && <span>{undoable.text} · <button type="button" className="text-accent hover:underline" onClick={() => toggle(undoable.turn)}>Undo</button></span>}
+                {session?.habits?.length ? (
+                  <span>
+                    Kept {session.habits.map((h) => h.text).join(' and ')}, as you did last time ·{' '}
+                    <button type="button" className="text-accent hover:underline" title="Switch this habit off and make the video again without it"
+                            onClick={async () => {
+                              try {
+                                let job = await api.habitSwitch(session.habits![0].id, true, true)
+                                while (job.stage && job.stage !== 'done' && job.stage !== 'error') {
+                                  await new Promise((r) => window.setTimeout(r, 700))
+                                  job = await api.makeStatus(job.id)
+                                }
+                                playOnLand.current = true
+                                setSession(await api.session())
+                              } catch (e) { note((e as Error).message) }
+                            }}>Undo that</button>
+                  </span>
+                ) : null}
+              </div>
             ) : null}
             {/* this version or that one? her picks teach her taste and tailor this video (PreferCards.tsx) */}
             <PreferCards prefer={session?.prefer ?? null} turns={session?.turns ?? []} onSession={setSession} />
           </main>
         ) : framesView ? (
-          <main className="relative flex min-h-0 min-w-0 flex-col px-3 pb-3">
-            <div className="relative flex min-h-0 flex-1 pt-3">
-              <nav aria-label="Panels" className="flex w-[80px] shrink-0 flex-col gap-1 pr-2">
+          <main className="relative flex min-h-0 min-w-0 flex-col">
+            <div className="relative flex min-h-0 flex-1">
+              <nav aria-label="Panels" className="flex w-16 shrink-0 flex-col items-stretch gap-0.5 border-r border-line bg-panel px-1.5 py-2">
                 {RAIL.map((r) => (
                   <button key={r.id} type="button" aria-pressed={side === r.id} onClick={() => setSide(side === r.id ? null : r.id)}
                           title={side === r.id ? `Close ${r.label}` : r.label}
-                          className={cx('flex flex-col items-center gap-1 rounded-xl py-2.5 font-serif text-[15px]',
-                            side === r.id ? 'bg-panel text-accent shadow-sm ring-1 ring-line' : 'text-zinc-300 hover:bg-raised hover:text-zinc-100')}>
-                    <Icon name={r.icon} size={22} />{r.label}
+                          className={cx('flex flex-col items-center gap-1 rounded-md px-0.5 py-2 text-[11.5px] leading-tight transition-colors duration-150',
+                            side === r.id ? 'bg-selected text-accent' : 'text-zinc-300 hover:bg-raised hover:text-zinc-100')}>
+                    <Icon name={r.icon} size={20} />{r.label}
                   </button>
                 ))}
               </nav>
               {side && (
-                <div className={cx(card, narrow && 'absolute bottom-0 left-[80px] top-3 z-30 shadow-2xl', lit.includes('side') && LIT)} style={{ width: narrow ? Math.min(layout.side, 340) : layout.side }}>
+                <div className={cx(card, 'border-r border-line', narrow && 'absolute bottom-0 left-16 top-0 z-30 shadow-xl shadow-black/20', lit.includes('side') && LIT)} style={{ width: narrow ? Math.min(layout.side, 320) : layout.side }}>
                   {sidePanel}
                 </div>
               )}
-              {side && !narrow
-                ? <Handle axis="x" size={layout.side} onSize={(v, save) => setSize('side', v, save)}
-                          max={() => window.innerWidth - layout.inspector - 560} label="Drag to make the left panel wider or narrower" />
-                : <div className="w-2 shrink-0" />}
-              <div ref={stageRef} className={cx('relative flex min-h-0 min-w-[280px] flex-1 flex-col overflow-hidden rounded-2xl bg-[#121212]', lit.includes('preview') && LIT)}>
+              {side && !narrow && <Handle axis="x" size={layout.side} onSize={(v, save) => setSize('side', v, save)} className="-mx-1"
+                                          max={() => window.innerWidth - layout.inspector - 640} label="Drag to make the left panel wider or narrower" />}
+              <div ref={stageRef} className={cx('relative flex min-h-0 min-w-[280px] flex-1 flex-col overflow-hidden bg-canvas', lit.includes('preview') && LIT)}>
                 {player(true)}
                 {rec && rec.count > 0 && (
                   <div className="pointer-events-none absolute inset-0 z-30 grid place-items-center bg-black/35" aria-live="assertive">
                     <div className="text-center text-white">
-                      <div className="font-serif text-[96px] leading-none">{rec.count}</div>
-                      <div className="mt-2 font-serif text-[18px]">Talk when it starts</div>
+                      <div className="text-[96px] font-light leading-none tabular-nums">{rec.count}</div>
+                      <div className="mt-2 text-[16px]">Talk when it starts</div>
                     </div>
                   </div>
                 )}
               </div>
-              <Handle axis="x" size={layout.inspector} grow={-1} onSize={(v, save) => setSize('inspector', v, save)}
-                      max={() => window.innerWidth - (side && !narrow ? layout.side : 0) - 480} label="Drag to make the right panel wider or narrower" />
-              <div className={cx(card, lit.includes('inspector') && LIT)} style={{ width: narrow ? Math.min(layout.inspector, 320) : layout.inspector }}>{inspector}</div>
+              <Handle axis="x" size={layout.inspector} grow={-1} onSize={(v, save) => setSize('inspector', v, save)} className="-mx-1"
+                      max={() => window.innerWidth - (side && !narrow ? layout.side : 0) - 560} label="Drag to make the right panel wider or narrower" />
+              <div className={cx(card, 'border-l border-line', lit.includes('inspector') && LIT)} style={{ width: narrow ? Math.min(layout.inspector, 300) : layout.inspector }}>{inspector}</div>
             </div>
             {show ? <ShowBar say={show.plan.steps[show.k]?.say ?? 'Done'} k={show.k} n={show.plan.steps.length} onSkip={endShow} />
-              : <Handle axis="y" size={layout.timeline} grow={-1} onSize={(v, save) => setSize('timeline', v, save)}
-                        max={() => window.innerHeight - 56 - 300} label="Drag to make the timeline taller or shorter" />}
+              : <Handle axis="y" size={layout.timeline} grow={-1} onSize={(v, save) => setSize('timeline', v, save)} className="-my-1"
+                        max={() => window.innerHeight - 48 - 320} label="Drag to make the timeline taller or shorter" />}
             {/* Watch it edit plays on the timeline, so the scenes wait until it's done */}
             {session?.storyboard?.cards.length && !show ? (
-              <div role="tablist" aria-label="How the edit is shown" className="mb-1 flex shrink-0 items-center gap-1 px-1 text-[12px]">
+              <div role="tablist" aria-label="How the edit is shown" className="flex h-9 shrink-0 items-center gap-0.5 border-t border-line bg-panel px-2 text-[12.5px]">
                 {([['timeline', 'Timeline', 'Every shot, caption and sound, to the frame'],
                    ['scenes', 'Scenes', 'The same edit as scenes: what each is for, reorder them, lock one when it’s right']] as const).map(([id, label, hint]) => (
                   <button key={id} type="button" role="tab" aria-selected={lane === id} title={hint} onClick={() => setLane(id)}
-                          className={cx('rounded-full px-3 py-1', lane === id ? 'bg-panel text-accent ring-1 ring-line' : 'text-muted hover:text-zinc-100')}>
+                          className={cx('h-6 rounded-md px-2.5 transition-colors', lane === id ? 'bg-selected font-medium text-accent' : 'text-zinc-300 hover:bg-raised hover:text-zinc-100')}>
                     {label}{id === 'scenes' && session.board?.locked?.length ? ` · ${session.board.locked.length} locked` : ''}
                   </button>
                 ))}
               </div>
             ) : null}
             {scenesOn && session?.storyboard ? (
-              <div className={card}>
+              <div className={cx(card, 'border-t border-line')}>
                 <Scenes board={session.storyboard} height={layout.timeline}
                         onSeek={(t) => { snapStore.set(null); transport.seek(Math.min(t + 0.001, Math.max(0, tl.total - 0.03))) }}
                         onRun={(ops, label) => { run(ops, label) }} />
               </div>
             ) : null}
-            <div className={cx(card, scenesOn && 'hidden', lit.includes('timeline') && LIT)}>
+            <div className={cx(card, 'border-t border-line', scenesOn && 'hidden', lit.includes('timeline') && LIT)}>
               <Timeline tl={tl} marks={marks} onMarks={(m) => markStretch(m)} marksOf={marksOf} selected={selected} flash={flash} alt={alt} height={layout.timeline}
                         fit={show?.fit ?? null}
                         onTrimEdge={(key, edge, to) => {
@@ -2252,7 +2261,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
 
       {dragging && (
         <div className="pointer-events-none fixed inset-0 z-50 grid place-items-center bg-black/60 backdrop-blur-[2px]">
-          <div className="rounded-2xl border-2 border-dashed border-accent px-10 py-8 text-center">
+          <div className="rounded-xl border-2 border-dashed border-accent px-10 py-8 text-center">
             <div className="text-[18px] font-semibold text-zinc-100">Drop clips or a folder</div>
             <div className="mt-1 text-[12px] text-muted">.mp4 / .mov — added to this video, read on this computer</div>
           </div>
@@ -2267,32 +2276,49 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
 // story choice all run on their own). The current one is lit; passed ones
 // can be looked at again; the ones ahead say what will happen there.
 type Mode = 'footage' | 'story' | 'style' | 'edit' | 'review'
+// Clips -> Story -> Edit, then Export (the button at the right). A step that
+// isn't reachable yet isn't shown; Style lives with your profile now, and
+// watching the video is part of Edit (the Watch / Timeline switch).
 const MODES: { id: Mode; label: string; hint: string }[] = [
-  { id: 'footage', label: 'Footage', hint: 'Every clip, kept and left out' },
-  { id: 'story', label: 'Story', hint: 'Look through the footage together, say what happened, see the story take shape' },
-  { id: 'style', label: 'Style', hint: 'What your videos look and sound like: say yes or no to each thing' },
-  { id: 'edit', label: 'Edit', hint: 'Every shot, caption, cut and sound' },
-  { id: 'review', label: 'Review', hint: 'Watch the video and say what should change' },
+  { id: 'footage', label: 'Clips', hint: 'Every clip, kept and left out' },
+  { id: 'story', label: 'Story', hint: 'Say what happened and see the story take shape' },
+  { id: 'edit', label: 'Edit', hint: 'Watch it, then fine-tune every shot, caption and sound' },
 ]
 
-/** The studio's four modes, with the footage they are all made from in front: one workspace, switched in place. */
 function ModeNav({ mode, can, onGo, compact }: { mode: Mode; can: Record<Mode, boolean>; onGo: (m: Mode) => void; compact: boolean }) {
+  const shown = MODES.filter((m) => can[m.id] || mode === m.id)
+  const here = mode === 'review' ? 'edit' : mode
   return (
-    <nav aria-label="Studio" className="flex items-center gap-0.5 rounded-xl bg-panel p-1">
-      {MODES.map((m) => (
-        <button key={m.id} type="button" disabled={!can[m.id]} onClick={() => onGo(m.id)} aria-current={mode === m.id ? 'page' : undefined}
-                title={can[m.id] ? m.hint : m.id === 'story' ? 'Add clips first' : 'Make your video first'}
-                className={cx('rounded-lg px-3 py-1.5 text-[13px] font-medium transition-colors disabled:cursor-default',
-                  mode === m.id ? 'bg-raised text-zinc-100' : can[m.id] ? 'text-zinc-400 hover:text-zinc-100' : 'text-zinc-600',
-                  compact && mode !== m.id && m.id === 'footage' && 'hidden', m.id === 'footage' && 'mr-1')}>
-          {m.label}
-        </button>
+    <nav aria-label="Steps" className="flex items-center gap-0.5">
+      {shown.map((m, i) => (
+        <span key={m.id} className="flex items-center gap-0.5">
+          {i > 0 && <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden className="text-zinc-600"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>}
+          <button type="button" onClick={() => onGo(m.id)} aria-current={here === m.id ? 'step' : undefined} title={m.hint}
+                  className={cx('h-7 rounded-md px-2.5 text-[13px] transition-colors duration-150',
+                    here === m.id ? 'bg-selected font-semibold text-accent' : 'text-zinc-300 hover:bg-raised hover:text-zinc-100',
+                    compact && here !== m.id && m.id === 'footage' && 'hidden')}>
+            {m.label}
+          </button>
+        </span>
       ))}
     </nav>
   )
 }
 
-function MoreMenu({ items, onClose }: { items: { label: string; hint?: string; onClick: () => void; danger?: boolean; disabled?: boolean }[]; onClose: () => void }) {
+/** In Edit: watch the video as it will be seen, or open the timeline. */
+function WatchSwitch({ watching, onPick }: { watching: boolean; onPick: (w: boolean) => void }) {
+  return (
+    <div role="radiogroup" aria-label="View" className="flex rounded-md bg-raised p-0.5">
+      {([[true, 'Watch'], [false, 'Timeline']] as const).map(([w, label]) => (
+        <button key={label} type="button" role="radio" aria-checked={watching === w} onClick={() => onPick(w)}
+                className={cx('h-6 rounded-[5px] px-2.5 text-[12.5px] transition-colors',
+                  watching === w ? 'bg-panel font-medium text-zinc-100 shadow-sm shadow-black/10' : 'text-zinc-400 hover:text-zinc-100')}>{label}</button>
+      ))}
+    </div>
+  )
+}
+
+function MoreMenu({ items, onClose }: { items: { label: string; hint?: string; onClick: () => void; danger?: boolean; disabled?: boolean; sep?: boolean }[]; onClose: () => void }) {
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const away = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) onClose() }
@@ -2302,14 +2328,17 @@ function MoreMenu({ items, onClose }: { items: { label: string; hint?: string; o
     return () => { clearTimeout(t); window.removeEventListener('mousedown', away); window.removeEventListener('keydown', esc) }
   }, [onClose])
   return (
-    <div ref={box} role="menu" className="absolute left-0 top-10 z-40 w-80 rounded-xl border border-line bg-panel p-1.5 shadow-2xl shadow-black/60">
+    <div ref={box} role="menu" className="absolute left-0 top-9 z-40 w-64 rounded-lg border border-line bg-panel py-1 shadow-lg shadow-black/15">
       {items.map((it) => (
-        <button key={it.label} type="button" role="menuitem" disabled={it.disabled} onClick={() => { onClose(); it.onClick() }}
-                className={cx('block w-full rounded-lg px-3 py-1.5 text-left font-serif text-[16px] disabled:opacity-40',
-                  it.danger ? 'text-rose-200 hover:bg-rose-500/10' : 'text-zinc-100 hover:bg-zinc-800')}>
-          {it.label}
-          {it.hint && <span className="block text-[14px] leading-snug text-zinc-300">{it.hint}</span>}
-        </button>
+        <div key={it.label}>
+          {it.sep && <div className="my-1 h-px bg-line" aria-hidden />}
+          <button type="button" role="menuitem" disabled={it.disabled} onClick={() => { onClose(); it.onClick() }}
+                  className={cx('flex h-8 w-full items-center gap-3 px-3 text-left text-[13px] disabled:opacity-40',
+                    it.danger ? 'text-rose-300 hover:bg-rose-500/8' : 'text-zinc-100 hover:bg-raised')}>
+            <span className="truncate">{it.label}</span>
+            {it.hint && <span className="ml-auto shrink-0 text-[12px] text-zinc-400">{it.hint}</span>}
+          </button>
+        </div>
       ))}
     </div>
   )

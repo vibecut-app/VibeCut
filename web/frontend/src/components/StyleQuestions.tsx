@@ -57,15 +57,15 @@ export function StyleQuestions({ questions, tailored, onDone, onCancel }: {
              const n = Number(e.key)
              if (!typing && q && !q.slider && n >= 1 && n <= q.choices.length) choose(q.choices[n - 1].key)
            }}
-           className="w-full max-w-[520px] rounded-2xl border border-line bg-raised shadow-2xl outline-none">
+           className="w-full max-w-[520px] rounded-xl border border-line bg-raised shadow-2xl outline-none">
         <div className="border-b border-line px-5 pb-3 pt-4">
           <div className="flex items-center gap-2">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-accent">Before I cut anything</span>
+            <span className="text-[13px] font-semibold text-accent">Before I cut anything</span>
             <span className="flex-1" />
             {questions && (
               <span className="flex gap-1" aria-hidden>
                 {[...qs, null].map((_, i) => (
-                  <i key={i} className={`block h-1.5 rounded-full transition-all ${i === step ? 'w-4 bg-accent' : i < step ? 'w-1.5 bg-accent/50' : 'w-1.5 bg-zinc-700'}`} />
+                  <i key={i} className={`block h-1.5 rounded-full transition-all ${i === step ? 'w-4 bg-frost' : i < step ? 'w-1.5 bg-accent/50' : 'w-1.5 bg-zinc-700'}`} />
                 ))}
               </span>
             )}
@@ -76,16 +76,16 @@ export function StyleQuestions({ questions, tailored, onDone, onCancel }: {
         <div className="min-h-[260px] px-5 py-4">
           {!questions ? (
             <p className="py-16 text-center text-[13px] text-muted">
-              <span className="mr-2 inline-block size-2 animate-pulse rounded-full bg-accent" />Thinking of a few questions…
+              <span className="mr-2 inline-block size-2 animate-pulse rounded-full bg-frost" />Thinking of a few questions…
             </p>
           ) : q && p ? (
             <>
-              <h2 className="font-serif text-[22px] leading-tight text-zinc-100">{q.question}</h2>
+              <h2 className="text-[22px] leading-tight text-zinc-100">{q.question}</h2>
               {q.slider ? (
                 <div className="mt-5">
                   <LengthSlider slider={q.slider} value={p.seconds ?? q.slider.seconds}
                                 onChange={(sec) => set(q.id, { ...p, seconds: sec, keys: [nearestMark(q.slider!.marks, sec)] })} />
-                  <p className="mt-3 text-[11px] text-zinc-600">Drag, or click Short, Medium or Long. You can change it later in Frames.</p>
+                  <p className="mt-3 text-[12px] text-zinc-600">Drag, or click Short, Medium or Long. You can change it later in Frames.</p>
                 </div>
               ) : (<>
               <p className="mt-1 text-[12px] text-muted">{q.multi ? q.hint ?? 'Pick any' : 'Pick one'}</p>
@@ -95,7 +95,7 @@ export function StyleQuestions({ questions, tailored, onDone, onCancel }: {
                   return (
                     <button key={c.key} type="button" onClick={() => choose(c.key)} aria-pressed={on}
                             className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors ${on ? 'border-accent bg-accent/10' : 'border-line hover:border-zinc-500 hover:bg-zinc-800/60'}`}>
-                      <span className={`grid size-5 shrink-0 place-items-center rounded-md border text-[10px] tabular-nums ${on ? 'border-accent bg-accent text-accent-ink' : 'border-zinc-600 text-muted'}`}>
+                      <span className={`grid size-5 shrink-0 place-items-center rounded-md border text-[12px] tabular-nums ${on ? 'border-accent bg-frost text-accent-ink' : 'border-zinc-600 text-muted'}`}>
                         {on ? '✓' : i + 1}
                       </span>
                       <span className="min-w-0">
@@ -114,13 +114,13 @@ export function StyleQuestions({ questions, tailored, onDone, onCancel }: {
             </>
           ) : (
             <>
-              <h2 className="font-serif text-[22px] leading-tight text-zinc-100">Anything else I should know?</h2>
-              <p className="mt-1 font-serif text-[16px] text-zinc-300">Optional. A moment you want in, something to leave out.</p>
+              <h2 className="text-[22px] leading-tight text-zinc-100">Anything else I should know?</h2>
+              <p className="mt-1 text-[14px] text-zinc-300">Optional. A moment you want in, something to leave out.</p>
               <textarea autoFocus value={extra} onChange={(e) => setExtra(e.target.value)} rows={3}
                         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); finish() } }}
                         placeholder="e.g. end on the sunset, skip the lecture slides"
                         className="mt-3 w-full resize-none rounded-xl border border-line bg-panel px-3 py-2.5 text-[13px] text-zinc-100 outline-none placeholder:text-zinc-500 focus:border-zinc-500" />
-              {tailored && <p className="mt-2 font-serif text-[15px] text-zinc-300">Some of these questions were written by Claude from your clips.</p>}
+              {tailored && <p className="mt-2 text-[13px] text-zinc-300">Some of these questions were written by Claude from your clips.</p>}
             </>
           )}
         </div>
@@ -132,7 +132,7 @@ export function StyleQuestions({ questions, tailored, onDone, onCancel }: {
           <span className="flex-1" />
           {questions && (last ? (
             <button type="button" onClick={finish}
-                    className="rounded-lg bg-accent px-4 py-1.5 text-[13px] font-semibold text-accent-ink hover:brightness-110">Build my edit</button>
+                    className="rounded-lg bg-frost px-4 py-1.5 text-[13px] font-semibold text-accent-ink hover:brightness-110">Build my edit</button>
           ) : (
             <>
               <button type="button" onClick={finish} className="rounded-lg px-3 py-1.5 text-[12px] text-muted hover:text-zinc-200">Skip the rest</button>

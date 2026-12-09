@@ -74,7 +74,7 @@ export function MatchClips({ items, item, onSession, onOps, onSeek, note }: {
 
   if (item?.kind === 'shot' && !p) {
     return item.tone ? (
-      <p className="font-serif text-[15px] leading-snug text-zinc-300">
+      <p className="text-[13px] leading-snug text-zinc-300">
         This shot is matched to the rest of its part ({item.tone.p < 1 ? 'brightened' : item.tone.p > 1 ? 'darkened' : 'colour only'}).{' '}
         <button type="button" className="text-accent hover:underline"
                 onClick={() => onOps([{ op: 'set_shot', shot: item.key, tone: null }], 'This shot is back to how it was filmed')}>Take it off this shot</button>
@@ -84,7 +84,7 @@ export function MatchClips({ items, item, onSession, onOps, onSeek, note }: {
 
   return (
     <div className="space-y-3">
-      <p className="font-serif text-[15px] leading-snug text-zinc-300">
+      <p className="text-[13px] leading-snug text-zinc-300">
         Shots in the same part of the day can come out lighter, darker or a different white from each other. This evens each one toward the rest of its part.
         Between parts nothing changes: a warm room after a cool street is the day.
       </p>
@@ -100,7 +100,7 @@ export function MatchClips({ items, item, onSession, onOps, onSeek, note }: {
         <>
           <ToneDefs tones={tonesOf(p.shots)} />
           {p.shots.length === 0 ? (
-            <p className="font-serif text-[15px] text-zinc-100">
+            <p className="text-[13px] text-zinc-100">
               {strength === 0 ? 'At zero nothing changes.' : 'Your clips already match inside each part. Nothing to change.'}
             </p>
           ) : (
@@ -110,11 +110,11 @@ export function MatchClips({ items, item, onSession, onOps, onSeek, note }: {
                   <button type="button" onClick={() => onSeek(r.at)} title="Go to this shot" className="flex w-full gap-1.5">
                     <figure className="min-w-0 flex-1">
                       <img src={r.thumb} alt="" className="aspect-video w-full rounded-md bg-black object-cover" />
-                      <figcaption className="mt-0.5 text-left text-[10px] text-muted">As filmed · {pts(r.before.m)}</figcaption>
+                      <figcaption className="mt-0.5 text-left text-[12px] text-muted">As filmed · {pts(r.before.m)}</figcaption>
                     </figure>
                     <figure className="min-w-0 flex-1">
                       <img src={r.thumb} alt="" className="aspect-video w-full rounded-md bg-black object-cover" style={{ filter: toneCss(r.tone) }} />
-                      <figcaption className="mt-0.5 text-left text-[10px] text-muted">Matched · {pts(r.after.m)}</figcaption>
+                      <figcaption className="mt-0.5 text-left text-[12px] text-muted">Matched · {pts(r.after.m)}</figcaption>
                     </figure>
                   </button>
                   <p className="mt-1 text-[12px] leading-snug text-zinc-300">
@@ -125,7 +125,7 @@ export function MatchClips({ items, item, onSession, onOps, onSeek, note }: {
               ))}
             </ul>
           )}
-          <p className="text-[11px] leading-snug text-muted">
+          <p className="text-[12px] leading-snug text-muted">
             {[p.same ? `${p.same} already match` : '', p.alone ? `${p.alone} ${p.alone === 1 ? 'is' : 'are'} alone in ${p.alone === 1 ? 'its' : 'their'} part` : '',
               p.unread ? `${p.unread} couldn’t be read` : ''].filter(Boolean).join(' · ')}
             {(p.same || p.alone || p.unread) ? '. ' : ''}Brightness is on a scale of 0 to 100. These limits are first guesses.
@@ -143,7 +143,7 @@ export function MatchClips({ items, item, onSession, onOps, onSeek, note }: {
             </Button>
             <Button variant="ghost" size="md" disabled={busy} onClick={() => setP(null)}>Leave them</Button>
           </div>
-          <p className={cx('text-[11px] text-muted')}>Nothing changes until you press. It is one step, and Undo takes it back.</p>
+          <p className={cx('text-[12px] text-muted')}>Nothing changes until you press. It is one step, and Undo takes it back.</p>
         </>
       )}
     </div>

@@ -27,20 +27,27 @@ import type { LineLook, LineRole } from '../types'
 export type InspectorTab = 'edit' | 'captions' | 'effects' | 'audio' | 'adjust' | 'graphics'
 type Patch = Record<string, unknown>
 
-const TABS: { id: InspectorTab; icon: IconName; label: string }[] = [
-  { id: 'edit', icon: 'scissors', label: 'Edit' },
-  { id: 'captions', icon: 'cc', label: 'Captions' },
-  { id: 'effects', icon: 'spark', label: 'Effects' },
-  { id: 'audio', icon: 'music', label: 'Audio' },
-  { id: 'adjust', icon: 'adjust', label: 'Adjust' },
-  // sarah, 2026-10-19: "an extra tool on the right called graphic animations"
-  { id: 'graphics', icon: 'shapes', label: 'Graphic animations' },
-]
+// The tabs follow what is picked (the 2026-12-09 redesign: no row of six
+// permanent tabs). A shot shows what a shot can take, a caption its
+// captions, a cut its transition, a sound its sound, a graphic its own
+// settings; with nothing picked, the whole video. Adding a graphic lives on
+// the left rail now; the inspector only tunes the one that is picked.
+function tabsFor(o: { shot: boolean; caption: boolean; join: boolean; strip: boolean; graphic: boolean; stretch: boolean }): { id: InspectorTab; label: string }[] {
+  if (o.graphic) return [{ id: 'graphics', label: 'Graphic' }]
+  if (o.caption) return [{ id: 'captions', label: 'Caption' }]
+  if (o.join) return [{ id: 'effects', label: 'Transition' }]
+  if (o.strip) return [{ id: 'audio', label: 'Sound' }]
+  if (o.shot) return [{ id: 'edit', label: 'Clip' }, { id: 'adjust', label: 'Color' }, { id: 'effects', label: 'Effects' }, { id: 'audio', label: 'Audio' }]
+  if (o.stretch) return [{ id: 'edit', label: 'Edit' }, { id: 'adjust', label: 'Color' }, { id: 'effects', label: 'Effects' }, { id: 'captions', label: 'Captions' }]
+  return [{ id: 'edit', label: 'Video' }, { id: 'captions', label: 'Captions' }, { id: 'adjust', label: 'Color' }, { id: 'effects', label: 'Effects' }, { id: 'audio', label: 'Audio' }]
+}
 
 export type JoinPick = { join: JoinInfo; before: number | null; after: number | null; from: string | null; to: string | null }
 
 export function Inspector(p: {
   tab: InspectorTab
+  /** a graphic animation is picked: the inspector shows only its settings */
+  graphicPicked?: boolean
   onTab: (t: InspectorTab) => void
   /** the clicked shot or empty space */
   item: SeqItem | null
@@ -141,7 +148,7 @@ export function Inspector(p: {
   const st = p.stretch ?? null
   // a change on the stretch that didn't land is said right where it was asked for, in every tab that acts on it
   const stSaid = st?.said ? (
-    <div role="status" className="rounded-lg border border-amber-400/50 bg-amber-400/10 px-3 py-2 font-serif text-[15px] leading-snug text-zinc-100">
+    <div role="status" className="rounded-lg border border-amber-400/50 bg-amber-400/10 px-3 py-2 text-[13px] leading-snug text-zinc-100">
       {st.said}
       {st.onAnyway && <div className="pt-1.5"><Chip onClick={st.onAnyway}>Change it anyway</Chip></div>}
     </div>
@@ -150,22 +157,23 @@ export function Inspector(p: {
   const save = (kind: ResourceKind, what: string) => (
     <div><SaveChip what={what} ready={!p.saveWhy[kind]} onClick={() => p.onSave(kind, p.saveWhy[kind])} /></div>
   )
+  const tabs = tabsFor({ shot: !!it, caption: !!cap, join: p.joinPicked, strip: !!p.strip, graphic: !!p.graphicPicked, stretch: !!st })
+  // the tab asked for, if this pick has it; else the pick's first
+  const tab: InspectorTab = tabs.some((t) => t.id === p.tab) ? p.tab : tabs[0].id
+  if (tab !== p.tab) p = { ...p, tab }
   return (
     <aside className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <nav className="flex shrink-0 gap-0.5 border-b border-line px-2 pt-2" role="tablist">
-        {TABS.map((t) => (
-          <button key={t.id} type="button" role="tab" aria-selected={p.tab === t.id} onClick={() => p.onTab(t.id)}
-                  // a two-word name (Graphic animations) goes on two tighter lines
-                  className={cx('-mb-px flex min-w-0 flex-1 flex-col items-center gap-1 rounded-t-lg border-b-2 px-1 pb-2 pt-2 text-center font-serif',
-                    t.label.includes(' ') ? 'text-[13.5px] leading-[1.1]' : 'text-[15px]',
-                    p.tab === t.id ? 'border-accent bg-accent/8 text-accent' : 'border-transparent text-zinc-300 hover:text-zinc-100')}>
-            <Icon name={t.icon} size={22} />
+      <nav className="flex h-11 shrink-0 items-end gap-4 overflow-x-auto border-b border-line px-4" role="tablist">
+        {tabs.map((t) => (
+          <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => p.onTab(t.id)}
+                  className={cx('-mb-px h-full shrink-0 border-b-2 text-[13px] transition-colors duration-150',
+                    tab === t.id ? 'border-accent font-semibold text-zinc-100' : 'border-transparent text-zinc-400 hover:text-zinc-100')}>
             {t.label}
           </button>
         ))}
       </nav>
 
-      <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5">
+      <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-4 py-4">
         {p.tab === 'edit' && (st ? (
           <Section title={`These seconds · ${st.name}`}>
             {stSaid}
@@ -178,17 +186,17 @@ export function Inspector(p: {
               <Chip danger onClick={st.onDelete}><Icon name="trash" size={17} /> Cut these seconds out</Chip>
               <Chip onClick={st.onClear}>Back to the whole video (Esc)</Chip>
             </div>
-            <Hint>An effect is under Effects, colour under Adjust, words under Captions: each goes on {st.name} while it is selected.</Hint>
+            <Hint>An effect is under Effects, colour under Color, words under Captions: each goes on {st.name} while it is selected.</Hint>
           </Section>
         ) : shot ? <>
-          <Section title="Clip">
+          <Section title="">
             <div className="flex items-center gap-3">
-              <span className="h-14 w-20 shrink-0 overflow-hidden rounded-lg bg-black">
+              <span className="h-12 w-16 shrink-0 overflow-hidden rounded-[4px] bg-black">
                 {p.itemThumb && <img src={p.itemThumb} alt="" className="size-full object-cover" />}
               </span>
               <div className="min-w-0 flex-1">
-                <div className="truncate font-serif text-[16px] text-zinc-100">Shot {shot.n} · {p.clipName}</div>
-                <div className="font-serif text-[15px] tabular-nums text-zinc-300">
+                <div className="truncate text-[14px] text-zinc-100">Shot {shot.n} · {p.clipName}</div>
+                <div className="text-[13px] tabular-nums text-zinc-300">
                   {mmss(shot.src_start)} – {mmss(shot.src_end)} ({(shot.seq_end - shot.seq_start).toFixed(1)}s)</div>
               </div>
               <Button size="sm" onClick={p.onSwap} title="Put a different shot in its place">Replace</Button>
@@ -257,7 +265,7 @@ export function Inspector(p: {
                   {p.captionsToCheck.map((o) => (
                     <li key={o.id}>
                       <button type="button" onClick={() => p.onCaptionPick(o.id)}
-                              className="block w-full rounded-lg border border-line px-3 py-2 text-left font-serif text-[15px] leading-snug text-zinc-200 hover:bg-raised">
+                              className="block w-full rounded-lg border border-line px-3 py-2 text-left text-[13px] leading-snug text-zinc-200 hover:bg-raised">
                         <span className="text-zinc-400">{mmss(o.start)} · </span>{markUnsure(o.text, o.unsure ?? [])}
                       </button>
                     </li>
@@ -405,8 +413,8 @@ export function Inspector(p: {
                     {l.palette.slice(0, 4).map((c) => <span key={c} className="h-8 w-3" style={{ background: c }} />)}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className={cx('block font-serif text-[16px]', l.id === p.looks!.id ? 'text-accent' : 'text-zinc-100')}>{l.name}</span>
-                    <span className="block truncate font-serif text-[15px] text-zinc-300">{l.line}</span>
+                    <span className={cx('block text-[14px]', l.id === p.looks!.id ? 'text-accent' : 'text-zinc-100')}>{l.name}</span>
+                    <span className="block truncate text-[13px] text-zinc-300">{l.line}</span>
                   </span>
                   {l.id === p.looks!.id && <Icon name="check" className="shrink-0 text-accent" />}
                 </button>
@@ -445,7 +453,7 @@ function CaptionWords({ o, onEdit, onDelete, onWatch, onDone, onPlace }: {
       {!!o.unsure?.length && (
         // a subtitle the recogniser doubted: the creator knows what they said
         <div className="space-y-2">
-          <p className="font-serif text-[15px] leading-snug text-zinc-300">
+          <p className="text-[13px] leading-snug text-zinc-300">
             Not sure it heard {o.unsure.length === 1 ? 'this' : 'these'} right: {o.unsure.map((w, i) => (
               <span key={w}>{i > 0 && ', '}<b className="font-medium text-amber-300">{w}</b></span>))}
           </p>
@@ -571,8 +579,8 @@ function CaptionFonts({ value, onPick, designs, design, onDesign }: {
         )
       }) : (
       <button type="button" aria-pressed={!value} onClick={() => value && onPick(null)}
-              className={cx('flex h-14 items-center justify-center rounded-lg border px-2 font-serif text-[16px]',
-                !value ? 'border-accent bg-accent text-accent-ink' : 'border-line bg-panel text-zinc-100 hover:bg-raised')}>Style's own</button>)}
+              className={cx('flex h-14 items-center justify-center rounded-lg border px-2 text-[14px]',
+                !value ? 'border-accent bg-frost text-accent-ink' : 'border-line bg-panel text-zinc-100 hover:bg-raised')}>Style's own</button>)}
       {CAPTION_FONTS.map((f) => (
         <button key={f.id} type="button" title={f.name} aria-label={f.name} aria-pressed={value === f.id}
                 onClick={() => value !== f.id && onPick(f)} className={tile(value === f.id)} style={{ background: '#1d1d22' }}>
@@ -601,14 +609,14 @@ function CaptionColours({ value, onPick, auto = true }: { value: string | null; 
   return (
     <div className="flex flex-wrap items-center gap-2.5">
       {auto && <button type="button" aria-pressed={!value} onClick={() => value && onPick(null)}
-              className={cx('rounded-lg border px-3 py-1.5 font-serif text-[15px]',
-                !value ? 'border-accent bg-accent text-accent-ink' : 'border-line bg-panel text-zinc-100 hover:bg-raised')}>Automatic</button>}
+              className={cx('rounded-lg border px-3 py-1.5 text-[13px]',
+                !value ? 'border-accent bg-frost text-accent-ink' : 'border-line bg-panel text-zinc-100 hover:bg-raised')}>Automatic</button>}
       {COLOURS.map(([c, name]) => (
         <button key={c} type="button" title={name} aria-label={name} aria-pressed={value === c} onClick={() => value !== c && onPick(c)}
                 className={cx('size-9 shrink-0 rounded-full border border-black/15', value === c && 'ring-2 ring-accent ring-offset-2 ring-offset-panel')}
                 style={{ background: c }} />
       ))}
-      <label title="Any colour" className={cx('relative inline-flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 font-serif text-[15px]',
+      <label title="Any colour" className={cx('relative inline-flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-[13px]',
         custom ? 'border-accent text-accent' : 'border-line bg-panel text-zinc-100 hover:bg-raised')}>
         <span className="size-5 rounded-full border border-black/15" style={{ background: custom ? value! : 'conic-gradient(#ff6b6b, #ffd84d, #8fe3b0, #7fd0ff, #c49bff, #ff6b6b)' }} />
         Other…
@@ -630,7 +638,7 @@ function WordsBox({ value, lines, onCommit }: { value: string; lines: boolean; o
                 if (e.key === 'Enter' && (!lines || e.metaKey || e.ctrlKey)) { e.preventDefault(); (e.target as HTMLTextAreaElement).blur() }
                 if (e.key === 'Escape') { setV(value); setTimeout(() => (e.target as HTMLTextAreaElement).blur()) }
               }}
-              className="block w-full resize-none rounded-lg border border-line bg-panel px-3 py-2 font-serif text-[17px] leading-snug text-zinc-100 outline-none focus:border-accent" />
+              className="block w-full resize-none rounded-lg border border-line bg-panel px-3 py-2 text-[14px] leading-snug text-zinc-100 outline-none focus:border-accent" />
   )
 }
 
@@ -642,36 +650,36 @@ const mmss = (t: number) => {
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="space-y-3">
-      <h3 className="font-serif text-[18px] font-medium text-zinc-100">{title}</h3>
+      {title && <h3 className="text-[13px] font-semibold text-zinc-100">{title}</h3>}
       {children}
     </section>
   )
 }
 
 function Hint({ children }: { children: ReactNode }) {
-  return <p className="font-serif text-[15px] leading-snug text-zinc-300">{children}</p>
+  return <p className="text-[13px] leading-snug text-zinc-400">{children}</p>
 }
 
 function Line({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex items-center gap-3">
-      <span className="w-24 shrink-0 font-serif text-[16px] text-zinc-100">{label}</span>
+      <span className="w-20 shrink-0 text-[13px] text-zinc-300">{label}</span>
       <div className="flex min-w-0 flex-1 items-center gap-2">{children}</div>
     </div>
   )
 }
 
 function Value({ children }: { children: ReactNode }) {
-  return <span className="min-w-[4rem] shrink-0 rounded-lg border border-line bg-panel px-2.5 py-1.5 text-center font-serif text-[15px] tabular-nums text-zinc-100">{children}</span>
+  return <span className="min-w-[3.25rem] shrink-0 rounded-md border border-line bg-panel px-2 py-1 text-right text-[12.5px] tabular-nums text-zinc-100">{children}</span>
 }
 
 function Segmented({ options, value, onPick }: { options: [string, string][]; value: string; onPick: (v: string) => void }) {
   return (
-    <div className="flex flex-1 rounded-lg bg-raised p-0.5">
+    <div className="flex flex-1 rounded-md bg-raised p-0.5">
       {options.map(([id, name]) => (
         <button key={id} type="button" aria-pressed={value === id} onClick={() => onPick(id)}
-                className={cx('flex-1 rounded-md px-3 py-1.5 font-serif text-[15px]',
-                  value === id ? 'bg-panel text-accent shadow-sm' : 'text-zinc-300 hover:text-zinc-100')}>{name}</button>
+                className={cx('h-7 flex-1 rounded-[5px] px-2 text-[13px] transition-colors',
+                  value === id ? 'bg-panel font-medium text-zinc-100 shadow-sm shadow-black/10' : 'text-zinc-400 hover:text-zinc-100')}>{name}</button>
       ))}
     </div>
   )
@@ -680,8 +688,8 @@ function Segmented({ options, value, onPick }: { options: [string, string][]; va
 function IconChip({ icon, label, onClick }: { icon: IconName; label: string; onClick: () => void }) {
   return (
     <button type="button" onClick={onClick} title={label} aria-label={label}
-            className="grid size-9 shrink-0 place-items-center rounded-lg border border-line bg-panel text-zinc-100 hover:bg-raised">
-      <Icon name={icon} size={18} />
+            className="grid size-8 shrink-0 place-items-center rounded-md border border-line bg-panel text-zinc-200 hover:bg-raised">
+      <Icon name={icon} size={16} />
     </button>
   )
 }
@@ -703,8 +711,8 @@ export function Slider({ label, value, min, max, step, unit, disabled, show, onC
   }
   return (
     <label className={cx('flex items-center gap-3', disabled && 'opacity-40')}>
-      <span className="w-24 shrink-0 font-serif text-[16px] text-zinc-100">{label}</span>
-      <input type="range" min={min} max={max} step={step} value={v} disabled={disabled} className="min-w-0 flex-1 accent-[#1f5f8b]"
+      <span className="w-20 shrink-0 text-[13px] text-zinc-300">{label}</span>
+      <input type="range" min={min} max={max} step={step} value={v} disabled={disabled} className="min-w-0 flex-1 accent-[#35638b]"
              onChange={(e) => setDrag(Number(e.target.value))} onPointerUp={commit} onKeyUp={commit} />
       <Value>{show ? show(Math.round(v * 100) / 100) : `${Math.round(v * 100) / 100}${unit}`}</Value>
     </label>
@@ -731,8 +739,8 @@ function ToneSliders({ tone, onLive, onCommit }: {
         }
         return (
           <label key={f} className="flex items-center gap-3">
-            <span className="w-24 shrink-0 font-serif text-[16px] text-zinc-100">{name}</span>
-            <input type="range" min={-100} max={100} step={1} value={v} className="min-w-0 flex-1 accent-[#1f5f8b]"
+            <span className="w-20 shrink-0 text-[13px] text-zinc-300">{name}</span>
+            <input type="range" min={-100} max={100} step={1} value={v} className="min-w-0 flex-1 accent-[#35638b]"
                    onChange={(e) => { const x = Number(e.target.value); setDrag({ f, v: x }); onLive({ [f]: x / 100 }) }}
                    onPointerUp={commit} onKeyUp={commit} />
             <Value>{v > 0 ? `+${v}` : v < 0 ? `−${-v}` : '0'}</Value>
@@ -753,12 +761,12 @@ function SpeedLine({ speed, onFix }: { speed: number; onFix: (x: number) => void
   return (
     <div className="space-y-2">
       <label className="flex items-center gap-3">
-        <span className="w-24 shrink-0 font-serif text-[16px] text-zinc-100">Speed</span>
-        <input type="range" min={-2} max={2} step={0.05} value={v} className="min-w-0 flex-1 accent-[#1f5f8b]"
+        <span className="w-20 shrink-0 text-[13px] text-zinc-300">Speed</span>
+        <input type="range" min={-2} max={2} step={0.05} value={v} className="min-w-0 flex-1 accent-[#35638b]"
                onChange={(e) => setDrag(Number(e.target.value))} onPointerUp={commit} onKeyUp={commit} />
         <Value>{shown}×</Value>
       </label>
-      <div className="flex gap-1.5 pl-[6.75rem]">
+      <div className="flex flex-wrap gap-1 pl-[5.75rem]">
         {[0.5, 1, 2, 4].map((x) => <Chip key={x} on={Math.abs(speed - x) < 1e-3} onClick={() => onFix(x)}>{x}×</Chip>)}
       </div>
     </div>
@@ -804,7 +812,7 @@ function TrimBar({ item, thumb, onTrim }: { item: SeqItem; thumb: string | null;
   }
   const handle = (edge: 'in' | 'out') => (
     <div role="slider" aria-label={edge === 'in' ? 'Where the shot starts' : 'Where the shot ends'} aria-valuenow={edge === 'in' ? a : b}
-         className="absolute inset-y-0 z-10 flex w-4 -translate-x-1/2 cursor-ew-resize touch-none items-center justify-center rounded-md bg-accent"
+         className="absolute inset-y-0 z-10 flex w-4 -translate-x-1/2 cursor-ew-resize touch-none items-center justify-center rounded-md bg-frost"
          style={{ left: pct(edge === 'in' ? a : b) }}
          onPointerDown={(e) => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); setDrag({ edge, to: edge === 'in' ? a : b }) }}
          onPointerMove={(e) => {
@@ -832,7 +840,7 @@ function TrimBar({ item, thumb, onTrim }: { item: SeqItem; thumb: string | null;
       </div>
       <div className="flex justify-between">
         <Value>{mmss(a)}</Value>
-        <span className="self-center font-serif text-[15px] text-zinc-300">{((b - a) / (item.speed ?? 1)).toFixed(1)}s in the video</span>
+        <span className="self-center text-[13px] text-zinc-300">{((b - a) / (item.speed ?? 1)).toFixed(1)}s in the video</span>
         <Value>{mmss(b)}</Value>
       </div>
     </div>
@@ -844,7 +852,7 @@ function TrimBar({ item, thumb, onTrim }: { item: SeqItem; thumb: string | null;
 export function SaveChip({ what, ready, onClick }: { what: string; ready: boolean; onClick: () => void }) {
   return (
     <button type="button" onClick={onClick} title={`Keep this ${what} in My resources, to use on any video`}
-            className={cx('inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-dashed px-3 py-1.5 font-serif text-[15px] hover:bg-raised',
+            className={cx('inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-dashed px-3 py-1.5 text-[13px] hover:bg-raised',
               ready ? 'border-accent/60 text-accent' : 'border-line text-zinc-300')}>
       <Icon name="resources" size={17} /> Save {what} to My resources
     </button>
@@ -856,8 +864,8 @@ export function Chip({ children, onClick, on, danger, disabled, title }: {
 }) {
   return (
     <button type="button" onClick={onClick} disabled={disabled} title={title}
-            className={cx('inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 py-1.5 font-serif text-[15px] disabled:opacity-40 disabled:pointer-events-none',
-              on ? 'border-accent bg-accent text-accent-ink' : danger ? 'border-rose-200/40 text-rose-200 hover:bg-rose-500/10'
+            className={cx('inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 text-[13px] transition-colors disabled:opacity-40 disabled:pointer-events-none',
+              on ? 'border-accent/40 bg-selected font-medium text-accent' : danger ? 'border-rose-300/30 text-rose-300 hover:bg-rose-500/8'
                 : 'border-line bg-panel text-zinc-100 hover:bg-raised')}>
       {children}
     </button>

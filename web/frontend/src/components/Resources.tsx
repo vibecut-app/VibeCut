@@ -51,25 +51,25 @@ export function Resources({ folder, error, onUse, onChange, onRetry, saveWhy, on
   const said = asked && saveWhy ? saveWhy[asked] : null
   if (error) return (
     <div className="space-y-3 px-1 py-2">
-      <p className="font-serif text-[16px] text-zinc-100">Your resources didn’t load: {error}</p>
+      <p className="text-[14px] text-zinc-100">Your resources didn’t load: {error}</p>
       {onRetry && <Button onClick={onRetry}>Try again</Button>}
     </div>
   )
-  if (!folder) return <p className="px-1 py-2 font-serif text-[16px] text-zinc-300">Opening your folder…</p>
+  if (!folder) return <p className="px-1 py-2 text-[14px] text-zinc-300">Opening your folder…</p>
   if (!folder.signed_in) return <LogIn login={folder.signin_url} signup={folder.signup_url ?? folder.signin_url} />
   const kinds = folder.kinds.filter((k) => folder.items.some((x) => x.kind === k.id))
   return (
     <div className="space-y-6">
       {saveWhy && onSave && (
         <section className="space-y-2.5">
-          <h3 className="font-serif text-[18px] font-medium text-zinc-100">Save from your video</h3>
+          <h3 className="text-[15px] font-medium text-zinc-100">Save from your video</h3>
           <div className="grid grid-cols-2 gap-2">
             {folder.kinds.map((k) => {
               const why = saveWhy[k.id]
               return (
                 <button key={k.id} type="button" onClick={() => { setAsked(k.id); if (!why) onSave(k.id, null) }}
                         title={why ?? `Save this ${SAVE_LABEL[k.id].toLowerCase()} to My resources`}
-                        className={cx('flex min-w-0 items-center gap-2 rounded-xl border px-2.5 py-2 text-left font-serif text-[15px]',
+                        className={cx('flex min-w-0 items-center gap-2 rounded-xl border px-2.5 py-2 text-left text-[13px]',
                           why ? 'border-dashed border-line text-zinc-300 hover:bg-raised' : 'border-accent/60 bg-accent/6 text-accent hover:bg-accent/12')}>
                   <Icon name={why ? ICON[k.id] : 'plus'} size={17} className="shrink-0" />
                   <span className="min-w-0 truncate">{SAVE_LABEL[k.id]}</span>
@@ -78,26 +78,26 @@ export function Resources({ folder, error, onUse, onChange, onRetry, saveWhy, on
             })}
           </div>
           {said
-            ? <p role="status" className="rounded-lg bg-raised px-3 py-2 font-serif text-[15px] leading-snug text-zinc-100">{said}</p>
-            : <p className="font-serif text-[15px] leading-snug text-zinc-300">
+            ? <p role="status" className="rounded-lg bg-raised px-3 py-2 text-[13px] leading-snug text-zinc-100">{said}</p>
+            : <p className="text-[13px] leading-snug text-zinc-300">
                 Click a shot or a cut on the timeline first to save just its effect, transition or settings.
               </p>}
         </section>
       )}
       {!folder.items.length ? (
         <section className="space-y-2">
-          <h3 className="font-serif text-[18px] font-medium text-zinc-100">Saved</h3>
-          <p className="font-serif text-[15px] leading-snug text-zinc-300">
+          <h3 className="text-[15px] font-medium text-zinc-100">Saved</h3>
+          <p className="text-[13px] leading-snug text-zinc-300">
             Nothing saved yet. What you save stays here for every video.
           </p>
         </section>
       ) : <>
-        {onUse && <p className="font-serif text-[15px] leading-snug text-zinc-300">Click one to put it on your video.</p>}
+        {onUse && <p className="text-[13px] leading-snug text-zinc-300">Click one to put it on your video.</p>}
         {kinds.map((k) => (
           <section key={k.id} className="space-y-2">
             <header>
-              <h3 className="font-serif text-[18px] font-medium text-zinc-100">{k.title}</h3>
-              {onUse && <p className="font-serif text-[15px] text-zinc-300">{GOES[k.id]}</p>}
+              <h3 className="text-[15px] font-medium text-zinc-100">{k.title}</h3>
+              {onUse && <p className="text-[13px] text-zinc-300">{GOES[k.id]}</p>}
             </header>
             <ul className="space-y-1.5">
               {folder.items.filter((x) => x.kind === k.id).map((r) => (
@@ -122,16 +122,16 @@ export function LogIn({ login, signup, title = 'You need to log in to save your 
   const [soon, setSoon] = useState(false)
   const go = (url: string | null) => { if (url) window.location.href = url; else setSoon(true) }
   return (
-    <div className="flex flex-col items-center gap-3 rounded-2xl border border-line bg-raised px-5 py-6 text-center">
-      <span className="grid size-14 place-items-center rounded-2xl bg-accent/12 text-accent"><Icon name="resources" size={30} /></span>
-      <h3 className="font-serif text-[20px] leading-tight text-zinc-100">{title}</h3>
-      <p className="font-serif text-[15px] leading-snug text-zinc-300">{text}</p>
+    <div className="flex flex-col items-center gap-3 rounded-xl border border-line bg-raised px-5 py-6 text-center">
+      <span className="grid size-14 place-items-center rounded-xl bg-accent/12 text-accent"><Icon name="resources" size={30} /></span>
+      <h3 className="text-[20px] leading-tight text-zinc-100">{title}</h3>
+      <p className="text-[13px] leading-snug text-zinc-300">{text}</p>
       <Button variant="primary" size="lg" onClick={() => go(login)}><Icon name="user" size={18} /> Log in</Button>
-      <p className="font-serif text-[16px] text-zinc-100">
-        No account? <button type="button" onClick={() => go(signup)} className="font-serif text-accent underline underline-offset-2 hover:brightness-110">Create one now</button>
+      <p className="text-[14px] text-zinc-100">
+        No account? <button type="button" onClick={() => go(signup)} className="text-accent underline underline-offset-2 hover:brightness-110">Create one now</button>
       </p>
       {soon && (
-        <p className="font-serif text-[15px] leading-snug text-zinc-100" role="status">
+        <p className="text-[13px] leading-snug text-zinc-100" role="status">
           Accounts are coming soon. Until then, My resources works when VibeCut runs on your own computer.
         </p>
       )}
@@ -162,11 +162,11 @@ function Row({ r, onUse, onChange }: { r: Resource; onUse?: (r: Resource) => voi
           {onUse ? (
             <button type="button" onClick={() => onUse(r)} title={`Put “${r.name}” on your video`}
                     className="flex min-w-0 flex-1 items-center gap-3 rounded-l-xl px-2 py-2 text-left hover:bg-raised">
-              <Tile r={r} /><span className="min-w-0 flex-1 truncate font-serif text-[16px] text-zinc-100">{r.name}</span>
+              <Tile r={r} /><span className="min-w-0 flex-1 truncate text-[14px] text-zinc-100">{r.name}</span>
             </button>
           ) : (
             <span className="flex min-w-0 flex-1 items-center gap-3 px-2 py-2">
-              <Tile r={r} /><span className="min-w-0 flex-1 truncate font-serif text-[16px] text-zinc-100">{r.name}</span>
+              <Tile r={r} /><span className="min-w-0 flex-1 truncate text-[14px] text-zinc-100">{r.name}</span>
             </span>
           )}
           {icon('pencil', 'Rename', () => setMode('rename'))}
@@ -175,12 +175,12 @@ function Row({ r, onUse, onChange }: { r: Resource; onUse?: (r: Resource) => voi
       )}
       {mode === 'delete' && (
         <div className="flex flex-wrap items-center gap-2 border-t border-line px-3 py-2">
-          <span className="min-w-0 flex-1 font-serif text-[15px] text-zinc-100">Delete it from your resources?</span>
+          <span className="min-w-0 flex-1 text-[13px] text-zinc-100">Delete it from your resources?</span>
           <Button size="sm" variant="danger" disabled={busy} onClick={() => act(() => api.deleteResource(r.id))}>Delete</Button>
           <Button size="sm" onClick={() => setMode('show')}>Keep</Button>
         </div>
       )}
-      {why && <p className="border-t border-line px-3 py-2 font-serif text-[15px] text-rose-300">{why}</p>}
+      {why && <p className="border-t border-line px-3 py-2 text-[13px] text-rose-300">{why}</p>}
     </li>
   )
 }
@@ -197,7 +197,7 @@ function Rename({ name, busy, onDone }: { name: string; busy: boolean; onDone: (
                if (e.key === 'Enter') { e.preventDefault(); onDone(v.trim()) }
                if (e.key === 'Escape') onDone(null)
              }}
-             className="min-w-0 flex-1 rounded-lg border border-line bg-ink px-2.5 py-1.5 font-serif text-[16px] text-zinc-100 outline-none focus:border-accent/60" />
+             className="min-w-0 flex-1 rounded-lg border border-line bg-ink px-2.5 py-1.5 text-[14px] text-zinc-100 outline-none focus:border-accent/60" />
       <Button size="sm" variant="primary" disabled={busy || !v.trim()} onClick={() => onDone(v.trim())}>Save</Button>
       <Button size="sm" onClick={() => onDone(null)}>Cancel</Button>
     </div>

@@ -105,9 +105,10 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   middleware saves after every mutating request. A new video starts from
   its clips on the home page (drop or choose, see the row, remove any,
   Create; `drop.handOff` carries them into the project), and asks for no
-  name: it is "New video" until its clips are read, then named from the
-  days they were filmed (`projects.auto_name`, "Sep 22" / "Sep 22–24"; sarah:
-  just the day for now) until the creator renames it. The Footage page is
+  name: it is "Project N", numbered in the order videos were made
+  (`projects.next_number`; sarah, 2026-12-09: "project 1 2 3 4 instead of
+  dates"; older date-named ones are renumbered once at start,
+  `number_unnamed`) until the creator renames it. The Footage page is
   two stacks, Kept / Left out, dealt as clips are read (`Footage.tsx`). Two levels inside Story:
   **Story** (parts and shots, no timecodes) and **Frames** (the precise
   timeline). Select, then act; no jargon in the UI. One design system
