@@ -98,7 +98,7 @@ export function Shelf({ clips, inEdit, onPreview, onMove, onPick, busy }: {
                       {first && <img src={first.thumb} alt="" loading="lazy" draggable={false} className="size-full object-cover" />}
                       {used
                         ? <span aria-label="In the video" className="absolute right-1 top-1 grid size-4 place-items-center rounded-full bg-white text-accent shadow-sm"><svg width="10" height="10" viewBox="0 0 16 16" aria-hidden><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg></span>
-                        : <><span className="absolute inset-0 bg-rose-950/45" /><span className="absolute left-1 top-1 rounded-[3px] bg-black/60 px-1 text-[10.5px] font-medium text-white">Out</span></>}
+                        : <><span className="absolute inset-0 bg-[#5a1420]/45" /><span className="absolute left-1 top-1 rounded-[3px] bg-[#7a1f2b] px-1 text-[12px] font-medium text-white">Out</span></>}
                       <span className="absolute bottom-1 right-1 rounded-[3px] bg-black/60 px-1 text-[12px] font-medium tabular-nums text-white">{dur(c.duration)}</span>
                     </button>
                   )

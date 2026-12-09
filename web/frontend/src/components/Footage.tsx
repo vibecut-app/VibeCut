@@ -206,7 +206,8 @@ function Tile({ c, picked, anyPicked, onPick, onLook }: { c: Clip; picked: boole
         <button type="button" onClick={onLook} aria-label={`Look at ${c.name}`} className="absolute inset-0 block">
           {hover
             ? <video src={`/api/video/${c.id}`} autoPlay muted playsInline loop className="size-full object-cover" />
-            : first && <img src={first.thumb} alt="" loading="lazy" draggable={false} className={cx('size-full object-cover transition-opacity', out && 'opacity-45 grayscale-[.4]')} />}
+            : first && <img src={first.thumb} alt="" loading="lazy" draggable={false} className={cx('size-full object-cover transition-opacity', out && 'opacity-60 grayscale-[.3]')} />}
+          {out && !hover && <span aria-hidden className="pointer-events-none absolute inset-0 bg-[#5a1420]/35" />}
         </button>
         <button type="button" role="checkbox" aria-checked={picked} aria-label={`Select ${c.name}`} onClick={onPick}
                 className={cx('absolute left-2 top-2 grid size-5 place-items-center rounded-full border-[1.5px] transition-opacity',
@@ -216,7 +217,7 @@ function Tile({ c, picked, anyPicked, onPick, onLook }: { c: Clip; picked: boole
         </button>
         <span className="pointer-events-none absolute bottom-1.5 right-1.5 rounded-[4px] bg-black/60 px-1.5 py-px text-[11.5px] font-medium tabular-nums text-white">{dur(c.duration)}</span>
         {out && (
-          <span className="pointer-events-none absolute bottom-1.5 left-1.5 flex items-center gap-1 rounded-[4px] bg-rose-950/85 px-1.5 py-px text-[11.5px] font-medium text-white">
+          <span className="pointer-events-none absolute bottom-1.5 left-1.5 flex items-center gap-1 rounded-[4px] bg-[#7a1f2b] px-1.5 py-px text-[12px] font-medium text-white">
             <svg width="10" height="10" viewBox="0 0 16 16" aria-hidden><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>Left out
           </span>
         )}
