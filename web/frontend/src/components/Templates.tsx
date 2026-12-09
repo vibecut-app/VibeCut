@@ -40,12 +40,12 @@ export function Templates() {
   const running = job && (job.stage === 'filling' || job.stage === 'rendering')
   return (
     <div>
-      <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted">Or follow a template</div>
+      <div className="mb-1.5 text-[13px] font-semibold text-muted">Or follow a template</div>
       <div className="flex flex-col gap-1.5">
         {list.map((t) => (
           <div key={t.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-line px-2.5 py-1.5">
             <span className="text-[13px] text-zinc-100">{t.name}</span>
-            <span className="text-[11px] text-muted">
+            <span className="text-[12px] text-muted">
               {Math.round(t.seconds)} s · {t.shots} shots · {t.flashes} quick · {t.framed} framed · {t.frame === 'wide' ? 'wide' : 'vertical'}
             </span>
             <span className="flex-1" />
@@ -59,7 +59,7 @@ export function Templates() {
         ))}
       </div>
       {running && (
-        <p className="mt-1 text-[11px] text-muted">
+        <p className="mt-1 text-[12px] text-muted">
           {job!.stage === 'filling' ? 'Choosing a clip for each shot…' : `Putting it together… ${Math.round(job!.done * 100)}%`} · {Math.round(job!.elapsed)} s
         </p>
       )}
@@ -83,7 +83,7 @@ export function Templates() {
                  className={`w-full py-1 text-[12px] ${inputCls}`} />
           <input value={adding.source} onChange={(e) => setAdding({ ...adding, source: e.target.value })} spellCheck={false}
                  placeholder="The video on this Mac, e.g. ~/Desktop/template.mov"
-                 className={`mt-1 w-full py-1 font-mono text-[11px] ${inputCls}`} />
+                 className={`mt-1 w-full py-1 font-mono text-[12px] ${inputCls}`} />
           <label className="mt-1 flex items-center gap-2 text-[12px] text-zinc-300">
             <input type="checkbox" checked={adding.allowed} onChange={(e) => setAdding({ ...adding, allowed: e.target.checked })} />
             Its song is free for me to use (keep it for my videos)
@@ -93,11 +93,11 @@ export function Templates() {
               {adding.busy ? 'Learning it…' : 'Learn it'}
             </Button>
             <Button size="sm" variant="ghost" onClick={() => setAdding(null)}>Cancel</Button>
-            <span className="text-[10px] text-muted">Only its cuts and layout are kept, never its pictures.</span>
+            <span className="text-[12px] text-muted">Only its cuts and layout are kept, never its pictures.</span>
           </div>
         </div>
       )}
-      {err && <p className="mt-1 text-[11px] text-rose-300">{err}</p>}
+      {err && <p className="mt-1 text-[12px] text-rose-300">{err}</p>}
     </div>
   )
 }

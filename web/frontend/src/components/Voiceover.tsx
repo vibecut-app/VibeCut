@@ -163,7 +163,7 @@ export function HoldToRecord({ record, canHear, compact, send, label = 'Hold to 
                 onPointerDown={(e) => { if (e.button !== 0) return; e.currentTarget.setPointerCapture(e.pointerId); void begin() }}
                 onPointerUp={finish} onPointerCancel={finish} onLostPointerCapture={finish}
                 onContextMenu={(e) => e.preventDefault()}
-                className={cx('flex select-none items-center gap-2 rounded-full border px-4 py-2 text-[13px] transition-colors',
+                className={cx('flex select-none items-center gap-2 rounded-md border px-4 py-2 text-[13px] transition-colors',
                   on ? 'border-rose-400 bg-rose-500/15 text-rose-100' : state === 'sending' ? 'border-line text-zinc-400'
                     : 'border-line text-zinc-100 hover:border-zinc-500 active:bg-raised')}>
           <span className={cx('inline-block size-3 rounded-full', on ? 'animate-pulse bg-rose-400' : 'bg-rose-500/70')} aria-hidden />
@@ -283,7 +283,7 @@ export function VoiceoverDialog({ canHear, current, locale: locale0, record, onD
                 <span className="text-[13px] text-zinc-300">Spoken in</span>
                 {LANGS.map((l) => (
                   <button key={l.id} type="button" aria-pressed={locale === l.id} onClick={() => setLocale(l.id)}
-                          className={cx('rounded-full border px-3 py-1 text-[12px]',
+                          className={cx('rounded-md border px-3 py-1 text-[12px]',
                             locale === l.id ? 'border-accent bg-frost text-accent-ink' : 'border-line text-zinc-300 hover:border-zinc-500')}>
                     {l.label}
                   </button>

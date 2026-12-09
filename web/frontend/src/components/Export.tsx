@@ -4,7 +4,7 @@ import { bytes, dur } from '../format'
 import { renderSchedule, safe, type Part, type UnderLayer } from '../overlayDraw'
 import { drawGraphics, ensureGraphicFonts, graphicFrames, graphicsKey } from '../graphicDraw'
 import type { BoardStyle, ExportJob, ExportRecord, Graphic, Overlays, TimelineData } from '../types'
-import { ago } from '../ui'
+import { ago, Button } from '../ui'
 import { SharePanel } from './SharePanel'
 import { ShipCheck } from './ShipCheck'
 
@@ -131,50 +131,50 @@ export function Export({ tl, overlays, graphics = [], parts, music, credit, styl
     } as const)[phase.job.stage] : ''
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 backdrop-blur-[2px]" onPointerDown={(e) => { if (e.target === e.currentTarget && !busy) onClose() }}>
-      <div role="dialog" aria-labelledby="export-title" className="max-h-[92vh] w-[460px] max-w-[92vw] overflow-y-auto rounded-2xl border border-line bg-panel p-5 shadow-2xl shadow-black/60">
+    <div className="fixed inset-0 z-50 grid place-items-center bg-black/40" onPointerDown={(e) => { if (e.target === e.currentTarget && !busy) onClose() }}>
+      <div role="dialog" aria-labelledby="export-title" className="max-h-[92vh] w-[520px] max-w-[92vw] overflow-y-auto rounded-xl border border-line bg-panel p-6 shadow-xl">
         <div className="flex items-baseline gap-2">
-          <h2 id="export-title" className="text-[24px] text-zinc-100">Export</h2>
-          <span className="text-[12px] text-muted">{phase.kind === 'done' ? `${phase.job.size.w}×${phase.job.size.h}` : `${frame.w}×${frame.h}`} · {dur(tl.total)} · 30 fps</span>
+          <h2 id="export-title" className="text-[18px] font-semibold text-zinc-100">{phase.kind === 'done' ? 'Your video is ready' : 'Export'}</h2>
+          <span className="text-[13px] tabular-nums text-muted">{dur(tl.total)} · {frame.h > frame.w ? 'vertical' : frame.h === frame.w ? 'square' : 'wide'}</span>
         </div>
-        <p className="mt-1 text-[12px] leading-snug text-zinc-400">
-          Renders the timeline to one MP4 in <span className="text-zinc-300">Movies/VibeCut</span>. Your original clips are only read.
+        {phase.kind !== 'done' && <p className="mt-1.5 text-[13px] leading-snug text-zinc-300">
+          One MP4 in <span className="text-zinc-300">Movies/VibeCut</span>. Your original clips are only read.
           {frame.h > frame.w ? ' Vertical, because most of this edit was filmed that way.' : ''}
-        </p>
+        </p>}
 
-        <div className="mt-4 space-y-2 text-[12px]">
+        {phase.kind !== 'done' && <div className="mt-5 space-y-2.5 text-[13px]">
           <Toggle on={withWords} disabled={!overlays.items.length || busy} onChange={setWithWords}
                   label={overlays.items.length ? `Captions (${overlays.items.length})` : 'Captions — none yet'} />
           {graphics.length > 0 && <Toggle on={withArt} disabled={busy} onChange={setWithArt} label={`Graphic animations (${graphics.length})`} />}
           <Toggle on={withMusic} disabled={!music || busy} onChange={setWithMusic}
                   label={music ? `Music: ${music}` : 'Music — none chosen under the edit'} />
           {style && (style.look || style.transitions || style.letterbox) && (
-            <p className="rounded-lg bg-raised px-2.5 py-1.5 text-[11px] leading-snug text-zinc-300">
+            <p className="rounded-md bg-zinc-900 px-3 py-2 text-[13px] leading-snug text-zinc-300">
               {style.ref ? `Borrowed from “${style.name}”` : `The ${style.name} look`}: {[style.look && 'its colour', style.transitions && (style.transitions.between !== 'cut' || style.transitions.open || style.transitions.close) && 'its transitions',
                 style.letterbox && 'cinematic bars'].filter(Boolean).join(', ') || 'its timing'} — rendered here, not in the preview.
             </p>
           )}
           {withWords && issues > 0 && (
-            <p className="rounded-lg bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-200">
-              {issues} overlay{issues === 1 ? ' has' : 's have'} a problem a viewer would notice (cut off, too quick to read, or overlapping). They’re marked in Captions.
+            <p className="rounded-md bg-amber-500/10 px-3 py-2 text-[13px] text-amber-200">
+              {issues} caption{issues === 1 ? ' has' : 's have'} a problem a viewer would notice (cut off, too quick to read, or overlapping). They’re marked in Captions.
             </p>
           )}
-        </div>
+        </div>}
 
         {phase.kind !== 'ready' && (
           <div className="mt-4">
-            <div className="h-1.5 overflow-hidden rounded-full bg-zinc-800">
+            <div className="h-1 overflow-hidden rounded-full bg-zinc-800">
               <div className={`h-full rounded-full ${phase.kind === 'error' ? 'bg-rose-400' : 'bg-frost'} transition-[width] duration-300`} style={{ width: `${pct * 100}%` }} />
             </div>
-            {status && <p className="mt-1.5 text-[11px] tabular-nums text-muted">{status}</p>}
+            {status && <p className="mt-2 text-[13px] tabular-nums text-zinc-300">{status}</p>}
             {phase.kind === 'error' && <p className="mt-1.5 text-[12px] text-rose-300">{phase.message}</p>}
             {phase.kind === 'done' && (
-              <p className="mt-1.5 text-[12px] text-zinc-200">Saved <span className="font-medium">{phase.job.file}</span>
-                {phase.job.alt ? ` (${phase.job.size.h > phase.job.size.w ? 'vertical' : 'wide'} version)` : ''} in {phase.job.elapsed.toFixed(0)}s.
+              <p className="mt-2 text-[13px] text-zinc-200">Saved <span className="font-medium">{phase.job.file}</span>
+                {phase.job.alt ? ` (${phase.job.size.h > phase.job.size.w ? 'vertical' : 'wide'} version)` : ''} in Movies/VibeCut.
                 {phase.job.notes?.length ? <span className="block text-muted">{phase.job.notes.join(' ')}</span> : null}</p>
             )}
             {phase.kind === 'done' && made.length > 0 && (
-              <ul className="mt-1.5 space-y-0.5 text-[11px] text-muted">
+              <ul className="mt-1.5 space-y-0.5 text-[12px] text-muted">
                 {made.map((m) => (
                   <li key={m.id} className="flex gap-2"><span className="min-w-0 flex-1 truncate">Also made just now: {m.file}</span>
                     <a href={`/api/export/${m.id}/file`} download className="shrink-0 text-accent hover:underline">Download</a></li>
@@ -188,11 +188,11 @@ export function Export({ tl, overlays, graphics = [], parts, music, credit, styl
             {phase.kind === 'done' && <SharePanel job={phase.job} caption={caption} onOther={(f) => go(f)} />}
             {phase.kind === 'done' && !phase.job.alt && (
               // The one question that is the launch metric: would you post this?
-              <div className="mt-3 rounded-lg border border-line px-2.5 py-2">
+              <div className="mt-4 rounded-lg border border-line px-3 py-3">
                 {verdict === 'sent' ? <p className="text-[12px] text-zinc-300">Noted — thank you.</p> : <>
-                  <p className="text-[13px] text-zinc-100">Would you post this?</p>
+                  <p className="text-[14px] font-semibold text-zinc-100">Would you post this?</p>
                   <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="One line on what's wrong or right (optional)"
-                         className="mt-1.5 w-full rounded-md border border-line bg-panel px-2 py-1 text-[12px] text-zinc-100 outline-none focus:border-zinc-500" />
+                         className="mt-2 h-8 w-full rounded-md border border-line bg-panel px-2.5 text-[13px] text-zinc-100 outline-none focus:border-accent" />
                   <div className="mt-1.5 flex gap-1.5">
                     {([['yes', 'Yes, as it is'], ['no', 'Not yet']] as const).map(([k, label]) => (
                       <button key={k} type="button" disabled={verdict === 'sending'}
@@ -201,7 +201,7 @@ export function Export({ tl, overlays, graphics = [], parts, music, credit, styl
                                 try { await api.exportVerdict(base.current + made.length, k === 'yes', note); setVerdict('sent') }
                                 catch { setVerdict(null) }
                               }}
-                              className={`rounded-md px-2.5 py-1 text-[12px] ${k === 'yes' ? 'bg-frost font-semibold text-accent-ink' : 'border border-line text-zinc-200 hover:bg-raised'}`}>{label}</button>
+                              className={`h-8 rounded-md px-3 text-[13px] ${k === 'yes' ? 'bg-frost font-medium text-accent-ink hover:bg-frost-hover' : 'border border-line text-zinc-200 hover:bg-zinc-900'}`}>{label}</button>
                     ))}
                   </div>
                 </>}
@@ -211,30 +211,30 @@ export function Export({ tl, overlays, graphics = [], parts, music, credit, styl
         )}
 
         {history.length > 0 && phase.kind !== 'done' && (
-          <div className="mt-4 border-t border-line pt-3">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">Exported before</div>
-            <ul className="mt-1.5 max-h-32 space-y-1 overflow-y-auto text-[12px]">
+          <div className="mt-5 border-t border-line pt-4">
+            <div className="text-[14px] font-semibold text-zinc-100">Exported before</div>
+            <ul className="mt-2 max-h-36 space-y-1.5 overflow-y-auto text-[13px]">
               {[...history].reverse().map((h, k) => (
                 <li key={h.job} className="flex items-center gap-2">
                   <span className="min-w-0 flex-1 truncate text-zinc-300" title={h.path}>{h.file}</span>
-                  <span className="shrink-0 text-[11px] tabular-nums text-muted">{dur(h.seconds)}{h.bytes ? ` · ${bytes(h.bytes)}` : ''} · {ago(h.at)}</span>
-                  <a href={`/api/exports/${history.length - 1 - k}/file`} download className="shrink-0 text-[11px] text-accent hover:underline">Download</a>
+                  <span className="shrink-0 text-[12px] tabular-nums text-muted">{dur(h.seconds)}{h.bytes ? ` · ${bytes(h.bytes)}` : ''} · {ago(h.at)}</span>
+                  <a href={`/api/exports/${history.length - 1 - k}/file`} download className="shrink-0 text-[12px] text-accent hover:underline">Download</a>
                 </li>
               ))}
             </ul>
           </div>
         )}
 
-        <div className="mt-5 flex justify-end gap-2">
+        <div className="mt-6 flex justify-end gap-2">
           {phase.kind === 'done' ? <>
-            <button type="button" onClick={onClose} className="rounded-lg bg-frost px-3 py-1.5 text-[12px] font-semibold text-accent-ink">Done</button>
+            <Button variant="secondary" size="md" onClick={onClose}>Done</Button>
           </> : busy ? (
-            <button type="button" onClick={cancel} className="rounded-lg border border-line px-3 py-1.5 text-[12px] text-zinc-200 hover:bg-raised">Cancel</button>
+            <Button variant="secondary" size="md" onClick={cancel}>Cancel</Button>
           ) : <>
-            <button type="button" onClick={onClose} className="rounded-lg px-3 py-1.5 text-[12px] text-muted hover:text-zinc-200">Close</button>
-            <button type="button" onClick={() => go()} disabled={!tl.items.length} className="rounded-lg bg-frost px-3 py-1.5 text-[12px] font-semibold text-accent-ink disabled:opacity-30">
+            <Button variant="ghost" size="md" onClick={onClose}>Close</Button>
+            <Button variant="primary" size="md" onClick={() => go()} disabled={!tl.items.length}>
               {phase.kind === 'error' ? 'Try again' : 'Export video'}
-            </button>
+            </Button>
           </>}
         </div>
       </div>
@@ -245,7 +245,7 @@ export function Export({ tl, overlays, graphics = [], parts, music, credit, styl
 function Toggle({ on, disabled, onChange, label }: { on: boolean; disabled?: boolean; onChange: (v: boolean) => void; label: string }) {
   return (
     <label className={`flex items-center gap-2 ${disabled ? 'text-zinc-600' : 'text-zinc-200'}`}>
-      <input type="checkbox" checked={on && !disabled} disabled={disabled} onChange={(e) => onChange(e.target.checked)} className="accent-[#35638b]" />
+      <input type="checkbox" className="size-4 accent-[#35638b]" checked={on && !disabled} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
       <span className="truncate">{label}</span>
     </label>
   )

@@ -54,7 +54,7 @@ export function Remix({ onClose, onDone, canLinks = true, initialLinks = '', aut
 
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/60" onClick={() => { if (!busy) onClose() }}>
-      <div className="w-[560px] max-w-[94vw] rounded-2xl border border-line bg-panel p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+      <div className="w-[560px] max-w-[94vw] rounded-xl border border-line bg-panel p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <div className="mb-1 text-[24px] text-zinc-100">Build a short from reference reels</div>
         <p className="mb-3 text-[12px] leading-snug text-zinc-400">
           Paste one to three reels you want yours to feel like. VibeCut picks the moments from your clips, finds free music with a drop,
@@ -67,18 +67,18 @@ export function Remix({ onClose, onDone, canLinks = true, initialLinks = '', aut
 
         {!job || job.stage === 'error' ? (
           <>
-            <label className="block text-[11px] uppercase tracking-wide text-muted">Reference links</label>
+            <label className="block text-[13px] text-muted">Reference links</label>
             <textarea value={links} onChange={(e) => setLinks(e.target.value)} rows={3} spellCheck={false}
                       placeholder={'https://www.youtube.com/shorts/…\nhttps://www.instagram.com/reel/…'}
                       className="mt-1 w-full resize-none rounded-lg border border-line bg-ink px-3 py-2 font-mono text-[12px] text-zinc-200 outline-none focus:border-accent/60" />
             <div className="mt-3 grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-[11px] uppercase tracking-wide text-muted">Title over the opening</label>
+                <label className="block text-[13px] text-muted">Title over the opening</label>
                 <input value={title} onChange={(e) => setTitle(e.target.value)}
                        className="mt-1 w-full rounded-lg border border-line bg-ink px-3 py-1.5 text-[13px] text-zinc-200 outline-none focus:border-accent/60" />
               </div>
               <div>
-                <label className="block text-[11px] uppercase tracking-wide text-muted">A line under it (optional)</label>
+                <label className="block text-[13px] text-muted">A line under it (optional)</label>
                 <input value={sub} onChange={(e) => setSub(e.target.value)} placeholder="as a columbia student"
                        className="mt-1 w-full rounded-lg border border-line bg-ink px-3 py-1.5 text-[13px] text-zinc-200 outline-none focus:border-accent/60" />
               </div>
@@ -98,10 +98,10 @@ export function Remix({ onClose, onDone, canLinks = true, initialLinks = '', aut
             <div className="h-1.5 overflow-hidden rounded-full bg-raised">
               <div className="h-full bg-frost transition-[width]" style={{ width: `${Math.round(job.progress * 100)}%` }} />
             </div>
-            <ul className="mt-3 space-y-0.5 font-mono text-[11px] text-muted">
+            <ul className="mt-3 space-y-0.5 font-mono text-[12px] text-muted">
               {job.lines.map((l, i) => <li key={i} className="truncate">{l}</li>)}
             </ul>
-            <p className="mt-3 text-[11px] text-muted">The first time takes a minute or two: references are downloaded and read, and a few tracks are fetched. After that it's seconds.</p>
+            <p className="mt-3 text-[12px] text-muted">The first time takes a minute or two: references are downloaded and read, and a few tracks are fetched. After that it's seconds.</p>
           </div>
         ) : (
           <div>
@@ -109,9 +109,9 @@ export function Remix({ onClose, onDone, canLinks = true, initialLinks = '', aut
             <div className="mt-3 text-[12px] text-zinc-200">
               {job.shots} shots · {job.seconds}s to make{job.music ? <> · music: <span className="text-zinc-100">{job.music.title}</span> ({Math.round(job.music.bpm)} BPM)</> : ' · no usable track found online'}
             </div>
-            {job.fingerprint && <div className="mt-1 text-[11px] text-muted">Style: {job.fingerprint}</div>}
+            {job.fingerprint && <div className="mt-1 text-[12px] text-muted">Style: {job.fingerprint}</div>}
             {job.music && (
-              <div className="mt-2 rounded-lg border border-line bg-ink px-3 py-2 text-[11px] text-muted">
+              <div className="mt-2 rounded-lg border border-line bg-ink px-3 py-2 text-[12px] text-muted">
                 Paste this in your post's caption — the music's licence asks for it:
                 <div className="mt-1 select-all font-mono text-zinc-300">Music: {job.music.credit}</div>
               </div>

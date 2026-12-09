@@ -9,7 +9,7 @@ export function ShowBar({ say, k, n, onSkip }: { say: string; k: number; n: numb
   return (
     <>
       <div className="fixed inset-0 z-[60] cursor-progress" aria-hidden onPointerDown={(e) => e.preventDefault()} />
-      <div className="relative z-[61] my-1.5 flex shrink-0 items-center gap-3 rounded-2xl border border-line bg-panel px-4 py-2 shadow-sm">
+      <div className="relative z-[61] my-1.5 flex shrink-0 items-center gap-3 rounded-xl border border-line bg-panel px-4 py-2 shadow-sm">
         <span className="relative flex size-2.5 shrink-0" aria-hidden>
           <span className="absolute inline-flex size-full rounded-full bg-frost opacity-60 motion-safe:animate-ping" />
           <span className="relative inline-flex size-2.5 rounded-full bg-frost" />

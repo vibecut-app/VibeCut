@@ -278,14 +278,14 @@ export function OverlayCanvas({ view, width, height, edit }: { view: OverlayView
                                    onChange={(value) => setTyping((t) => (t ? { ...t, value } : t))}
                                    onDone={stopTyping} />}
         {selBox && selArt?.place && !drag && (
-          <div className="absolute text-[10px]" onPointerDown={(e) => e.stopPropagation()}
+          <div className="absolute text-[12px]" onPointerDown={(e) => e.stopPropagation()}
                style={{ left: Math.max(4, Math.min(selBox.x, width - 80)), ...(selBox.y > 64 ? { bottom: height - selBox.y + 8 } : { top: selBox.y + selBox.h + 8 }) }}>
             <button type="button" onClick={(e) => { e.stopPropagation(); edit.onPlace(selArt.id, null) }}
                     className="rounded bg-zinc-900/90 px-2 py-1 text-zinc-300 ring-1 ring-line hover:bg-zinc-800">Reset</button>
           </div>
         )}
         {selBox && sel && !drag && !typing && (
-          <div className="absolute flex flex-wrap gap-1 whitespace-nowrap text-[10px]"
+          <div className="absolute flex flex-wrap gap-1 whitespace-nowrap text-[12px]"
                // on a narrow (vertical) frame the buttons wrap rather than run off it
                style={{ left: Math.max(4, Math.min(selBox.x, width - 290)), maxWidth: width - 8,
                  ...(selBox.y > 64 ? { bottom: height - selBox.y + 8 } : { top: selBox.y + selBox.h + 8 }) }}

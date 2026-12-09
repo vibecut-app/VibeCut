@@ -84,9 +84,9 @@ function OptionCard({ o, current, playing, onPlay, onUse }: {
       <div className="px-4 pt-4">
         <h3 className="text-[20px] text-zinc-100">{o.name}</h3>
         <p className="mt-1 text-[12px] leading-snug text-zinc-400">{o.summary}</p>
-        {o.notes.map((t) => <p key={t} className="mt-2 rounded-md bg-amber-300/10 px-2 py-1.5 text-[11px] text-amber-200/90">{t}</p>)}
+        {o.notes.map((t) => <p key={t} className="mt-2 rounded-md bg-amber-300/10 px-2 py-1.5 text-[12px] text-amber-200/90">{t}</p>)}
         {o.gaps && o.gaps.length > 0 && (
-          <details className="mt-2 text-[11px]">
+          <details className="mt-2 text-[12px]">
             <summary className="cursor-pointer text-amber-200/90">Lines with nothing to show ({o.gaps.length})</summary>
             <ul className="mt-1 space-y-1">
               {o.gaps.map((g) => (
@@ -107,21 +107,21 @@ function OptionCard({ o, current, playing, onPlay, onUse }: {
             {current ? 'Start over from this' : 'Use this one'}
           </button>
         </div>
-        <p className="mt-2 text-[11px] tabular-nums text-muted">{o.beats.length} part{o.beats.length === 1 ? '' : 's'} · {dur(length)} · {shots} shot{shots === 1 ? '' : 's'}</p>
+        <p className="mt-2 text-[12px] tabular-nums text-muted">{o.beats.length} part{o.beats.length === 1 ? '' : 's'} · {dur(length)} · {shots} shot{shots === 1 ? '' : 's'}</p>
       </div>
       <ol className="mt-3 min-h-0 flex-1 space-y-2.5 overflow-y-auto border-t border-line px-4 py-3">
         {o.beats.map((b, i) => (
           <li key={i}>
             <div className="flex items-baseline gap-2">
-              <span className="text-[10px] tabular-nums text-zinc-600">{i + 1}</span>
+              <span className="text-[12px] tabular-nums text-zinc-600">{i + 1}</span>
               <span className="truncate text-[13px] text-zinc-200">{b.title}</span>
-              <span className="ml-auto shrink-0 text-[10px] text-muted">{b.shots.every((s) => s.gap) ? 'nothing to show yet' : `${b.shots.filter((s) => !s.gap).length} shot${b.shots.filter((s) => !s.gap).length === 1 ? '' : 's'}`}</span>
+              <span className="ml-auto shrink-0 text-[12px] text-muted">{b.shots.every((s) => s.gap) ? 'nothing to show yet' : `${b.shots.filter((s) => !s.gap).length} shot${b.shots.filter((s) => !s.gap).length === 1 ? '' : 's'}`}</span>
             </div>
             <div className="mt-1 flex gap-0.5 overflow-hidden pl-4">
               {b.shots.slice(0, 8).map((s, k) => s.gap
                 ? <span key={`gap${k}`} title={s.why} className="h-8 w-14 shrink-0 rounded-sm bg-[repeating-linear-gradient(45deg,#efebe4,#efebe4_4px,#e2ddd4_4px,#e2ddd4_8px)]" />
                 : <img key={s.id} src={s.thumb} className="h-8 w-14 shrink-0 rounded-sm object-cover" />)}
-              {b.shots.length > 8 && <span className="self-center pl-1 text-[10px] text-muted">+{b.shots.length - 8}</span>}
+              {b.shots.length > 8 && <span className="self-center pl-1 text-[12px] text-muted">+{b.shots.length - 8}</span>}
             </div>
           </li>
         ))}
@@ -221,7 +221,7 @@ function BoardRows({ session, board, playing, nowShot, selected, onPlay, onSelec
               >
                 <div className="flex items-center gap-2">
                   <span className="cursor-grab select-none text-[14px] leading-none text-zinc-600 group-hover:text-zinc-400" title="Drag to move this part">⋮⋮</span>
-                  <span className="w-4 text-[11px] tabular-nums text-zinc-600">{i + 1}</span>
+                  <span className="w-4 text-[12px] tabular-nums text-zinc-600">{i + 1}</span>
                   {renaming === b.id ? (
                     <RenameField initial={b.title} onDone={(t) => { setRenaming(null); if (t && t !== b.title) onRetitle(b.id, t) }} />
                   ) : (
@@ -231,8 +231,8 @@ function BoardRows({ session, board, playing, nowShot, selected, onPlay, onSelec
                       {b.title}
                     </button>
                   )}
-                  {movedBeats.has(b.id) && <span className="text-[10px] text-amber-200">moved</span>}
-                  <span className="ml-auto shrink-0 text-[11px] tabular-nums text-muted">{b.shots.length} shot{b.shots.length === 1 ? '' : 's'} · {dur(beatLength(b))}</span>
+                  {movedBeats.has(b.id) && <span className="text-[12px] text-amber-200">moved</span>}
+                  <span className="ml-auto shrink-0 text-[12px] tabular-nums text-muted">{b.shots.length} shot{b.shots.length === 1 ? '' : 's'} · {dur(beatLength(b))}</span>
                 </div>
 
                 {sel && renaming !== b.id && (
@@ -282,11 +282,11 @@ function ShotThumb({ s, selected, now, ring, onClick }: {
             className={`relative h-[62px] shrink-0 overflow-hidden rounded-md bg-black ${selected ? 'ring-2 ring-accent' : now ? 'ring-2 ring-zinc-200' : ring}`}
             style={{ width: 110 }}>
       {s.gap ? (
-        <div className="grid size-full place-items-center bg-[repeating-linear-gradient(45deg,#efebe4,#efebe4_6px,#e2ddd4_6px,#e2ddd4_12px)] text-[10px] text-zinc-500">empty</div>
+        <div className="grid size-full place-items-center bg-[repeating-linear-gradient(45deg,#efebe4,#efebe4_6px,#e2ddd4_6px,#e2ddd4_12px)] text-[12px] text-zinc-500">empty</div>
       ) : (
         <img src={s.thumb} className="size-full object-cover" draggable={false} />
       )}
-      <span className="absolute bottom-0.5 right-0.5 rounded bg-black/70 px-1 text-[10px] tabular-nums text-zinc-200">{len < 10 ? len.toFixed(1) : Math.round(len)}s</span>
+      <span className="absolute bottom-0.5 right-0.5 rounded bg-black/70 px-1 text-[12px] tabular-nums text-zinc-200">{len < 10 ? len.toFixed(1) : Math.round(len)}s</span>
     </button>
   )
 }
@@ -326,24 +326,24 @@ export function SmoothButton({ rough, onSmooth, small, wide }: { rough: number; 
       <button type="button" onClick={() => setOpen((o) => !o)}
               title="See which cuts feel rough, and try a smoother version you can undo"
               className={wide ? 'w-full rounded-lg border border-line px-3 py-2 text-left text-[14px] text-zinc-100 hover:bg-raised'
-                : small ? 'rounded-md border border-line px-2 py-1 text-[11px] text-zinc-300 hover:bg-raised'
+                : small ? 'rounded-md border border-line px-2 py-1 text-[12px] text-zinc-300 hover:bg-raised'
                 : 'rounded-lg border border-line px-3 py-1.5 text-[12px] text-zinc-300 hover:bg-raised'}>
-        Smoother cuts{rough > 0 && <span className="ml-1.5 rounded bg-amber-300/15 px-1 text-[10px] text-amber-200">{rough}{small ? '' : ' rough'}</span>}
+        Smoother cuts{rough > 0 && <span className="ml-1.5 rounded bg-amber-300/15 px-1 text-[12px] text-amber-200">{rough}{small ? '' : ' rough'}</span>}
       </button>
       {open && (
         <div className="absolute right-0 top-9 z-30 w-72 whitespace-normal rounded-xl border border-line bg-panel p-3 text-[12px] shadow-xl">
           <p className="text-zinc-300">{rough ? `${rough} cut${rough === 1 ? '' : 's'} may feel rough — marked ! between shots.` : 'No cut is flagged as rough.'} Try:</p>
           <label className="mt-2 flex items-start gap-2 text-zinc-200">
             <input type="checkbox" checked={order} onChange={(e) => setOrder(e.target.checked)} className="mt-0.5" />
-            <span>Reorder shots inside a part<span className="block text-[11px] text-muted">Parts stay where they are; time only runs backwards if it clearly helps</span></span>
+            <span>Reorder shots inside a part<span className="block text-[12px] text-muted">Parts stay where they are; time only runs backwards if it clearly helps</span></span>
           </label>
           <label className="mt-2 flex items-start gap-2 text-zinc-200">
             <input type="checkbox" checked={nudge} onChange={(e) => setNudge(e.target.checked)} className="mt-0.5" />
-            <span>Cut on the movement<span className="block text-[11px] text-muted">Slide a shot a second or two so the cut lands while something moves — never on a word</span></span>
+            <span>Cut on the movement<span className="block text-[12px] text-muted">Slide a shot a second or two so the cut lands while something moves — never on a word</span></span>
           </label>
-          {error && <p className="mt-2 text-[11px] text-amber-200">{error}</p>}
+          {error && <p className="mt-2 text-[12px] text-amber-200">{error}</p>}
           <div className="mt-3 flex items-center justify-between">
-            <span className="text-[10px] text-muted">One step, undoable. First guesses.</span>
+            <span className="text-[12px] text-muted">One step, undoable. First guesses.</span>
             <button type="button" disabled={busy || (!order && !nudge)} onClick={go}
                     className="rounded-lg bg-frost px-3 py-1 font-semibold text-accent-ink disabled:opacity-40">{busy ? 'Trying…' : 'Try it'}</button>
           </div>
@@ -369,7 +369,7 @@ function CutMark({ seam }: { seam: Seam | undefined }) {
   if (!seam || seam.verdict === 'ok') return <span className="h-8 w-px shrink-0 bg-zinc-800" />
   return (
     <span title={seamText(seam)}
-          className={`grid h-5 w-3 shrink-0 cursor-help place-items-center rounded-sm text-[9px] font-bold ${seam.verdict === 'bad' ? 'bg-rose-400/20 text-rose-300' : 'bg-amber-300/15 text-amber-200'}`}>
+          className={`grid h-5 w-3 shrink-0 cursor-help place-items-center rounded-sm text-[12px] font-bold ${seam.verdict === 'bad' ? 'bg-rose-400/20 text-rose-300' : 'bg-amber-300/15 text-amber-200'}`}>
       !
     </span>
   )
@@ -384,7 +384,7 @@ function JoinChip({ join, seam, onPick }: { join: JoinInfo; seam?: Seam; onPick:
       <button type="button" onClick={() => setOpen((o) => !o)}
               title={(join.fits ? w.hint : 'There’s no footage past this cut to carry the sound with, so it plays as a clean break. Trim the shot a little earlier to make room.')
                 + (seam ? '\n\n' + seamText(seam) : '')}
-              className={`rounded-full border px-2 py-0.5 text-[10px] ${tone ?? (join.set ? 'border-accent/50' : 'border-line')} ${join.set ? 'text-accent' : 'text-muted hover:text-zinc-300'}`}>
+              className={`rounded-md border px-2 py-0.5 text-[12px] ${tone ?? (join.set ? 'border-accent/50' : 'border-line')} ${join.set ? 'text-accent' : 'text-muted hover:text-zinc-300'}`}>
         {tone && <span className={seam!.verdict === 'bad' ? 'text-rose-300' : 'text-amber-200'}>! </span>}
         {join.fits ? w.chip : `${JOIN_WORDS.cut.chip} — no footage to carry`}{join.set ? '' : ' · auto'}
       </button>
@@ -394,7 +394,7 @@ function JoinChip({ join, seam, onPick }: { join: JoinInfo; seam?: Seam; onPick:
             <button key={k} type="button" onClick={() => { setOpen(false); onPick(k) }}
                     className={`block w-full rounded-md px-2 py-1.5 text-left text-[12px] hover:bg-raised ${join.sound === k ? 'text-accent' : 'text-zinc-200'}`}>
               {JOIN_WORDS[k].menu}
-              <span className="block text-[10px] leading-snug text-muted">{JOIN_WORDS[k].hint}</span>
+              <span className="block text-[12px] leading-snug text-muted">{JOIN_WORDS[k].hint}</span>
             </button>
           ))}
           {join.set && (
@@ -412,7 +412,7 @@ function Ghost({ title, thumbs }: { title: string; thumbs: string[] }) {
     <div className="mb-2 rounded-xl border border-dashed border-rose-400/40 bg-rose-500/5 px-3 py-2 opacity-80">
       <div className="flex items-center gap-2 pl-9">
         <span className="text-[13px] text-rose-200 line-through">{title}</span>
-        <span className="text-[11px] text-rose-300/80">just removed</span>
+        <span className="text-[12px] text-rose-300/80">just removed</span>
       </div>
       <div className="mt-1 flex gap-1 pl-9">
         {thumbs.slice(0, 8).map((t, j) => <img key={j} src={t} className="h-8 w-14 rounded-sm object-cover" />)}

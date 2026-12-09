@@ -108,7 +108,7 @@ export function CreatorProfile({ onClose }: { onClose: () => void }) {
         <Wordmark />
         <span className="text-[13px] text-zinc-400">/ Your profile</span>
         <div className="flex-1" />
-        <span className="hidden text-[11px] text-muted sm:inline" aria-live="polite">
+        <span className="hidden text-[12px] text-muted sm:inline" aria-live="polite">
           {error ? <span className="text-rose-300">{error}</span> : message || (unsaved ? 'Unsaved changes' : 'Stored in this browser · no account')}
         </span>
         <Button variant="primary" size="sm" onClick={store} disabled={!unsaved && !error}>Save</Button>
@@ -202,19 +202,19 @@ export function CreatorProfile({ onClose }: { onClose: () => void }) {
           </div>
 
           <aside className="lg:sticky lg:top-0 lg:self-start">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-muted">How your words will look</div>
+            <div className="text-[13px] font-semibold text-muted">How your words will look</div>
             <div className="relative mt-2 aspect-[9/13] overflow-hidden rounded-xl border border-line bg-[linear-gradient(155deg,#4a4d55_0%,#2b3038_48%,#15181d_100%)]" style={{ '--signature': profile.color } as CSSProperties}>
               <div className={`absolute inset-x-4 text-center font-semibold leading-relaxed ${profile.captionPosition === 'Lower'? 'bottom-[22%]': 'top-[44%]'} ${profile.font === 'Editorial'? 'text-[28px] font-normal': profile.font === 'Rounded'? 'text-[22px] [font-family:Nunito,ui-rounded,system-ui,sans-serif]': 'text-[22px]'}`}>
                 <span className="bg-black/70 px-2 py-0.5 text-[color:var(--signature)] [box-decoration-break:clone]">little moments,</span><br />
                 <span className="bg-black/70 px-2 py-0.5 text-[color:var(--signature)] [box-decoration-break:clone]">worth keeping.</span>
               </div>
-              <span className="absolute bottom-4 left-4 right-4 truncate text-[11px] text-zinc-300">{profile.handle || 'your next story'}</span>
+              <span className="absolute bottom-4 left-4 right-4 truncate text-[12px] text-zinc-300">{profile.handle || 'your next story'}</span>
             </div>
             <div className="mt-4 flex items-center gap-3">
               <span className="grid size-10 shrink-0 place-items-center rounded-full bg-zinc-700 text-[22px] text-zinc-100">{profile.name.trim().slice(0, 1).toUpperCase() || 'Y'}</span>
               <div className="min-w-0">
                 <div className="truncate text-[14px] text-zinc-100">{profile.name.trim() || 'Your name'}</div>
-                <div className="truncate text-[11px] text-muted">{profile.platforms.join(' · ') || 'Where you share'}</div>
+                <div className="truncate text-[12px] text-muted">{profile.platforms.join(' · ') || 'Where you share'}</div>
               </div>
             </div>
             <dl className="mt-4 space-y-1.5 border-t border-line pt-3 text-[12px]">
@@ -240,7 +240,7 @@ function Section({ n, title, text, children }: { n: string; title: string; text:
   return (
     <section className="border-t border-line pt-6">
       <header className="flex gap-3">
-        <span className="pt-1 text-[11px] tabular-nums text-muted">{n}</span>
+        <span className="pt-1 text-[12px] tabular-nums text-muted">{n}</span>
         <div>
           <h2 className="text-[22px] leading-tight text-zinc-100">{title}</h2>
           <p className="mt-0.5 text-[12px] text-zinc-400">{text}</p>
@@ -268,7 +268,7 @@ function Habits() {
             setList((l) => l && l.map((x) => (x.id === h.id ? { ...x, off } : x)))
           }} />
           <span className={h.off ? 'line-through text-muted' : ''}>{h.text.charAt(0).toUpperCase() + h.text.slice(1)}</span>
-          <span className="text-[11px] text-muted">from {h.evidence.join(', ')} · used {h.used}×</span>
+          <span className="text-[12px] text-muted">from {h.evidence.join(', ')} · used {h.used}×</span>
         </label>
       ))}
       {phrases.length > 0 && <p className="text-[12px] text-muted">Your own lines the writer learns from: {phrases.slice(0, 5).map((p) => `“${p}”`).join(', ')}</p>}
@@ -293,7 +293,7 @@ function CaptionVoiceCard() {
               <input type="checkbox" checked={r.on} onChange={async (e) => setV(await api.captionRule(r.id, e.target.checked))} />
             )}
             <span className={!r.on && !r.describes ? 'line-through text-muted' : ''}>{r.says}</span>
-            <span className="text-[11px] text-muted">from {r.n} edit{r.n === 1 ? '' : 's'}</span>
+            <span className="text-[12px] text-muted">from {r.n} edit{r.n === 1 ? '' : 's'}</span>
           </label>
         ))}
       {v.trend && <p className="text-[12px] text-muted">Your changes to its lines: {v.trend.before} → {v.trend.after} letters on average (smaller is closer to you).</p>}

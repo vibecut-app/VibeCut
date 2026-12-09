@@ -62,7 +62,7 @@ export function YourStyle({ onClose, embedded }: {
           <Wordmark />
           <span className="text-[13px] text-zinc-400">/ Your style</span>
           <div className="flex-1" />
-          <span className="hidden text-[11px] text-muted sm:inline" aria-live="polite">{said || 'Kept on this computer'}</span>
+          <span className="hidden text-[12px] text-muted sm:inline" aria-live="polite">{said || 'Kept on this computer'}</span>
         </header>
       )}
 
@@ -107,7 +107,7 @@ export function YourStyle({ onClose, embedded }: {
             {page.groups.map((g, i) => (
               <section key={g.id} className="border-t border-line pt-6">
                 <header className="flex items-baseline gap-3">
-                  <span className="text-[11px] tabular-nums text-muted">{String(i + 1).padStart(2, '0')}</span>
+                  <span className="text-[12px] tabular-nums text-muted">{String(i + 1).padStart(2, '0')}</span>
                   <h2 className="text-[22px] leading-tight text-zinc-100">{g.name}</h2>
                 </header>
                 <div className="mt-3 pl-8">
@@ -199,9 +199,9 @@ function Trait({ t, busy, video, names, onAnswer, onStrength }: {
       <div className="min-w-[14rem] flex-1">
         <p className={cx('text-[14px] leading-snug', t.in_use ? 'text-zinc-100' : 'text-zinc-300')}>{t.text}</p>
         <p className="mt-0.5 text-[12px] text-muted">{t.source.line}</p>
-        <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
+        <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px]">
           <span title={STATUS_WHY[t.status]}
-                className={cx('rounded-full border px-2 py-0.5', t.status === 'yours' ? 'border-accent/50 text-accent' : 'border-line text-zinc-400')}>
+                className={cx('rounded-md border px-2 py-0.5', t.status === 'yours' ? 'border-accent/50 text-accent' : 'border-line text-zinc-400')}>
             {names[t.status] ?? t.status}
           </span>
           {state && <span className="flex items-center gap-1.5 text-zinc-300">{state}</span>}

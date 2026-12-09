@@ -61,7 +61,7 @@ export function Mood({ board, item, onOps }: {
     onOps([{ op: 'set_mood', ...where, warm: lv(next, 'warm'), light: lv(next, 'light'), punch: lv(next, 'punch') }],
       any(next) ? `${name} is ${sayMood(next)}` : `${name} is back as the look has it`)
   }
-  const pill = (on: boolean) => cx('flex items-center gap-1 rounded-full border px-2.5 py-1 text-[12px]',
+  const pill = (on: boolean) => cx('flex items-center gap-1 rounded-md border px-2.5 py-1 text-[12px]',
     on ? 'border-accent bg-accent/15 text-zinc-100' : 'border-line text-zinc-300 hover:text-zinc-100')
   const dot = <span className="size-1.5 rounded-full bg-frost" aria-label="leaned" />
 
@@ -102,7 +102,7 @@ export function Mood({ board, item, onOps }: {
         {AXES.map((a) => (
           <div key={a.id} className="grid grid-cols-[4.5rem_1fr_4.5rem] items-center gap-2 text-[12px] text-zinc-400">
             <span className="text-right">{a.less}</span>
-            <div className="flex items-center justify-between rounded-full border border-line px-2 py-1" role="radiogroup" aria-label={`${a.less} to ${a.more}`}>
+            <div className="flex items-center justify-between rounded-md border border-line px-2 py-1" role="radiogroup" aria-label={`${a.less} to ${a.more}`}>
               {STEPS.map((v) => (
                 <button key={v} type="button" role="radio" aria-checked={lv(now, a.id) === v}
                         aria-label={v === 0 ? 'As the look has it' : `${Math.abs(v) === 1 ? 'A little' : 'More'} ${(v > 0 ? a.more : a.less).toLowerCase()}`}
@@ -116,7 +116,7 @@ export function Mood({ board, item, onOps }: {
           </div>
         ))}
       </div>
-      <p className="text-[11px] leading-snug text-muted">
+      <p className="text-[12px] leading-snug text-muted">
         {name} is {sayMood(now)}. The look’s own colour shows in the exported file; a lean shows here straight away. Each tap is one step, and Undo takes it back.
       </p>
     </div>

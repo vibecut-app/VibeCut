@@ -56,7 +56,7 @@ function About({ timeline, paused, selected, whole, onWhole, onKey }: {
   useEffect(() => { onKey(key) }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!it) return null
   const at = t >= it.seq_start && t < it.seq_end ? t : it.seq_start
-  const pill = (on: boolean) => `rounded-full px-3 py-1 text-[13px] ${on
+  const pill = (on: boolean) => `rounded-md px-3 py-1 text-[13px] ${on
     ? 'bg-frost text-accent-ink': 'text-zinc-300 hover:bg-raised'}`
   return (
     <div className="flex flex-wrap items-center gap-1.5 px-1 pb-2">
@@ -214,7 +214,7 @@ export function Chat({ items, pending, pendingLine, onSend, onStop, onCheck, onT
         {pending && (
           <>
             <div className="flex justify-end">
-              <div className="max-w-[85%] rounded-2xl rounded-br-md bg-frost px-3 py-2 text-[14px] leading-snug text-accent-ink">{pending}</div>
+              <div className="max-w-[85%] rounded-xl rounded-br-md bg-frost px-3 py-2 text-[14px] leading-snug text-accent-ink">{pending}</div>
             </div>
             <div className="text-[13px] text-zinc-300"><span className="mr-2 inline-block size-2 animate-pulse rounded-full bg-frost align-middle" />{pendingLine ?? 'Working out the edit…'}</div>
           </>
@@ -228,7 +228,7 @@ export function Chat({ items, pending, pendingLine, onSend, onStop, onCheck, onT
           <div className="flex flex-wrap gap-1.5 px-1 pb-2.5">
             {ideas.map((c) => (
               <button key={c} type="button" onClick={() => setText(c)}
-                      className="rounded-full border border-line px-3 py-1 text-[13px] text-zinc-200 hover:bg-raised">
+                      className="rounded-md border border-line px-3 py-1 text-[13px] text-zinc-200 hover:bg-raised">
                 {c}
               </button>
             ))}
@@ -238,7 +238,7 @@ export function Chat({ items, pending, pendingLine, onSend, onStop, onCheck, onT
           <div className="px-1 pb-2.5">
             <button type="button" onClick={() => onCheck(checkCost.dollars)} disabled={disabled}
                     title="The AI looks over every shot of your cut at once and fixes repeats, slow parts, the opening and the ending. One Undo takes it all back."
-                    className="rounded-full border border-accent/60 px-3 py-1 text-[13px] text-accent hover:bg-frost hover:text-accent-ink disabled:opacity-30">
+                    className="rounded-md border border-accent/60 px-3 py-1 text-[13px] text-accent hover:bg-frost hover:text-accent-ink disabled:opacity-30">
               ✦ Check my whole edit · {cents(checkCost.dollars)}
             </button>
           </div>
@@ -246,12 +246,12 @@ export function Chat({ items, pending, pendingLine, onSend, onStop, onCheck, onT
         {hasBoard && stretch ? (
           <div className="px-1 pb-2">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span data-stretch-chip className="rounded-full bg-frost px-3 py-1 text-[13px] tabular-nums text-accent-ink">
+              <span data-stretch-chip className="rounded-md bg-frost px-3 py-1 text-[13px] tabular-nums text-accent-ink">
                 Editing {clock(stretch.a)}–{clock(stretch.b)}{stretch.title ? ` · ${stretch.title}` : ''}
               </span>
               {onStretchClear && (
                 <button type="button" onClick={onStretchClear} title="Let the stretch go (Esc)"
-                        className="rounded-full px-3 py-1 text-[13px] text-zinc-300 hover:bg-raised">
+                        className="rounded-md px-3 py-1 text-[13px] text-zinc-300 hover:bg-raised">
                   Whole video
                 </button>
               )}
@@ -324,7 +324,7 @@ function Local({ m, price, onRetry }: { m: Msg; price: string | null; onRetry?: 
   if (m.role === 'user') {
     return (
       <div className="flex justify-end">
-        <div className="max-w-[85%] rounded-2xl rounded-br-md bg-frost px-3 py-2 text-[14px] leading-snug text-accent-ink">{m.text}</div>
+        <div className="max-w-[85%] rounded-xl rounded-br-md bg-frost px-3 py-2 text-[14px] leading-snug text-accent-ink">{m.text}</div>
       </div>
     )
   }
@@ -335,7 +335,7 @@ function Local({ m, price, onRetry }: { m: Msg; price: string | null; onRetry?: 
       {onRetry && (
         <div className="mt-1.5">
           <button type="button" onClick={onRetry}
-                  className="rounded-full border border-accent/60 px-3 py-1 text-[13px] text-accent hover:bg-frost hover:text-accent-ink">
+                  className="rounded-md border border-accent/60 px-3 py-1 text-[13px] text-accent hover:bg-frost hover:text-accent-ink">
             Try again{price ? ` · ${price}` : ''}
           </button>
         </div>
@@ -356,7 +356,7 @@ function TurnView({ t, onToggle, onChoice, candidate, onClassify, review }: {
   )
   const undo = t.has_ops && (
     <button type="button" onClick={() => onToggle(t.id)}
-            className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] ${t.undone
+            className={`shrink-0 rounded px-1.5 py-0.5 text-[12px] ${t.undone
               ? 'text-accent hover:bg-raised' : 'text-muted hover:bg-raised hover:text-zinc-200'}`}
             title={t.undone ? 'Re-apply this turn' : 'Undo this turn — later turns stay'}>
       {t.undone ? 'Redo' : 'Undo'}
@@ -367,7 +367,7 @@ function TurnView({ t, onToggle, onChoice, candidate, onClassify, review }: {
     <div className="space-y-1.5">
       {t.kind === 'direct' ? (
         // Direct edits (Apply, timeline drag/delete) are one compact row.
-        <div className="flex items-center gap-2 text-[11px]">
+        <div className="flex items-center gap-2 text-[12px]">
           <span className={`h-px w-3 bg-line ${faded}`} />
           <span className={`min-w-0 flex-1 truncate text-muted ${t.undone ? 'line-through opacity-50' : ''}`}
                 title={t.lines.map((l) => l.text).join(' · ')}>
@@ -379,11 +379,11 @@ function TurnView({ t, onToggle, onChoice, candidate, onClassify, review }: {
         </div>
       ) : t.kind === 'check' ? null : (
         <div className="flex justify-end">
-          <div className={`max-w-[85%] rounded-2xl rounded-br-md bg-frost px-3 py-2 text-[14px] leading-snug text-accent-ink ${faded}`}>{t.text}</div>
+          <div className={`max-w-[85%] rounded-xl rounded-br-md bg-frost px-3 py-2 text-[14px] leading-snug text-accent-ink ${faded}`}>{t.text}</div>
         </div>
       )}
       {/* a change on a stretch of time says what it did outside those seconds (stretch.reach) */}
-      {t.kind === 'direct' && t.reply && !t.undone ? <p className="pl-5 text-[11px] leading-snug text-zinc-400">{t.reply}</p> : null}
+      {t.kind === 'direct' && t.reply && !t.undone ? <p className="pl-5 text-[12px] leading-snug text-zinc-400">{t.reply}</p> : null}
       {t.kind === 'direct' && remember ? <div className="flex flex-wrap justify-end pl-5">{remember}</div> : null}
       {review && review.length > 0 && !t.undone && <ReviewLines items={review} />}
 
@@ -418,7 +418,7 @@ function TurnView({ t, onToggle, onChoice, candidate, onClassify, review }: {
             <div className="mt-2 flex flex-wrap gap-1.5">
               {t.choices.map((c) => (
                 <button key={c} type="button" disabled={!onChoice} onClick={() => onChoice?.(c)}
-                        className="rounded-full border border-accent/50 px-2.5 py-1 text-[12px] text-accent hover:bg-frost hover:text-accent-ink disabled:border-line disabled:text-muted disabled:hover:bg-transparent">
+                        className="rounded-md border border-accent/50 px-2.5 py-1 text-[12px] text-accent hover:bg-frost hover:text-accent-ink disabled:border-line disabled:text-muted disabled:hover:bg-transparent">
                   {c}
                 </button>
               ))}
@@ -429,7 +429,7 @@ function TurnView({ t, onToggle, onChoice, candidate, onClassify, review }: {
             <ul className={`mt-2 space-y-1 ${t.undone ? 'line-through decoration-zinc-600' : ''}`}>
               {t.lines.filter((l) => l.kind !== 'none' || !t.direction).map((l, i) => (
                 <li key={i} className="flex items-center gap-2 text-[12px]">
-                  <span className={`grid h-5 min-w-5 place-items-center rounded px-1 text-[11px] font-semibold ${(MARK[l.kind] ?? MARK.none).cls}`}>{(MARK[l.kind] ?? MARK.none).sym}</span>
+                  <span className={`grid h-5 min-w-5 place-items-center rounded px-1 text-[12px] font-semibold ${(MARK[l.kind] ?? MARK.none).cls}`}>{(MARK[l.kind] ?? MARK.none).sym}</span>
                   <span className="min-w-0 flex-1 text-zinc-300">{l.text}</span>
                   {l.thumb && <img src={l.thumb} className="h-5 w-9 shrink-0 rounded-sm object-cover" />}
                 </li>
@@ -437,7 +437,7 @@ function TurnView({ t, onToggle, onChoice, candidate, onClassify, review }: {
             </ul>
           )}
           {t.skipped.map((s) => (
-            <p key={s} className="mt-1.5 text-[11px] text-amber-200/80">Skipped: {s}</p>
+            <p key={s} className="mt-1.5 text-[12px] text-amber-200/80">Skipped: {s}</p>
           ))}
           {remember && <div className="mt-1.5 flex flex-wrap justify-end">{remember}</div>}
         </div>
@@ -450,7 +450,7 @@ function TurnView({ t, onToggle, onChoice, candidate, onClassify, review }: {
 // Report only -- nothing is changed; the numbers are on the cut in Story.
 function ReviewLines({ items }: { items: Review[] }) {
   return (
-    <ul className="space-y-0.5 pl-5 text-[11px]">
+    <ul className="space-y-0.5 pl-5 text-[12px]">
       {items.map((r, i) => (
         <li key={i} className={r.kind === 'better' ? 'text-emerald-300/80'
           : r.verdict === 'bad' ? 'text-rose-300/90' : 'text-amber-200/80'}>
@@ -476,7 +476,7 @@ function Suggested({ items, onDone }: { items: PrefSuggestion[]; onDone?: (r: { 
   }
   return (
     <div className="border-b border-line px-4 py-2">
-      <div className="text-[10px] font-semibold uppercase tracking-wider text-muted">From what you did</div>
+      <div className="text-[13px] font-semibold text-muted">From what you did</div>
       <ul className="mt-1 space-y-1.5">
         {items.map((s) => (
           <li key={s.id} className="text-[12px] text-zinc-300">
@@ -487,16 +487,16 @@ function Suggested({ items, onDone }: { items: PrefSuggestion[]; onDone?: (r: { 
                 <input value={scope} onChange={(e) => setScope(e.target.value)} placeholder="when it applies" className="w-full rounded border border-line bg-ink px-2 py-0.5 text-[12px]" />
                 <input value={counter} onChange={(e) => setCounter(e.target.value)} placeholder="when it doesn't" className="w-full rounded border border-line bg-ink px-2 py-0.5 text-[12px]" />
                 <div className="flex gap-1.5">
-                  <button type="button" className="rounded bg-frost px-2 py-0.5 text-[11px] font-semibold text-accent-ink" onClick={() => go({ id: s.id, klass: 'long_term', rule, scope, counter })}>Every video</button>
-                  <button type="button" className="rounded border border-line px-2 py-0.5 text-[11px]" onClick={() => setOpen(null)}>Cancel</button>
+                  <button type="button" className="rounded bg-frost px-2 py-0.5 text-[12px] font-semibold text-accent-ink" onClick={() => go({ id: s.id, klass: 'long_term', rule, scope, counter })}>Every video</button>
+                  <button type="button" className="rounded border border-line px-2 py-0.5 text-[12px]" onClick={() => setOpen(null)}>Cancel</button>
                 </div>
-                {err && <div className="text-[11px] text-rose-300">{err}</div>}
+                {err && <div className="text-[12px] text-rose-300">{err}</div>}
               </div>
             ) : (
               <span className="ml-1 inline-flex gap-1">
-                <button type="button" className="rounded border border-line px-1.5 text-[11px] hover:bg-raised" onClick={() => { setOpen(s.id); setRule(s.rule); setScope(''); setCounter('') }}>Every video…</button>
-                <button type="button" className="rounded border border-line px-1.5 text-[11px] hover:bg-raised" onClick={() => go({ id: s.id, klass: 'project', rule: s.rule })}>Just this one</button>
-                <button type="button" className="rounded border border-line px-1.5 text-[11px] text-muted hover:bg-raised" onClick={() => go({ id: s.id, klass: 'rejected' })}>No</button>
+                <button type="button" className="rounded border border-line px-1.5 text-[12px] hover:bg-raised" onClick={() => { setOpen(s.id); setRule(s.rule); setScope(''); setCounter('') }}>Every video…</button>
+                <button type="button" className="rounded border border-line px-1.5 text-[12px] hover:bg-raised" onClick={() => go({ id: s.id, klass: 'project', rule: s.rule })}>Just this one</button>
+                <button type="button" className="rounded border border-line px-1.5 text-[12px] text-muted hover:bg-raised" onClick={() => go({ id: s.id, klass: 'rejected' })}>No</button>
               </span>
             )}
           </li>

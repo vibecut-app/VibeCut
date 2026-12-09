@@ -37,7 +37,7 @@ export function PaceButton({ pace, why, story, onDone, wide }: {
     <div ref={box} className="relative">
       <button ref={btn} type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open}
               title="How quick the cuts are, read from your clips"
-              className={wide ? 'w-full rounded-lg border border-line px-3 py-2 text-left text-[14px] text-zinc-100 hover:bg-raised' : 'whitespace-nowrap rounded-md border border-line px-2 py-1 text-[11px] tabular-nums text-zinc-300 hover:bg-raised'}>
+              className={wide ? 'w-full rounded-lg border border-line px-3 py-2 text-left text-[14px] text-zinc-100 hover:bg-raised' : 'whitespace-nowrap rounded-md border border-line px-2 py-1 text-[12px] tabular-nums text-zinc-300 hover:bg-raised'}>
         {wide ? `Tempo · ${name}` : name}
       </button>
       {open && pos && (

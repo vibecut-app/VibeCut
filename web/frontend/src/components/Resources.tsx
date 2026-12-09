@@ -122,8 +122,8 @@ export function LogIn({ login, signup, title = 'You need to log in to save your 
   const [soon, setSoon] = useState(false)
   const go = (url: string | null) => { if (url) window.location.href = url; else setSoon(true) }
   return (
-    <div className="flex flex-col items-center gap-3 rounded-2xl border border-line bg-raised px-5 py-6 text-center">
-      <span className="grid size-14 place-items-center rounded-2xl bg-accent/12 text-accent"><Icon name="resources" size={30} /></span>
+    <div className="flex flex-col items-center gap-3 rounded-xl border border-line bg-raised px-5 py-6 text-center">
+      <span className="grid size-14 place-items-center rounded-xl bg-accent/12 text-accent"><Icon name="resources" size={30} /></span>
       <h3 className="text-[20px] leading-tight text-zinc-100">{title}</h3>
       <p className="text-[13px] leading-snug text-zinc-300">{text}</p>
       <Button variant="primary" size="lg" onClick={() => go(login)}><Icon name="user" size={18} /> Log in</Button>

@@ -18,7 +18,7 @@ const line = (v: VersionRow) => [v.seconds ? dur(v.seconds) : null, v.parts ? `$
   v.exports ? `exported ${v.exports === 1 ? 'once' : `${v.exports} times`}` : null].filter(Boolean).join(' · ')
 
 function Badge({ children }: { children: string }) {
-  return <span className="rounded-md border border-line px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-300">{children}</span>
+  return <span className="rounded-md border border-line px-1.5 py-0.5 text-[13px] font-semibold text-zinc-300">{children}</span>
 }
 
 function Pic({ src, className }: { src: string | null; className?: string }) {
@@ -47,7 +47,7 @@ export function VersionSwitcher({ family, onPick, onNew, onAll }: {
     <div ref={box} className="relative shrink-0">
       <button type="button" onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open}
               title="The versions of this video: switch, compare, or try another"
-              className="flex max-w-[200px] items-center gap-1.5 rounded-full border border-line bg-panel px-3 py-1 text-[13px] text-zinc-100 hover:bg-raised">
+              className="flex max-w-[200px] items-center gap-1.5 rounded-md border border-line bg-panel px-3 py-1 text-[13px] text-zinc-100 hover:bg-raised">
         <span className="truncate">{family.name}</span>
         <span className="text-[12px] tabular-nums text-zinc-400">{family.versions.length}</span>
         <span className="text-[12px] text-zinc-400">▾</span>
@@ -274,7 +274,7 @@ export function Versions({ family, view, format, getTime, onView, onClose, onSwi
                     {s.parts.map((p) => (
                       <figure key={p.id} className="w-16 shrink-0">
                         <Pic src={p.thumb} className="h-9 w-16" />
-                        <figcaption className="mt-0.5 truncate text-[11px] text-zinc-300" title={p.title}>{p.title}</figcaption>
+                        <figcaption className="mt-0.5 truncate text-[12px] text-zinc-300" title={p.title}>{p.title}</figcaption>
                       </figure>
                     ))}
                   </div>

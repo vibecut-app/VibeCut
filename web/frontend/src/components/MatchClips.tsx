@@ -110,11 +110,11 @@ export function MatchClips({ items, item, onSession, onOps, onSeek, note }: {
                   <button type="button" onClick={() => onSeek(r.at)} title="Go to this shot" className="flex w-full gap-1.5">
                     <figure className="min-w-0 flex-1">
                       <img src={r.thumb} alt="" className="aspect-video w-full rounded-md bg-black object-cover" />
-                      <figcaption className="mt-0.5 text-left text-[10px] text-muted">As filmed · {pts(r.before.m)}</figcaption>
+                      <figcaption className="mt-0.5 text-left text-[12px] text-muted">As filmed · {pts(r.before.m)}</figcaption>
                     </figure>
                     <figure className="min-w-0 flex-1">
                       <img src={r.thumb} alt="" className="aspect-video w-full rounded-md bg-black object-cover" style={{ filter: toneCss(r.tone) }} />
-                      <figcaption className="mt-0.5 text-left text-[10px] text-muted">Matched · {pts(r.after.m)}</figcaption>
+                      <figcaption className="mt-0.5 text-left text-[12px] text-muted">Matched · {pts(r.after.m)}</figcaption>
                     </figure>
                   </button>
                   <p className="mt-1 text-[12px] leading-snug text-zinc-300">
@@ -125,7 +125,7 @@ export function MatchClips({ items, item, onSession, onOps, onSeek, note }: {
               ))}
             </ul>
           )}
-          <p className="text-[11px] leading-snug text-muted">
+          <p className="text-[12px] leading-snug text-muted">
             {[p.same ? `${p.same} already match` : '', p.alone ? `${p.alone} ${p.alone === 1 ? 'is' : 'are'} alone in ${p.alone === 1 ? 'its' : 'their'} part` : '',
               p.unread ? `${p.unread} couldn’t be read` : ''].filter(Boolean).join(' · ')}
             {(p.same || p.alone || p.unread) ? '. ' : ''}Brightness is on a scale of 0 to 100. These limits are first guesses.
@@ -143,7 +143,7 @@ export function MatchClips({ items, item, onSession, onOps, onSeek, note }: {
             </Button>
             <Button variant="ghost" size="md" disabled={busy} onClick={() => setP(null)}>Leave them</Button>
           </div>
-          <p className={cx('text-[11px] text-muted')}>Nothing changes until you press. It is one step, and Undo takes it back.</p>
+          <p className={cx('text-[12px] text-muted')}>Nothing changes until you press. It is one step, and Undo takes it back.</p>
         </>
       )}
     </div>

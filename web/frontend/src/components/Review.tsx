@@ -67,7 +67,7 @@ export function Review({ locale, getTime, onSeek, onQuiet, onChanged, onClose, n
   const job = d?.review?.job
 
   return (
-    <section className="mt-3 w-full max-w-[1100px] rounded-2xl border border-line bg-panel px-4 py-3" aria-label="Watch and say what should change">
+    <section className="w-full border-b border-line bg-panel px-4 py-3" aria-label="Watch and say what should change">
       <div className="flex flex-wrap items-center gap-3">
         {d?.can_hear ? (
           <HoldToRecord compact canHear label="Hold to say it" busyLabel="Writing it down…" refused="Type your note instead."
@@ -85,7 +85,7 @@ export function Review({ locale, getTime, onSeek, onQuiet, onChanged, onClose, n
           {queued.length ? 'Stop for now' : 'Done'}
         </Button>
       </div>
-      <p className="mt-1.5 text-[11px] text-muted">
+      <p className="mt-2 max-w-[90ch] text-[13px] leading-snug text-zinc-300">
         A note is about what was on screen when you started. Say “that last shot”, “this part”, “the ending” or “the whole thing” to point it elsewhere.
         What you say here is written down and the recording thrown away; it is never in the video.
       </p>
@@ -154,8 +154,8 @@ function Row({ n, busy, editing, setEditing, onSeek, run }: {
           <button type="button" disabled={!open || busy} onClick={() => setEditing({ id: n.id, text: n.text })} title={open ? 'Change the words' : undefined}
                   className="min-w-0 flex-1 text-left text-[13px] leading-snug text-zinc-100 disabled:cursor-default">“{n.text}”</button>
         )}
-        {open && n.by && <span className="shrink-0 rounded-full border border-line px-1.5 py-px text-[10px] uppercase tracking-wider text-muted">{n.by === 'ai' ? 'AI' : 'free'}</span>}
-        {!open && <span className={cx('shrink-0 text-[11px]', n.state === 'applied' ? 'text-emerald-300' : 'text-amber-200')}>{DONE[n.state]}</span>}
+        {open && n.by && <span className="shrink-0 rounded-full border border-line px-1.5 py-px text-[13px] text-muted">{n.by === 'ai' ? 'AI' : 'free'}</span>}
+        {!open && <span className={cx('shrink-0 text-[12px]', n.state === 'applied' ? 'text-emerald-300' : 'text-amber-200')}>{DONE[n.state]}</span>}
         {open && <button type="button" disabled={busy} aria-label="Remove this note" onClick={() => run(() => api.reviewDrop(n.id))}
                          className="shrink-0 text-[12px] text-muted hover:text-rose-300">Remove</button>}
       </div>
@@ -168,7 +168,7 @@ function Row({ n, busy, editing, setEditing, onSeek, run }: {
         )}
         {open && !n.gone && (
           <select aria-label="What this note is about" disabled={busy} value="" onChange={(e) => { const v = e.target.value; if (v) void run(() => api.reviewEdit(n.id, { scope: v })) }}
-                  className="rounded-md border border-line bg-panel px-1 py-px text-[11px] text-zinc-300">
+                  className="rounded-md border border-line bg-panel px-1 py-px text-[12px] text-zinc-300">
             <option value="">Point it elsewhere…</option>
             {SCOPES.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
           </select>

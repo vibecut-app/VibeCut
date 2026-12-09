@@ -84,7 +84,7 @@ export function Music({ board, inUse, onSession, folderOnly = false }: {
   const showField = editing || m.status === 'none'
   if (folderOnly && !showField && m.status === 'ready' && m.folder) {
     return (
-      <p className="text-[11px] text-muted">
+      <p className="text-[12px] text-muted">
         Your music folder ({m.tracks} songs) is in the suggestions above.{' '}
         <button type="button" onClick={() => { setFolder(m.folder ?? ''); setEditing(true) }} className="underline hover:text-zinc-300">
           Change folder
@@ -100,7 +100,7 @@ export function Music({ board, inUse, onSession, folderOnly = false }: {
         <h4 className="text-[13px] text-zinc-100">Music that fits this shape</h4>
         {m.folder && !showField && (
           <button type="button" onClick={() => { setFolder(m.folder ?? ''); setEditing(true) }}
-                  className="ml-auto truncate text-[10px] text-muted hover:text-zinc-300" title={m.folder}>
+                  className="ml-auto truncate text-[12px] text-muted hover:text-zinc-300" title={m.folder}>
             {m.folder.split('/').slice(-2).join('/')} · change
           </button>
         )}
@@ -115,22 +115,22 @@ export function Music({ board, inUse, onSession, folderOnly = false }: {
             <button type="button" onClick={save} disabled={!folder.trim()}
                     className="rounded-md bg-frost px-2.5 text-[12px] font-semibold text-accent-ink disabled:opacity-30">Set</button>
           </div>
-          <p className="mt-1 text-[10px] text-muted">Your own music folder — mp3, m4a, wav, flac. Read on this Mac only.</p>
-          {err && <p className="mt-1 text-[11px] text-rose-300">{err}</p>}
+          <p className="mt-1 text-[12px] text-muted">Your own music folder — mp3, m4a, wav, flac. Read on this Mac only.</p>
+          {err && <p className="mt-1 text-[12px] text-rose-300">{err}</p>}
         </div>
       )}
 
       {m.status === 'indexing' && (
-        <p className="mt-2 text-[11px] text-muted">Reading tracks… {m.done}/{m.total || '?'} (first time only)</p>
+        <p className="mt-2 text-[12px] text-muted">Reading tracks… {m.done}/{m.total || '?'} (first time only)</p>
       )}
-      {m.status === 'error' && <p className="mt-2 text-[11px] text-rose-300">{m.error}</p>}
+      {m.status === 'error' && <p className="mt-2 text-[12px] text-rose-300">{m.error}</p>}
 
       {m.status === 'ready' && !showField && (() => {
-        if (m.tracks === 0) return <p className="mt-2 text-[11px] text-muted">No mp3, m4a, wav or flac files in that folder.</p>
-        if (m.flat) return <p className="mt-2 text-[11px] text-muted">This storyboard has one energy level throughout, so there's no shape to match a track to.</p>
+        if (m.tracks === 0) return <p className="mt-2 text-[12px] text-muted">No mp3, m4a, wav or flac files in that folder.</p>
+        if (m.flat) return <p className="mt-2 text-[12px] text-muted">This storyboard has one energy level throughout, so there's no shape to match a track to.</p>
         const list = m.suggestions ?? []
         if (!list.length) return (
-          <p className="mt-2 text-[11px] text-muted">
+          <p className="mt-2 text-[12px] text-muted">
             None of your {m.tracks} tracks is as long as this edit ({dur(m.edit_seconds ?? 0)}). Tighten it, or add longer tracks.
           </p>
         )
@@ -146,13 +146,13 @@ export function Music({ board, inUse, onSession, folderOnly = false }: {
                 <div className="min-w-0 flex-1">
                   <div className="flex items-baseline gap-2">
                     <span className="truncate text-[12px] text-zinc-200">{i + 1}. {s.title}</span>
-                    <span className="ml-auto shrink-0 text-[10px] tabular-nums text-muted">
+                    <span className="ml-auto shrink-0 text-[12px] tabular-nums text-muted">
                       {dur(s.duration)}{s.bpm ? ` · ${s.bpm} BPM` : ''}
                     </span>
                     <button type="button" onClick={() => use(inUse === s.id ? null : s.id)}
                             title={inUse === s.id ? 'Take it out from under the edit'
                               : s.bpm ? 'Use under the edit — its beats become snap targets' : 'Use under the edit (no steady tempo, so no beat grid)'}
-                            className={`shrink-0 rounded px-1.5 py-px text-[10px] ${inUse === s.id ? 'bg-frost text-accent-ink' : 'border border-line text-muted hover:text-zinc-200'}`}>
+                            className={`shrink-0 rounded px-1.5 py-px text-[12px] ${inUse === s.id ? 'bg-frost text-accent-ink' : 'border border-line text-muted hover:text-zinc-200'}`}>
                       {inUse === s.id ? 'In use' : 'Use'}
                     </button>
                   </div>
@@ -160,7 +160,7 @@ export function Music({ board, inUse, onSession, folderOnly = false }: {
                     <span className="h-1 w-12 shrink-0 overflow-hidden rounded-full bg-zinc-800" title={`shape correlation ${s.score.toFixed(2)}`}>
                       <span className="block h-full bg-frost" style={{ width: `${Math.max(0, s.score) * 100}%` }} />
                     </span>
-                    <span className="text-[11px] leading-snug text-zinc-400">
+                    <span className="text-[12px] leading-snug text-zinc-400">
                       {s.reason || (s.score < 0.3 ? 'Weak match — the shapes barely agree.' : '')}
                     </span>
                   </div>
@@ -168,7 +168,7 @@ export function Music({ board, inUse, onSession, folderOnly = false }: {
               </li>
             ))}
             {(m.too_short ?? 0) > 0 && (
-              <li className="text-[10px] text-muted">{m.too_short} of {m.tracks} tracks are shorter than this edit ({dur(m.edit_seconds ?? 0)}) and were left out.</li>
+              <li className="text-[12px] text-muted">{m.too_short} of {m.tracks} tracks are shorter than this edit ({dur(m.edit_seconds ?? 0)}) and were left out.</li>
             )}
           </ol>
         )

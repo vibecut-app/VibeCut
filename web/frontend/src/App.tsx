@@ -2261,7 +2261,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
 
       {dragging && (
         <div className="pointer-events-none fixed inset-0 z-50 grid place-items-center bg-black/60 backdrop-blur-[2px]">
-          <div className="rounded-2xl border-2 border-dashed border-accent px-10 py-8 text-center">
+          <div className="rounded-xl border-2 border-dashed border-accent px-10 py-8 text-center">
             <div className="text-[18px] font-semibold text-zinc-100">Drop clips or a folder</div>
             <div className="mt-1 text-[12px] text-muted">.mp4 / .mov — added to this video, read on this computer</div>
           </div>

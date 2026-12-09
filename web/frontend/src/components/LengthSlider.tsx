@@ -23,7 +23,7 @@ export function LengthSlider({ slider, value, onChange, onCommit, compact }: {
     <div className={cx('select-none', 'w-full')}>
       <div className="flex items-baseline gap-2">
         <span className={cx('tabular-nums text-zinc-100', compact ? 'text-[18px]' : 'text-[28px]')}>About {lengthLabel(value)}</span>
-        <span className="text-[11px] text-muted">of {lengthLabel(max)} good footage</span>
+        <span className="text-[12px] text-muted">of {lengthLabel(max)} good footage</span>
       </div>
       <div className="relative mt-3 h-9">
         <input type="range" min={min} max={max} step={step} value={Math.round(value)} aria-label="Length of the video"
@@ -34,7 +34,7 @@ export function LengthSlider({ slider, value, onChange, onCommit, compact }: {
         {slider.marks.map((m) => (
           <button key={m.key} type="button" onClick={() => { onChange(m.seconds); onCommit?.(m.seconds) }}
                   style={{ left: at(m.seconds) }}
-                  className={cx('absolute top-5 whitespace-nowrap rounded px-1 text-[10px] leading-tight',
+                  className={cx('absolute top-5 whitespace-nowrap rounded px-1 text-[12px] leading-tight',
                     // the ends hang inward so they stay inside the card
                     (m.seconds - min) / span > 0.88 ? '-translate-x-full text-right' : (m.seconds - min) / span < 0.12 ? 'text-left' : '-translate-x-1/2 text-center',
                     Math.abs(value - m.seconds) <= step ? 'text-accent' : 'text-muted hover:text-zinc-200')}>
@@ -43,7 +43,7 @@ export function LengthSlider({ slider, value, onChange, onCommit, compact }: {
           </button>
         ))}
       </div>
-      <p className={cx('text-muted', compact ? 'mt-3 text-[11px]' : 'mt-4 text-[12px]')}>★ {slider.why}</p>
+      <p className={cx('text-muted', compact ? 'mt-3 text-[12px]' : 'mt-4 text-[12px]')}>★ {slider.why}</p>
     </div>
   )
 }

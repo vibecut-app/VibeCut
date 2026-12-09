@@ -57,17 +57,17 @@ export function Overlays({ data, items, level, selected, busy, onSelect, onRun, 
     <section className="rounded-xl border border-line bg-raised px-3 py-2.5">
       <div className="flex items-baseline gap-2">
         <h4 className="text-[13px] text-zinc-100">Captions</h4>
-        {issues > 0 && <span className="text-[10px] text-amber-300" title="Things a viewer would notice — see each item">{issues} to look at</span>}
+        {issues > 0 && <span className="text-[12px] text-amber-300" title="Things a viewer would notice — see each item">{issues} to look at</span>}
         <button type="button" onClick={suggest} disabled={busy || suggesting}
                 title="Add a title, part labels, dates, captions from your voiceover, a name tag and an end card — only where the edit already knows the words. Nothing you added is replaced."
-                className="ml-auto rounded-md bg-frost px-2 py-0.5 text-[11px] font-semibold text-accent-ink disabled:opacity-40">
+                className="ml-auto rounded-md bg-frost px-2 py-0.5 text-[12px] font-semibold text-accent-ink disabled:opacity-40">
           {suggesting ? 'Adding…' : list.length ? '✦ Fill in the rest' : '✦ Add titles for me'}
         </button>
       </div>
-      {err && <p className="mt-1.5 text-[11px] text-rose-300">{err}</p>}
+      {err && <p className="mt-1.5 text-[12px] text-rose-300">{err}</p>}
 
       {/* one look for the whole video */}
-      <div className="mt-2.5 space-y-1.5 border-t border-line pt-2 text-[11px]">
+      <div className="mt-2.5 space-y-1.5 border-t border-line pt-2 text-[12px]">
         {data.look && (
           <>
             <Row label="Look">
@@ -84,7 +84,7 @@ export function Overlays({ data, items, level, selected, busy, onSelect, onRun, 
               </div>
             </Row>
             {data.look.id && data.look.overrides.length > 0 && (
-              <p className="pl-16 text-[10px] text-amber-200/80">
+              <p className="pl-16 text-[12px] text-amber-200/80">
                 Your {data.look.overrides.join(' and ')} differ{data.look.overrides.length === 1 ? 's' : ''} from the look.{' '}
                 <button type="button" className="underline" onClick={() => onRun([{ op: 'set_look', look: data.look!.id, reset: true }], 'You went back to the look’s own style')}>
                   Use the look’s
@@ -100,7 +100,7 @@ export function Overlays({ data, items, level, selected, busy, onSelect, onRun, 
         <Row label="Colour">
           <Swatch key={'c' + style.color} value={style.color} title="Text colour" onChange={(v) => style1({ color: v }, 'text colour')} />
           <Swatch key={'a' + style.accent} value={style.accent} title="Accent (labels, handles, the chapter bar)" onChange={(v) => style1({ accent: v }, 'accent colour')} />
-          <span className="ml-1 text-[10px] text-muted">text · accent</span>
+          <span className="ml-1 text-[12px] text-muted">text · accent</span>
         </Row>
         <Row label="Backing">
           <Seg value={style.backing} options={[['shadow', 'Shadow'], ['box', 'Box'], ['none', 'None']]}
@@ -110,12 +110,12 @@ export function Overlays({ data, items, level, selected, busy, onSelect, onRun, 
           <Seg value={style.captions} options={[['bottom', 'Bottom'], ['center', 'Middle']]}
                onChange={(v) => style1({ captions: v }, 'caption position')} />
         </Row>
-        <p className="text-[10px] leading-snug text-muted">One font, one colour and one caption position for the whole video — mixing them is an amateur tell.</p>
+        <p className="text-[12px] leading-snug text-muted">One font, one colour and one caption position for the whole video — mixing them is an amateur tell.</p>
       </div>
 
       <div className="mt-2 border-t border-line pt-2">
         {list.length === 0 && (
-          <p className="text-[11px] leading-snug text-muted">
+          <p className="text-[12px] leading-snug text-muted">
             Nothing on screen yet. <b className="font-medium text-zinc-300">Add titles for me</b> fills in what the edit already knows — part names, dates, your voiceover’s lines — or add one yourself.
           </p>
         )}
@@ -127,7 +127,7 @@ export function Overlays({ data, items, level, selected, busy, onSelect, onRun, 
         </ol>
         <div className="relative mt-2">
           <button type="button" onClick={() => setAdding((a) => !a)} disabled={busy}
-                  className="w-full rounded-lg border border-dashed border-line px-2 py-1.5 text-left text-[11px] text-muted hover:text-zinc-200 disabled:opacity-40">
+                  className="w-full rounded-lg border border-dashed border-line px-2 py-1.5 text-left text-[12px] text-muted hover:text-zinc-200 disabled:opacity-40">
             + Add {level === 'frames' ? 'at the playhead' : 'words'}…
           </button>
           {adding && (
@@ -138,7 +138,7 @@ export function Overlays({ data, items, level, selected, busy, onSelect, onRun, 
                           setAdding(false)
                           await onRun([{ op: 'add_overlay', kind: k, ...newAt(k) }], `You added a ${KIND_META[k].label.toLowerCase()}`)
                         }}
-                        className="flex items-center gap-1.5 rounded-md bg-panel px-2 py-1 text-left text-[11px] text-zinc-200 hover:bg-zinc-800">
+                        className="flex items-center gap-1.5 rounded-md bg-panel px-2 py-1 text-left text-[12px] text-zinc-200 hover:bg-zinc-800">
                   <span className="w-3 text-center" style={{ color: KIND_META[k].color }}>{KIND_META[k].icon}</span>{KIND_META[k].label}
                 </button>
               ))}
@@ -170,13 +170,13 @@ function Item({ o, where, open, findings, level, onToggle, onRun, onWatch, picke
         <span className="mt-px w-3 shrink-0 text-center text-[12px]" style={{ color: meta.color }} title={meta.label}>{meta.icon}</span>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[12px] text-zinc-100">{o.kind === 'chapters' ? 'Chapter bar' : o.text}</span>
-          <span className="block truncate text-[10px] text-muted">{meta.label} · {where}</span>
+          <span className="block truncate text-[12px] text-muted">{meta.label} · {where}</span>
         </span>
-        {worst && <span className={`mt-0.5 text-[10px] ${worst === 'bad' ? 'text-rose-300' : 'text-amber-300'}`}
+        {worst && <span className={`mt-0.5 text-[12px] ${worst === 'bad' ? 'text-rose-300' : 'text-amber-300'}`}
                         title={findings.map((f) => f.message).join('\n')}>{worst === 'bad' ? '●' : '▲'}</span>}
       </button>
       {open && (
-        <div className="space-y-2 px-2 pb-2.5 pl-7 text-[11px]">
+        <div className="space-y-2 px-2 pb-2.5 pl-7 text-[12px]">
           {findings.map((f) => (
             <p key={f.rule} className={`leading-snug ${f.verdict === 'bad' ? 'text-rose-300' : 'text-amber-200'}`}>{f.message}</p>
           ))}
@@ -210,7 +210,7 @@ function Item({ o, where, open, findings, level, onToggle, onRun, onWatch, picke
             <Stepper value={length} disabled={fills}
                      onChange={(v) => edit({ dur: Math.max(0.5, r2(v)) }, 'length')} />
             {(o.anchor.to === 'beat' || o.anchor.to === 'shot') && (
-              <label className="flex items-center gap-1 text-[10px] text-muted">
+              <label className="flex items-center gap-1 text-[12px] text-muted">
                 <input type="checkbox" checked={fills} onChange={() => edit({ dur: fills ? length : null }, 'length')} className="accent-[#35638b]" />
                 whole {o.anchor.to === 'beat' ? 'part' : 'shot'}
               </label>
@@ -222,7 +222,7 @@ function Item({ o, where, open, findings, level, onToggle, onRun, onWatch, picke
                       className="rounded bg-zinc-800 px-1.5 py-0.5 text-zinc-200 hover:bg-zinc-700">½s earlier</button>
               <button type="button" onClick={() => edit({ start: r2(o.start + 0.5) }, 'timing')}
                       className="rounded bg-zinc-800 px-1.5 py-0.5 text-zinc-200 hover:bg-zinc-700">½s later</button>
-              {level === 'frames' && <span className="text-[10px] text-muted">or drag it on the timeline</span>}
+              {level === 'frames' && <span className="text-[12px] text-muted">or drag it on the timeline</span>}
             </Row>
           )}
           <div className="flex gap-2 pt-1">
@@ -239,7 +239,7 @@ function Item({ o, where, open, findings, level, onToggle, onRun, onWatch, picke
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex items-center gap-2">
-      <span className="w-14 shrink-0 text-[10px] uppercase tracking-wider text-muted">{label}</span>
+      <span className="w-14 shrink-0 text-[13px] text-muted">{label}</span>
       <div className="flex min-w-0 flex-wrap items-center gap-1.5">{children}</div>
     </div>
   )
@@ -255,7 +255,7 @@ function Seg<T extends string>({ value, options, onChange, fonts }: {
       {options.map(([k, name]) => (
         <button key={k} type="button" aria-pressed={value === k} onClick={() => value !== k && onChange(k as T)}
                 style={{ fontFamily: family(k) }}
-                className={`rounded px-1.5 py-px text-[11px] ${value === k ? 'bg-zinc-700 text-zinc-100' : 'text-muted hover:text-zinc-200'}`}>
+                className={`rounded px-1.5 py-px text-[12px] ${value === k ? 'bg-zinc-700 text-zinc-100' : 'text-muted hover:text-zinc-200'}`}>
           {name}
         </button>
       ))}
@@ -278,7 +278,7 @@ function Words({ label, value, onCommit }: { label: string; value: string; onCom
   const commit = () => { if (v !== value) onCommit(v) }
   return (
     <label className="block">
-      <span className="text-[10px] uppercase tracking-wider text-muted">{label}</span>
+      <span className="text-[13px] text-muted">{label}</span>
       <input value={v} maxLength={140} onChange={(e) => setV(e.target.value)} onBlur={commit}
              onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') { setV(value); (e.target as HTMLInputElement).blur() } }}
              className="mt-0.5 block w-full rounded-md border border-line bg-ink px-2 py-1 text-[12px] text-zinc-100 outline-none focus:border-zinc-500" />
