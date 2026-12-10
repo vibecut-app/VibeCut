@@ -1723,7 +1723,7 @@ def api_brief_setup() -> dict:
         if not CLIPS:
             raise HTTPException(409, "Add clips first.")
         about = pitch.guess(list(CLIPS.values())) or "My video"
-        marks = brief.length_marks(_usable_s(), about)
+        marks = brief.length_marks(_footage_s(), about)
         share = _portrait_share()
         remembered = dna.allowed(defaults.get())      # a pick refused on Your style isn't offered again
         vs = vibes.choices()          # a remembered pick that's gone (a deleted recipe) isn't shown as picked
@@ -1759,7 +1759,7 @@ def api_post_to(req: PostToReq) -> dict:
     with LOCK:
         frame = None
         if got and CLIPS:
-            marks = brief.length_marks(_usable_s(), pitch.guess(list(CLIPS.values())) or "")
+            marks = brief.length_marks(_footage_s(), pitch.guess(list(CLIPS.values())) or "")
             frame = brief.frame_for(got, _portrait_share(), marks["max"])
         defaults.note(post_to=got or None, format=frame[0] if frame else None)
     return {"post_to": got, "format": frame[0] if frame else None, "why": frame[1] if frame else None}
@@ -1790,7 +1790,7 @@ def api_brief_auto(req: BriefAutoReq | None = None) -> dict:
         raise HTTPException(422, "no such look")
     with LOCK:
         about = pitch.guess(list(CLIPS.values())) or "My video"
-        marks = brief.length_marks(_usable_s(), about)
+        marks = brief.length_marks(_footage_s(), about)
         # the tempo the footage asks for (sarah, 2026-10-07), not a question
         feel = tempo.read(list(CLIPS.values()), cut.for_story(PLAN["plan"]))
         # ... unless the creator's profile says how they like it (asked after an export)
@@ -3617,6 +3617,16 @@ def _usable_s() -> float:
     if not CLIPS:
         return 0.0
     return brief.reachable_s(SESSION.board, CATALOG["cat"], _pool(), VISION_USED["value"])
+
+
+def _footage_s() -> float:
+    """The good footage a *new* Make can use: the pool with look-alikes once,
+    whatever the edit on the board is. _usable_s counts from the edit (the
+    length slider's end), so after a 35 s Short her setup offered a 51 s
+    vlog at most and kept suggesting a Short (2026-12-10)."""
+    if not CLIPS:
+        return 0.0
+    return brief.reachable_s(None, CATALOG["cat"], _pool(), VISION_USED["value"])
 
 
 def _vlog_reach() -> float:

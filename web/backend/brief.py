@@ -82,10 +82,13 @@ STYLE_KEYS = {"length": tuple(LENGTH_S), "pace": tuple(PACE_CAP_S), "opening": O
 
 def suggest_format(portrait_share: float, usable_s: float) -> str:
     """The frame the footage asks for: what was filmed upright stays upright,
-    and a small shoot is a short. Only a default; the creator picks."""
+    and a shoot with no more than a short's worth of footage is a short.
+    Only a default; the creator picks. Until 2026-12-10 anything under twice
+    that was a short: her 42-clip school day was offered as a 1.2 s-a-shot
+    reel, and she said it "doesn't feel like a real vlog"."""
     if portrait_share < 0.5:
         return "wide"
-    return "short" if usable_s <= 2 * SHORT_MAX_S else "tall"
+    return "short" if usable_s <= SHORT_MAX_S else "tall"
 
 
 PLATFORMS = ("TikTok", "Instagram", "YouTube")   # the profile's "Where you share" (profile.ts)

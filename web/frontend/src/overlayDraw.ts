@@ -524,6 +524,18 @@ function groupLines(o: Overlay, style: OverlayStyle, u: number, chars: number): 
   if (o.kind === 'caption') {
     return lettered(templateLines(o, dress(softTpl(o, style), style), u, chars))
   }
+  // With no template picked, the opening title and a stop's line wear the two
+  // quiet faces, not the look's own lettering: sarah (2026-12-10, "font都没有
+  // 美感") saw Cozy's book serif over her friend's face for the title and a
+  // serif line with spaced serif capitals and an ornament at every stop. The
+  // title is a chapter title's Spaced look (thin white capitals she chose,
+  // 2026-10-19), the line is the Soft caption (Inter Light, lowercase, small).
+  if (o.kind === 'title' && !style.template && !style.typeface) {
+    return headingLines({ ...o, look: HEADING_DEFAULT, text: chars < o.text.length ? o.text.slice(0, chars) : o.text }, u)
+  }
+  if (o.kind === 'part' && !style.template && !isDressed(style)) {
+    return lettered(templateLines(o, dress(softTpl(o, style), style), u, chars))
+  }
   const label = labelTpl(o, style)
   if (label) return lettered(templateLines(o, label, u, chars))
   const lines = baseLines(o, style, u, chars)

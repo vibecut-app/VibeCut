@@ -38,7 +38,7 @@ import uuid
 
 from cutgrammar import music as mu
 
-from . import audiomix, beats, bed, chrono, habits, house, oai, places, remix, select as sel, sfx, story, storyboard as sb, tempo, timeline, vlog
+from . import audiomix, beats, bed, chrono, habits, house, oai, overlays, places, remix, select as sel, sfx, story, storyboard as sb, tempo, timeline, vlog
 
 # Shot length and hook by frame and pace: since 2026-10-24 the house style
 # (house.py: what the good vlogs measured) sets them; PRIOR keeps only each
@@ -150,26 +150,37 @@ def time_of_day(when) -> str:
 def stop_places(plan: sel.Plan, found: dict | None) -> list[str | None]:
     """Each stop's place name, from its clips' GPS through Apple's geocoder
     (places.py); None where nothing was found. The venue itself ("Joe
-    Coffee") when `found` carries the places around a shot and its picture
-    agrees with one (places.venue_at) -- so the name appears without anyone
-    typing it; else the neighbourhood, as before."""
+    Coffee") when `found` carries the places around a shot and the stop is
+    about that kind of place (places.venue_at on at least VENUE_SHARE of its
+    shots) -- so the name appears without anyone typing it; else the name
+    the points around it agree on (places.steady_name).
+
+    Both rules from her Make of 2026-11: one iced drink among the laptop
+    shots named the stop "Miracle Thai", and the one rounded point that the
+    geocoder answers with a hospital put "Mount Sinai Morningside" over her
+    class, while every point around it says Columbia University. A wrong
+    name is worse than none."""
     out: list[str | None] = []
     for picks in plan.sessions:
         place = None
-        for p in picks:
-            g = getattr(p.shot, "gps", None)
-            if g and found:
-                place = places.venue_at(g, getattr(p.shot, "labels", None), found)
+        vouched = [p for p in picks if places.kinds_of(getattr(p.shot, "labels", None))]
+        if found and picks and len(vouched) >= VENUE_SHARE * len(picks):
+            for p in vouched:
+                g = getattr(p.shot, "gps", None)
+                place = places.venue_at(g, getattr(p.shot, "labels", None), found) if g else None
                 if place:
                     break
         for p in picks if not place else []:
             g = getattr(p.shot, "gps", None)
             if g and found:
-                place = places.short_name(found.get(places.key(g)))
+                place = places.steady_name(g, found)
                 if place:
                     break
         out.append(place)
     return out
+
+
+VENUE_SHARE = 0.5    # a venue is named when at least this share of the stop's shots show its kind [prior]
 
 
 # What a vlogger writes when the hour is all there is to say [prior]: the
@@ -371,7 +382,12 @@ def music(clips: dict[str, dict], plan: sel.Plan, fp: dict, pace: str, own: list
     # the top few, best first (songs.py): the first goes under the video, the
     # rest are the Music panel's swaps; the look and the creator's past picks lean it
     from . import songs
-    ranked = remix.rank_from(pool, fp, plan.duration + 4.0, hook_s, songs.N, songs.lean_for(look))
+    lean = songs.lean_for(look)
+    if is_vlog(fmt, fp):
+        # a day vlog's song: no club or occasion music (songs.VLOG_NO), calm leaning ahead
+        pool = [t for t in pool if songs.fits_vlog(t)]
+        lean = (lambda base: lambda t: base(t) + songs.vlog_lean(t))(lean)
+    ranked = remix.rank_from(pool, fp, plan.duration + 4.0, hook_s, songs.N, lean)
     mx = ranked[0] if ranked else None
     if mx:
         mx["others"] = ranked[1:]
@@ -576,6 +592,8 @@ def ops(plan: sel.Plan, fp: dict, mx: dict | None, fmt: str, look: str | None, a
             m["gain"] = vlog.MUSIC_GAIN
             m["duck"] = vlog.talk_out(board, talking) + vlog.swells(plan)
         out.append(m)
+        if is_vlog(fmt, fp):
+            out.extend(vlog.no_second_song(plan, clips, talking))   # one song at a time
     if is_vlog(fmt, fp):
         out.extend(vlog.carries(plan))                       # the place's sound runs on under the next shot
     if look:
@@ -613,7 +631,9 @@ def ops(plan: sel.Plan, fp: dict, mx: dict | None, fmt: str, look: str | None, a
         lines = plain_lines(plan, None)      # called without a writer: at least the time of day
     if lines and text and text.get("upper"):
         lines = [l.upper() for l in lines]
-    for c in remix.captions(plan, title, None, hold_s=hold, with_title=with_title, phrases=lines, clock=False):
+    caps = remix.captions(plan, title, None, hold_s=hold, with_title=with_title, phrases=lines, clock=False)
+    readable(caps)
+    for c in caps:
         if c["kind"] == "title":
             out.append({"op": "add_overlay", "kind": "title", "text": c["text"], "sub": c.get("sub", ""),
                         "anchor": {"to": "edit"}, "at": round(c["start"], 2), "dur": round(c["end"] - c["start"], 2), "anim": "rise"})
@@ -626,6 +646,24 @@ def ops(plan: sel.Plan, fp: dict, mx: dict | None, fmt: str, look: str | None, a
                 op_["sub"] = sub                 # the place, named once, above the line
             out.append(op_)
     return out
+
+
+READ_MIN_S = 1.5    # no line on screen for less than this, whatever the reel held [prior]
+LINE_GAP_S = 0.15   # ...and it is gone this long before the next line comes
+
+
+def readable(caps: list[dict]) -> None:
+    """Hold every stop line long enough to read it, place name included,
+    never into the next line. A reel's own hold was copied as it was: her
+    Make of 2026-11 flashed "class time" under "Mount Sinai Morningside" for
+    0.75 s, too quick to read, and words that blink read as jumpy."""
+    scenes = sorted((c for c in caps if c["kind"] == "scene"), key=lambda c: c["start"])
+    for c, nxt in zip(scenes, scenes[1:] + [None]):
+        need = max(READ_MIN_S, overlays.read_time(c["text"].replace(PLACE_SEP, " ")))
+        end = max(c["end"], c["start"] + need)
+        if nxt is not None:
+            end = min(end, nxt["start"] - LINE_GAP_S)
+        c["end"] = round(max(c["end"], end), 3)
 
 
 # Motion on the beat [priors]: the hook pushes in, the first shot after the

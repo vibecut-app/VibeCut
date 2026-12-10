@@ -49,6 +49,35 @@ LOOK_WORDS = {
     "playful": ("happy", "fun", "ukulele", "whistle", "upbeat", "quirky"),
 }
 
+# What a day vlog is cut to (sarah, 2026-12-10: "各种的 music", all sorts of
+# music; Make had put a ukulele pop-rock song and a deep-house "Happy
+# Birthday" under her school day). The free catalogues answer a mood ("happy")
+# with any genre, so a vlog's song is held to these words. A song tagged both
+# ways (lo-fi hip hop, chill house) is calm enough. Untagged songs (her own
+# folder, the backup pack) are hers or ours and pass.
+VLOG_NO = ("rock", "metal", "punk", "edm", "dance", "house", "dubstep", "trap", "phonk", "techno", "trance",
+           "drum and bass", "drumandbass", "hardstyle", "epic", "trailer", "action", "anthem", "birthday",
+           "christmas", "xmas", "wedding", "halloween", "national", "march", "reggaeton", "rap", "humour", "humor",
+           "comedy", "children", "kids", "cartoon")
+VLOG_YES = ("lofi", "lo-fi", "chill", "acoustic", "piano", "ambient", "jazz", "indie", "folk", "soft", "calm",
+            "relax", "mellow", "dreamy", "guitar", "bossa", "chillhop", "downtempo", "easy listening")
+VLOG_W = 0.12      # a vlog's lean toward VLOG_YES [prior]
+
+
+def fits_vlog(t) -> bool:
+    words = _words(t)
+    return not any(w in words for w in VLOG_NO) or any(w in words for w in VLOG_YES)
+
+
+def vlog_lean(t) -> float:
+    """Calm ahead; a sung song behind (it talks over her own voice)."""
+    words = _words(t)
+    x = VLOG_W if any(w in words for w in VLOG_YES) else 0.0
+    if "vocal" in tags_of(t) and "instrumental" not in tags_of(t):
+        x -= VLOG_W
+    return x
+
+
 LOCK = threading.Lock()
 
 

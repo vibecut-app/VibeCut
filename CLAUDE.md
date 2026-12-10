@@ -2477,6 +2477,35 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   starts it fresh (clears the four). One look for every caption, undoable,
   same drawing in preview, typing box and export. `overlayDress.test.ts`.
 
+- **A real vlog, not a reel** (2026-12-10; sarah: "现在剪出来的视频就不是我的
+  预期", then "就是不smooth 不像一个真正的vlog 各种的 music 然后font都没有美感").
+  Her project was a 35 s Short paced from the popular-reels vibe: words
+  flashed 0.75 s, a hospital's name over her class and a Thai restaurant's
+  over "desk time", a ukulele pop-rock song at 85% over her sound at 12%,
+  the title in Cozy's book serif over her friend's face. Changed:
+  **the frame** (`brief.suggest_format`: a Short only with ≤ `SHORT_MAX_S`
+  of footage; the setup counts the footage, `app._footage_s`, not the edit
+  on the board, which after a Short capped every frame at 51 s); **each view
+  once** (`select.one_view_each` / `same_view`: the same spot at any hour,
+  or cos ≥ `SAME_VIEW` 0.85 anywhere; job and score decide which stays);
+  **an ending that lands** (`make.END_MIN_S` vlog 1.4 / short 0.9, the
+  pros' p25; `hold_ending(least=)`, tastepick offers no shorter `end_k`);
+  **words to read** (`make.readable`: ≥ `READ_MIN_S` 1.5 or
+  `overlays.read_time`, never into the next line); **names that are right**
+  (`places.steady_name`: a name the points around it agree with; a venue
+  only when ≥ `VENUE_SHARE` of the stop's shots show its kind); **a vlog's
+  song** (`songs.fits_vlog` / `vlog_lean`: no club, rock, epic or occasion
+  songs unless also tagged calm; calm ahead, sung behind; on her cache 14 of
+  59 out) and **one song at a time** (`vlog.no_second_song`: a shot whose
+  own sound is music, nobody talking, at `SONG_GAIN` 0.25); **the faces**
+  (`overlayDraw`: with no template or font picked, Make's opening title is
+  the Spaced chapter title and a stop line the Soft caption). Tried in the
+  app on a scratch copy of her cache: a 1:23 vertical vlog, "Brighter Folk",
+  "Columbia University" / "Johnny's Food Truck". Not judged by her yet; the
+  song was never listened to. Also tried and dropped: growing every b-roll
+  shot evenly in `vlog.fill` (scored the same). Priors throughout.
+  `tests/test_one_view.py`, `tests/test_real_vlog.py`, `captionFonts.test.ts`.
+
 ## The rule that matters most
 
 **Do not build the fixer until the thresholds are calibrated against real
