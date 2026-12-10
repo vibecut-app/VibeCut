@@ -832,8 +832,8 @@ function TrimBar({ item, thumb, onTrim }: { item: SeqItem; thumb: string | null;
     <div className="space-y-2">
       <div ref={box} className="relative h-12 rounded-lg bg-black"
            style={thumb ? { backgroundImage: `url(${thumb})`, backgroundSize: 'auto 100%', backgroundRepeat: 'repeat-x' } : undefined}>
-        <span className="absolute inset-y-0 left-0 rounded-l-lg bg-white/65" style={{ width: pct(a) }} />
-        <span className="absolute inset-y-0 right-0 rounded-r-lg bg-white/65" style={{ left: pct(b) }} />
+        <span className="absolute inset-y-0 left-0 rounded-l-lg bg-ink/70" style={{ width: pct(a) }} />
+        <span className="absolute inset-y-0 right-0 rounded-r-lg bg-ink/70" style={{ left: pct(b) }} />
         <span className="absolute inset-y-0 border-y-[3px] border-accent" style={{ left: pct(a), right: `calc(100% - ${pct(b)})` }} />
         {handle('in')}
         {handle('out')}

@@ -1,15 +1,15 @@
 import { useEffect, type ButtonHTMLAttributes, type ReactNode } from 'react'
 
 // The few controls every screen is built from, so they all look and behave
-// the same. Tokens live in index.css (Frost Blue: ink / panel / raised /
-// line / muted / accent / frost / selected). Controls are Inter; the serif
-// (font-display) is only for big headings.
+// the same. Tokens live in index.css (Focal plane: ink / panel / raised /
+// line / muted / accent / frost / selected). One face, Space Grotesk; mono
+// (JetBrains Mono) only for real numbers.
 
 export const cx = (...xs: (string | false | null | undefined)[]) => xs.filter(Boolean).join(' ')
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger'
 const VARIANT: Record<Variant, string> = {
-  primary: 'bg-frost font-medium text-accent-ink hover:bg-frost-hover active:bg-[#98c3ea]',
+  primary: 'bg-frost font-medium text-accent-ink hover:bg-frost-hover active:bg-[#cdd6e0]',
   secondary: 'border border-line bg-panel text-zinc-100 hover:bg-raised active:bg-zinc-800',
   ghost: 'text-zinc-300 hover:bg-raised hover:text-zinc-100',
   danger: 'border border-rose-300/30 bg-panel text-rose-300 hover:bg-rose-500/8',
@@ -102,8 +102,25 @@ export function Dialog({ title, sub, onClose, busy, width = 480, children, foote
   )
 }
 
+/** The wordmark: VIBECUT in wide-set capitals, beside the symbol (Mark). */
 export function Wordmark({ className }: { className?: string }) {
-  return <span className={cx('font-display text-[22px] leading-none tracking-[-0.01em] text-zinc-100', className)}>VibeCut</span>
+  return <span className={cx('text-[13px] font-medium uppercase leading-none tracking-[0.3em] text-zinc-50', className)} aria-label="VibeCut">Vibecut</span>
+}
+
+/** Viewfinder brackets: four corners around whatever they sit in (a
+ *  positioned parent). They mark what is selected, and close in a little on
+ *  hover when the parent has `group`. Placed by an [inset:…] class. */
+export function Brackets({ className, size = 14 }: { className?: string; size?: number }) {
+  const c = 'absolute border-current transition-all duration-200 ease-out'
+  const s = { width: size, height: size }
+  return (
+    <span aria-hidden className={cx('pointer-events-none absolute', /inset/.test(className ?? '') ? '' : '[inset:-6px]', className)}>
+      <span className={cx(c, 'left-0 top-0 border-l-[1.5px] border-t-[1.5px]')} style={s} />
+      <span className={cx(c, 'right-0 top-0 border-r-[1.5px] border-t-[1.5px]')} style={s} />
+      <span className={cx(c, 'bottom-0 left-0 border-b-[1.5px] border-l-[1.5px]')} style={s} />
+      <span className={cx(c, 'bottom-0 right-0 border-b-[1.5px] border-r-[1.5px]')} style={s} />
+    </span>
+  )
 }
 
 /** A section heading inside a panel: sentence case, readable, no shouting. */

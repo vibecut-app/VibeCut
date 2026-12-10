@@ -125,7 +125,7 @@ function Card({ c, n, now, naming, onName, onSeek, onRun }: {
                 aria-label={c.locked ? `Unlock “${c.title}”` : `Lock “${c.title}”`}
                 onClick={(e) => { e.stopPropagation(); onRun([{ op: 'lock_scene', beat: c.id, on: !c.locked }], `You ${c.locked ? 'unlocked' : 'locked'} “${c.title}”`) }}
                 className={cx('absolute right-1.5 top-1.5 grid size-6 place-items-center rounded-[5px] transition-opacity',
-                  c.locked ? 'bg-white text-accent shadow-sm' : 'bg-black/55 text-white opacity-0 hover:bg-black/75 group-hover:opacity-100 focus-visible:opacity-100')}>
+                  c.locked ? 'bg-frost text-ink shadow-sm' : 'bg-black/55 text-white opacity-0 hover:bg-black/75 group-hover:opacity-100 focus-visible:opacity-100')}>
           <Lock on={c.locked} size={13} />
         </button>
       </div>
