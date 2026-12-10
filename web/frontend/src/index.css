@@ -1,7 +1,4 @@
 @import "tailwindcss";
-@import "@fontsource-variable/inter";
-@import "@fontsource/instrument-serif/400.css";
-@import "@fontsource/instrument-serif/400-italic.css";
 /* EB Garamond and Nunito stay: caption looks draw with them (overlayDraw.ts). */
 @import "@fontsource/eb-garamond/400.css";
 @import "@fontsource/eb-garamond/500.css";
@@ -10,225 +7,77 @@
 @import "@fontsource/nunito/600.css";
 @import "@fontsource/nunito/800.css";
 
-/* Frost Blue (sarah's redesign brief, 2026-12-09). Every colour in the app
-   comes from here: cool neutral workspace, white surfaces, charcoal ink, one
-   pale blue for what you act on and a strong blue for what is active.
-   The footage is the only colourful thing on the page. */
-@theme {
-  --color-ink: #f5f6f8;        /* workspace background */
-  --color-panel: #ffffff;      /* panels, menus, dialogs */
-  --color-raised: #edf0f3;     /* secondary surface, hover */
-  --color-line: #dfe3e8;       /* dividers, control edges */
-  --color-muted: #68727e;      /* secondary text */
-  --color-accent: #35638b;     /* strong blue: active icons, focus, interactive text */
-  --color-accent-ink: #20242a; /* text on a pale-blue fill */
-  --color-frost: #b9d8f4;      /* primary actions, selected clips */
-  --color-frost-hover: #a7cdef;
-  --color-selected: #e6f0fa;   /* selected tools and items */
-  --color-canvas: #212121;     /* playback: neutral, so footage colour reads true */
+/* Interface faces (OFL, in public/fonts with their licences): Space Grotesk
+   for everything you read, JetBrains Mono only for real numbers (time,
+   length, counts). */
+@font-face { font-family: "Space Grotesk"; font-weight: 300; font-style: normal; font-display: swap; src: url(/fonts/space-grotesk/space-grotesk-latin-300-normal.woff2) format("woff2"); }
+@font-face { font-family: "Space Grotesk"; font-weight: 400; font-style: normal; font-display: swap; src: url(/fonts/space-grotesk/space-grotesk-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: "Space Grotesk"; font-weight: 500; font-style: normal; font-display: swap; src: url(/fonts/space-grotesk/space-grotesk-latin-500-normal.woff2) format("woff2"); }
+@font-face { font-family: "Space Grotesk"; font-weight: 600; font-style: normal; font-display: swap; src: url(/fonts/space-grotesk/space-grotesk-latin-600-normal.woff2) format("woff2"); }
+@font-face { font-family: "Space Grotesk"; font-weight: 700; font-style: normal; font-display: swap; src: url(/fonts/space-grotesk/space-grotesk-latin-700-normal.woff2) format("woff2"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: 400; font-style: normal; font-display: swap; src: url(/fonts/jetbrains-mono/jetbrains-mono-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: 500; font-style: normal; font-display: swap; src: url(/fonts/jetbrains-mono/jetbrains-mono-latin-500-normal.woff2) format("woff2"); }
 
-  --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
-  /* The editorial serif is for big headings only (Home, landing, page titles). */
-  --font-display: "Instrument Serif", "Times New Roman", serif;
-  /* Old screens asked for font-serif on buttons and prose; controls are sans now. */
+/* Focal plane (sarah, 2026-12-10: "sophisticated soft futurism", concept B).
+   A dark studio lit by the footage: carbon page, midnight surfaces, liquid
+   silver words, ice white for the one action that matters, optical blue for
+   what is active. Palette: ice #F3F5F7, liquid silver #E3E9F0, optical blue
+   #B8CDE2, titanium blue #7595B5, midnight #28394C, carbon #111820. */
+@theme {
+  --color-ink: #111820;        /* page: carbon */
+  --color-panel: #18222d;      /* panels, menus, dialogs */
+  --color-raised: #212d3a;     /* secondary surface, hover */
+  --color-line: #2a3949;       /* dividers, control edges */
+  --color-muted: #8597aa;      /* secondary text */
+  --color-accent: #b8cde2;     /* optical blue: active, focus, interactive text */
+  --color-accent-ink: #111820; /* text on a light fill */
+  --color-frost: #f3f5f7;      /* primary actions: ice white */
+  --color-frost-hover: #e3e9f0;
+  --color-selected: #28394c;   /* selected tools and items: midnight */
+  --color-canvas: #0b1016;     /* playback, a shade under the page */
+  --color-titanium: #7595b5;
+  --color-midnight: #28394c;
+
+  --font-sans: "Space Grotesk", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* No serif in the interface any more: display headings are the same face, lighter and bigger. */
+  --font-display: var(--font-sans);
   --font-serif: var(--font-sans);
 
-  --radius-md: 6px;
-  --radius-lg: 8px;
-  --radius-xl: 10px;
-  --radius-2xl: 12px;
-  --radius-3xl: 14px;
+  --radius-md: 4px;
+  --radius-lg: 6px;
+  --radius-xl: 8px;
+  --radius-2xl: 10px;
+  --radius-3xl: 12px;
 
-  /* Screens were first drawn dark, so their classes read light-on-dark
-     (text-zinc-100 = ink, bg-zinc-800 = a light fill). The scale is flipped
-     (50 <-> 950) into cool neutrals instead of rewriting every class. */
-  --color-zinc-50: #14171b;
-  --color-zinc-100: #20242a;
-  --color-zinc-200: #2a2f36;
-  --color-zinc-300: #434b55;
-  --color-zinc-400: #68727e;
-  --color-zinc-500: #8a939e;
-  --color-zinc-600: #b3bbc4;
-  --color-zinc-700: #cfd5dc;
-  --color-zinc-800: #e4e8ec;
-  --color-zinc-900: #edf0f3;
-  --color-zinc-950: #f5f6f8;
---color-rose-50: oklch(27.1% 0.105 12.094);
-  --color-rose-100: oklch(41% 0.159 10.272);
-  --color-rose-200: oklch(45.5% 0.188 13.697);
-  --color-rose-300: oklch(51.4% 0.222 16.935);
-  --color-rose-400: oklch(58.6% 0.253 17.585);
-  --color-rose-500: oklch(64.5% 0.246 16.439);
-  --color-rose-600: oklch(71.2% 0.194 13.428);
-  --color-rose-700: oklch(81% 0.117 11.638);
-  --color-rose-800: oklch(89.2% 0.058 10.001);
-  --color-rose-900: oklch(94.1% 0.03 12.58);
-  --color-rose-950: oklch(96.9% 0.015 12.422);
-  --color-amber-50: oklch(27.9% 0.077 45.635);
-  --color-amber-100: oklch(41.4% 0.112 45.904);
-  --color-amber-200: oklch(47.3% 0.137 46.201);
-  --color-amber-300: oklch(55.5% 0.163 48.998);
-  --color-amber-400: oklch(66.6% 0.179 58.318);
-  --color-amber-500: oklch(76.9% 0.188 70.08);
-  --color-amber-600: oklch(82.8% 0.189 84.429);
-  --color-amber-700: oklch(87.9% 0.169 91.605);
-  --color-amber-800: oklch(92.4% 0.12 95.746);
-  --color-amber-900: oklch(96.2% 0.059 95.617);
-  --color-amber-950: oklch(98.7% 0.022 95.277);
-  --color-emerald-50: oklch(26.2% 0.051 172.552);
-  --color-emerald-100: oklch(37.8% 0.077 168.94);
-  --color-emerald-200: oklch(43.2% 0.095 166.913);
-  --color-emerald-300: oklch(50.8% 0.118 165.612);
-  --color-emerald-400: oklch(59.6% 0.145 163.225);
-  --color-emerald-500: oklch(69.6% 0.17 162.48);
-  --color-emerald-600: oklch(76.5% 0.177 163.223);
-  --color-emerald-700: oklch(84.5% 0.143 164.978);
-  --color-emerald-800: oklch(90.5% 0.093 164.15);
-  --color-emerald-900: oklch(95% 0.052 163.051);
-  --color-emerald-950: oklch(97.9% 0.021 166.113);
-  --color-sky-50: oklch(29.3% 0.066 243.157);
-  --color-sky-100: oklch(39.1% 0.09 240.876);
-  --color-sky-200: oklch(44.3% 0.11 240.79);
-  --color-sky-300: oklch(50% 0.134 242.749);
-  --color-sky-400: oklch(58.8% 0.158 241.966);
-  --color-sky-500: oklch(68.5% 0.169 237.323);
-  --color-sky-600: oklch(74.6% 0.16 232.661);
-  --color-sky-700: oklch(82.8% 0.111 230.318);
-  --color-sky-800: oklch(90.1% 0.058 230.902);
-  --color-sky-900: oklch(95.1% 0.026 236.824);
-  --color-sky-950: oklch(97.7% 0.013 236.62);
-  --color-violet-50: oklch(28.3% 0.141 291.089);
-  --color-violet-100: oklch(38% 0.189 293.745);
-  --color-violet-200: oklch(43.2% 0.232 292.759);
-  --color-violet-300: oklch(49.1% 0.27 292.581);
-  --color-violet-400: oklch(54.1% 0.281 293.009);
-  --color-violet-500: oklch(60.6% 0.25 292.717);
-  --color-violet-600: oklch(70.2% 0.183 293.541);
-  --color-violet-700: oklch(81.1% 0.111 293.571);
-  --color-violet-800: oklch(89.4% 0.057 293.283);
-  --color-violet-900: oklch(94.3% 0.029 294.588);
-  --color-violet-950: oklch(96.9% 0.016 293.756);
-  --color-red-50: oklch(25.8% 0.092 26.042);
-  --color-red-100: oklch(39.6% 0.141 25.723);
-  --color-red-200: oklch(44.4% 0.177 26.899);
-  --color-red-300: oklch(50.5% 0.213 27.518);
-  --color-red-400: oklch(57.7% 0.245 27.325);
-  --color-red-500: oklch(63.7% 0.237 25.331);
-  --color-red-600: oklch(70.4% 0.191 22.216);
-  --color-red-700: oklch(80.8% 0.114 19.571);
-  --color-red-800: oklch(88.5% 0.062 18.334);
-  --color-red-900: oklch(93.6% 0.032 17.717);
-  --color-red-950: oklch(97.1% 0.013 17.38);
+  /* Screens were first drawn dark, so text-zinc-100 is the brightest words
+     and bg-zinc-800 a raised fill. Cool neutrals from the palette. */
+  --color-zinc-50: #f3f5f7;
+  --color-zinc-100: #e3e9f0;
+  --color-zinc-200: #cdd6e0;
+  --color-zinc-300: #b0bdca;
+  --color-zinc-400: #8597aa;
+  --color-zinc-500: #64778b;
+  --color-zinc-600: #4a5b6d;
+  --color-zinc-700: #34465a;
+  --color-zinc-800: #263443;
+  --color-zinc-900: #1a2430;
+  --color-zinc-950: #111820;
 }
 
-/* Over footage (badges on thumbnails, the player's frame) the original
-   dark palette still applies: light words on dark video. Anything drawn on
-   a black box counts, so new badges get it without a class; full-screen
-   backdrops (.fixed) don't, their dialogs sit on paper. */
-.on-video, [class*="bg-black"]:not(.fixed), [class*="from-black"] {
-  --color-ink: #181818;
-  --color-panel: #212121;
-  --color-raised: #2c2c2c;
-  --color-line: #3a3a3a;
-  --color-muted: #a8adb3;
-  --color-accent: #b9d8f4;
-  --color-accent-ink: #20242a;
-  --color-selected: rgb(185 216 244 / .16);
-  --color-zinc-50: oklch(98.5% 0 none);
-  --color-zinc-100: oklch(96.7% 0.001 286.375);
-  --color-zinc-200: oklch(92% 0.004 286.32);
-  --color-zinc-300: oklch(87.1% 0.006 286.286);
-  --color-zinc-400: oklch(70.5% 0.015 286.067);
-  --color-zinc-500: oklch(55.2% 0.016 285.938);
-  --color-zinc-600: oklch(44.2% 0.017 285.786);
-  --color-zinc-700: oklch(37% 0.013 285.805);
-  --color-zinc-800: oklch(27.4% 0.006 286.033);
-  --color-zinc-900: oklch(21% 0.006 285.885);
-  --color-zinc-950: oklch(14.1% 0.005 285.823);
-  --color-rose-50: oklch(96.9% 0.015 12.422);
-  --color-rose-100: oklch(94.1% 0.03 12.58);
-  --color-rose-200: oklch(89.2% 0.058 10.001);
-  --color-rose-300: oklch(81% 0.117 11.638);
-  --color-rose-400: oklch(71.2% 0.194 13.428);
-  --color-rose-500: oklch(64.5% 0.246 16.439);
-  --color-rose-600: oklch(58.6% 0.253 17.585);
-  --color-rose-700: oklch(51.4% 0.222 16.935);
-  --color-rose-800: oklch(45.5% 0.188 13.697);
-  --color-rose-900: oklch(41% 0.159 10.272);
-  --color-rose-950: oklch(27.1% 0.105 12.094);
-  --color-amber-50: oklch(98.7% 0.022 95.277);
-  --color-amber-100: oklch(96.2% 0.059 95.617);
-  --color-amber-200: oklch(92.4% 0.12 95.746);
-  --color-amber-300: oklch(87.9% 0.169 91.605);
-  --color-amber-400: oklch(82.8% 0.189 84.429);
-  --color-amber-500: oklch(76.9% 0.188 70.08);
-  --color-amber-600: oklch(66.6% 0.179 58.318);
-  --color-amber-700: oklch(55.5% 0.163 48.998);
-  --color-amber-800: oklch(47.3% 0.137 46.201);
-  --color-amber-900: oklch(41.4% 0.112 45.904);
-  --color-amber-950: oklch(27.9% 0.077 45.635);
-  --color-emerald-50: oklch(97.9% 0.021 166.113);
-  --color-emerald-100: oklch(95% 0.052 163.051);
-  --color-emerald-200: oklch(90.5% 0.093 164.15);
-  --color-emerald-300: oklch(84.5% 0.143 164.978);
-  --color-emerald-400: oklch(76.5% 0.177 163.223);
-  --color-emerald-500: oklch(69.6% 0.17 162.48);
-  --color-emerald-600: oklch(59.6% 0.145 163.225);
-  --color-emerald-700: oklch(50.8% 0.118 165.612);
-  --color-emerald-800: oklch(43.2% 0.095 166.913);
-  --color-emerald-900: oklch(37.8% 0.077 168.94);
-  --color-emerald-950: oklch(26.2% 0.051 172.552);
-  --color-sky-50: oklch(97.7% 0.013 236.62);
-  --color-sky-100: oklch(95.1% 0.026 236.824);
-  --color-sky-200: oklch(90.1% 0.058 230.902);
-  --color-sky-300: oklch(82.8% 0.111 230.318);
-  --color-sky-400: oklch(74.6% 0.16 232.661);
-  --color-sky-500: oklch(68.5% 0.169 237.323);
-  --color-sky-600: oklch(58.8% 0.158 241.966);
-  --color-sky-700: oklch(50% 0.134 242.749);
-  --color-sky-800: oklch(44.3% 0.11 240.79);
-  --color-sky-900: oklch(39.1% 0.09 240.876);
-  --color-sky-950: oklch(29.3% 0.066 243.157);
-  --color-violet-50: oklch(96.9% 0.016 293.756);
-  --color-violet-100: oklch(94.3% 0.029 294.588);
-  --color-violet-200: oklch(89.4% 0.057 293.283);
-  --color-violet-300: oklch(81.1% 0.111 293.571);
-  --color-violet-400: oklch(70.2% 0.183 293.541);
-  --color-violet-500: oklch(60.6% 0.25 292.717);
-  --color-violet-600: oklch(54.1% 0.281 293.009);
-  --color-violet-700: oklch(49.1% 0.27 292.581);
-  --color-violet-800: oklch(43.2% 0.232 292.759);
-  --color-violet-900: oklch(38% 0.189 293.745);
-  --color-violet-950: oklch(28.3% 0.141 291.089);
-  --color-red-50: oklch(97.1% 0.013 17.38);
-  --color-red-100: oklch(93.6% 0.032 17.717);
-  --color-red-200: oklch(88.5% 0.062 18.334);
-  --color-red-300: oklch(80.8% 0.114 19.571);
-  --color-red-400: oklch(70.4% 0.191 22.216);
-  --color-red-500: oklch(63.7% 0.237 25.331);
-  --color-red-600: oklch(57.7% 0.245 27.325);
-  --color-red-700: oklch(50.5% 0.213 27.518);
-  --color-red-800: oklch(44.4% 0.177 26.899);
-  --color-red-900: oklch(39.6% 0.141 25.723);
-  --color-red-950: oklch(25.8% 0.092 26.042);
-}
+/* Dimming behind a dialog. */
+.fixed[class*="bg-black/"] { background-color: rgb(5 8 12 / .62); }
 
-/* Dimming behind a dialog: a soft warm veil, not a black-out. */
-.fixed[class*="bg-black/"] { background-color: rgb(20 23 27 / .32); }
-
-/* Shadows were tuned for black; on paper they only need to lift. */
-[class*="shadow-black/"] { --tw-shadow-color: rgb(20 23 27 / .12); }
 
 html, body, #root { height: 100%; }
 body {
   @apply bg-ink text-zinc-200 antialiased;
   font-family: var(--font-sans);
   font-size: 13px;
-  font-feature-settings: "cv11", "ss01";
   overflow: hidden;
 }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
-::-webkit-scrollbar-thumb { background: #cfd5dc; border-radius: 6px; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb { background: #2f3f50; border-radius: 6px; border: 2px solid transparent; background-clip: padding-box; }
 ::-webkit-scrollbar-track { background: transparent; }
 
 /* A clip landing on a Footage stack: dropped from above, settling with a little give. */
@@ -244,13 +93,14 @@ body {
 }
 
 
-/* One focus ring everywhere: strong blue, outside the control. */
+/* One focus ring everywhere: optical blue, outside the control. */
 :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
 input:focus-visible, textarea:focus-visible, select:focus-visible { outline-offset: 0; }
 [tabindex="-1"]:focus-visible { outline: none; }
 
-/* A pale-blue fill always carries charcoal text, never white. */
+/* A light fill always carries carbon text. */
 .bg-frost { color: var(--color-accent-ink); }
 
 /* Numbers that change while you watch (timecodes, durations) don't jitter. */
 .tabular { font-variant-numeric: tabular-nums; }
+.mono { font-family: var(--font-mono); font-size: .92em; letter-spacing: .02em; }

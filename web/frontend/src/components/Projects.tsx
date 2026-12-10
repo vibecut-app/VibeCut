@@ -6,15 +6,14 @@ import { loadProfile } from '../profile'
 import { go } from '../router'
 import { families } from '../versionStore'
 import type { ExportJob, ProjectMeta } from '../types'
-import { ago, Button, Confirm, cx, Dialog, Field, inputCls, Notice, Wordmark } from '../ui'
+import { ago, Brackets, Button, Confirm, cx, Dialog, Field, inputCls, Notice, Wordmark } from '../ui'
 import { Mark } from './Landing'
 import { SharePanel } from './SharePanel'
 
-// Home: your library. Every video you're making, as its own picture, and one
-// way to start the next (sarah's redesign brief, 2026-12-09: "a creative
-// project library", one clear import action, real thumbnails in their own
-// frame with the name, date and length under them, actions there when
-// wanted and not piled on the picture). A new video still starts from its
+// Home: your studio (sarah, 2026-12-10, "Focal plane"): not a landing page.
+// Your latest film, large and lit by its own picture, with the way back into
+// it; one clear way to start the next; then every film you've made, as its
+// own picture. No slogans, no feature cards: what is on the page is yours. A new video still starts from its
 // clips, not a name (sarah, 2026-10-06): pick or drop clips anywhere on the
 // page, see what's picked, Create. It's named from the day it was filmed.
 
@@ -86,8 +85,11 @@ export function Projects() {
     }
   }, [])
 
-  const fams = list ? families(list) : []
+  const fams = list ? families(list).sort((x, y) => y.main.updated - x.main.updated) : []
   const empty = list !== null && fams.length === 0
+  // the newest film that has footage in it; an empty one waits in the list
+  const latest = (fams.find((f) => f.main.clips > 0) ?? fams[0])?.main ?? null
+  const newFilm = () => files.current?.click()
   return (
     <div className="relative flex h-full flex-col overflow-hidden bg-ink text-zinc-100">
       {/* A browser's picker takes clips or a folder, never both, so two buttons. */}
@@ -96,27 +98,20 @@ export function Projects() {
       {/* @ts-expect-error -- non-standard but supported everywhere that matters */}
       <input ref={folder} type="file" className="hidden" webkitdirectory="" multiple onChange={(e) => { pick(e.target.files); e.target.value = '' }} />
 
-      <header className="flex h-12 shrink-0 items-center gap-2.5 border-b border-line bg-panel px-4">
-        <Mark className="size-6" />
-        <Wordmark />
-        <div className="flex-1" />
-        <button type="button" title="Your profile" aria-label="Your profile" onClick={() => go({ kind: 'profile' })}
-                className="grid size-7 place-items-center rounded-full bg-zinc-800 text-[12px] font-semibold text-zinc-200 hover:bg-zinc-700">{initial}</button>
-      </header>
-
       <main className="relative min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-[1240px] px-6 pb-16 pt-12 lg:px-10">
-          <div className="flex flex-wrap items-end gap-x-8 gap-y-5">
-            <h1 className="min-w-0 flex-1 font-display text-[44px] leading-[1.02] tracking-[-0.01em] text-zinc-100 lg:text-[56px]">
-              {greeting(hello)}<br /><em className="text-zinc-400">What did you film?</em>
-            </h1>
-            {!picked.length && (
-              <div className="flex shrink-0 gap-2 pb-2">
-                <Button variant="primary" size="lg" onClick={() => files.current?.click()}><Plus />New video</Button>
-                <Button variant="secondary" size="lg" onClick={() => folder.current?.click()}>Add a folder</Button>
-              </div>
-            )}
-          </div>
+        <header className="relative z-10 flex h-16 items-center gap-3 px-6 lg:px-10">
+          <Mark className="h-5 w-6" />
+          <Wordmark />
+          <div className="flex-1" />
+          <button type="button" onClick={() => go({ kind: 'style' })} className="h-8 rounded-md px-3 text-[14px] text-zinc-400 hover:text-zinc-50">Your style</button>
+          <button type="button" title="Your profile" aria-label="Your profile" onClick={() => go({ kind: 'profile' })}
+                  className="grid size-8 place-items-center rounded-full border border-zinc-700 text-[12px] font-medium text-zinc-200 hover:border-zinc-500">{initial}</button>
+        </header>
+
+        <Studio hello={greeting(hello)} latest={latest} loading={list === null}
+                onOpen={latest ? () => open(latest) : undefined} onNew={newFilm} onFolder={() => folder.current?.click()} />
+
+        <div className="mx-auto max-w-[1360px] px-6 pb-16 lg:px-10">
           {error && <Notice tone="bad" className="mt-6">{error} <button type="button" className="underline" onClick={load}>Try again</button></Notice>}
 
           {picked.length > 0 && (
@@ -128,25 +123,22 @@ export function Projects() {
           )}
 
           {list === null ? (
-            <div className="mt-14 grid grid-cols-2 gap-x-5 gap-y-8 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5" aria-label="Loading your videos">
-              {[0, 1, 2].map((i) => <div key={i} className="aspect-[9/16] rounded-lg bg-raised" />)}
+            <div className="mt-12 grid grid-cols-2 gap-x-5 gap-y-8 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6" aria-label="Loading your films">
+              {[0, 1, 2].map((i) => <div key={i} className="aspect-[9/16] rounded-[3px] bg-panel" />)}
             </div>
-          ) : empty ? (
-            !picked.length && (
-              <button type="button" onClick={() => files.current?.click()}
-                      className={cx('mt-12 flex h-56 w-full flex-col items-start justify-end rounded-xl border border-dashed p-8 text-left transition-colors',
-                        dragging ? 'border-accent bg-selected' : 'border-zinc-700 hover:border-zinc-500 hover:bg-panel')}>
-                <span className="text-[16px] font-semibold text-zinc-100">Drop your clips here</span>
-                <span className="mt-1 text-[14px] text-zinc-400">A day, a trip, a weekend: VibeCut cuts it into a video you'd post. Clips stay on this computer.</span>
-              </button>
-            )
-          ) : (
-            <section className="mt-14" aria-labelledby="recent-title">
-              <div className="flex items-baseline gap-2 border-b border-line pb-3">
-                <h2 id="recent-title" className="text-[16px] font-semibold text-zinc-100">Your videos</h2>
-                <span className="text-[13px] tabular-nums text-zinc-400">{fams.length}</span>
+          ) : empty ? null : (
+            <section className="mt-12" aria-labelledby="recent-title">
+              <div className="flex items-baseline gap-3">
+                <h2 id="recent-title" className="text-[20px] font-medium tracking-[-0.01em] text-zinc-50">Your films</h2>
+                <span className="mono text-[12px] tabular-nums text-zinc-500">{String(fams.length).padStart(2, '0')}</span>
               </div>
-              <div className="mt-6 grid grid-cols-2 gap-x-5 gap-y-8 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
+              <div className="mt-6 grid grid-cols-2 gap-x-5 gap-y-9 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
+                <button type="button" onClick={newFilm}
+                        className="group relative flex aspect-[9/16] flex-col items-center justify-center gap-2 rounded-[3px] border border-dashed border-zinc-700 text-zinc-300 transition-colors hover:border-zinc-500 hover:text-zinc-50">
+                  <Plus big />
+                  <span className="text-[14px] font-medium">New film</span>
+                  <span className="text-[13px] text-zinc-500">or drop clips anywhere</span>
+                </button>
                 {fams.map(({ main: p, versions }) => (
                   <Card key={p.family ?? p.id} p={p} versions={versions} onOpen={() => open(p)} onOpenVersion={open} onShare={() => setSharing(p)}
                         onRename={() => setRename(p)} onDelete={() => setRemove(p)} />
@@ -158,8 +150,8 @@ export function Projects() {
       </main>
 
       {dragging && (
-        <div className="pointer-events-none fixed inset-3 z-50 grid place-items-center rounded-xl border-2 border-dashed border-accent bg-selected/80">
-          <span className="text-[18px] font-semibold text-accent">Drop to start a new video</span>
+        <div className="pointer-events-none fixed inset-0 z-50 grid place-items-center bg-ink/80">
+          <span className="relative px-10 py-8 text-[20px] font-medium text-zinc-50"><Brackets className="text-accent [inset:0]" size={22} />Drop to start a new film</span>
         </div>
       )}
       {sharing && <ShareVideo p={sharing} onClose={() => setSharing(null)} />}
@@ -173,7 +165,81 @@ export function Projects() {
   )
 }
 
-const Plus = () => <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" /></svg>
+const Plus = ({ big }: { big?: boolean }) => <svg width={big ? 22 : 14} height={big ? 22 : 14} viewBox="0 0 16 16" aria-hidden><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" strokeWidth={big ? 1.1 : 1.7} strokeLinecap="round" /></svg>
+
+const STAGE_LINE: Record<ProjectMeta['stage'], (n: string) => string> = {
+  footage: (n) => `${n} has its clips. Its first cut is next.`,
+  brief: (n) => `${n} is ready for its first cut.`,
+  cut: (n) => `${n} is ready for its first cut.`,
+  story: (n) => `Pick up ${n} where you left it.`,
+  exported: (n) => `${n} is finished and ready to share.`,
+}
+
+// The top of the studio: who it belongs to, the latest film shown large on
+// a field of its own picture (blurred, dimmed: the footage lights the page),
+// held in viewfinder brackets, and the two ways on: back into it, or a new one.
+function Studio({ hello, latest, loading, onOpen, onNew, onFolder }: {
+  hello: string; latest: ProjectMeta | null; loading: boolean
+  onOpen?: () => void; onNew: () => void; onFolder: () => void
+}) {
+  const v = latest?.video ?? null
+  const pics = latest ? [v?.chosen ? v.poster : null, latest.picture, v?.poster, latest.poster, latest.cover].filter((x): x is string => !!x) : []
+  const [miss, setMiss] = useState(0)
+  useEffect(() => setMiss(0), [pics.join('|')])
+  const pic = pics[miss] ?? null
+  const seconds = v?.seconds ?? latest?.seconds ?? null
+  const facts = latest ? [
+    seconds ? dur(seconds) : null,
+    latest.board?.parts ? `${latest.board.parts} scene${latest.board.parts === 1 ? '' : 's'}` : null,
+    latest.clips ? `${latest.clips} clip${latest.clips === 1 ? '' : 's'}` : null,
+    `edited ${ago(v?.at ?? latest.updated)}`,
+  ].filter(Boolean) : []
+  return (
+    <section aria-label="Your studio" className="relative -mt-16 overflow-hidden pt-16">
+      {pic && <img src={pic} alt="" aria-hidden onError={() => setMiss((m) => m + 1)}
+                   className="pointer-events-none absolute -inset-16 left-[38%] size-[calc(100%+8rem)] max-w-none object-cover opacity-50 blur-[44px] saturate-[.8]" />}
+      <div aria-hidden className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,#111820_0%,#111820_36%,rgb(17_24_32/.35)_68%,rgb(17_24_32/.6)_100%),linear-gradient(0deg,#111820_0%,rgb(17_24_32/0)_35%)]" />
+      {/* the focal plane: a fine grid of points, only where the picture is */}
+      <div aria-hidden className="pointer-events-none absolute inset-0 [background-image:radial-gradient(circle,rgb(184_205_226/.26)_1px,transparent_1.3px)] [background-size:24px_24px] [mask-image:linear-gradient(90deg,transparent_40%,#000_68%)]" />
+      <div className="relative mx-auto flex max-w-[1360px] items-center gap-10 px-6 pb-12 pt-10 lg:px-10">
+        <div className="min-w-0 flex-1">
+          <div className="mono text-[12px] uppercase tracking-[0.08em] text-zinc-400">{hello.replace(/\.$/, '')}</div>
+          <h1 className="mt-4 max-w-[620px] text-[44px] font-normal leading-[1.04] tracking-[-0.035em] text-zinc-50 lg:text-[56px]">
+            {loading ? '\u00a0' : latest ? STAGE_LINE[latest.stage](latest.name) : 'What did you film?'}
+          </h1>
+          {latest ? (
+            <p className="mono mt-5 text-[13px] text-zinc-400">{facts.join(' · ')}</p>
+          ) : !loading && (
+            <p className="mt-5 max-w-[480px] text-[16px] leading-relaxed text-zinc-300">Drop the clips from a day, a trip or a weekend. VibeCut cuts them into a film you'd want to share. Your clips stay on this computer.</p>
+          )}
+          <div className="mt-8 flex flex-wrap gap-3">
+            {latest && onOpen && <Button variant="primary" size="lg" onClick={onOpen}>{latest.stage === 'exported' ? `Open ${latest.name}` : 'Continue editing'}</Button>}
+            <Button variant={latest ? 'secondary' : 'primary'} size="lg" onClick={onNew}><Plus />New film</Button>
+            <Button variant="ghost" size="lg" onClick={onFolder}>Add a folder</Button>
+          </div>
+        </div>
+        {latest ? (
+          <button type="button" onClick={onOpen} aria-label={`Open ${latest.name}`}
+                  className="group relative hidden aspect-[9/16] w-[256px] shrink-0 text-zinc-50 md:block lg:mr-24">
+            <span className="absolute inset-0 overflow-hidden bg-zinc-900 shadow-2xl shadow-black/50">
+              {pic ? <img src={pic} alt="" className="size-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.02]" />
+                : <span className="grid size-full place-items-center text-[13px] text-zinc-400">{latest.clips ? 'Reading clips…' : 'No clips yet'}</span>}
+            </span>
+            <Brackets size={20} className="[inset:-14px] group-hover:[inset:-8px]" />
+            {seconds ? <span className="mono absolute -bottom-9 left-0 text-[12px] text-zinc-400">{latest.name} · {dur(seconds)}</span> : null}
+          </button>
+        ) : !loading && (
+          <button type="button" onClick={onNew}
+                  className="group relative hidden h-[300px] w-[420px] shrink-0 flex-col items-center justify-center gap-3 text-zinc-300 hover:text-zinc-50 md:flex lg:mr-10">
+            <Brackets size={22} className="text-zinc-500 [inset:0] group-hover:text-accent group-hover:[inset:10px]" />
+            <Plus big />
+            <span className="text-[16px] font-medium">Drop your clips here</span>
+          </button>
+        )}
+      </div>
+    </section>
+  )
+}
 
 // One video in the library: its picture upright and whole (the clearest of
 // its opening shots at full size, or the cover the creator chose to post
@@ -197,14 +263,17 @@ function Card({ p, versions, onOpen, onOpenVersion, onShare, onRename, onDelete 
   return (
     <article className="group relative min-w-0">
       <button type="button" onClick={onOpen} aria-label={`Open ${p.name}`}
-              className="relative block aspect-[9/16] w-full overflow-hidden rounded-lg bg-zinc-800 transition-shadow duration-200 hover:shadow-lg hover:shadow-black/15">
+              className="relative block aspect-[9/16] w-full rounded-[3px] bg-zinc-900 text-zinc-50">
+        <span className="absolute inset-0 overflow-hidden rounded-[3px]">
         {pic ? <img src={pic} alt="" onError={() => setMiss((m) => m + 1)} className="absolute inset-0 size-full object-cover transition-transform duration-300 group-hover:scale-[1.015]" />
           : <span className="absolute inset-0 grid place-items-center text-[13px] text-zinc-400">{p.clips ? 'Reading clips…' : 'No clips yet'}</span>}
-        {seconds ? <span className="absolute bottom-2 right-2 rounded-[4px] bg-black/60 px-1.5 py-0.5 text-[11.5px] font-medium tabular-nums text-white">{dur(seconds)}</span> : null}
+        </span>
+        <Brackets size={12} className="opacity-0 transition-all duration-200 [inset:-9px] group-hover:opacity-100 group-hover:[inset:-6px] group-focus-within:opacity-100" />
+        {seconds ? <span className="mono absolute bottom-2 right-2 rounded-[2px] bg-black/60 px-1.5 py-0.5 text-[11px] tabular-nums text-white">{dur(seconds)}</span> : null}
       </button>
       <div className="mt-2.5 flex items-start gap-1">
         <div className="min-w-0 flex-1">
-          <button type="button" onClick={onOpen} className="block max-w-full truncate text-left text-[14px] font-semibold text-zinc-100 hover:text-accent">{p.name}</button>
+          <button type="button" onClick={onOpen} className="block max-w-full truncate text-left text-[15px] font-medium text-zinc-50 hover:text-accent">{p.name}</button>
           <div className="mt-0.5 truncate text-[12.5px] text-zinc-400">
             {STAGE_WORDS[p.stage]} · {when}
           </div>
@@ -266,15 +335,15 @@ function NewVideo({ picked, creating, links, onLinks, onMore, onRemove, onClear,
   const [reels, setReels] = useState(hasLinks)
   const size = picked.reduce((n, p) => n + p.file.size, 0)
   return (
-    <section aria-label="New video" className="mt-10 rounded-xl border border-line bg-panel p-5">
+    <section aria-label="New film" className="mt-8 rounded-[4px] border border-line bg-panel p-5">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <h2 className="text-[16px] font-semibold text-zinc-100">New video</h2>
+        <h2 className="text-[16px] font-medium text-zinc-50">New film</h2>
         <span className="text-[13px] tabular-nums text-zinc-400">{picked.length} clip{picked.length === 1 ? '' : 's'} · {bytes(size)}</span>
         <div className="flex-1" />
         <Button variant="ghost" onClick={onClear}>Cancel</Button>
         <Button variant="secondary" onClick={onMore}>Add more</Button>
         <Button variant="primary" disabled={creating} onClick={onCreate}>
-          {creating ? 'Creating…' : hasLinks ? 'Make a short like it' : 'Create video'}
+          {creating ? 'Creating…' : hasLinks ? 'Make a short like it' : 'Create film'}
         </Button>
       </div>
       <Thumbs picked={picked} onRemove={onRemove} />

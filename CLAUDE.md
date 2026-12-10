@@ -119,6 +119,13 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   "as simple as possible"): "Good morning / afternoon / evening, <profile first name>.", then
   "Start with your clips", "Drag clips / folder here", Add clips + Add folder (a
   browser picker can't take both; a phone version only needs Add clips).
+  **Since 2026-12-10 (Focal plane, see CLAUDE.team.md) Home is the
+  creator's studio**: the newest film with footage shown large on a field
+  of its own picture (blurred and dimmed, a fine point grid over it), held
+  in viewfinder brackets, a line on where it stands, its length / scenes /
+  clips in mono, Continue editing, New film, Add a folder; then "Your
+  films" with a New film tile first. The notes below on the gold look and
+  the serif describe the earlier Home.
   Home wears the landing page's look (sarah, 2026-11-09: it "doesn't match the
   aesthetics of the landing page", then "all five" of five ideas): `.on-video`
   dark with film grain and a gold glow, the greeting as a big serif headline

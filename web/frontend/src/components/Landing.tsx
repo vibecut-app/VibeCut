@@ -25,11 +25,11 @@ const NAV = [
   ['faq', 'FAQ'],
 ] as const
 
-const display = 'font-display font-normal tracking-[-0.01em]'
+const display = 'font-display font-normal tracking-[-0.035em]'
 const label = 'text-[13px] font-medium text-muted'
 
 // The playback palette (charcoal, as the player over footage) and the app's one light blue
-const ACCENT = '#b9d8f4'
+const ACCENT = '#b8cde2'
 
 export function Landing() {
   const [scrolled, setScrolled] = useState(false)
@@ -111,15 +111,14 @@ export function Btn({ children, onClick, ghost, small, className }: {
 /** VibeCut's mark: one frame cut in two on a diagonal, the second shot a
     shade lighter. Plain on purpose (the user, 2026-10-23: the clapperboard
     mascot was "too cartoonish"); the same drawing is public/favicon.svg. */
+/** The symbol: three frames in sequence, the newest in front (time,
+ *  layered). Also public/favicon.svg. */
 export function Mark({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 32 32" className={cx('shrink-0', className)} aria-hidden>
-      <defs><clipPath id="vc-mark-frame"><rect x="6.5" y="9" width="19" height="14" rx="2.5" /></clipPath></defs>
-      <rect width="32" height="32" rx="8" fill="#20242a" />
-      <g clipPath="url(#vc-mark-frame)">
-        <path d="M0 0 H18.5 L10.5 32 H0 Z" fill="#fff" />
-        <path d="M20.7 0 H32 V32 H12.7 Z" fill="#fff" fillOpacity="0.6" />
-      </g>
+    <svg viewBox="0 0 30 24" className={cx('shrink-0', className)} aria-hidden>
+      <rect x="1" y="9" width="17" height="12.5" fill="none" stroke="#7595B5" strokeWidth="1.5" />
+      <rect x="6" y="5.5" width="17" height="12.5" fill="none" stroke="#B8CDE2" strokeWidth="1.5" />
+      <rect x="11.5" y="2" width="17.5" height="12.5" fill="#F3F5F7" />
     </svg>
   )
 }
@@ -137,9 +136,9 @@ function H2({ children, className }: { children: ReactNode; className?: string }
   return <h2 className={cx(display, 'mt-5 text-[40px] leading-[1.04] sm:text-[60px]', className)}>{children}</h2>
 }
 
-/** The one italic turn in each headline. */
+/** The one turn in each headline: the same face, lit in optical blue (no italics in Focal plane). */
 function Em({ children, accent }: { children: ReactNode; accent?: boolean }) {
-  return <em className={cx('italic', accent ? 'text-white' : 'text-zinc-300')}>{children}</em>
+  return <em className={cx('not-italic', accent ? 'text-accent' : 'text-zinc-400')}>{children}</em>
 }
 
 /** Crop marks at a figure's corners. */
@@ -167,7 +166,7 @@ function Hero({ onStart }: { onStart: () => void }) {
 
       <h1 className={cx(display, 'lc-rise mt-12 text-[52px] leading-[1.05] sm:text-[112px] sm:leading-[1.0]')} style={{ animationDelay: '60ms' }}>
         A hundred <span className="whitespace-nowrap">clips in.<br /></span>
-        <span>One video <em className="italic font-normal text-white">you'd post.</em></span>
+        <span>One video <em className="not-italic font-normal text-accent">you'd post.</em></span>
       </h1>
 
       <div className="lc-rise mt-12 flex flex-wrap items-end justify-between gap-8" style={{ animationDelay: '120ms' }}>
@@ -189,7 +188,7 @@ function Hero({ onStart }: { onStart: () => void }) {
           <Ticks />
           <BeforeAfter />
         </div>
-        <figcaption className="mt-6 text-[13px] text-zinc-500 italic">Fig. 1 — a day's clips, and the video made from them.</figcaption>
+        <figcaption className="mt-6 mono text-[12px] text-zinc-500">Fig. 1 — a day's clips, and the video made from them.</figcaption>
       </figure>
     </section>
   )
@@ -310,7 +309,7 @@ function Mock() {
 function Marquee() {
   const tells = ['exposure jumps', 'cuts off the beat', 'a caption over a face', 'the same shot twice', 'wind in the mic', 'a 0.6 s flash of nothing', 'music drowning your voice', 'five fonts in one video', 'shaky openers', 'dark words on a dark coat', 'a chat that runs 14 s']
   const row = tells.map((t, i) => (
-    <span key={i} className="flex shrink-0 items-center gap-8 pr-8 text-[24px] text-zinc-400 italic">
+    <span key={i} className="flex shrink-0 items-center gap-8 pr-8 text-[24px] text-zinc-400">
       <span className="line-through decoration-zinc-600/60 decoration-1">{t}</span>
       <span className="size-1 rounded-full bg-white/20" />
     </span>
@@ -806,7 +805,7 @@ function Closing({ onStart }: { onStart: () => void }) {
     <section className="border-t border-zinc-800/30">
       <div className="mx-auto max-w-[1120px] px-6 py-32 text-center sm:py-40">
         <h2 className={cx(display, 'mx-auto max-w-[860px] text-[52px] leading-[1.05] text-balance sm:text-[88px]')}>
-          Your video is <em className="italic font-normal" style={{ color: ACCENT }}>one drop away.</em>
+          Your video is <em className="not-italic font-normal" style={{ color: ACCENT }}>one drop away.</em>
         </h2>
         <div className="mt-12 flex justify-center"><Btn onClick={onStart}>Start with your clips</Btn></div>
         <p className={cx(label, 'mt-8 text-zinc-500')}>No account · No upload</p>
