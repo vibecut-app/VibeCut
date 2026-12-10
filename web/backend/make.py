@@ -30,6 +30,7 @@ the file. Every number in PRIOR is a guess until the creator says otherwise.
 
 from __future__ import annotations
 
+import math
 import sys
 import threading
 import time
@@ -250,6 +251,7 @@ def moments(clips: dict[str, dict], cut, fp: dict, judge=None, taste: str = "", 
     if not is_vlog(fmt, fp):
         plan = remix.plan_shots(clips, fp, length=fp["duration"], cut=cut, judge=judge, taste=taste, bias=bias,
                                 boost=boost, lift=lift)
+        sel.one_view_each(plan)
     else:
         # the vlog grammar (vlog.py): shots with room to rest in, scenes of
         # wide -> medium -> close with talk broken up by cutaways, holds by
@@ -269,6 +271,7 @@ def moments(clips: dict[str, dict], cut, fp: dict, judge=None, taste: str = "", 
                                         min_s=vlog.MIN_PICK_S, boost=boost, lift=lift)
                 vlog.scenes(plan, talking)
                 vlog.flow(plan, clips, talking)
+            sel.one_view_each(plan)     # before the length check, so a repeat left out asks for another moment
             vlog.breathe(plan, clips, fp, talking)
             if plan.duration >= vlog.LENGTH_OK * fp["duration"] or plan.duration <= 0:
                 break
@@ -287,6 +290,17 @@ def moments(clips: dict[str, dict], cut, fp: dict, judge=None, taste: str = "", 
 
 
 END_BEATS = 2            # the last shot holds at least this many beats, so the end lands [prior]
+# ...and never shorter than this: three in four of the pros' last shots hold at least
+# this long (taste/descriptions, 2026-12-10: long vlogs p25 1.4 s, median 3.0; shorts
+# p25 0.9 s, median 1.7). Two beats of a fast song were 0.86 s, one beat 0.43 s, and
+# the taste model (blind to endings) picked the one-beat cut: the video stopped on a
+# flash of its last shot.
+END_MIN_S = {"vlog": 1.4, "short": 0.9}
+
+
+def end_min(fmt: str, fp: dict) -> float:
+    """The shortest the last shot may be, in seconds."""
+    return END_MIN_S["vlog" if is_vlog(fmt, fp) else "short"]
 
 
 def end_strong(plan: sel.Plan) -> bool:
@@ -316,12 +330,14 @@ def end_beats(fp: dict, period: float) -> int:
     return END_BEATS
 
 
-def hold_ending(clips: dict[str, dict], plan: sel.Plan, period: float, beats: int = END_BEATS) -> None:
-    """The last shot gets `beats` beats if it was filmed long enough."""
+def hold_ending(clips: dict[str, dict], plan: sel.Plan, period: float, beats: int = END_BEATS,
+                least: float = 0.0) -> None:
+    """The last shot gets `beats` beats (and at least `least` seconds, in
+    whole beats) if it was filmed long enough."""
     if not plan.sessions or not plan.sessions[-1]:
         return
     p = plan.sessions[-1][-1]
-    want = beats * period
+    want = max(beats, math.ceil(least / period - 1e-6)) * period
     if p.duration + 1e-3 < want:
         p.start, p.end, p.short = sel.window(clips, p.shot, want)
 
@@ -360,7 +376,7 @@ def music(clips: dict[str, dict], plan: sel.Plan, fp: dict, pace: str, own: list
     if mx:
         mx["others"] = ranked[1:]
         fit_beat(plan, clips, fp, fmt, mx["period"], talking)
-        hold_ending(clips, plan, mx["period"], end_beats(fp, mx["period"]))
+        hold_ending(clips, plan, mx["period"], end_beats(fp, mx["period"]), least=end_min(fmt, fp))
         hook_s = opening_s(plan, fp)
         mx["in"] = round(max(0.0, mx["drop"] - hook_s), 3)
     return mx, source
