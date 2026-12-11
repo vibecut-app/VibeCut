@@ -93,7 +93,7 @@ export function Projects() {
   return (
     <div className="relative flex h-full flex-col overflow-hidden bg-ink text-zinc-100">
       {/* A browser's picker takes clips or a folder, never both, so two buttons. */}
-      <input ref={files} type="file" className="hidden" multiple accept=".mp4,.mov,video/mp4,video/quicktime"
+      <input ref={files} type="file" className="hidden" multiple accept=".mp4,.mov,.jpg,.jpeg,.heic,.heif,.png,video/mp4,video/quicktime,image/jpeg,image/heic,image/png"
              onChange={(e) => { pick(e.target.files); e.target.value = '' }} />
       {/* @ts-expect-error -- non-standard but supported everywhere that matters */}
       <input ref={folder} type="file" className="hidden" webkitdirectory="" multiple onChange={(e) => { pick(e.target.files); e.target.value = '' }} />

@@ -611,6 +611,8 @@ def ops(plan: sel.Plan, fp: dict, mx: dict | None, fmt: str, look: str | None, a
         # push-ins on the beat only when the look is a loud one (Hype, Playful);
         # a vlog's camera holds still, as the pros' do (vlog.soft_joins)
         out.extend(punches(plan, mx, True))
+    if not plain:
+        out.extend(stills(plan, clips))                      # a photo moves slowly, never sits frozen
     if ramp:
         hook_key, cut_at, second = ramp
         out.append({"op": "split", "shot": hook_key, "at": cut_at})
@@ -713,6 +715,28 @@ def punches(plan: sel.Plan, mx: dict | None, on_beat: bool = True) -> list[dict]
                 push(p, sign * PUSH_BAR)
                 sign = -sign
             t += p.duration
+    return out
+
+
+# A photo in the edit (photos.py) is a still clip; held dead it reads as a
+# slideshow, so it gets a slow push, in and out by turns, the way a vlog
+# shows a still. Strength is a prior.
+PHOTO_PUSH = 0.07
+
+
+def stills(plan: sel.Plan, clips: dict[str, dict] | None) -> list[dict]:
+    """set_shot punch ops for the picks that are photos."""
+    ids = {cid for cid, c in (clips or {}).items() if c.get("photo")}
+    if not ids:
+        return []
+    out, seen, sign = [], set(), 1
+    for p in list(plan.hook) + [q for sess in plan.sessions for q in sess]:
+        k = p.shot.id
+        if k in seen or k.split(":")[0] not in ids:
+            continue
+        seen.add(k)
+        out.append({"op": "set_shot", "shot": k, "punch": round(sign * PHOTO_PUSH, 3)})
+        sign = -sign
     return out
 
 

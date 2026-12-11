@@ -2543,6 +2543,21 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   without one uses last time's. The look and "Cut it like" are hidden while
   a vibe is picked. **Not tested and not tried in the app** (her word);
   every number a prior.
+- **Photos** (`web/backend/photos.py`, 2026-12-11, sarah: "Yes, add
+  photos"). .jpg / .jpeg / .heic / .heif / .png are taken wherever clips are
+  (drop, pickers, folder, `/api/upload`, `/api/import`; `indexer.MEDIA_EXT`).
+  Each photo is made once into a still clip in `$VIBECUT_CACHE/photos/`
+  (`STILL_S` 5 s, 30 fps, long side ≤ 1920, silent sound, stood upright by
+  ffmpeg from the EXIF orientation) carrying its EXIF time (with its offset,
+  as Apple's `creationdate`) and GPS (ISO 6709 `location`), so the index,
+  Vision, scenes, places, Make and export read it as any clip; the record
+  keeps the original as `photo`. HEIC goes through macOS `sips` (no HEIF in
+  this ffmpeg). In Make a photo gets a slow push, in and out by turns
+  (`make.stills`, `PHOTO_PUSH` 0.07); the photo-dump bursts skip stills.
+  `tests/test_photos.py` (a JPEG with a built EXIF block: its time, place
+  and orientation against controls). A Live Photo's .heic and .mov both come
+  in; the rough cut's look-alike check is what folds them. Not tried on her
+  photos or in the app.
 
 ## The rule that matters most
 

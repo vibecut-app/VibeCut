@@ -179,8 +179,8 @@ def ops(board: dict, cat, trend: str, period: float | None, name: str = "My day"
             if n >= BURSTS[trend]:
                 break
             k = bd.key(e)
-            if k in used or e.get("reverse") or float(e.get("speed") or 1.0) != 1.0:
-                continue
+            if k in used or e.get("reverse") or float(e.get("speed") or 1.0) != 1.0 or _moving(cat, e) < 1.0:
+                continue        # a photo (or a locked-off still) has nothing to flick through
             if e["end"] - e["start"] < BURST_N * step + 0.4:
                 continue
             s = e["start"]

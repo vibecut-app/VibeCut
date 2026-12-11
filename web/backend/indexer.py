@@ -23,10 +23,11 @@ import numpy as np
 
 from cutgrammar import bestframe, features, media, shots, signals
 
-from . import ink, sound, vision
+from . import ink, photos, sound, vision
 
 CACHE = Path(os.environ.get("VIBECUT_CACHE", "~/.cache/vibecut")).expanduser()
 VIDEO_EXT = {".mp4", ".mov"}
+MEDIA_EXT = VIDEO_EXT | photos.PHOTO_EXT   # what a shoot is read from: videos and photos (photos.py)
 INDEX_VERSION = 4  # 3: per-second signals + sampled frames for reject/trim; 4: HDR thumbnails tone-mapped
 WORKERS = max(2, min(6, (os.cpu_count() or 4) - 2))
 
@@ -46,7 +47,7 @@ def find_videos(folder: str) -> list[str]:
     for root, dirs, files in os.walk(folder):
         dirs[:] = [d for d in dirs if not d.startswith(".")]
         for f in files:
-            if not f.startswith(".") and Path(f).suffix.lower() in VIDEO_EXT:
+            if not f.startswith(".") and Path(f).suffix.lower() in MEDIA_EXT:
                 out.append(os.path.join(root, f))
     return sorted(out)
 
@@ -61,7 +62,9 @@ def index_clip(path: str) -> dict:
     d.mkdir(parents=True, exist_ok=True)
 
     t0 = time.time()
-    m = media.load_index(path, audio=True)
+    # a photo is read through its still clip (photos.py): same index, same everything after
+    src = photos.stand_in(path) if photos.is_photo(path) else path
+    m = media.load_index(src, audio=True)
     sh = shots.detect(m)
     bfs = bestframe.best_frames(m, sh)
     thumbs = [f"shot{s.index:03d}.jpg" for s in sh]
@@ -96,8 +99,9 @@ def index_clip(path: str) -> dict:
         "samples": {"times": [round(float(t), 3) for t in m.times], "files": sample_names},
         "marks": marks(m, diffs),
         "id": cid,
-        "path": path,
+        "path": src,
         "name": os.path.basename(path),
+        **({"photo": path} if src != path else {}),
         "duration": m.duration,
         "width": m.width,
         "height": m.height,

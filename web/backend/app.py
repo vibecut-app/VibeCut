@@ -1023,8 +1023,8 @@ async def api_upload(request: Request) -> dict:
     rel = unquote(request.headers.get("x-relpath", ""))
     batch = request.headers.get("x-batch", "default")
     name = Path(rel).name
-    if Path(name).suffix.lower() not in indexer.VIDEO_EXT:
-        raise HTTPException(400, "only .mp4 / .mov")
+    if Path(name).suffix.lower() not in indexer.MEDIA_EXT:
+        raise HTTPException(400, "only videos (.mp4 / .mov) and photos (.jpg / .heic / .png)")
     d = UPLOADS / "".join(ch for ch in batch if ch.isalnum())[:32]
     d.mkdir(parents=True, exist_ok=True)
     dest = d / uuid.uuid4().hex[:8] / name  # keep the creator's file name
@@ -1048,11 +1048,11 @@ def api_import(req: ImportReq) -> dict:
             raise HTTPException(400, f"not a folder: {req.folder}")
         paths += indexer.find_videos(req.folder)
     asked = list(dict.fromkeys(paths))
-    paths = [p for p in asked if os.path.isfile(p) and Path(p).suffix.lower() in indexer.VIDEO_EXT]
+    paths = [p for p in asked if os.path.isfile(p) and Path(p).suffix.lower() in indexer.MEDIA_EXT]
     pr = PROJECT["p"]
     # A file that isn't there (moved since the project was saved, a bad
     # path) is reported on the footage screen, not dropped on the floor.
-    gone = [{"path": p, "error": "no such file" if not os.path.isfile(p) else "only .mp4 / .mov"}
+    gone = [{"path": p, "error": "no such file" if not os.path.isfile(p) else "only videos and photos"}
             for p in asked if p not in paths]
     if pr is not None and gone:
         with LOCK:
