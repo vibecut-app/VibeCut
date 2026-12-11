@@ -1017,6 +1017,38 @@ def api_locate(req: LocateReq) -> dict:
 UPLOADS = indexer.CACHE / "uploads"
 
 
+# --------------------------------------------------------------------------
+# The Google Fonts library for captions (fontlib.py): a list, a font, a file
+# --------------------------------------------------------------------------
+
+@app.get("/api/fonts/library")
+def api_fonts_library(q: str = "", category: str | None = None, sort: str = "popular", offset: int = 0) -> dict:
+    from . import fontlib
+    try:
+        return fontlib.search(q, category, sort if sort in fontlib.SORTS else "popular", max(0, offset))
+    except fontlib.FontError as e:
+        raise HTTPException(503, str(e)) from e
+
+
+@app.get("/api/fonts/meta/{tid}")
+def api_fonts_meta(tid: str) -> dict:
+    from . import fontlib
+    try:
+        return fontlib.meta(tid)
+    except fontlib.FontError as e:
+        raise HTTPException(404, str(e)) from e
+
+
+@app.get("/api/fonts/file/{tid}/{name}")
+def api_fonts_file(tid: str, name: str) -> FileResponse:
+    from . import fontlib
+    try:
+        path = fontlib.file(tid, name)
+    except fontlib.FontError as e:
+        raise HTTPException(404, str(e)) from e
+    return FileResponse(path, media_type="font/woff2", headers={"Cache-Control": "public, max-age=31536000, immutable"})
+
+
 @app.post("/api/upload")
 async def api_upload(request: Request) -> dict:
     """Raw-body upload of one file the locator couldn't find on disk."""

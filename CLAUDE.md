@@ -2463,6 +2463,23 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   (Spaced caps, Script, Serif, Bold caps = `look`) are the first tiles, then
   the fonts (`lines.main.typeface`, keeping the design's case and spacing);
   picking a design clears the font.
+  **The whole Google Fonts library** (sarah, 2026-12-11: "font有没有一个库？",
+  then "The whole library"; `web/backend/fontlib.py`, `/api/fonts/library`,
+  `/api/fonts/meta/{id}`, `/api/fonts/file/{id}/{name}`, `FontLibrary.tsx`).
+  Under the font tiles, "More fonts" opens ~1,900 Google families (OFL /
+  Apache / UFL only, from Fontsource's catalogue, sorted by Google's own
+  popular / trending / new; kinds Serif, Sans, Display, Handwriting, Mono,
+  中文), with a "Picked for vlogs" shelf by eye. A pick is `typeface:
+  "gf:<id>"` (`overlays.TYPEFACES` accepts any valid one); the server
+  fetches its woff2 files from jsDelivr the first time and keeps them with
+  their licence under `$VIBECUT_CACHE/fonts/`; the browser registers one face
+  per subset with its unicode range (`captionFonts.registerLibraryFont`), so
+  a Chinese font loads only the pieces a caption's letters use, and
+  `ensureFonts(style, items)` loads them for those letters before the
+  preview or the export draws. The last 8 picked sit beside the tiles
+  (localStorage). Only the font's name and files cross the network; nothing
+  of hers. Offline with nothing cached: the panel says so. Tried in the app
+  on her copy (a caption drawn in Instrument Serif); not in an export.
   **Caption text panel** (sarah, 2026-10-18: "pick different fonts, colors,
   outlining, shadows, backgrounds and adjust how thick they are"; plain
   controls, no video behind them; word art shown on a frame). Captions tab:

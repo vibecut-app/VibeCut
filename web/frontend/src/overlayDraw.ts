@@ -8,7 +8,7 @@
 // state at t is computed, never accumulated, which is what lets the export
 // render any frame in any order.
 
-import { fontById } from './captionFonts.ts'
+import { fontById, loadLibraryFonts } from './captionFonts.ts'
 import type { CaptionBackdrop, CaptionEnter, CaptionOutline, CaptionShadow, CaptionTemplate, HeadingLook, LineRole, Motion, Overlay, OverlayKind, OverlayStyle } from './types'
 
 export type Part = { id: string; title: string; start: number; end: number }
@@ -158,8 +158,11 @@ const lineFont = (style: OverlayStyle, ln: Line, px = ln.px) =>
   ln.family ? `${ln.italic ? 'italic ' : ''}${ln.weight ?? 700} ${Math.round(px)}px ${ln.family}` : fontCss(style, px, ln.bold)
 
 /** Web fonts must be loaded before a canvas can draw them. */
-export async function ensureFonts(style: OverlayStyle): Promise<void> {
+export async function ensureFonts(style: OverlayStyle, items?: Overlay[]): Promise<void> {
   if (typeof document === 'undefined' || !document.fonts) return
+  // fonts from the library (captionFonts.ts): fetched once, loaded for the letters these captions use
+  await loadLibraryFonts([style.typeface, ...(items ?? []).flatMap((o) => Object.values(o.lines ?? {}).map((l) => l?.typeface))],
+    (items ?? []).map((o) => `${o.text ?? ''}${(o as { sub?: string }).sub ?? ''}`).join(''))
   const tpl = tplFor(style)
   const face = fontById(style.typeface)
   const fonts = [fontCss(style, 40, true), fontCss(style, 40, false), ...(tpl ? [`${tpl.weight} 40px ${tpl.family}`] : []),
@@ -1123,7 +1126,7 @@ export async function renderSchedule(opts: {
   cancelled?: () => boolean
 }): Promise<ScheduleEntry[]> {
   const { items, style, parts, fps, total, w, h, under } = opts
-  await ensureFonts(style)
+  await ensureFonts(style, items)
   const frames = under ? [...new Set([...busyFrames(items, fps, total), ...under.frames])].sort((a, b) => a - b) : busyFrames(items, fps, total)
   const canvas = new OffscreenCanvas(w, h)
   const ctx = canvas.getContext('2d')!
