@@ -2505,6 +2505,25 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   song was never listened to. Also tried and dropped: growing every b-roll
   shot evenly in `vlog.fill` (scored the same). Priors throughout.
   `tests/test_one_view.py`, `tests/test_real_vlog.py`, `captionFonts.test.ts`.
+  **Then the joins and the songs** (2026-12-11, sarah: "I don't like these
+  transitions"; the music "isn't what's popular or what vlogs use"; and "don't
+  test, just make it better", so this part was not tested or tried in the
+  app). Of 5840 joins in the 104 pro vlogs (`taste/descriptions`), 95% are
+  cuts; the only blends are dissolves (median 0.79 s, ~2 a video) and a few
+  dips; no swipe, flash or zoom. So Cozy joins parts with a cut (was a
+  0.3 s swipe); a vlog Make fades (`vlog.soft_joins`, 0.8 s) only into a
+  scene ≥ `SOFT_GAP_H` 3 h later or on another day, at most `SOFT_MAX` 2;
+  push-ins and the 2× ramp into the drop only for Hype / Playful shorts;
+  transition sounds only when she switched them on (`defaults` `sfx` "on").
+  Songs: a vlog asks the catalogues for `bed.MOODS["vlog"]` (vlog, lofi,
+  chill, mellow, jazz, dreamy, bossa, coffee, chillout, acoustic; each
+  returned a page that day) instead of the pace's pop / funk / ukulele, the
+  pace still setting the tempo; a track tagged "vlog" leans ahead. Her
+  settings' music folder pointed at VibeCut's own Openverse downloads, so
+  the catalogues were never asked again; a folder inside the cache is no
+  longer read as hers (`musiclib.load_setting`). Trending platform songs
+  still can't go into an export (licences); her own folder or YouTube's
+  Audio Library drop are the way to those.
 
 ## The rule that matters most
 

@@ -60,7 +60,14 @@ MOODS = {
     "fast": ["upbeat", "pop", "funk", "electronic", "happy", "summer"],
     "balanced": ["happy", "ukulele", "indie", "folk", "travel", "uplifting"],
     "calm": ["calm", "acoustic", "piano", "ambient", "relax", "folk"],
+    # A day vlog's song, whatever its pace (2026-12-11, sarah: the songs were
+    # "not what's popular or what vlogs use"). What vlogs run under the day is
+    # lo-fi / chillhop, mellow jazz, bossa, soft acoustic; probed on Openverse
+    # and ccMixter that day, each of these returned a page, "aesthetic" and
+    # "chillhop" (Openverse) did not. Uploaders' own tags [prior].
+    "vlog": ["vlog", "lofi", "chill", "mellow", "jazz", "dreamy", "bossa", "coffee", "chillout", "acoustic"],
 }
+VLOG = "vlog"
 PER_MOOD = 6          # tracks fetched per mood: a first pick, not a catalogue crawl
 HOOK_S = (1.0, 8.0)   # the drop lands at the end of the first shot, or this far in at most [prior]
 TALK_DUCK = 0.35      # music under talking drops to this share of its gain [prior]
@@ -128,7 +135,7 @@ def candidates(pace: str, own: list[mu.Track] | None, progress=None) -> tuple[li
 
 def fallback(pace: str | None, progress=None) -> list[mu.Track]:
     """The built-in songs for this pace (rendered once, a few seconds each)."""
-    return songpack.PackSource(pace, progress=progress).list()
+    return songpack.PackSource("calm" if pace == VLOG else pace, progress=progress).list()
 
 
 _warming: set[str] = set()
@@ -144,7 +151,8 @@ def prefetch(pace: str | None, others: bool = True) -> None:
     requests, not three at once. Fire and forget; one at a time per pace;
     nothing is chosen here."""
     pace = pace if pace in MOODS else "balanced"
-    order = [pace] + [p for p in MOODS if p != pace] if others else [pace]
+    order = ([pace] + ([VLOG] if pace != VLOG else []) + [p for p in MOODS if p not in (pace, VLOG)]
+             if others else [pace])
     with _warm_lock:
         todo = [p for p in order if p not in _warming]
         if not todo:

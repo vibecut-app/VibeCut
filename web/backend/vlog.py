@@ -546,6 +546,35 @@ def no_second_song(plan: sel.Plan, clips: dict, talking: set[str] | None = None)
     return out
 
 
+# How a vlog joins its pictures (2026-12-11, sarah: "I don't like these
+# transitions", after Cozy's whip swipes, whooshes and beat push-ins). Read
+# from the 104 pro vlogs in taste/descriptions: 5556 of 5840 joins are plain
+# or jump cuts (median video: 98% cuts), the only blends are dissolves (260,
+# median 0.79 s) and a few dips to black; not one swipe, flash or zoom.
+# So a vlog cuts, and fades only where the day jumps ahead.
+SOFT_GAP_H = 3.0     # a jump in the day this long (or a new day) earns a fade [prior]
+SOFT_MAX = 2         # about what a pro vlog has (260 dissolves / 104 vlogs)
+SOFT_S = 0.8         # the pros' median dissolve
+
+
+def soft_joins(plan: sel.Plan) -> list[dict]:
+    """set_transition ops: a slow fade into a scene that starts hours after
+    the last one ended (or on another day), at most SOFT_MAX, the biggest
+    jumps first; every other join stays a cut."""
+    scenes = [s for s in plan.sessions if s]
+    jumps = []
+    for a, b in zip(scenes, scenes[1:]):
+        x, y = a[-1].shot.when, b[0].shot.when
+        if not (x and y):
+            continue
+        gap_h = (y - x).total_seconds() / 3600
+        if gap_h >= SOFT_GAP_H or y.date() != x.date():
+            jumps.append((gap_h, a[-1].shot.id))
+    jumps.sort(reverse=True)
+    return [{"op": "set_transition", "shot": k, "kind": "dissolve", "dur": SOFT_S}
+            for _, k in jumps[:SOFT_MAX]]
+
+
 def carries(plan: sel.Plan) -> list[dict]:
     """set_join ops: inside a scene the place's sound runs on under the next
     shot (an L cut); a scene change keeps the board's default."""

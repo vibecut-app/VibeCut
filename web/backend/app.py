@@ -2905,7 +2905,9 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
                      want_music=want_music, register=register, vibe=vibe_fp, taste=taste,
                      bias=h_bias, found=found, phrasing=phrasing, told=told,
                      use_ai=use_ai, check=check_made if use_ai else None,
-                     want_sfx=remembered.get("sfx", "on") != "off" and not (mine and mine["sfx"] is False),
+                     # transition sounds only when she turned them on (2026-12-11: whooshes are
+                     # a reel's, no pro vlog in taste/ has them; the Music panel's switch adds them)
+                     want_sfx=remembered.get("sfx") == "on" and not (mine and mine["sfx"] is False),
                      shape=dna.shape_for(mine))
     return job.public()
 

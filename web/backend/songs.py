@@ -60,7 +60,8 @@ VLOG_NO = ("rock", "metal", "punk", "edm", "dance", "house", "dubstep", "trap", 
            "christmas", "xmas", "wedding", "halloween", "national", "march", "reggaeton", "rap", "humour", "humor",
            "comedy", "children", "kids", "cartoon")
 VLOG_YES = ("lofi", "lo-fi", "chill", "acoustic", "piano", "ambient", "jazz", "indie", "folk", "soft", "calm",
-            "relax", "mellow", "dreamy", "guitar", "bossa", "chillhop", "downtempo", "easy listening")
+            "relax", "mellow", "dreamy", "guitar", "bossa", "chillhop", "downtempo", "easy listening",
+            "chillout", "lounge", "coffee", "jazzy", "vlog", "beats")
 VLOG_W = 0.12      # a vlog's lean toward VLOG_YES [prior]
 
 
@@ -73,6 +74,8 @@ def vlog_lean(t) -> float:
     """Calm ahead; a sung song behind (it talks over her own voice)."""
     words = _words(t)
     x = VLOG_W if any(w in words for w in VLOG_YES) else 0.0
+    if "vlog" in words:
+        x += VLOG_W / 2     # tagged for vlogs by whoever made it
     if "vocal" in tags_of(t) and "instrumental" not in tags_of(t):
         x -= VLOG_W
     return x

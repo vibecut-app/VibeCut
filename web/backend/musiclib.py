@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import os
 import threading
+from pathlib import Path
 
 from cutgrammar import ccmixter, music, openverse, songpack
 
@@ -38,10 +39,25 @@ def _save(folder: str | None) -> None:
 
 
 def load_setting() -> str | None:
+    """The creator's own music folder. A folder inside VibeCut's own cache
+    (the catalogues' downloads) isn't hers: read as her folder it froze the
+    pool to whatever was downloaded first and the catalogues were never asked
+    again (2026-12-11, her settings pointed at music/openverse/tracks)."""
     try:
-        return json.loads(SETTINGS.read_text()).get("music_folder")
+        folder = json.loads(SETTINGS.read_text()).get("music_folder")
     except (OSError, ValueError):
         return None
+    if folder and _inside_cache(folder):
+        return None
+    return folder
+
+
+def _inside_cache(folder: str) -> bool:
+    try:
+        Path(os.path.expanduser(folder)).resolve().relative_to(CACHE.resolve())
+        return True
+    except (ValueError, OSError):
+        return False
 
 
 def set_folder(folder: str | None) -> dict:

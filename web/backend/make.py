@@ -377,7 +377,9 @@ def music(clips: dict[str, dict], plan: sel.Plan, fp: dict, pace: str, own: list
     in for bed.candidates in tests. Returns (pick, where it came from)."""
     source = "given"
     if pool is None:
-        pool, source = bed.candidates(pace, own, progress)
+        # a vlog asks the catalogues for a vlog's songs (bed.MOODS["vlog"]),
+        # not the pace's pop / funk / ukulele; the pace still sets the tempo
+        pool, source = bed.candidates(bed.VLOG if is_vlog(fmt, fp) else pace, own, progress)
     hook_s = opening_s(plan, fp)
     # the top few, best first (songs.py): the first goes under the video, the
     # rest are the Music panel's swaps; the look and the creator's past picks lean it
@@ -569,7 +571,7 @@ def ops(plan: sel.Plan, fp: dict, mx: dict | None, fmt: str, look: str | None, a
     a designed title and a plain line under it each -- instead of a clock
     time per stop."""
     plain = bool(fp.get("plain"))     # a style that asks for plain cuts (dna.py): nothing below moves the picture
-    ramp = None if plain else ramp_hook(plan, mx, fmt)
+    ramp = None if plain or look not in FLASH_LOOKS else ramp_hook(plan, mx, fmt)   # the 2x into the drop: loud looks only
     board = remix.board_of(plan, fp, name)
     board["option"] = "made"
     board["structure"] = (f"Made from your clips, cut like {fp['like']} — " if fp.get("like")
@@ -598,8 +600,12 @@ def ops(plan: sel.Plan, fp: dict, mx: dict | None, fmt: str, look: str | None, a
         out.extend(vlog.carries(plan))                       # the place's sound runs on under the next shot
     if look:
         out.append({"op": "set_look", "look": look})
-    if not plain:
-        out.extend(punches(plan, mx, not is_vlog(fmt, fp)))
+    if is_vlog(fmt, fp) and not plain:
+        out.extend(vlog.soft_joins(plan))                    # cuts, and a slow fade where the day jumps
+    if not plain and not is_vlog(fmt, fp) and look in FLASH_LOOKS:
+        # push-ins on the beat only when the look is a loud one (Hype, Playful);
+        # a vlog's camera holds still, as the pros' do (vlog.soft_joins)
+        out.extend(punches(plan, mx, True))
     if ramp:
         hook_key, cut_at, second = ramp
         out.append({"op": "split", "shot": hook_key, "at": cut_at})
