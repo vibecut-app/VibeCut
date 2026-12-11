@@ -83,7 +83,7 @@ def song_pace(trend: str | None, pace: str) -> str:
     from . import bed
     if trend == "cinematic":
         return bed.VLOG
-    return VIBES[trend]["pace"] if trend in VIBES else pace
+    return bed.TRENDY if trend in VIBES else pace
 
 
 # --------------------------------------------------------------------------

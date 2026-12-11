@@ -67,7 +67,12 @@ MOODS = {
     # "chillhop" (Openverse) did not. Uploaders' own tags [prior].
     "vlog": ["vlog", "lofi", "chill", "mellow", "jazz", "dreamy", "bossa", "coffee", "chillout", "acoustic"],
 }
+MOODS["trendy"] = ["nudisco", "house", "disco", "groove", "funk", "garage", "indie", "dance", "retro", "hiphop"]
+# A trendy vibe's song (trendy.py; sarah 2026-12-11: "I want trendy"): what short-form
+# edits run on, nu-disco / house / funk / indie / hip hop; probed on Openverse that
+# day, each returned a page, "synthwave", "citypop", "afrobeat" didn't [prior]
 VLOG = "vlog"
+TRENDY = "trendy"
 PER_MOOD = 6          # tracks fetched per mood: a first pick, not a catalogue crawl
 HOOK_S = (1.0, 8.0)   # the drop lands at the end of the first shot, or this far in at most [prior]
 TALK_DUCK = 0.35      # music under talking drops to this share of its gain [prior]
@@ -135,7 +140,7 @@ def candidates(pace: str, own: list[mu.Track] | None, progress=None) -> tuple[li
 
 def fallback(pace: str | None, progress=None) -> list[mu.Track]:
     """The built-in songs for this pace (rendered once, a few seconds each)."""
-    return songpack.PackSource("calm" if pace == VLOG else pace, progress=progress).list()
+    return songpack.PackSource("calm" if pace == VLOG else "fast" if pace == TRENDY else pace, progress=progress).list()
 
 
 _warming: set[str] = set()
