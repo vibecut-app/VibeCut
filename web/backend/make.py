@@ -38,7 +38,7 @@ import uuid
 
 from cutgrammar import music as mu
 
-from . import audiomix, beats, bed, chrono, habits, house, oai, overlays, places, remix, select as sel, sfx, story, storyboard as sb, tempo, timeline, vlog
+from . import audiomix, beats, bed, chrono, trendy, habits, house, oai, overlays, places, remix, select as sel, sfx, story, storyboard as sb, tempo, timeline, vlog
 
 # Shot length and hook by frame and pace: since 2026-10-24 the house style
 # (house.py: what the good vlogs measured) sets them; PRIOR keeps only each
@@ -379,7 +379,8 @@ def music(clips: dict[str, dict], plan: sel.Plan, fp: dict, pace: str, own: list
     if pool is None:
         # a vlog asks the catalogues for a vlog's songs (bed.MOODS["vlog"]),
         # not the pace's pop / funk / ukulele; the pace still sets the tempo
-        pool, source = bed.candidates(bed.VLOG if is_vlog(fmt, fp) else pace, own, progress)
+        pool, source = bed.candidates(bed.VLOG if is_vlog(fmt, fp) else trendy.song_pace(fp.get("trend"), pace),
+                                      own, progress)
     hook_s = opening_s(plan, fp)
     # the top few, best first (songs.py): the first goes under the video, the
     # rest are the Music panel's swaps; the look and the creator's past picks lean it
@@ -389,6 +390,8 @@ def music(clips: dict[str, dict], plan: sel.Plan, fp: dict, pace: str, own: list
         # a day vlog's song: no club or occasion music (songs.VLOG_NO), calm leaning ahead
         pool = [t for t in pool if songs.fits_vlog(t)]
         lean = (lambda base: lambda t: base(t) + songs.vlog_lean(t))(lean)
+    elif fp.get("trend"):
+        pool = [t for t in pool if songs.fits_trend(t)] or pool    # no birthday, holiday or trailer songs
     ranked = remix.rank_from(pool, fp, plan.duration + 4.0, hook_s, songs.N, lean)
     mx = ranked[0] if ranked else None
     if mx:
@@ -571,7 +574,9 @@ def ops(plan: sel.Plan, fp: dict, mx: dict | None, fmt: str, look: str | None, a
     a designed title and a plain line under it each -- instead of a clock
     time per stop."""
     plain = bool(fp.get("plain"))     # a style that asks for plain cuts (dna.py): nothing below moves the picture
-    ramp = None if plain or look not in FLASH_LOOKS else ramp_hook(plan, mx, fmt)   # the 2x into the drop: loud looks only
+    trend = fp.get("trend")              # a trendy vibe (trendy.py): its own motion, whatever the look
+    loud = look in FLASH_LOOKS or trend in trendy.FLASH
+    ramp = None if plain or not (loud or trend) else ramp_hook(plan, mx, "short" if trend else fmt)   # the 2x into the drop
     board = remix.board_of(plan, fp, name)
     board["option"] = "made"
     board["structure"] = (f"Made from your clips, cut like {fp['like']} — " if fp.get("like")
@@ -583,7 +588,7 @@ def ops(plan: sel.Plan, fp: dict, mx: dict | None, fmt: str, look: str | None, a
     # before the hook's split, so both halves of it keep the crop
     out.extend(fill_ops(plan, clips, fmt))
     if mx:
-        lv = LEVELS.get(fmt, LEVELS["tall"])
+        lv = LEVELS["short"] if fp.get("trend") else LEVELS.get(fmt, LEVELS["tall"])   # a vibe rides on its song
         m = {"op": "set_music", "track": mx["track"].id, "in": mx["in"], "gain": lv["gain"], "original": lv["original"],
              "level": True, "fade_out": min(3.0, max(1.5, 4 * mx["period"])), "duck": [], "sfx": []}
         if fmt != "short" and talking:
@@ -602,7 +607,7 @@ def ops(plan: sel.Plan, fp: dict, mx: dict | None, fmt: str, look: str | None, a
         out.append({"op": "set_look", "look": look})
     if is_vlog(fmt, fp) and not plain:
         out.extend(vlog.soft_joins(plan))                    # cuts, and a slow fade where the day jumps
-    if not plain and not is_vlog(fmt, fp) and look in FLASH_LOOKS:
+    if not plain and not is_vlog(fmt, fp) and (look in FLASH_LOOKS or trend in trendy.PUSHES):
         # push-ins on the beat only when the look is a loud one (Hype, Playful);
         # a vlog's camera holds still, as the pros' do (vlog.soft_joins)
         out.extend(punches(plan, mx, True))
@@ -610,9 +615,9 @@ def ops(plan: sel.Plan, fp: dict, mx: dict | None, fmt: str, look: str | None, a
         hook_key, cut_at, second = ramp
         out.append({"op": "split", "shot": hook_key, "at": cut_at})
         out.append({"op": "set_shot", "shot": second, "speed": RAMP_SPEED})
-        if look in FLASH_LOOKS:
+        if loud:
             out.append({"op": "set_transition", "shot": second, "kind": "flash", "dur": FLASH_S})
-    elif look in FLASH_LOOKS and plan.hook and mx and not is_vlog(fmt, fp) and not plain:
+    elif loud and plan.hook and mx and not is_vlog(fmt, fp) and not plain:
         out.append({"op": "set_transition", "shot": plan.hook[-1].shot.id, "kind": "flash", "dur": FLASH_S})
     if chapters:
         return out + story.heading_ops(plan, chapters)    # beat-anchored, so the ramp moves nothing

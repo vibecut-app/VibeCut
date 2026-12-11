@@ -574,7 +574,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
     return () => { live = false }
   }, [!!setup, ai?.on]) // eslint-disable-line react-hooks/exhaustive-deps
   const makeIt = async (format: string, look: string, music: boolean = true, vibe: string | null = null, aiCost: number | null = null, dna: string | null = null,
-                        tell?: (job: MakeJob) => void) => {
+                        tell?: (job: MakeJob) => void, trend?: string) => {
     if (autoBrief.current) return
     autoBrief.current = true
     setSetup((x) => x && { ...x, busy: true })
@@ -585,7 +585,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
     try {
       if (forVersion) madeIn = (await api.versionCreate(forVersion.name)).id
       // the price the button showed goes with it; without one the rules make the edit, free
-      let job = await api.make({ format, look, music, vibe, dna, ai_ok: aiCost })
+      let job = await api.make({ format, look, music, vibe, dna, ai_ok: aiCost, trend })
       setSetup((x) => x && { ...x, progress: job })
       tell?.(job)
       while (job.stage !== 'done' && job.stage !== 'error') {
@@ -1924,7 +1924,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
   return (
     <>
     <ToneDefs tones={tonesOf(tl.items)} moods={moodsOf(tl.items)} />
-    {setup && <Setup data={setup.data} busy={setup.busy} progress={setup.progress} onDone={makeIt} version={versionFor.current}
+    {setup && <Setup data={setup.data} busy={setup.busy} progress={setup.progress} onDone={(f, l, m, v, c, st, tr) => makeIt(f, l, m, v, c, st, undefined, tr)} version={versionFor.current}
                      onCancel={() => { if (!setup.busy) { versionFor.current = null; setSetup(null) } }}
                      told={session?.director?.facts ? session.director.facts + (session.director.story ? 1 : 0) : session?.director?.story ? 1 : 0}
                      ai={ai} estimate={estimate} onAI={toggleAI}

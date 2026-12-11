@@ -20,6 +20,9 @@ export type SetupData = {
   vibes?: { id: string; name: string; line: string; kind: 'library' | 'reference' | 'recipe'
             dress?: { format: string | null; look: string | null; music: boolean } }[]
   vibe?: string | null
+  // the Vibe (trendy.py): a trendy cut over the classic vlog; "classic" = none
+  trends?: { id: string; name: string; line: string }[]
+  trend?: string
   // "In your style" (dna.py): what you've said yes to so far, and the styles you saved under a name;
   // a style may bring a look and the music switch, and says what it asks not to have added
   styles?: NamedStyle[]
@@ -53,7 +56,7 @@ export function Setup({ data, busy, progress, onDone, onCancel, ai, estimate, on
   busy: boolean
   onReload?: () => Promise<void>        // after a vibe is learnt in place, so it appears under Cut it like
   progress?: { stage: string; line: string; done: number; total: number; elapsed: number } | null   // where the making is
-  onDone: (format: string, look: string, music: boolean, vibe: string | null, aiCost: number | null, style: string | null) => void   // aiCost: the price shown, null = no AI
+  onDone: (format: string, look: string, music: boolean, vibe: string | null, aiCost: number | null, style: string | null, trend?: string) => void   // aiCost: the price shown, null = no AI
   onCancel: () => void
 }) {
   const [format, setFormat] = useState<string | null>(version?.frame ?? null)
@@ -73,6 +76,9 @@ export function Setup({ data, busy, progress, onDone, onCancel, ai, estimate, on
     } catch (e) { setPostErr((e as Error).message) }
   }
   const [look, setLook] = useState<string | null>(null)
+  const [trendPick, setTrendPick] = useState<string | null>(null)
+  const trend = trendPick ?? data?.trend ?? 'classic'
+  const trendy = trend !== 'classic'
   const [music, setMusic] = useState<boolean | null>(null)
   const [vibe, setVibe] = useState<string | null | undefined>(undefined)   // undefined = not touched
   const chosenVibe = vibe === undefined ? (data?.vibe ?? null) : vibe
@@ -140,7 +146,7 @@ export function Setup({ data, busy, progress, onDone, onCancel, ai, estimate, on
             onClose={onCancel} busy={busy} width={560}
             footer={<>
               <Button variant="ghost" onClick={onCancel} disabled={busy}>Not yet</Button>
-              <Button variant="primary" onClick={() => onDone(fmt, lk, withMusic, chosenVibe, cost, mine ? mine.id : null)} disabled={!data || busy || (aiOn && cost == null)}>
+              <Button variant="primary" onClick={() => onDone(fmt, lk, withMusic, trendy ? null : chosenVibe, cost, mine ? mine.id : null, trend)} disabled={!data || busy || (aiOn && cost == null)}>
                 {busy ? 'Making it…' : `${version ? 'Make this version' : 'Make my video'}${cost != null ? ` · ${usd(cost)}` : ''}`}
               </Button>
             </>}>
@@ -199,7 +205,24 @@ export function Setup({ data, busy, progress, onDone, onCancel, ai, estimate, on
             <p className="mt-1 text-[12px] text-muted">{Math.round(data.portrait_share * 100)}% of your footage is upright; the rest gets black bars in a vertical frame, and the other way round.</p>
           )}
         </div>
-        <div>
+        {data?.trends && data.trends.length > 0 && (
+          <div>
+            <div className="mb-1.5 flex items-baseline gap-2 text-[13px] font-semibold text-muted">Which vibe?
+              {trendPick === null && data.trend && <span className="font-normal normal-case tracking-normal">as last time</span>}
+            </div>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-5" role="radiogroup" aria-label="Vibe">
+              {[{ id: 'classic', name: 'Classic vlog', line: 'Plain cuts, a slow fade where the day jumps, your own sound up front.' }, ...data.trends].map((t) => (
+                <button key={t.id} type="button" role="radio" aria-checked={trend === t.id} onClick={() => setTrendPick(t.id)} title={t.line}
+                        className={`rounded-xl border px-2 py-2.5 text-left text-[12px] leading-tight ${trend === t.id ? 'border-accent bg-raised text-zinc-100' : 'border-line text-zinc-400 hover:text-zinc-200'}`}>
+                  {t.name}
+                </button>
+              ))}
+            </div>
+            <p className="mt-1 text-[13px] text-zinc-300">{[{ id: 'classic', line: 'Plain cuts, a slow fade where the day jumps, your own sound up front.' }, ...data.trends].find((t) => t.id === trend)?.line}</p>
+            {trendy && <p className="mt-0.5 text-[12px] text-muted">The vibe sets the pace, the look and the cuts; it comes off with one Undo, leaving the cut.</p>}
+          </div>
+        )}
+        {!trendy && <div>
           <div className="mb-1.5 flex items-baseline gap-2 text-[13px] font-semibold text-muted">Which look?
             {asWhat('look', look !== null) && <span className="font-normal normal-case tracking-normal">{asWhat('look', false)}</span>}
           </div>
@@ -214,7 +237,7 @@ export function Setup({ data, busy, progress, onDone, onCancel, ai, estimate, on
           </div>
           {data && <p className="mt-1 text-[13px] text-zinc-300">{data.looks.find((l) => l.id === lk)?.line}</p>}
           <p className="mt-0.5 text-[12px] text-muted">A look sets the words, the colour, how parts join and the music's feel. Change it later under Captions.</p>
-        </div>
+        </div>}
         {data && (data.styles?.length ?? 0) > 0 && (
           <div>
             <div className="mb-1.5 flex items-baseline gap-2 text-[13px] font-semibold text-muted">In your style
@@ -239,7 +262,7 @@ export function Setup({ data, busy, progress, onDone, onCancel, ai, estimate, on
             <p className="mt-0.5 text-[12px] text-muted">Where it names a source for the pace, the words or the music, that wins over “Cut it like”. See and change it under your video’s name, in Your style.</p>
           </div>
         )}
-        {data && (data.vibes?.length ?? 0) > 0 && (
+        {data && !trendy && (data.vibes?.length ?? 0) > 0 && (
           <div>
             <div className="mb-1.5 flex items-baseline gap-2 text-[13px] font-semibold text-muted">Cut it like
               {last?.vibe && vibe === undefined && <span className="font-normal normal-case tracking-normal">as last time</span>}

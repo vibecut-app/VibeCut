@@ -2524,6 +2524,25 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   longer read as hers (`musiclib.load_setting`). Trending platform songs
   still can't go into an export (licences); her own folder or YouTube's
   Audio Library drop are the way to those.
+  **Trendy vibes** (`web/backend/trendy.py`, same day; sarah: "not what Apple
+  or a Mac's automatic edit makes, I want trendy", then of four offered
+  "implement all and the user can select which kind of vibe they want"). The
+  two-picks popup asks **Which vibe?** first: Classic vlog (the above, the
+  default) or Fast montage (her Template 1's ~0.5 s cuts, flash on the drop
+  and at each scene, push-ins), Digicam (camcorder frame with the date per
+  part, grain, camera flashes, two shots opening on a burst of stills),
+  Aesthetic cinematic (~1.4 s, speed ramps through the middle third of the
+  most moving shots with the length kept, light grain, the Cinematic look)
+  or Stop-motion photo dump (six shots open on four stills, half a beat
+  each, the shot then playing from there so its length holds). A vibe =
+  the reel grammar at its own shot length and cap (`trendy.fingerprint`,
+  `fp["trend"]`; make.ops gives it the 2× into the drop, flash and pushes
+  by vibe) + one turn after Make, "Vibe: <name>", of hand-made ops only
+  (`trendy.ops`; in `app.REDRESS`), so Undo takes the dress off and leaves
+  the cut. Remembered as `defaults` `trend` ("classic" = none); a request
+  without one uses last time's. The look and "Cut it like" are hidden while
+  a vibe is picked. **Not tested and not tried in the app** (her word);
+  every number a prior.
 
 ## The rule that matters most
 

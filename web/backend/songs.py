@@ -70,6 +70,16 @@ def fits_vlog(t) -> bool:
     return not any(w in words for w in VLOG_NO) or any(w in words for w in VLOG_YES)
 
 
+TREND_NO = ("birthday", "christmas", "xmas", "wedding", "halloween", "national", "march", "children", "kids",
+            "cartoon", "humour", "humor", "comedy", "epic", "trailer", "metal", "anthem")
+
+
+def fits_trend(t) -> bool:
+    """A trendy vibe takes pop, house and dance songs a vlog doesn't, never an occasion's."""
+    words = _words(t)
+    return not any(w in words for w in TREND_NO)
+
+
 def vlog_lean(t) -> float:
     """Calm ahead; a sung song behind (it talks over her own voice)."""
     words = _words(t)
