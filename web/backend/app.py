@@ -37,6 +37,7 @@ from cutgrammar import grade
 from cutgrammar import music as mu
 
 from . import board as bd
+from . import peaks
 from . import chrono
 from . import projects as pj
 from . import shipcheck
@@ -867,6 +868,18 @@ def _picture_at(b: dict, plan: list[dict], i: int, k: str) -> dict:
     pick = one or b.get("picture_all") or {}
     return {"picture": shown, "picked": pick.get("kind"), "picked_dur": pick.get("dur"),
             "picked_all": bool(pick) and not one}
+
+
+@app.get("/api/peaks")
+def api_peaks() -> dict:
+    """The sound waves the timeline draws: every shot's own sound, the
+    sound strips, recorded takes and the music, in edit time (peaks.py)."""
+    b = SESSION.board
+    if not b:
+        return {"per_s": peaks.PER_S, "shots": {}, "strips": {}, "voice": {}, "music": None}
+    t = _track()
+    items = timeline.build(b, CLIPS, t)["items"]
+    return peaks.lanes(b, items, CLIPS, t.path if t else None)
 
 
 @app.get("/api/mix/{name}")

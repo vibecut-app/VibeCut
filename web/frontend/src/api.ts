@@ -1,6 +1,7 @@
 import type { SetupData } from './components/Setup'
 import type { FaceArea } from './overlayDraw'
 import type { MakeShow } from './makeShow'
+import type { Peaks } from './waves'
 import type { FamilyFull, VersionCompare, VersionMoment, VersionScene, CaptionVoice, Habit, Capabilities, GraphicPiece, ProfileStart, StickerKind, Resource, ResourceFolder, ResourceKind, StartPicks, CutData, CutReport, ExportJob, ShipCheckState, ShipTold, ReelTechniques, Job, LengthSlider, LookFit, PrefClass, Project, ProjectMeta, RefCard, RefJob, RefSummary, Session, StyleAnswers, StyleQuestion, TalkState } from './types'
 
 // songs to swap between (songs.py), transition sounds (sfx.py), a trending sound as a guide (trend.py)
@@ -242,6 +243,8 @@ export const api = {
   brief: (message: string | null, style?: StyleAnswers, said?: string) =>
     j<Session>(post('/api/project/brief', { message, style: style ?? null, said: said ?? '' })),
   project: () => j<Project>(fetch('/api/project')),
+  // the sound waves the timeline draws (peaks.py), in edit time
+  peaks: () => j<Peaks>(fetch('/api/peaks')),
   clear: () => j<Project>(fetch('/api/project', { method: 'DELETE' })),
   locate: (files: { name: string; size: number; mtime: number; relpath: string }[]) =>
     j<{ resolved: Record<string, string>; missing: string[] }>(post('/api/locate', { files })),

@@ -8,6 +8,8 @@ import { PIECES } from '../graphicDraw'
 import { SHOT_MIME } from './Shelf'
 import { Icon, type IconName } from './icons'
 import { Brackets } from '../ui'
+import { api } from '../api'
+import { wavePath, wavesKey, type Peaks } from '../waves'
 import { LABEL_GAP_PX, rulerFps, rulerLabel, rulerMarks, rulerScale, TICK_GAP_PX } from '../ruler'
 import { anchoredScroll, clampZoom, fromSlider, maxZoom, toSlider, wheelFactor } from '../zoom'
 
@@ -102,7 +104,7 @@ export function Timeline({ tl, marks, marksOf, selected, selectedMany = [], flas
   selectedJoin?: string | null
   onSelectJoin?: (after: string) => void
   /** the song under the edit, drawn along the Audio lane; clicking it opens its controls */
-  music?: { title: string; fade_in?: number; fade_out?: number } | null
+  music?: { id?: string; title: string; volume?: number; fade_in?: number; fade_out?: number } | null
   onSelectMusic?: () => void
   /** a fade handle on the music strip let go: the fade's new length in seconds */
   onMusicFade?: (edge: 'in' | 'out', seconds: number) => void
@@ -475,6 +477,14 @@ export function Timeline({ tl, marks, marksOf, selected, selectedMany = [], flas
   }, [pills])
   const strips: SoundStrip[] = tl.audio?.strips ?? []
   const voice: SoundStrip[] = tl.audio?.voice ?? []
+  // the sound waves: asked for again only when what they're drawn from changes
+  const [waves, setWaves] = useState<Peaks | null>(null)
+  const wKey = wavesKey(tl, music ? `${music.id ?? music.title}` : null)
+  useEffect(() => {
+    let live = true
+    const t = window.setTimeout(() => { api.peaks().then((p) => { if (live) setWaves(p) }).catch(() => {}) }, 150)
+    return () => { live = false; window.clearTimeout(t) }
+  }, [wKey])
   const silent = useMemo(() => new Set(tl.audio?.off ?? []), [tl.audio])
   // Measured from the bottom: Audio (strips, then the music), Captions, and
   // the picture takes what is left.
@@ -782,9 +792,16 @@ export function Timeline({ tl, marks, marksOf, selected, selectedMany = [], flas
                   <button type="button" onPointerDown={(e) => e.stopPropagation()} onClick={onSelectMusic}
                           title={`${music.title}: click for the music's controls`}
                           className="absolute inset-0 flex items-center gap-2 overflow-hidden rounded-md px-2.5 text-zinc-100 hover:brightness-110"
-                          style={{ fontSize: chipText + 2, background: 'repeating-linear-gradient(90deg, #34506b 0 2px, #2a4057 2px 5px)' }}>
-                    <Icon name="music" size={16} />
-                    <span className="truncate">{music.title}</span>
+                          style={{ fontSize: chipText + 2, background: '#2a4057' }}>
+                    {waves?.music && (
+                      // the song as it plays under the edit, from its in-point
+                      <svg data-wave="music" className="pointer-events-none absolute inset-0 h-full w-full" viewBox={`0 0 ${waves.music.length} 100`}
+                           preserveAspectRatio="none" aria-hidden>
+                        <path d={wavePath(waves.music, music.volume ?? 1)} fill="#b8cde2" fillOpacity={0.35} />
+                      </svg>
+                    )}
+                    <Icon name="music" size={16} className="relative" />
+                    <span className="relative truncate">{music.title}</span>
                   </button>
                   {/* the fades, drawn as the volume line: up from nothing, down to nothing */}
                   <svg className="pointer-events-none absolute inset-0" width={w} height={h} aria-hidden>
@@ -954,6 +971,13 @@ export function Timeline({ tl, marks, marksOf, selected, selectedMany = [], flas
                   )}
                   {handle('in')}
                   {handle('out')}
+                  {it.kind === 'shot' && !ed && waves?.shots[it.key] && !it.mute && !silent.has(it.key) && (
+                    // the shot's own sound, standing on its bottom edge under the numbers (volume included)
+                    <svg data-wave="shot" className="pointer-events-none absolute inset-x-0 bottom-0 h-[42%] w-full bg-black/45" viewBox={`0 0 ${waves.shots[it.key].length} 100`}
+                         preserveAspectRatio="none" aria-hidden>
+                      <path d={wavePath(waves.shots[it.key], it.gain ?? 1, 100)} fill="#b8cde2" fillOpacity={0.8} />
+                    </svg>
+                  )}
                   {ed && <div className="pointer-events-none absolute left-1/2 top-1 -translate-x-1/2 rounded bg-black/80 px-1.5 text-[12px] tabular-nums text-zinc-100">{((it.src_end - it.src_start + grow) / sp).toFixed(1)}s</div>}
                   <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-1.5 pb-1 pt-3 tabular-nums text-zinc-200" style={{ fontSize: chipText - 2 }}>
                     {it.kind === 'gap' ? 'gap ' : it.n != null ? `${it.n} · ` : ''}{(it.seq_end - it.seq_start).toFixed(1)}s{it.freeze ? ' · held frame' : ''}{it.reverse ? ' · backwards' : ''}{it.stabilize ? ' · steady' : ''}{sp !== 1 ? ` · ${sp}×` : ''}{it.mute ? ' · muted' : it.gain != null ? ` · ${Math.round(it.gain * 100)}%` : ''}{silent.has(it.key) ? ' · sound below' : ''}
@@ -1012,10 +1036,15 @@ export function Timeline({ tl, marks, marksOf, selected, selectedMany = [], flas
                      className={`absolute flex cursor-grab items-center gap-1.5 overflow-hidden rounded-md px-1.5 leading-none active:cursor-grabbing ${
                        a.mute ? 'bg-stone-300 text-stone-600' : a.voice ? 'bg-orange-500 text-white' : 'bg-teal-600 text-white'} ${
                        selectedAudio === a.id ? 'ring-2 ring-accent' : ''} ${m?.moved ? 'opacity-80' : ''}`}
-                     style={{ left: x, width: w, bottom: a.voice ? voiceBottom : stripBottom, height: soundH, fontSize: chipText,
-                       backgroundImage: a.mute ? undefined : 'repeating-linear-gradient(90deg, rgba(255,255,255,.18) 0 2px, transparent 2px 5px)' }}>
-                  <span className="shrink-0">{a.mute ? '🔇' : a.voice ? <Icon name="mic" size={Math.round(chipText * 1.2)} /> : a.role === 'voice' ? '🎙' : '♪'}</span>
-                  <span className="truncate">{label}{a.mute ? ' · muted' : a.gain !== 1 ? ` · ${Math.round(a.gain * 100)}%` : ''}</span>
+                     style={{ left: x, width: w, bottom: a.voice ? voiceBottom : stripBottom, height: soundH, fontSize: chipText }}>
+                  {!a.mute && (a.voice ? waves?.voice[a.id] : waves?.strips[a.id]) && (
+                    <svg data-wave="strip" className="pointer-events-none absolute inset-0 h-full w-full" viewBox={`0 0 ${(a.voice ? waves!.voice[a.id] : waves!.strips[a.id]).length} 100`}
+                         preserveAspectRatio="none" aria-hidden>
+                      <path d={wavePath((a.voice ? waves!.voice[a.id] : waves!.strips[a.id]), a.gain)} fill="#fff" fillOpacity={0.35} />
+                    </svg>
+                  )}
+                  <span className="relative shrink-0">{a.mute ? '🔇' : a.voice ? <Icon name="mic" size={Math.round(chipText * 1.2)} /> : a.role === 'voice' ? '🎙' : '♪'}</span>
+                  <span className="relative truncate">{label}{a.mute ? ' · muted' : a.gain !== 1 ? ` · ${Math.round(a.gain * 100)}%` : ''}</span>
                 </div>
               )
             })}
