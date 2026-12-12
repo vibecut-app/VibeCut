@@ -114,8 +114,9 @@ export function Projects() {
                   className="grid size-8 place-items-center rounded-full border border-zinc-700 text-[12px] font-medium text-zinc-200 hover:border-zinc-500">{initial}</button>
         </header>
 
-        <Studio hello={greeting(hello)} latest={latest} loading={list === null} signedIn={signedIn}
-                onOpen={latest ? () => open(latest) : undefined} onNew={newFilm} onFolder={() => folder.current?.click()} />
+        {/* signed out, the top says nothing of the owner: no name, no film, a general line */}
+        <Studio hello={greeting(signedIn ? hello : '')} latest={signedIn ? latest : null} loading={list === null || signedIn === null} signedIn={signedIn}
+                onOpen={signedIn && latest ? () => open(latest) : undefined} onNew={newFilm} onFolder={() => folder.current?.click()} />
 
         <div className="mx-auto max-w-[1360px] px-6 pb-16 lg:px-10">
           {error && <Notice tone="bad" className="mt-6">{error} <button type="button" className="underline" onClick={load}>Try again</button></Notice>}
