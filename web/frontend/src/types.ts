@@ -177,6 +177,8 @@ import type { SeqItem } from './sequence'
 import type { Trans } from './joinView'
 import type { Target } from './snap'
 export type TimelineData = { fps: number; total: number; items: SeqItem[]; targets: Target[]; grid: { bpm: number; phase: number } | null
+  /** the creator's markers (board add_marker): edit seconds, a name */
+  markers?: { id: string; at: number; name: string }[]
   frame?: { w: number; h: number }
   // Sound taken off shots onto its own strips (backend board.extract_audio): where each
   // sits in the edit, its level, and which shots now play silent.

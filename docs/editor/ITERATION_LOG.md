@@ -48,3 +48,27 @@ against 2 in Premiere / CapCut. Gap: the inspector doesn't say "4 shots"
 **Next**: batch 2 in DEVELOPMENT_BACKLOG.md (markers, snapping switch,
 multi-shot inspector, block drag, ⌘B, waveforms), then scenario A (a 30 s
 manual vlog from 8 clips without AI) end to end.
+
+## Iteration 2 — 2026-12-12 (same session)
+
+**Built**
+- Markers: M adds one at the playhead (on a marker, M takes it away), a
+  small optical-blue flag on the ruler, click = the playhead goes there,
+  ⇧M / ⇧⌘M next / previous (Premiere's keys). Board ops `add_marker`,
+  `edit_marker`, `drop_marker` (edit time, like a sequence marker: moving
+  shots leaves them); markers are the strongest snap target.
+- Snapping switch: S or the magnet button in the timeline bar (always
+  visible now, it was hidden under 2xl widths); remembered in this browser;
+  ⌥ flips it for one drag either way.
+
+**Tests**: test_manual_editing 41 checks pass (9 new for markers: one turn,
+words, snap target, order, a split leaves them, move, delete, undo, bad id).
+`npm test` 146 / 146. Driven: two markers added with M at 2.8 / 5.4 s;
+⇧M from the start lands on 00:00:02:24 (2.8 s); M on it removes it; ⌘Z
+brings it back; S → "Snapping off", still off after a reload, click → on.
+
+**Regression suite (iteration 1 + 2 code)**: 112 of 133 files run, 9 fail,
+each also failing (same count of failed checks) on a clean main checkout in
+this container, or needing a Mac (swiftc / Vision / Apple's sound reader):
+test_adjust, test_dna, test_export_colour, test_frontdoor, test_habits,
+test_recent, test_remix, test_techniques. No regression found.

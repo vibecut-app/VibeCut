@@ -144,6 +144,13 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
   const [marks, setMarks] = useState<Marks>({ in: null, out: null })
   const [flash, setFlash] = useState<string | null>(null)
   const [alt, setAlt] = useState(false)
+  // Snapping switched off (S or the magnet button), remembered in this browser
+  const [snapOff, setSnapOff] = useState(() => { try { return localStorage.getItem('vibecut.snapOff') === '1' } catch { return false } })
+  const toggleSnap = () => setSnapOff((v) => {
+    try { localStorage.setItem('vibecut.snapOff', v ? '0' : '1') } catch { /* private mode */ }
+    note(v ? 'Snapping on' : 'Snapping off: hold ⌥ to snap for one drag')
+    return !v
+  })
   const [help, setHelp] = useState(false)
   const [selOverlay, setSelOverlay] = useState<string | null>(null)
   // one line of the picked group (a title and the line under it), tuned on its own; null = the whole group
@@ -1194,6 +1201,14 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
     note('Select a shot, or mark In (I) and Out (O), then Delete')
   }
 
+  // ---- markers: M adds one at the playhead, or takes away the one it's on ------
+  const toggleMarker = (t: number) => {
+    const on = (tlRef.current.markers ?? []).find((m) => Math.abs(m.at - t) < fr * 1.5)
+    if (on) { void run([{ op: 'drop_marker', marker: on.id }], `You removed the marker at ${clock(on.at)}`); return }
+    if (!tlRef.current.items.length) { note('Put a shot on the timeline first'); return }
+    void run([{ op: 'add_marker', at: r3(Math.min(t, tlRef.current.total)) }], `You added a marker at ${clock(t)}`)
+  }
+
   // ---- select all, copy, cut, paste: shots, as every editor has them -----------
   const pickedShots = (): string[] => {
     const set = new Set([selected, ...picked].filter(Boolean) as string[])
@@ -1285,7 +1300,15 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
         if (playing) transport.stop()
         const g = step(tlRef.current.targets, t, e.key === 'ArrowDown' ? 1 : -1, 'shot')
         if (g) goTo(g.t, { target: g, snapped: true })
-      } else if (k === 'q' && !mod) trimToPlayhead('in', e.altKey)
+      } else if (k === 'm' && !mod && !e.shiftKey) toggleMarker(t)
+      else if (k === 'm' && e.shiftKey) {
+        // ⇧M next marker, ⇧⌘M previous (Premiere's keys)
+        const ms = tlRef.current.markers ?? []
+        const m = mod ? [...ms].reverse().find((x) => x.at < t - fr / 2) : ms.find((x) => x.at > t + fr / 2)
+        if (m) { if (playing) transport.stop(); goTo(m.at) } else note(ms.length ? `No marker ${mod ? 'before' : 'after'} the playhead` : 'No markers yet: press M to add one')
+      }
+      else if (k === 's' && !mod) toggleSnap()
+      else if (k === 'q' && !mod) trimToPlayhead('in', e.altKey)
       else if (k === 'w' && !mod) trimToPlayhead('out', e.altKey)
       else if (e.key === ',' || e.key === '.' || e.key === '<' || e.key === '>' || e.code === 'Comma' || e.code === 'Period') {
         const units = e.code === 'Comma' || e.key === ',' || e.key === '<' ? -1 : 1
@@ -2235,7 +2258,9 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
               </div>
             ) : null}
             <div className={cx(card, 'border-t border-line', scenesOn && 'hidden', lit.includes('timeline') && LIT)}>
-              <Timeline tl={tl} marks={marks} onMarks={(m) => markStretch(m)} marksOf={marksOf} selected={selected} selectedMany={picked} flash={flash} alt={alt} height={layout.timeline}
+              <Timeline tl={tl} marks={marks} onMarks={(m) => markStretch(m)} marksOf={marksOf} selected={selected} selectedMany={picked} flash={flash} alt={alt} snapOff={snapOff} onSnapToggle={toggleSnap}
+                        onMarker={(id) => { const m = tl.markers?.find((x) => x.id === id); if (m) { transport.stop(); goTo(m.at) } }}
+                        height={layout.timeline}
                         fit={show?.fit ?? null}
                         onTrimEdge={(key, edge, to) => {
                           const it = tl.items.find((x) => x.key === key)

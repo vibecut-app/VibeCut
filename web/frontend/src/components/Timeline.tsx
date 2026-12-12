@@ -17,9 +17,9 @@ const GAP = 2
 const PAD = 12
 
 export const TICK: Record<TargetType, string> = {
-  shot: '#44403c', silence: '#059669', motion: '#d97706', beat: '#1f5f8b', word: '#7c3aed',
+  shot: '#44403c', silence: '#059669', motion: '#d97706', beat: '#1f5f8b', word: '#7c3aed', marker: '#b8cde2',
 }
-const TICK_H: Record<TargetType, number> = { shot: 14, silence: 9, motion: 7, beat: 6, word: 8 }
+const TICK_H: Record<TargetType, number> = { shot: 14, silence: 9, motion: 7, beat: 6, word: 8, marker: 0 }
 const MARK_CLS = { added: 'bg-emerald-400', moved: 'bg-amber-300', trimmed: 'bg-sky-400' } as const
 // A stretch of the edit: marked with I and O, or dragged along the ruler with Shift held (`drag`: then a
 // plain click on the ruler lets it go; marks set by key stay while the playhead is moved between them).
@@ -53,7 +53,7 @@ function growOf(it: SeqItem, ed: { edge: 'in' | 'out'; to: number }): number {
   return first !== !!it.reverse ? it.src_start - ed.to : ed.to - it.src_end
 }
 
-export function Timeline({ tl, marks, marksOf, selected, selectedMany = [], flash, alt, onSelect, onReorder,
+export function Timeline({ tl, marks, marksOf, selected, selectedMany = [], flash, alt, snapOff = false, onSnapToggle, onMarker, onSelect, onReorder,
   onInsertShot, onFillGap, onClear, onHelp, overlays = [], graphics = [], selectedOverlay = null, onSelectOverlay, onOverlayEdit, onExport, onTrimEdge,
   selectedAudio = null, onSelectAudio, onAudioMove, joins = [], selectedJoin = null, onSelectJoin,
   music = null, onSelectMusic, onMusicFade, onSplit, onDelete, onTap, onRecord, recording = null, height = 290, fit = null, onMarks }: {
@@ -68,6 +68,11 @@ export function Timeline({ tl, marks, marksOf, selected, selectedMany = [], flas
 
   flash: string | null
   alt: boolean
+  /** snapping switched off (S, or the magnet button): the playhead goes where it's pointed; ⌥ turns it back on for one drag */
+  snapOff?: boolean
+  onSnapToggle?: () => void
+  /** a marker clicked: the playhead goes there */
+  onMarker?: (id: string) => void
   /** `how`: ⌘ / Ctrl held = add or take away one shot, ⇧ = everything from the picked shot to this one */
   onSelect: (key: string | null, anchor: DOMRect | null, how?: 'add' | 'range') => void
   onReorder: (key: string, toIndex: number) => void
@@ -122,6 +127,8 @@ export function Timeline({ tl, marks, marksOf, selected, selectedMany = [], flas
   const [dropAt, setDropAt] = useState<number | null>(null)
   const [tc, setTc] = useState<string | null>(null)   // timecode being typed
   const [tcBad, setTcBad] = useState(false)
+  // ⌥ flips snapping for one gesture, whichever way the switch is
+  const free = (a: boolean) => a !== snapOff
   const [musicDrag, setMusicDrag] = useState<{ edge: 'in' | 'out'; s: number } | null>(null)   // a music fade handle mid-drag
   const scrubbing = useRef(false)
   // a stretch being dragged out on the ruler: where the drag started and where it is now
@@ -556,13 +563,15 @@ export function Timeline({ tl, marks, marksOf, selected, selectedMany = [], flas
             {marks.in != null && marks.out != null && marks.out > marks.in ? ` (${(marks.out - marks.in).toFixed(2)}s) · Esc lets it go` : ''}
           </span>
         )}
-        <span className={`hidden shrink-0 items-center gap-1.5 text-[12px] 2xl:flex ${alt ? 'text-amber-200' : 'text-zinc-400'}`}
-              title="The playhead sticks to these moments: a new shot, sound stopping or starting, movement, a music beat. Hold ⌥ (Alt) to place it exactly where you point.">
-          {alt ? 'sticking off' : 'sticks to'}
-          {!alt && (['shot', 'silence', 'motion', 'beat'] as TargetType[]).map((t) => (
-            <i key={t} className="inline-block h-2.5 w-[3px] rounded-sm" style={{ background: TICK[t] }} title={t} />
+        <button type="button" onClick={onSnapToggle} aria-pressed={!(alt !== snapOff)}
+                className={`flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-[12.5px] hover:bg-raised ${alt !== snapOff ? 'text-amber-200' : 'text-zinc-300'}`}
+                title="Snapping (S): the playhead and what you drag stick to a new shot, a marker, sound stopping or starting, movement, a music beat. Click or press S to switch it off; hold ⌥ (Alt) to flip it for one drag.">
+          <Icon name="magnet" size={16} />
+          {alt !== snapOff ? 'Snapping off' : 'Snapping'}
+          {alt === snapOff && (['shot', 'silence', 'motion', 'beat'] as TargetType[]).map((t) => (
+            <i key={t} className="hidden h-2.5 w-[3px] rounded-sm 2xl:inline-block" style={{ background: TICK[t] }} title={t} />
           ))}
-        </span>
+        </button>
         <div className="flex shrink-0 items-center gap-1.5" title="Zoom the timeline. You can also hold ⌘ (or Ctrl) and scroll, or pinch on the trackpad, over the timeline">
           <button type="button" aria-label="Zoom out" onClick={() => zoomTo(zoom / 1.5)}
                   className="grid size-7 place-items-center rounded-md text-zinc-400 hover:bg-raised hover:text-zinc-100"><Icon name="minus" size={16} /></button>
@@ -628,17 +637,17 @@ export function Timeline({ tl, marks, marksOf, selected, selectedMany = [], flas
                 e.currentTarget.setPointerCapture(e.pointerId)
                 if (tr.playing) transport.stop()
                 // Shift: a stretch starts here; without it, a dragged stretch is let go (marks set with I / O stay)
-                const at = e.shiftKey && onMarks ? overlayTime(e.clientX, e.altKey) : null
+                const at = e.shiftKey && onMarks ? overlayTime(e.clientX, free(e.altKey)) : null
                 ranging.current = at == null ? null : { from: at, to: at }
                 if (at == null && marks.drag) onMarks?.({ in: null, out: null })
-                scrubTo(e.clientX, e.altKey)
+                scrubTo(e.clientX, free(e.altKey))
               }}
               onPointerMove={(e) => {
                 if (!scrubbing.current) return
-                scrubTo(e.clientX, e.altKey)
+                scrubTo(e.clientX, free(e.altKey))
                 const r = ranging.current
                 if (r == null) return
-                r.to = Math.max(0, Math.min(tl.total, overlayTime(e.clientX, e.altKey)))
+                r.to = Math.max(0, Math.min(tl.total, overlayTime(e.clientX, free(e.altKey))))
                 onMarks?.({ in: Math.min(r.from, r.to), out: Math.max(r.from, r.to), drag: true })
               }}
               onPointerUp={() => {
@@ -669,6 +678,15 @@ export function Timeline({ tl, marks, marksOf, selected, selectedMany = [], flas
                 {tl.targets.map((g: Target, i) => (
                   <line key={i} x1={xOf(g.t)} x2={xOf(g.t)} y1={28 - TICK_H[g.type]} y2={28}
                         stroke={TICK[g.type]} strokeWidth={g.type === 'shot' ? 1.5 : 1} opacity={g === hl ? 1 : 0.55} />
+                ))}
+                {(tl.markers ?? []).map((m) => (
+                  // a marker: a small flag on the ruler, as in Premiere and CapCut; click = the playhead goes there
+                  <g key={m.id} data-marker={m.id} className="cursor-pointer" style={{ pointerEvents: 'all' }}
+                     onPointerDown={(e) => { e.stopPropagation(); onMarker?.(m.id) }}>
+                    <title>{`${m.name || 'Marker'} · ${clock(m.at)}. Click to go there; M on it again removes it`}</title>
+                    <path d={`M${xOf(m.at) - 5},2 h10 v8 l-5,5 l-5,-5 z`} fill="#b8cde2" />
+                    <line x1={xOf(m.at)} x2={xOf(m.at)} y1={15} y2={28} stroke="#b8cde2" strokeWidth={1.5} />
+                  </g>
                 ))}
                 {inX != null && <path d={`M${inX},2 v24 h5`} stroke="#b8cde2" fill="none" strokeWidth={2} />}
                 {outX != null && <path d={`M${outX},2 v24 h-5`} stroke="#b8cde2" fill="none" strokeWidth={2} />}
@@ -767,7 +785,7 @@ export function Timeline({ tl, marks, marksOf, selected, selectedMany = [], flas
                        const mode = ends && e.clientX < box.left + grip ? 'start' : ends && e.clientX > box.right - grip ? 'end' : 'move'
                        setDrag({ id: o.id, mode, x0: e.clientX, start0: o.start, end0: o.shown_end, start: o.start, end: o.shown_end, moved: false, guide: null, pending: false })
                      }}
-                     onPointerMove={(e) => { if (d && !d.pending) dragOverlay(d, e.clientX, e.altKey) }}
+                     onPointerMove={(e) => { if (d && !d.pending) dragOverlay(d, e.clientX, free(e.altKey)) }}
                      onPointerUp={() => {
                        if (!d || d.pending) return
                        if (!d.moved) { setDrag(null); onSelectOverlay?.(o.id); return }
@@ -863,7 +881,7 @@ export function Timeline({ tl, marks, marksOf, selected, selectedMany = [], flas
                     if (e.button !== 0) return
                     const rect = e.currentTarget.getBoundingClientRect()
                     const how = e.metaKey || e.ctrlKey ? 'add' : e.shiftKey ? 'range' : undefined
-                    if (!how) scrubTo(e.clientX, e.altKey)   // a click also puts the playhead there
+                    if (!how) scrubTo(e.clientX, free(e.altKey))   // a click also puts the playhead there
                     onSelect(it.key, new DOMRect(e.clientX - 1, rect.top, 2, rect.height), how)
                     onTap?.()
                   }}
@@ -935,7 +953,7 @@ export function Timeline({ tl, marks, marksOf, selected, selectedMany = [], flas
                      onPointerMove={(e) => {
                        if (!m) return
                        if (!m.moved && Math.abs(e.clientX - m.x0) < 4) return
-                       setMoving({ ...m, moved: true, at: Math.max(0, Math.min(tl.total - 0.1, overlayTime(e.clientX - m.grab, e.altKey))) })
+                       setMoving({ ...m, moved: true, at: Math.max(0, Math.min(tl.total - 0.1, overlayTime(e.clientX - m.grab, free(e.altKey)))) })
                      }}
                      onPointerUp={(e) => {
                        if (!m) return

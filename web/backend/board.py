@@ -91,6 +91,12 @@ OPS = OPS + ("duplicate_shot", "freeze_frame")
 # A mood: the video's one look leaned a little for the whole video, a part or
 # a shot (moods.py). From the Adjust tab or a note said while watching.
 OPS = OPS + ("set_mood",)
+# Markers on the timeline (Premiere's M, CapCut's marker): a named moment in
+# the edit, for coming back to and for the playhead to stick to. Edit time,
+# not tied to a shot (a sequence marker): moving shots leaves them where they
+# are. From the timeline, never chat.
+MARKER_OPS = ("add_marker", "edit_marker", "drop_marker")
+OPS = OPS + MARKER_OPS
 FREEZE_S = 3.0        # a freeze frame's length when none is asked for (CapCut's default)
 FREEZE_MAX = 30.0
 SPEEDS = (0.25, 4.0)           # the slowest and fastest a shot may play
@@ -555,6 +561,35 @@ def _shot_fx(b: dict, op: dict) -> None:
             del e[f]
 
 
+def _marker_op(b: dict, op: dict, new_id) -> None:
+    """add_marker {at, name?}; edit_marker {marker, at?, name?}; drop_marker
+    {marker}. Kept sorted by time; the id is written back onto the op so a
+    replay makes the same marker."""
+    ms = b.setdefault("markers", [])
+    kind = op["op"]
+    if kind == "add_marker":
+        at = float(op.get("at", -1))
+        if at < 0:
+            raise OpError("a marker needs a time in the video")
+        mid = op.get("id") or f"m{new_id()}"
+        op["id"] = mid
+        ms.append({"id": mid, "at": round(at, 3), "name": str(op.get("name") or "")[:60]})
+    else:
+        m = next((x for x in ms if x["id"] == op.get("marker")), None)
+        if m is None:
+            raise OpError("that marker isn't on the timeline any more")
+        if kind == "drop_marker":
+            ms.remove(m)
+        else:
+            if op.get("at") is not None:
+                m["at"] = round(max(0.0, float(op["at"])), 3)
+            if op.get("name") is not None:
+                m["name"] = str(op["name"])[:60]
+    ms.sort(key=lambda x: x["at"])
+    if not ms:
+        del b["markers"]
+
+
 def _freeze(b: dict, op: dict) -> None:
     """Hold the frame at source time `at` of a shot for `dur` seconds, cut in
     where it plays (CapCut's Freeze). The held frame keeps the shot's turn,
@@ -998,6 +1033,10 @@ def _apply(board: dict | None, op: dict, cat: Catalog, proposals: dict | None,
             moods.set_op(b, op, _where)
         except ValueError as e:
             raise OpError(str(e)) from e
+        return b, op
+
+    if kind in MARKER_OPS:
+        _marker_op(b, op, new_id)
         return b, op
 
     if kind == "duplicate_shot":
@@ -1570,6 +1609,17 @@ def describe(d: dict, a: dict | None, b: dict | None, ops: list[dict] | None = N
     lines += ov.describe(a, b)
     lines += restyle.describe(a, b)
     lines += _describe_sound(a, b)
+    ma = {m["id"]: m for m in (a or {}).get("markers", [])}
+    mb = {m["id"]: m for m in (b or {}).get("markers", [])}
+    clk = lambda t: f"{int(t // 60)}:{t % 60:05.2f}"  # noqa: E731
+    for i in mb.keys() - ma.keys():
+        lines.append({"kind": "marker", "text": f"Marker at {clk(mb[i]['at'])}" + (f" “{mb[i]['name']}”" if mb[i]["name"] else "")})
+    for i in ma.keys() - mb.keys():
+        lines.append({"kind": "marker", "text": f"Marker at {clk(ma[i]['at'])} removed"})
+    for i in ma.keys() & mb.keys():
+        if ma[i] != mb[i]:
+            lines.append({"kind": "marker", "text": f"Marker moved to {clk(mb[i]['at'])}" if ma[i]["at"] != mb[i]["at"]
+                          else f"Marker renamed “{mb[i]['name']}”"})
     from . import looks
     lines += looks.describe(a, b)
     from . import transitions

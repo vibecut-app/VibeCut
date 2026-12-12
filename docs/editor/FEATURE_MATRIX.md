@@ -63,11 +63,11 @@ their status is the honest ceiling the existing tests support.
 | B19 | Close gaps / insert gaps | PR | PARTIAL | gaps exist (`leave_gap`), deleting a gap closes it | no "insert gap" command (P2) |
 | B20 | Numeric duration / trim | PR | FUNCTIONALLY_VERIFIED | Inspector trim fields, `,` `.` frame / second / beat nudges (*audit*) | |
 | B21 | Frame stepping, edit-point navigation | PR | FUNCTIONALLY_VERIFIED | ← → frame, ↑ ↓ cut, ⌥← → snap targets (*audit*) | |
-| B22 | Snapping (playhead, edges, beats) | CC | FUNCTIONALLY_VERIFIED | `snap.ts`, test_timeline (*audit*) | hold ⌥ to bypass; no persistent off switch (P1 backlog) |
+| B22 | Snapping (playhead, edges, beats, markers) + **on / off switch (S, magnet button)** | CC | UX_VERIFIED | `snap.ts`, test_timeline; iteration 2: switch driven, remembered after reload; ⌥ flips it for one drag | caption / strip drags follow it too |
 | B23 | Magnetic timeline on / off | CC | PARTIAL | always magnetic; ⌥ variants leave gaps | P2 |
 | B24 | Zoom in / out / fit, scroll | PR | FUNCTIONALLY_VERIFIED | ⌘= ⌘− ⇧Z, pinch (*audit*) | |
 | B25 | Resize panels | CC | FUNCTIONALLY_VERIFIED | every border drags (`Split.tsx`) | |
-| B26 | Markers (M) | PR | NOT_STARTED | — | P1 backlog, batch 2 |
+| B26 | **Markers**: M adds / removes, ⇧M / ⇧⌘M next / previous, click to go, snap target | PR | UX_VERIFIED | iteration 2: `add_marker` / `edit_marker` / `drop_marker`, `timeline.build markers`; test_manual_editing (9 checks) + driven, persisted | no rename or drag in the UI yet (ops exist) |
 | B27 | Undo / redo (⌘Z / ⇧⌘Z) | all | UX_VERIFIED | turn log replay (`board.Session`); driven in iteration 1 | |
 | B28 | Save / reload | all | FUNCTIONALLY_VERIFIED | autosave after every change (`projects.py`); iteration 1: server restarted, every turn and the fades came back | |
 
@@ -218,7 +218,7 @@ their status is the honest ceiling the existing tests support.
 ## Coverage count (iteration 1)
 
 Counted from the rows above, not estimated (`grep -E '^\| [A-N][0-9]{2} '`):
-124 rows. UX_VERIFIED 8, FUNCTIONALLY_VERIFIED 67 (most from earlier tests,
-read in the audit, not re-driven), IMPLEMENTED_UNTESTED 1, PARTIAL 24,
-NOT_STARTED 24, COMPLETE 0. A row is one feature or a small family of them,
+124 rows. After iteration 2: UX_VERIFIED 10, FUNCTIONALLY_VERIFIED 66 (most
+from earlier tests, read in the audit, not re-driven), IMPLEMENTED_UNTESTED 1,
+PARTIAL 24, NOT_STARTED 23, COMPLETE 0. A row is one feature or a small family of them,
 so these are counts of rows, not a share of "parity".

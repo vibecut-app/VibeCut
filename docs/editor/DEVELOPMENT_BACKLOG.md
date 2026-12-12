@@ -8,19 +8,16 @@ Each batch: 3–8 related items, acceptance criteria written before code
 
 - Iteration 1: F01 / F02 music fade handles and sliders; B05 / B06
   multi-select and select all; B15 copy / cut / paste shots; multi-delete in
-  one turn.
+  one turn; ⌘B.
+- Iteration 2: B26 markers; B22 snapping switch.
 
 ## Batch 2 (next, phase 1 / 2 foundations)
 
-1. B26 **Markers**: M adds one at the playhead (board state, one turn),
-   drawn on the ruler, ⇧M / ⌥M jump next / previous, snapping target,
-   rename / delete. Persisted in the log.
-2. B22 **Snapping switch**: S toggles, a visible magnet button in the
-   timeline bar, remembered in this browser.
-3. KI-03 **Several shots in the inspector**: the panel exists (Delete /
+1. Markers: rename (double-click the flag) and drag along the ruler.
+2. KI-03 **Several shots in the inspector**: the panel exists (Delete /
    Copy / Cut); add speed, volume, mute, colour, effect for all in one turn.
-4. B07 **Drag several shots at once** (they move as a block).
-5. F14 **Waveforms** on shots' sound, strips and the music strip (cached
+3. B07 **Drag several shots at once** (they move as a block).
+4. F14 **Waveforms** on shots' sound, strips and the music strip (cached
    peaks per clip, one request).
 
 ## Batch 3 (phase 2: everyday vlog)

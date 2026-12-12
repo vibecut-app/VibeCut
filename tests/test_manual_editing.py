@@ -215,6 +215,31 @@ def main() -> int:
           str(bad.skipped))
     undo(t3s)
 
+    print("markers")
+    from web.backend import timeline as tlm
+    tk = do({"op": "add_marker", "at": 3.5, "name": "drop"})
+    mk_ = s.board.get("markers") or []
+    check("M puts a named marker at 3.5 s, one turn, said in words",
+          len(mk_) == 1 and mk_[0]["at"] == 3.5 and any("Marker at 0:03.50" in ln["text"] for ln in tk.lines), str(tk.lines))
+    built = tlm.build(s.board, {}, None)
+    check("…the playhead sticks to it (a snap target, typed marker)",
+          any(x["type"] == "marker" and x["t"] == 3.5 for x in built["targets"]) and built["markers"][0]["name"] == "drop")
+    tm2 = do({"op": "add_marker", "at": 1.0})
+    check("markers are kept in time order", [m["at"] for m in s.board["markers"]] == [1.0, 3.5])
+    ts_ = do({"op": "split", "shot": "A:0", "at": 6.0})
+    check("cutting a shot leaves the markers where they are", [m["at"] for m in s.board["markers"]] == [1.0, 3.5])
+    undo(ts_)
+    te = do({"op": "edit_marker", "marker": mk_[0]["id"], "at": 4.0})
+    check("dragged to 4 s", [m["at"] for m in s.board["markers"]] == [1.0, 4.0], str(te.lines))
+    td_ = do({"op": "drop_marker", "marker": mk_[0]["id"]})
+    check("deleted", [m["at"] for m in s.board["markers"]] == [1.0])
+    undo(td_); undo(te)
+    check("undo brings it back where it was", [m["at"] for m in s.board["markers"]] == [1.0, 3.5])
+    undo(tm2); undo(tk)
+    check("all undone: no markers on the board", "markers" not in s.board)
+    bad = do({"op": "drop_marker", "marker": "nope"})
+    check("a marker that isn't there is refused", bool(bad.skipped))
+
     print()
     if failures:
         print(f"{len(failures)} failed: {', '.join(failures)}")
