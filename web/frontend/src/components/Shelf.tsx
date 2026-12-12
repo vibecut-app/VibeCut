@@ -13,12 +13,15 @@ type Tab = 'all' | 'kept' | 'out'
 // is the dark red of Footage. Clicking a clip plays it and offers the move
 // (no note on why it is out; sarah, 2026-10-20). A move changes the video as
 // one undoable turn. A clip can also be dragged onto the timeline.
-export function Shelf({ clips, inEdit, onPreview, onMove, onPick, busy }: {
+export function Shelf({ clips, inEdit, onPreview, onMove, onAdd, onPick, busy }: {
   clips: Clip[]
   /** ids of the clips the edit uses */
   inEdit: Set<string>
   onPreview: (clip: Clip) => void
-  onMove: (clip: Clip, into: boolean) => Promise<void>
+  /** in or out of the video by the rough cut's window (needs a cut); none = no cut yet */
+  onMove?: (clip: Clip, into: boolean) => Promise<void>
+  /** put the clip on the timeline by hand, after the shot under the playhead */
+  onAdd?: (clip: Clip) => void
   onPick: (files: FileList) => void
   busy: boolean
 }) {
@@ -114,13 +117,19 @@ export function Shelf({ clips, inEdit, onPreview, onMove, onPick, busy }: {
               <span className={cx('shrink-0 text-[13px]', inEdit.has(pick.id) ? 'text-accent' : 'text-rose-200')}>
                 {inEdit.has(pick.id) ? 'In the video' : 'Left out'}</span>
             </div>
-            <Button variant="primary" disabled={moving}
-                    onClick={async () => {
-                      setMoving(true)
-                      try { await onMove(pick, !inEdit.has(pick.id)); setChosen(null) } finally { setMoving(false) }
-                    }}>
-              {moving ? 'Moving…' : `Move to ${inEdit.has(pick.id) ? 'Left out' : 'Kept'}`}
-            </Button>
+            {onAdd && (
+              <Button variant={onMove ? 'secondary' : 'primary'} onClick={() => onAdd(pick)}
+                      title="Put this clip on the timeline after the shot under the playhead">Add to the timeline</Button>
+            )}
+            {onMove && (
+              <Button variant="primary" disabled={moving}
+                      onClick={async () => {
+                        setMoving(true)
+                        try { await onMove(pick, !inEdit.has(pick.id)); setChosen(null) } finally { setMoving(false) }
+                      }}>
+                {moving ? 'Moving…' : `Move to ${inEdit.has(pick.id) ? 'Left out' : 'Kept'}`}
+              </Button>
+            )}
           </div>
         ) : null}
       </>}

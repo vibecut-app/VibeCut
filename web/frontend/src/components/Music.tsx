@@ -127,8 +127,8 @@ export function Music({ board, inUse, onSession, folderOnly = false }: {
 
       {m.status === 'ready' && !showField && (() => {
         if (m.tracks === 0) return <p className="mt-2 text-[12px] text-muted">No mp3, m4a, wav or flac files in that folder.</p>
-        if (m.flat) return <p className="mt-2 text-[12px] text-muted">This storyboard has one energy level throughout, so there's no shape to match a track to.</p>
         const list = m.suggestions ?? []
+        if (m.flat && !list.length) return <p className="mt-2 text-[12px] text-muted">This storyboard has one energy level throughout, so there's no shape to match a track to.</p>
         if (!list.length) return (
           <p className="mt-2 text-[12px] text-muted">
             None of your {m.tracks} tracks is as long as this edit ({dur(m.edit_seconds ?? 0)}). Tighten it, or add longer tracks.

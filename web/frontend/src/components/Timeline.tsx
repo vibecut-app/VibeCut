@@ -637,8 +637,8 @@ export function Timeline({ tl, marks, marksOf, selected, selectedMany = [], flas
         }}
       >
         {items.length === 0 ? (
-          <div className="absolute inset-3 grid place-items-center rounded-lg border border-dashed border-zinc-800 text-[12px] text-zinc-600">
-            Your edit is on its way. You can also drag shots here from above
+          <div className="absolute inset-3 grid place-items-center rounded-lg border border-dashed border-zinc-700 text-[15px] text-zinc-300">
+            Drag clips here from Media, or pick one there and press Add to the timeline
           </div>
         ) : (
           <div className="relative h-full" style={{ width: geo.end + 2 * PAD }}>

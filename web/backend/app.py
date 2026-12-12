@@ -4613,9 +4613,11 @@ def api_export(req: ExportReq) -> dict:
             raise HTTPException(400, "frame is tall or wide")
         try:
             # Named after what the video says it is: its title, else the story.
-            title = next((o["text"] for o in SESSION.board.get("overlays", []) if o["kind"] == "title"), None) \
-                or SESSION.board.get("name", "")
             pr = PROJECT["p"]
+            # a cut put together by hand has no story name of its own: the video's name ("Project 3")
+            hand = SESSION.board.get("option") == "manual" and pr is not None and pr.name
+            title = next((o["text"] for o in SESSION.board.get("overlays", []) if o["kind"] == "title"), None) \
+                or (pr.name if hand else SESSION.board.get("name", ""))
             if pr is not None and not versions.is_original(pr):
                 title += " · " + versions.name_of(pr)      # two versions' files side by side in one folder
             if req.frame:

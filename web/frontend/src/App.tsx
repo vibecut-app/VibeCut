@@ -277,7 +277,9 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
     proposals: !!session?.proposals, board: !!session?.board,
   })
   const done = reached({ clips: clips.length, workflow: wfState ?? 'intake', brief: !!brief, proposals: !!session?.proposals, board: !!session?.board })
-  const shown: Stage = peek && done.includes(peek) ? peek : stage
+  // "Edit it myself": the editor with an empty timeline, before anything is made
+  const [byHand, setByHand] = useState(false)
+  const shown: Stage = byHand && !session?.board ? 'story' : peek && done.includes(peek) ? peek : stage
   // The style step has no page of its own (sarah, 2026-10-07: "delete this
   // entire page"): its questions open over the stacks, and once answered the
   // rough cut is next. What the video is comes from the clips (pitch.guess).
@@ -1349,6 +1351,24 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
     run([target ? { op: 'add_shot', shot: shotId, beat: target.beat_id, before: target.key }
       : { op: 'add_shot', shot: shotId, beat: items.at(-1)?.beat_id ?? null }], 'You added a shot from the shelf')
   }
+  // Media's "Add to the timeline" (CapCut's +): the clip's shots that aren't in yet, right after
+  // the shot under the playhead (else at the end), one turn. On an empty timeline this starts
+  // the creator's own cut: nothing is chosen or made for them.
+  const addClip = (c: Clip) => {
+    const items = tlRef.current.items
+    const have = new Set(items.flatMap((x) => (x.shot_id ? [x.shot_id] : [])))
+    const shots = c.shots.filter((sh) => !have.has(sh.id))
+    if (!shots.length) { note(`All of ${c.name} is already in the video`); return }
+    const t = phStore.get()
+    const under = items.findIndex((x) => t >= x.seq_start && t < x.seq_end)
+    const target = under >= 0 ? items[under + 1] : undefined
+    void run(shots.map((sh) => target ? { op: 'add_shot', shot: sh.id, beat: target.beat_id, before: target.key }
+      : { op: 'add_shot', shot: sh.id }), `You added ${c.name} to the timeline`).then((s) => {
+      // the playhead moves past what was added, so the next clip follows it (as in CapCut)
+      const end = s?.timeline.items.filter((x) => shots.some((sh) => sh.id === x.shot_id)).at(-1)?.seq_end
+      if (end != null) { snapStore.set(null); transport.seek(Math.min(end, Math.max(0, s!.timeline.total - 0.001))) }
+    })
+  }
   const beatById = (id: string) => session?.board?.beats.find((b) => b.id === id)
   const beatIndex = (id: string) => session?.board?.beats.findIndex((b) => b.id === id) ?? -1
   const beatAction = (action: 'play' | 'up' | 'down' | 'remove' | 'frames', id: string) => {
@@ -1961,13 +1981,14 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
              if (it) preview(c.id, it.src_start, it.src_end, it.shot_id!)
              else if (sh) preview(c.id, sh.start, sh.end, sh.id)
            }}
-           onMove={async (c, into) => {
+           onAdd={addClip}
+           onMove={session?.board ? async (c, into) => {
              try {
                const r = await api.pile(c.id, into)
                setSession(r); offerUndo(r)
                setClips((await api.project()).clips) // the rough cut's call moved with it
              } catch (e) { note((e as Error).message) }
-           }} />
+           } : undefined} />
   ) : side === 'text' ? <>
     {panelHead('Text', <Button size="sm" aria-pressed={!!ovData.items.length} onClick={() => setCaptions(ovData.items.length ? 'off' : 'describe')}>{ovData.items.length ? 'Turn captions off' : 'Turn captions on'}</Button>)}
     <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">{overlaysPanel}</div>
@@ -2002,6 +2023,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                onPick={(fl) => importPicked(fromInput(fl))} onRetry={retryImport}
                onDecide={(c, a) => cutOverride(c.id, a).catch((e) => note((e as Error).message))}
                canContinue={!!clips.length && !importing && stage !== 'footage'} briefDone={!!brief}
+               onByHand={session?.board ? undefined : () => goMode('edit')}
                onNext={() => { showStep(stage === 'story' ? 'story' : brief ? 'cut' : 'brief'); if (!brief) startQuestions() }} />
     ) : screen === 'cut' ? (
       <div className="grid flex-1 place-items-center text-[14px] text-zinc-200">Trimming your clips…</div>
@@ -2040,6 +2062,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
     transport.stop()
     setMenu(null)
     setDirecting(m === 'story')
+    setByHand(m === 'edit' && !session?.board && clips.length > 0)
     setStyling(m === 'style')
     if (m === 'footage') showStep('footage')
     if (m === 'edit' || m === 'review') { setPeek(null); setLevel('frames'); setWatching(m === 'review') }
@@ -2107,7 +2130,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
 
         <div className="flex-1" />
         <div className={cx('flex items-center gap-3', !narrow && 'absolute left-1/2 -translate-x-1/2')}>
-          <ModeNav mode={mode} can={{ footage: true, story: clips.length > 0, style: false, edit: !!session?.board, review: !!session?.board }} onGo={goMode} compact={narrow} />
+          <ModeNav mode={mode} can={{ footage: true, story: clips.length > 0, style: false, edit: !!session?.board || clips.length > 0, review: !!session?.board }} onGo={goMode} compact={narrow} />
           {(mode === 'edit' || mode === 'review') && <WatchSwitch watching={mode === 'review'} onPick={(w) => goMode(w ? 'review' : 'edit')} />}
         </div>
 
@@ -2133,7 +2156,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
       <div className={cx('relative grid min-h-0', cols)}>
         {directing && (
           <div className="absolute inset-0 z-40 bg-ink">
-            <StoryStudio locale={voLocale} ai={ai} made={!!session?.board} note={note} onMore={openSetup}
+            <StoryStudio locale={voLocale} ai={ai} made={!!session?.board} note={note} onMore={openSetup} onByHand={() => goMode('edit')}
                          cut={session?.storyboard?.cards.length ? (
                            <Scenes board={session.storyboard} height={300}
                                    onSeek={(t) => { goMode('review'); snapStore.set(null); transport.seek(Math.min(t + 0.001, Math.max(0, tl.total - 0.03))) }}

@@ -240,6 +240,29 @@ def main() -> int:
     bad = do({"op": "drop_marker", "marker": "nope"})
     check("a marker that isn't there is refused", bool(bad.skipped))
 
+    print("a cut put together by hand: clips onto an empty timeline (Edit it myself)")
+    h = bd.Session()
+    hand = lambda *ops: h.add({"kind": "direct", "text": "t", "ops": list(ops)}, cat, mk)  # noqa: E731
+    t1 = hand({"op": "add_shot", "shot": "A:0"})
+    t2 = hand({"op": "add_shot", "shot": "B:0"})
+    t3 = hand({"op": "add_shot", "shot": "C:0"})
+    order = lambda: [x["key"] for x in timeline.layout(h.board)] if h.board else []  # noqa: E731
+    check("three clips, in the order added, nothing skipped",
+          order() == ["A:0", "B:0", "C:0"] and not (t1.skipped or t2.skipped or t3.skipped), str(order()))
+    check("one part, called Part 1", [b["title"] for b in h.board["beats"]] == ["Part 1"])
+    check("no part id written on the op (a replay would look for it)", "beat" not in t1.ops[0])
+    h.replay(cat, mk)
+    check("replayed from the log: the same cut", order() == ["A:0", "B:0", "C:0"], str(order()))
+    h.toggle(t1.id, cat, mk)
+    check("undo the first clip: the other two stay", order() == ["B:0", "C:0"], str(order()))
+    h.toggle(t1.id, cat, mk)
+    check("redo: back in place", order() == ["A:0", "B:0", "C:0"], str(order()))
+    two = bd.Session()
+    two.add({"kind": "direct", "text": "t", "ops": [{"op": "add_shot", "shot": "C:0"}, {"op": "add_shot", "shot": "A:0"}]}, cat, mk)
+    two.replay(cat, mk)
+    check("several clips in one turn onto an empty timeline replay the same",
+          [x["key"] for x in timeline.layout(two.board)] == ["C:0", "A:0"])
+
     print()
     if failures:
         print(f"{len(failures)} failed: {', '.join(failures)}")

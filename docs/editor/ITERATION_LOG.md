@@ -88,3 +88,36 @@ test_habits, test_recent (same failed-check counts as main); test_remix,
 test_techniques, test_voiceover_app, test_voiceover_record (swiftc / Apple
 sound reader / `say`); test_tutorial (unsteady: 22 failed checks on main
 too). No regression from this work.
+
+## Iteration 4 — 2026-12-12 (same session, after "is this still moving")
+
+**Built**
+- Markers: drag a flag along the ruler (it sticks to cuts and the other
+  markers, never to where it started) and double-click it to name it; the
+  name is drawn beside the flag. Each is one undoable turn.
+- Sound waves (F14) on every shot's own sound, sound strips, recorded voice
+  and the music strip. `peaks.py` reads each file once from the mixer's
+  decoded copy (cached), `GET /api/peaks` lays them out in edit time (speed,
+  backwards, held frames). Drawn on a dB scale with the volume applied.
+- **Edit it myself**: from Clips or Story, an empty timeline with no Make;
+  Media's new "Add to the timeline" puts a clip after the shot under the
+  playhead (the playhead moves past it, as in CapCut). A hand-built cut
+  counts as an edit for where the project opens (stage.ts).
+- Board: the first shot onto an empty timeline no longer writes its new
+  part's id on the op, so a replay (undo, reload) keeps every later clip.
+  The part is "Part 1", not "New".
+
+**Found and fixed while running Scenario A**
+- Home's "New film" dropped the picked clips (KI-13, also on main).
+- A hand-built cut is one part, so the music folder said there was "no
+  shape to match" and offered nothing; every track is offered now.
+- A hand-built cut exported as "Your cut …"; now the video's name.
+
+**Scenario A** (TEST_PLAN): 8 clips → 29.87 s, two markers, a caption, a
+song from the folder, a fade, exported: 1080 × 1920, 30 fps, 29.867 s, with
+sound and the caption in the frame. The fade became a cut (KI-10), said in
+the export dialog. Synthetic footage only.
+
+**Tests**: test_peaks (12, new), test_manual_editing (+7 for a hand-built
+cut), waves.test (5), stage.test (+1); `npm test` 152 / 152; test_board,
+test_length, test_day_picking, test_match pass.

@@ -25,11 +25,11 @@ their status is the honest ceiling the existing tests support.
 
 | ID | Feature | Ref | Status | Where / evidence | Notes |
 | --- | --- | --- | --- | --- | --- |
-| A01 | Import videos (files, many) | iM | FUNCTIONALLY_VERIFIED | `/api/import`, `/api/upload`; test_projects, test_frontdoor (*audit*) | .mp4 / .mov only |
+| A01 | Import videos (files, many) | iM | UX_VERIFIED | `/api/import`, `/api/upload`; test_projects, test_frontdoor; iteration 4: Home "New film" → 8 files → Create film, driven (it had been broken: the picked files vanished, fixed in Projects.tsx) | .mp4 / .mov only |
 | A02 | Import a folder | iM | FUNCTIONALLY_VERIFIED | `/api/import {folder}`; driven in iteration 1 (8 clips) | |
 | A03 | Drag-and-drop import | CC | IMPLEMENTED_UNTESTED | Home / Footage drop (`drop.ts`) | not driven headless |
 | A04 | Import photos | CC | NOT_STARTED | — | P2. Needs a still-as-clip entry (board `freeze` is close) |
-| A05 | Import audio (music / SFX / voice files) | CC | PARTIAL | music folder, YouTube library drop, voiceover upload | no general "add audio file to the timeline" |
+| A05 | Import audio (music / SFX / voice files) | CC | PARTIAL | music folder (iteration 4: every track of the folder is offered when none can be matched to the edit, so a hand-built cut can use its own song; driven), YouTube library drop, voiceover upload | no general "add audio file to the timeline" |
 | A06 | Thumbnails, source preview | iM | FUNCTIONALLY_VERIFIED | indexer, Shelf plays a clip in place (*audit*) | |
 | A07 | Search / filter / sort media | CC | PARTIAL | All / Kept / Left out tabs | no search, no sort by name / date / length (P2) |
 | A08 | Rename / collections | PR | NOT_STARTED | — | P5 |
@@ -42,7 +42,7 @@ their status is the honest ceiling the existing tests support.
 
 | ID | Feature | Ref | Status | Where / evidence | Notes |
 | --- | --- | --- | --- | --- | --- |
-| B01 | Add clips to the timeline (drag from Media) | iM | FUNCTIONALLY_VERIFIED | `add_shot`, `insertShot`; test_board (*audit*) | one shot of a clip once (no identical shots rule) |
+| B01 | **Add clips to the timeline (drag from Media, or "Add to the timeline")** | CC | UX_VERIFIED | `add_shot`, `insertShot`, App `addClip`; iteration 4: "Edit it myself" opens an empty timeline from Clips or Story, Media's "Add to the timeline" puts a clip after the shot under the playhead and moves the playhead past it; 8 clips driven, reload keeps them; test_manual_editing (replay, undo the first, several in one turn) | one shot of a clip once (no identical shots rule) |
 | B02 | Remove a clip (closes the gap) | CC | UX_VERIFIED | `drop_shot`; iteration 1 driven | |
 | B03 | Lift (leave a gap) | PR | FUNCTIONALLY_VERIFIED | `drop_shot leave_gap`, ⌥Delete (*audit*) | |
 | B04 | Select one clip | iM | UX_VERIFIED | click; viewfinder brackets | |
@@ -67,7 +67,7 @@ their status is the honest ceiling the existing tests support.
 | B23 | Magnetic timeline on / off | CC | PARTIAL | always magnetic; ⌥ variants leave gaps | P2 |
 | B24 | Zoom in / out / fit, scroll | PR | FUNCTIONALLY_VERIFIED | ⌘= ⌘− ⇧Z, pinch (*audit*) | |
 | B25 | Resize panels | CC | FUNCTIONALLY_VERIFIED | every border drags (`Split.tsx`) | |
-| B26 | **Markers**: M adds / removes, ⇧M / ⇧⌘M next / previous, click to go, snap target | PR | UX_VERIFIED | iteration 2: `add_marker` / `edit_marker` / `drop_marker`, `timeline.build markers`; test_manual_editing (9 checks) + driven, persisted | no rename or drag in the UI yet (ops exist) |
+| B26 | **Markers**: M adds / removes, ⇧M / ⇧⌘M next / previous, click to go, snap target, **drag to move, double-click to name** | PR | UX_VERIFIED | iteration 2: `add_marker` / `edit_marker` / `drop_marker`, `timeline.build markers`; iteration 4: flag drag (snaps to cuts and the other markers, not to itself) and naming box, driven: dragged 2.8 → 3.2 s (the cut), named "drop", both undone; test_manual_editing (9 checks) | no marker colours or notes (P4) |
 | B27 | Undo / redo (⌘Z / ⇧⌘Z) | all | UX_VERIFIED | turn log replay (`board.Session`); driven in iteration 1 | |
 | B28 | Save / reload | all | FUNCTIONALLY_VERIFIED | autosave after every change (`projects.py`); iteration 1: server restarted, every turn and the fades came back | |
 
@@ -127,7 +127,7 @@ their status is the honest ceiling the existing tests support.
 | F11 | Ducking under voice (auto + manual) | iM | PARTIAL | automatic under talk and voice; no manual duck range (P3) |
 | F12 | Fade curves (linear / equal power / S) | PR | NOT_STARTED | P3 |
 | F13 | Volume keyframes / envelope | PR | NOT_STARTED | P3 (wants a general keyframe model, J01) |
-| F14 | Waveforms on the timeline | iM | NOT_STARTED | P2, batch 2 |
+| F14 | **Waveforms on the timeline** (shots, sound strips, recorded voice, music) | iM | UX_VERIFIED | iteration 4: `peaks.py` (one pass per file, cached .npy beside the mixer's audio, sliced per request in edit time: speed, backwards, held frames), `GET /api/peaks`, `waves.ts` (dB scale, volume included, muted = none); test_peaks (12), waves.test (5); driven on 8 clips | refetched when the edit changes, not while an edge is dragged |
 | F15 | Level meters, clipping warning | PR | PARTIAL | the rendered-file check reports clipping after export; no live meter (P3) |
 | F16 | Normalize / -14 LUFS | CC | FUNCTIONALLY_VERIFIED | `level`; test_loudness |
 | F17 | Pan, EQ, compressor, limiter | PR | NOT_STARTED | P4 |
@@ -218,7 +218,7 @@ their status is the honest ceiling the existing tests support.
 ## Coverage count (iteration 1)
 
 Counted from the rows above, not estimated (`grep -E '^\| [A-N][0-9]{2} '`):
-124 rows. After iteration 2: UX_VERIFIED 10, FUNCTIONALLY_VERIFIED 66 (most
+124 rows. After iteration 4: UX_VERIFIED 13, FUNCTIONALLY_VERIFIED 63 (most
 from earlier tests, read in the audit, not re-driven), IMPLEMENTED_UNTESTED 1,
-PARTIAL 24, NOT_STARTED 23, COMPLETE 0. A row is one feature or a small family of them,
+PARTIAL 24, NOT_STARTED 22, COMPLETE 0. A row is one feature or a small family of them,
 so these are counts of rows, not a share of "parity".

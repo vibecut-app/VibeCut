@@ -29,7 +29,7 @@ function flipAction(c: Clip): Decide {
 
 type View = 'all' | Side
 
-export function Footage({ clips, importing, errors, vision, onPick, onRetry, onDecide, onNext, canContinue, briefDone }: {
+export function Footage({ clips, importing, errors, vision, onPick, onRetry, onDecide, onNext, onByHand, canContinue, briefDone }: {
   clips: Clip[]
   importing: Importing
   errors: ImportError[]
@@ -39,6 +39,8 @@ export function Footage({ clips, importing, errors, vision, onPick, onRetry, onD
   /** keep / reject a clip the rough cut left out, or 'auto' to give the call back */
   onDecide: (clip: Clip, action: Decide) => void | Promise<unknown>
   onNext: () => void
+  /** skip the story: an empty timeline to put the clips in by hand (only before there is a cut) */
+  onByHand?: () => void
   canContinue: boolean
   briefDone: boolean
 }) {
@@ -178,6 +180,12 @@ export function Footage({ clips, importing, errors, vision, onPick, onRetry, onD
                   onClick={async () => { const u = moved.undo; setMoved(null); for (const x of u) { const c = clips.find((y) => y.id === x.clip.id); if (c) await onDecide(c, flipAction(c)) } }}>Undo</button></>
               : !clips.length ? 'Add some clips to begin.' : `${kept.length} kept, ${out.length} left out by the rough cut. Click a clip to look at it.`}
           </div>
+        )}
+        {onByHand && (
+          <Button variant="ghost" size="lg" disabled={!canContinue} onClick={onByHand}
+                  title="Open an empty timeline and put your clips in yourself. Nothing is made for you.">
+            Edit it myself
+          </Button>
         )}
         <Button variant="primary" size="lg" disabled={!canContinue} onClick={onNext}
                 title={briefDone ? 'On to the story' : 'Next, say what this video is'}>

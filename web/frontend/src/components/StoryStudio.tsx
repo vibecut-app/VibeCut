@@ -25,8 +25,10 @@ const EMPH: { id: 'highlight' | 'usual' | 'leave_out'; label: string }[] = [
   { id: 'highlight', label: 'The highlight' }, { id: 'usual', label: 'Part of the day' }, { id: 'leave_out', label: 'Leave out' },
 ]
 
-export function StoryStudio({ locale, ai, made, onMake, onMore, note, cut }: {
+export function StoryStudio({ locale, ai, made, onMake, onMore, onByHand, note, cut }: {
   locale: string
+  /** skip the made cut: open an empty timeline and put the clips in by hand */
+  onByHand?: () => void
   /** once there is a cut: the same scenes as they stand in it (Scenes.tsx), to reorder, rename and lock */
   cut?: ReactNode
   ai: AIState | null
@@ -134,6 +136,9 @@ export function StoryStudio({ locale, ai, made, onMake, onMore, note, cut }: {
             </span>
           ) : (
             <>
+              {!made && onByHand && (
+                <Button variant="ghost" onClick={onByHand} title="Open an empty timeline and put your clips in yourself. Nothing is made for you.">Edit it myself</Button>
+              )}
               <Button variant="ghost" onClick={onMore} title="The frame, the look, music, a vibe learnt from reels, AI planning at its price">More choices</Button>
               <Button variant="primary" onClick={make} disabled={busy}>
                 {made ? 'Make it again' : 'Create first cut'}

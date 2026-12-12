@@ -1315,9 +1315,12 @@ def _apply(board: dict | None, op: dict, cat: Catalog, proposals: dict | None,
         elif b["beats"]:
             target = b["beats"][-1]
         else:
-            target = {"id": new_id(), "title": "New", "detail": "", "shots": []}
+            # The first shot of a cut put together by hand opens its first part.
+            # Its id comes from the turn and the op's place in it, so a replay
+            # opens the same part; it isn't written on the op, which would make
+            # a replay look for a part that doesn't exist yet.
+            target = {"id": new_id(), "title": "Part 1", "detail": "", "shots": []}
             b["beats"].append(target)
-            op["beat"] = target["id"]
         _insert_at(target, entry, op)
         _prune(b)
 

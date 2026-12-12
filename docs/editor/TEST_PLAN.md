@@ -45,3 +45,25 @@ shots of different brightness (order after paste / move).
 
 Protocol scenarios A–E as whole workflows (A: a 30 s manual vlog from 8
 clips without AI is the next one to run end to end), on real phone footage.
+
+## Scenario A — run in iteration 4 (synthetic footage)
+
+A 30 s vlog made entirely by hand from 8 clips, AI off, no Make, through the
+browser only (Playwright on the built app, `/tmp/ui/a*.js`):
+
+1. Home → New film → 8 clips (7 s each, 9:16, each with its own pulsing
+   tone) → Create film. *Found and fixed: the picked files vanished.*
+2. Clips page → **Edit it myself** (new) → empty timeline, Media open.
+3. Media → each clip → **Add to the timeline** (new): 8 shots in order,
+   56 s; reload keeps the cut.
+4. For each shot: type its end time in the timecode box, **W**: 8 × 3.73 s
+   = 29.87 s.
+5. **M** at 7.5 s and 15 s: two markers.
+6. Music → my folder's song → **Use** (*found and fixed: a cut built by
+   hand is one part, so the folder offered nothing*).
+7. Text → + Add at the playhead → Caption → typed "first day out".
+8. The cut after shot 4 → Fade.
+9. Export → 29.87 s, 1080 × 1920, 30 fps, sound; the caption is in the
+   frame at 2 s. The fade became a cut (KI-10), said in the dialog.
+
+Not yet: phases B–E, and A on real phone footage on her Mac.

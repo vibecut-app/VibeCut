@@ -67,7 +67,17 @@ export function Projects() {
   }
   const files = useRef<HTMLInputElement>(null)
   const folder = useRef<HTMLInputElement>(null)
-  const pick = (fl: FileList | null) => { if (fl) setPicked((p) => mergePicked(p, fromInput(fl))) }
+  // Read the files now: the input's list is live, and clearing the input right
+  // after (so the same clips can be picked again) empties it before React
+  // runs the update -- the picked clips vanished and nothing happened.
+  const pick = (fl: FileList | null) => {
+    if (!fl) return
+    const more = fromInput(fl)
+    setPicked((p) => mergePicked(p, more))
+  }
+  // what was picked is shown below the hero: bring it into view
+  const newRef = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (picked.length) newRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }) }, [picked.length])
 
   // The whole page takes a drop, not just one box.
   const [dragging, setDragging] = useState(false)
@@ -121,6 +131,7 @@ export function Projects() {
         <div className="mx-auto max-w-[1360px] px-6 pb-16 lg:px-10">
           {error && <Notice tone="bad" className="mt-6">{error} <button type="button" className="underline" onClick={load}>Try again</button></Notice>}
 
+          <div ref={newRef} />
           {picked.length > 0 && (
             <NewVideo picked={picked} creating={creating} links={links} onLinks={setLinks}
                     onMore={() => files.current?.click()}
