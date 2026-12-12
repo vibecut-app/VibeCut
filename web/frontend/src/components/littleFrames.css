@@ -1,0 +1,93 @@
+/* The little frames on Home for someone signed out (LittleFrames.tsx).
+   Only transform and opacity move, so the page stays light; everything
+   stops when the field is off screen (.ff-still) or the person asked the
+   system for less motion. */
+
+.ff-field { --mx: 0; --my: 0; position: relative; }
+
+.ff-frame {
+  position: absolute; left: 50%; top: 50%;
+  width: 200px; height: 250px; margin: -125px 0 0 -100px;
+  transform: translate(var(--x), var(--y)) scale(calc(var(--s) * var(--h, 1)));
+  transition: transform 0.9s cubic-bezier(.2, .7, .2, 1);
+  cursor: pointer; outline: none; color: #e3e9f0;
+}
+.ff-frame:hover:not([data-focus='true']), .ff-frame:focus-visible:not([data-focus='true']) { --h: 1.07; }
+.ff-frame:active { --h: 0.98; }
+
+/* it leans with the cursor, nearer frames more */
+.ff-par {
+  position: absolute; inset: 0;
+  transform: translate(calc(var(--mx) * var(--d) * 1px), calc(var(--my) * var(--d) * 0.7px));
+  transition: transform 0.7s cubic-bezier(.2, .7, .2, 1);
+}
+.ff-bob { position: absolute; inset: 0; animation: ff-bob 7s ease-in-out infinite alternate; }
+@keyframes ff-bob {
+  from { transform: translateY(-5px) rotate(-0.6deg); }
+  to { transform: translateY(5px) rotate(0.6deg); }
+}
+
+/* the picture: in focus, or softly out of it (the focal plane) */
+.ff-pic {
+  position: absolute; inset: 0; overflow: hidden; border-radius: 3px;
+  box-shadow: 0 0 0 1px rgb(227 233 240 / .1), 0 24px 48px -18px rgb(0 0 0 / .7);
+  transition: filter 0.5s ease, opacity 0.5s ease;
+}
+.ff-frame:not([data-focus='true']) .ff-pic { filter: blur(1.4px) saturate(.8); opacity: .78; }
+.ff-frame:hover .ff-pic, .ff-frame:focus-visible .ff-pic { filter: none; opacity: 1; }
+.ff-pic svg { display: block; width: 100%; height: 100%; }
+
+.ff-corners { opacity: 0; transition: opacity 0.3s ease; }
+.ff-frame[data-focus='true'] .ff-corners, .ff-frame:hover .ff-corners, .ff-frame:focus-visible .ff-corners { opacity: 1; }
+
+/* faces: eyes that look at the cursor and blink, a second face when woken */
+.ff-look { transform: translate(calc(var(--mx) * 1.6px), calc(var(--my) * 1.1px)); transition: transform 0.6s ease-out; }
+.ff-blink { transform-box: fill-box; transform-origin: center; animation: ff-blink var(--blink, 5s) infinite; }
+@keyframes ff-blink { 0%, 93%, 100% { transform: scaleY(1); } 96% { transform: scaleY(0.1); } }
+.ff-awake { opacity: 0; transition: opacity 0.25s ease; }
+.ff-asleep { transition: opacity 0.25s ease; }
+.ff-frame[data-awake='true'] .ff-awake, .ff-frame:hover .ff-awake { opacity: 1; }
+.ff-frame[data-awake='true'] .ff-asleep, .ff-frame:hover .ff-asleep { opacity: 0; }
+
+/* the little things in each scene */
+.ff-twinkle { animation: ff-twinkle 3.2s ease-in-out infinite; }
+@keyframes ff-twinkle { 0%, 100% { opacity: .25; } 50% { opacity: .9; } }
+.ff-z { transform-box: fill-box; transform-origin: center; opacity: 0; animation: ff-z 4.2s ease-out infinite; }
+@keyframes ff-z {
+  0% { opacity: 0; transform: translate(0, 0) scale(.6); }
+  25% { opacity: .9; }
+  100% { opacity: 0; transform: translate(9px, -26px) scale(1.15); }
+}
+.ff-frame[data-awake='true'] .ff-z, .ff-frame:hover .ff-z { animation-play-state: paused; opacity: 0; transition: opacity .3s; }
+.ff-drift { animation: ff-drift 9s ease-in-out infinite alternate; }
+@keyframes ff-drift { from { transform: translateX(-4px); } to { transform: translateX(4px); } }
+.ff-sway { transform-box: view-box; transform-origin: 80px 172px; animation: ff-sway 6s ease-in-out infinite alternate; }
+@keyframes ff-sway { from { transform: rotate(-3.5deg); } to { transform: rotate(3.5deg); } }
+.ff-lift { transform-box: view-box; transform-origin: 80px 172px; transition: transform 0.6s cubic-bezier(.3, 1.4, .5, 1); }
+.ff-frame[data-awake='true'] .ff-lift, .ff-frame:hover .ff-lift { transform: translateY(-5px) scale(1.03); }
+.ff-steam { transform-box: fill-box; transform-origin: bottom; opacity: 0; animation: ff-steam 3.6s ease-out infinite; }
+@keyframes ff-steam {
+  0% { opacity: 0; transform: translateY(6px) scaleY(.8); }
+  35% { opacity: .85; }
+  100% { opacity: 0; transform: translateY(-12px) scaleY(1.1); }
+}
+.ff-frame[data-awake='true'] .ff-steam, .ff-frame:hover .ff-steam { animation-duration: 2s; }
+.ff-rise { transition: transform 0.8s cubic-bezier(.3, 1.3, .5, 1); }
+.ff-frame[data-awake='true'] .ff-rise, .ff-frame:hover .ff-rise { transform: translateY(-9px); }
+.ff-shimmer { transform-box: fill-box; transform-origin: center; animation: ff-shimmer 2.8s ease-in-out infinite alternate; }
+@keyframes ff-shimmer { from { transform: scaleX(.6); opacity: .35; } to { transform: scaleX(1.1); opacity: .7; } }
+.ff-wave { animation: ff-wave 6s ease-in-out infinite alternate; }
+@keyframes ff-wave { from { transform: translateX(-6px); } to { transform: translateX(6px); } }
+.ff-pollen { transform-box: fill-box; opacity: 0; animation: ff-pollen 7s linear infinite; }
+@keyframes ff-pollen { 0% { opacity: 0; transform: translateY(0); } 20% { opacity: .7; } 100% { opacity: 0; transform: translateY(-60px); } }
+.ff-pop { transform-box: fill-box; transform-origin: center; opacity: 0; transform: scale(.4); transition: opacity .3s ease, transform .45s cubic-bezier(.3, 1.6, .5, 1); }
+.ff-frame[data-awake='true'] .ff-pop, .ff-frame:hover .ff-pop { opacity: 1; transform: scale(1); }
+
+/* off screen: nothing runs */
+.ff-still *, .ff-still { animation-play-state: paused !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ff-field *, .ff-field { animation: none !important; transition: none !important; }
+  .ff-par, .ff-look { transform: none !important; }
+  .ff-steam, .ff-z, .ff-pollen { opacity: .6; }
+}
