@@ -41,6 +41,11 @@ three options:
   480p without sound, read into taste/tutorials/<id>.json (taste.tutorial:
   what they kept of each clip, numbers only) and deleted; then where
   editors cut inside a clip is tested on unseen creators. Free.
+- `--only music`: every measured vlog's sound (no picture) is fetched
+  again, the music under it read into taste/music/<id>.json
+  (taste.musicfit: tempo, brightness, how filled, numbers only) and
+  deleted; then the song chooser is tested on unseen creators against
+  Make's tempo rule. Free.
 
 Nothing of anyone's video is kept, and nothing here calls a paid model
 unless --ai is given with a cap.
@@ -781,6 +786,176 @@ def cuts_all(log) -> None:
     cuts.train(log=log)
 
 
+# --- music --------------------------------------------------------------------
+
+def _music_needs(row: dict) -> bool:
+    from . import musicfit
+    out = musicfit.OUT / f"{row['id']}.json"
+    try:
+        return json.loads(out.read_text()).get("v") != musicfit.VERSION
+    except (OSError, ValueError):
+        return True
+
+
+def _fetch_audio(row: dict, tmp: Path) -> str:
+    """The row's sound only (a vlog's music needs no picture): a link
+    fetched into `tmp` (deleted by the caller), or the creator's own file."""
+    url = row["url_or_file"]
+    if not url.startswith("http"):
+        return url
+    cmd = [ytdlp(), "-q", "--no-warnings", "--no-playlist", "--socket-timeout", "30", "--retries", "3",
+           "-f", "bestaudio/best", "-o", str(tmp / "a.%(ext)s")]
+    if row["group"] == "long":
+        cmd += ["--download-sections", f"*0-{int(LONG_S)}"]
+    r = _run(cmd + [url], DOWNLOAD_S)
+    if r.returncode:
+        raise subprocess.CalledProcessError(r.returncode, cmd + [url])
+    return str(next(p for p in tmp.iterdir() if p.name.startswith("a.")))
+
+
+def _fetch_and_hear(row: dict, log) -> bool:
+    """One measured row's sound fetched again, its music read into numbers
+    (taste.musicfit), the sound deleted. -> False when the fetch failed."""
+    from . import musicfit
+    tmp = Path(tempfile.mkdtemp(prefix="taste-"))
+    try:
+        try:
+            path = _fetch_audio(row, tmp)
+        except Exception as e:   # a link gone private, a dropped connection: tried again
+            log(f"{row['id']}: music not read ({_why(e)})")
+            return False
+        try:
+            rec = musicfit.read_video(path, id=row["id"], group=row["group"],
+                                      creator=row.get("creator") or row["id"],
+                                      limit_s=LONG_S if row["group"] == "long" else None, log=log)
+            musicfit.save(rec, musicfit.OUT / f"{row['id']}.json")
+        except Exception as e:   # one unreadable file must not stop the batch
+            log(f"{row['id']}: music not read ({type(e).__name__}: {str(e)[:120]})")
+        return True
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+# the chooser's own wider set: vlogs found by searching, read for their song
+# and their footage only, never added to the taste set (2026-12-07, sarah:
+# "can we learn music from more vlogs, im sure theres thousands out there")
+MUSIC_QUERIES = (
+    "day in my life vlog", "a day in my life", "week in my life vlog", "weekend vlog", "travel vlog",
+    "college day in my life", "study vlog", "nyc vlog", "london vlog", "tokyo vlog", "paris vlog",
+    "seoul vlog", "cozy vlog", "slow living vlog", "morning routine vlog", "cafe vlog", "road trip vlog",
+    "summer vlog", "winter vlog", "autumn vlog", "solo trip vlog", "moving vlog", "work week vlog",
+    "productive day vlog", "aesthetic vlog", "silent vlog", "living alone vlog", "japan travel vlog",
+    "italy travel vlog", "beach vlog", "camping vlog", "hiking vlog", "food vlog", "christmas market vlog",
+    "day in my life shorts", "vlog shorts", "travel shorts", "weekend vlog shorts", "cooking vlog",
+    "family vlog", "uni vlog", "first apartment vlog", "spend the day with me", "come with me vlog")
+MUSIC_SEARCH_N = 25     # results read from each query
+MUSIC_PER_CREATOR = 3   # a few of each channel: new creators teach more than more of the same
+
+
+def _music_seen() -> tuple[set[str], set[str], dict[str, int]]:
+    """Ids already read, creators of the taste set (kept out, so a creator is
+    never on both sides of the test), and how many each searched channel has."""
+    from . import musicfit
+    ids, per = set(), {}
+    for f in musicfit.WIDE.glob("*.json") if musicfit.WIDE.is_dir() else []:
+        try:
+            r = json.loads(f.read_text())
+        except ValueError:
+            continue
+        ids.add(r.get("id"))
+        per[r.get("creator")] = per.get(r.get("creator"), 0) + 1
+    taste = set()
+    for path in GROUPS.values():
+        _, rows = _rows(path)
+        taste |= {_key(r.get("creator") or "") for r in rows if r.get("creator")}
+    return ids, taste, per
+
+
+def _music_candidates(log, want: int) -> list[dict]:
+    ids, taste, per = _music_seen()
+    out, start = [], int(time.time() // 86400) % len(MUSIC_QUERIES)
+    for k in range(len(MUSIC_QUERIES)):
+        if len(out) >= want:
+            break
+        q = MUSIC_QUERIES[(start + k) % len(MUSIC_QUERIES)]
+        try:
+            flat = _json(["--flat-playlist", f"ytsearch{MUSIC_SEARCH_N}:{q}"], timeout=300)
+        except Exception as e:   # a search that timed out: the next query
+            log(f"search {q!r}: skipped ({_why(e)})")
+            continue
+        for d in flat:
+            vid, ch = d.get("id"), d.get("channel_id") or d.get("uploader_id")
+            dur = d.get("duration") or 0
+            if not vid or not ch or f"yt-{vid}" in ids or _key(d.get("channel") or "") in taste:
+                continue
+            if not is_vlog({"title": d.get("title")}) or not (20 <= dur <= SHORT_MAX or 240 <= dur <= 3600):
+                continue
+            if per.get(ch, 0) >= MUSIC_PER_CREATOR:
+                continue
+            per[ch] = per.get(ch, 0) + 1
+            ids.add(f"yt-{vid}")
+            out.append({"id": f"yt-{vid}", "creator": ch, "group": "short" if dur <= SHORT_MAX else "long",
+                        "url_or_file": f"https://www.youtube.com/watch?v={vid}"})
+        log(f"search {q!r}: {len(out)} vlogs to read so far")
+    return out[:want]
+
+
+def _music_wide_one(row: dict, log) -> None:
+    """The sound first (small): no music on its own, nothing more is fetched.
+    Then the picture at 480p for the footage numbers. Both deleted after."""
+    from . import describe, musicfit
+    tmp = Path(tempfile.mkdtemp(prefix="taste-"))
+    limit = LONG_S if row["group"] == "long" else None
+    try:
+        rec = musicfit.read_video(_fetch_audio(row, tmp), id=row["id"], group=row["group"],
+                                  creator=row["creator"], limit_s=limit, log=log)
+        if rec.get("music"):
+            desc, extras = describe.from_video(_download(row, tmp), id=row["id"], group=row["group"],
+                                               limit_s=limit, log=lambda *_: None)
+            if extras.get("frames_dir"):
+                shutil.rmtree(extras["frames_dir"], ignore_errors=True)
+            rec["f"] = musicfit.footage_from_desc(desc)
+        musicfit.save(rec, musicfit.WIDE / f"{row['id']}.json")   # a song too thin to read is kept as read, so not fetched again
+    except Exception as e:   # a link gone, a stalled download: the next one
+        log(f"{row['id']}: skipped ({_why(e)})")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def music_search(log, n: int) -> None:
+    """`--only music-search --n N`: N more vlogs found on YouTube, read for
+    the song chooser alone (taste/music-wide), then it is tested and fitted
+    again. Free; numbers only; every file deleted after reading."""
+    from . import musicfit
+    rows = _music_candidates(log, n)
+    log(f"music search: {len(rows)} new vlogs to read")
+    for i, row in enumerate(rows, 1):
+        log(f"[{i}/{len(rows)}] {row['id']} ({row['group']})")
+        _music_wide_one(row, log)
+    musicfit.train(log=log)
+
+
+def music_all(log) -> None:
+    """`--only music`: every measured vlog's sound fetched again and its
+    music read into taste/music/<id>.json, then the song chooser is tested
+    and fitted (taste.musicfit). Resumable. Free: nothing is sent anywhere."""
+    from . import musicfit
+    off = _struck()
+    todo = []
+    for group, path in GROUPS.items():
+        _, rows = _rows(path)
+        todo += [r for r in rows if r.get("status") == "measured" and r.get("url_or_file", "").startswith("http")
+                 and not _off(r, off)]
+    left = [r for r in todo if _music_needs(r)]
+    log(f"music: {len(todo) - len(left)} of {len(todo)} vlogs read already, {len(left)} to go")
+    again = [r for r in left if not _fetch_and_hear(r, log)]
+    for row in again:
+        if _music_needs(row):
+            log(f"{row['id']}: trying the download once more")
+            _fetch_and_hear(row, log)
+    musicfit.train(log=log)
+
+
 # --- tutorials ----------------------------------------------------------------
 
 def _fetch_video(url: str, tmp: Path, name: str, limit_s: float) -> str:
@@ -886,9 +1061,10 @@ def _quit(signum, frame) -> None:
 
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(prog="python -m taste.collect")
-    ap.add_argument("--only", choices=["discover", "measure", "cuts", "tutorials"],
+    ap.add_argument("--only", choices=["discover", "measure", "cuts", "tutorials", "music", "music-search"],
                     help="cuts: read where each measured vlog's cuts fall, then test the cut scorer (free); "
-                         "tutorials: read what editors kept of each clip in screen recordings (free)")
+                         "tutorials: read what editors kept of each clip in screen recordings (free); "
+                         "music: read the song under each measured vlog, then test the song chooser (free)")
     ap.add_argument("--describe", action="store_true",
                     help="also write each measured video down shot by shot (descriptions/<id>.json)")
     ap.add_argument("--ai", action="store_true",
@@ -896,6 +1072,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--cap", type=float,
                     help="the most the AI editor may have spent on the set, in dollars, earlier runs included")
     ap.add_argument("--train", action="store_true", help="retrain the taste model at the end")
+    ap.add_argument("--n", type=int, default=100, help="with --only music-search: how many new vlogs to read")
     a = ap.parse_args(argv)
     if argv is None:           # the command line, not a test calling in
         for sig in (signal.SIGHUP, signal.SIGTERM):
@@ -915,6 +1092,14 @@ def main(argv: list[str] | None = None) -> None:
             + (f"; ${before:.3f} of it spent by earlier runs" if before else ""))
     if a.only == "cuts":
         cuts_all(log)
+        log("done")
+        return
+    if a.only == "music-search":
+        music_search(log, a.n)
+        log("done")
+        return
+    if a.only == "music":
+        music_all(log)
         log("done")
         return
     if a.only == "tutorials":

@@ -32,6 +32,11 @@ design/mockups/assets/
 !taste/fingerprints/*.json
 !taste/descriptions/*.json
 !taste/model/*.json
+!taste/music/*.json
+!taste/music-wide/*.json
+
+# the song library's list (no audio; cutgrammar/songlibrary.py)
+!cutgrammar/songlibrary.json
 
 # replays drawn from the tutorial records stay on the Mac with them (taste/replay.py)
 taste/tutorials/*.html

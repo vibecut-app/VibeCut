@@ -313,7 +313,7 @@ export function Setup({ data, busy, progress, onDone, onCancel, ai, estimate, on
           <input type="checkbox" checked={withMusic} onChange={(e) => setMusic(e.target.checked)} />
           Music under it{music === null && mine && mine.dress.music !== null ? <span className="text-muted"> · from your style</span>
             : music === null && recipe?.dress ? <span className="text-muted"> · from your recipe</span>
-            : last?.music && music === null ? <span className="text-muted"> · as last time</span> : null}
+            : null}
         </label>
       </div>
     </Dialog>

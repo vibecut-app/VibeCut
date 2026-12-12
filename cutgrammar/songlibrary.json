@@ -1,0 +1,2283 @@
+{
+ "v": 1,
+ "made": "2026-12-03",
+ "note": "Songs VibeCut downloads once on the creator's computer (songlibrary.py). Chosen by measurement from FreePD and Free Music Archive CC0 tracks (via the SoundSafari/CC0-1.0-Music mirror, pinned) and Tanner Helland's free-music (CC BY 4.0, pinned). No audio is in the repo.",
+ "tracks": [
+  {
+   "id": "fpd-3-am-west-end",
+   "title": "3 am West End",
+   "creator": "FreePD",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "freepd",
+   "page": "https://freepd.com",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freepd.com/3%20am%20West%20End.mp3",
+   "bytes": 5826013,
+   "duration": 291.3,
+   "bpm": 91.0,
+   "paces": [
+    "balanced",
+    "calm"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fpd-after-the-end",
+   "title": "After the End",
+   "creator": "FreePD",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "freepd",
+   "page": "https://freepd.com",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freepd.com/After%20the%20End.mp3",
+   "bytes": 3914314,
+   "duration": 97.9,
+   "bpm": 120.0,
+   "paces": [
+    "fast",
+    "balanced"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fpd-alls-fair-in-love",
+   "title": "Alls Fair In Love",
+   "creator": "FreePD",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "freepd",
+   "page": "https://freepd.com",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freepd.com/Alls%20Fair%20In%20Love.mp3",
+   "bytes": 4791235,
+   "duration": 239.6,
+   "bpm": 72.5,
+   "paces": [
+    "calm"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fpd-and-just-like-that",
+   "title": "And Just Like That",
+   "creator": "FreePD",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "freepd",
+   "page": "https://freepd.com",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freepd.com/And%20Just%20Like%20That.mp3",
+   "bytes": 2287556,
+   "duration": 114.4,
+   "bpm": 61.9,
+   "paces": [
+    "calm"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fpd-arpent",
+   "title": "Arpent",
+   "creator": "FreePD",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "freepd",
+   "page": "https://freepd.com",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freepd.com/Arpent.mp3",
+   "bytes": 6486643,
+   "duration": 162.2,
+   "bpm": 120.0,
+   "paces": [
+    "fast",
+    "balanced"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fpd-barnville",
+   "title": "Barnville",
+   "creator": "FreePD",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "freepd",
+   "page": "https://freepd.com",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freepd.com/Barnville.mp3",
+   "bytes": 4072080,
+   "duration": 101.8,
+   "bpm": 120.1,
+   "paces": [
+    "fast"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fpd-be-chillin",
+   "title": "Be Chillin",
+   "creator": "FreePD",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "freepd",
+   "page": "https://freepd.com",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freepd.com/Be%20Chillin.mp3",
+   "bytes": 8104261,
+   "duration": 202.6,
+   "bpm": 133.7,
+   "paces": [
+    "fast"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fpd-big-eyes",
+   "title": "Big Eyes",
+   "creator": "FreePD",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "freepd",
+   "page": "https://freepd.com",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freepd.com/Big%20Eyes.mp3",
+   "bytes": 5963233,
+   "duration": 149.1,
+   "bpm": 73.2,
+   "paces": [
+    "calm"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fpd-burning-trapezoid-of-fire",
+   "title": "Burning Trapezoid of Fire",
+   "creator": "FreePD",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "freepd",
+   "page": "https://freepd.com",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freepd.com/Burning%20Trapezoid%20of%20Fire.mp3",
+   "bytes": 3863325,
+   "duration": 241.5,
+   "bpm": 104.9,
+   "paces": [
+    "balanced"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fpd-busybody",
+   "title": "Busybody",
+   "creator": "FreePD",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "freepd",
+   "page": "https://freepd.com",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freepd.com/Busybody.mp3",
+   "bytes": 1730266,
+   "duration": 86.5,
+   "bpm": 67.5,
+   "paces": [
+    "calm"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fpd-circuit",
+   "title": "Circuit",
+   "creator": "FreePD",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "freepd",
+   "page": "https://freepd.com",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freepd.com/Circuit.mp3",
+   "bytes": 7210908,
+   "duration": 180.3,
+   "bpm": 96.9,
+   "paces": [
+    "balanced",
+    "calm"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fpd-cornfield-chase",
+   "title": "Cornfield Chase",
+   "creator": "FreePD",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "freepd",
+   "page": "https://freepd.com",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freepd.com/Cornfield%20Chase.mp3",
+   "bytes": 5512882,
+   "duration": 137.8,
+   "bpm": 89.8,
+   "paces": [
+    "balanced",
+    "calm"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fpd-dancing-at-the-inn",
+   "title": "Dancing at the Inn",
+   "creator": "FreePD",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "freepd",
+   "page": "https://freepd.com",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freepd.com/Dancing%20at%20the%20Inn.mp3",
+   "bytes": 6331077,
+   "duration": 158.3,
+   "bpm": 76.0,
+   "paces": [
+    "calm"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fpd-del-rio-bravo",
+   "title": "Del Rio Bravo",
+   "creator": "FreePD",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "freepd",
+   "page": "https://freepd.com",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freepd.com/Del%20Rio%20Bravo.mp3",
+   "bytes": 8297535,
+   "duration": 207.4,
+   "bpm": 120.5,
+   "paces": [
+    "fast"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fpd-downtown-boogie",
+   "title": "Downtown Boogie",
+   "creator": "FreePD",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "freepd",
+   "page": "https://freepd.com",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freepd.com/Downtown%20Boogie.mp3",
+   "bytes": 2949473,
+   "duration": 147.5,
+   "bpm": 105.0,
+   "paces": [
+    "balanced"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fpd-dreams-of-vain",
+   "title": "Dreams of Vain",
+   "creator": "FreePD",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "freepd",
+   "page": "https://freepd.com",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freepd.com/Dreams%20of%20Vain.mp3",
+   "bytes": 3874609,
+   "duration": 96.9,
+   "bpm": 99.8,
+   "paces": [
+    "balanced",
+    "calm"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fpd-energizing",
+   "title": "Energizing",
+   "creator": "FreePD",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "freepd",
+   "page": "https://freepd.com",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freepd.com/Energizing.mp3",
+   "bytes": 3040798,
+   "duration": 139.6,
+   "bpm": 60.0,
+   "paces": [
+    "calm"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fpd-eye-of-forgiveness",
+   "title": "Eye of Forgiveness",
+   "creator": "FreePD",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "freepd",
+   "page": "https://freepd.com",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freepd.com/Eye%20of%20Forgiveness.mp3",
+   "bytes": 3946701,
+   "duration": 98.7,
+   "bpm": 60.0,
+   "paces": [
+    "calm"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fpd-finally-see-the-light",
+   "title": "Finally See The Light",
+   "creator": "FreePD",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "freepd",
+   "page": "https://freepd.com",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freepd.com/Finally%20See%20The%20Light.mp3",
+   "bytes": 4014599,
+   "duration": 200.7,
+   "bpm": 62.0,
+   "paces": [
+    "calm"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fpd-from-page-to-practice",
+   "title": "From Page to Practice",
+   "creator": "FreePD",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "freepd",
+   "page": "https://freepd.com",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freepd.com/From%20Page%20to%20Practice.mp3",
+   "bytes": 2733479,
+   "duration": 136.7,
+   "bpm": 80.0,
+   "paces": [
+    "calm"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fpd-gotta-keep-on-movin",
+   "title": "Gotta Keep On Movin",
+   "creator": "FreePD",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "freepd",
+   "page": "https://freepd.com",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freepd.com/Gotta%20Keep%20On%20Movin.mp3",
+   "bytes": 2883238,
+   "duration": 144.2,
+   "bpm": 73.3,
+   "paces": [
+    "calm"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fpd-groovin",
+   "title": "Groovin",
+   "creator": "FreePD",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "freepd",
+   "page": "https://freepd.com",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freepd.com/Groovin.mp3",
+   "bytes": 4803592,
+   "duration": 240.2,
+   "bpm": 119.9,
+   "paces": [
+    "fast",
+    "balanced"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fpd-happy-whistling-ukulele",
+   "title": "Happy Whistling Ukulele",
+   "creator": "FreePD",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "freepd",
+   "page": "https://freepd.com",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freepd.com/Happy%20Whistling%20Ukulele.mp3",
+   "bytes": 4932877,
+   "duration": 123.3,
+   "bpm": 130.2,
+   "paces": [
+    "fast"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fpd-hear-what-they-say",
+   "title": "Hear What They Say",
+   "creator": "FreePD",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "freepd",
+   "page": "https://freepd.com",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freepd.com/Hear%20What%20They%20Say.mp3",
+   "bytes": 5509664,
+   "duration": 137.7,
+   "bpm": 115.8,
+   "paces": [
+    "fast",
+    "balanced"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fpd-heroic-adventure",
+   "title": "Heroic Adventure",
+   "creator": "FreePD",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "freepd",
+   "page": "https://freepd.com",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freepd.com/Heroic%20Adventure.mp3",
+   "bytes": 5721778,
+   "duration": 143.0,
+   "bpm": 120.8,
+   "paces": [
+    "fast"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fpd-hit-n-smash",
+   "title": "Hit n Smash",
+   "creator": "FreePD",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "freepd",
+   "page": "https://freepd.com",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freepd.com/Hit%20n%20Smash.mp3",
+   "bytes": 5320621,
+   "duration": 133.0,
+   "bpm": 130.1,
+   "paces": [
+    "fast"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fpd-hold-me-love-me",
+   "title": "Hold Me, Love Me",
+   "creator": "FreePD",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "freepd",
+   "page": "https://freepd.com",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freepd.com/Hold%20Me%2C%20Love%20Me.mp3",
+   "bytes": 5475449,
+   "duration": 273.8,
+   "bpm": 100.0,
+   "paces": [
+    "balanced",
+    "calm"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fpd-hold-on-a-sec",
+   "title": "Hold on a Sec",
+   "creator": "FreePD",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "freepd",
+   "page": "https://freepd.com",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freepd.com/Hold%20on%20a%20Sec.mp3",
+   "bytes": 2512598,
+   "duration": 125.6,
+   "bpm": 95.0,
+   "paces": [
+    "balanced",
+    "calm"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fpd-horns",
+   "title": "Horns",
+   "creator": "FreePD",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "freepd",
+   "page": "https://freepd.com",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freepd.com/Horns.mp3",
+   "bytes": 3344469,
+   "duration": 209.0,
+   "bpm": 95.0,
+   "paces": [
+    "balanced",
+    "calm"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fpd-jethro-on-the-run",
+   "title": "Jethro on the Run",
+   "creator": "FreePD",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "freepd",
+   "page": "https://freepd.com",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freepd.com/Jethro%20on%20the%20Run.mp3",
+   "bytes": 7410037,
+   "duration": 231.6,
+   "bpm": 140.0,
+   "paces": [
+    "fast"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fpd-limit-70",
+   "title": "Limit 70",
+   "creator": "FreePD",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "freepd",
+   "page": "https://freepd.com",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freepd.com/Limit%2070.mp3",
+   "bytes": 12201274,
+   "duration": 305.0,
+   "bpm": 102.7,
+   "paces": [
+    "balanced"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fpd-maple-100",
+   "title": "Maple 100",
+   "creator": "FreePD",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "freepd",
+   "page": "https://freepd.com",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freepd.com/Maple%20100.mp3",
+   "bytes": 7313167,
+   "duration": 182.8,
+   "bpm": 100.1,
+   "paces": [
+    "balanced"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fpd-night-in-venice",
+   "title": "Night in Venice",
+   "creator": "FreePD",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "freepd",
+   "page": "https://freepd.com",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freepd.com/Night%20in%20Venice.mp3",
+   "bytes": 8860758,
+   "duration": 221.5,
+   "bpm": 112.5,
+   "paces": [
+    "fast",
+    "balanced"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fpd-one-step-closer",
+   "title": "One Step Closer",
+   "creator": "FreePD",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "freepd",
+   "page": "https://freepd.com",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freepd.com/One%20Step%20Closer.mp3",
+   "bytes": 3727275,
+   "duration": 93.2,
+   "bpm": 99.9,
+   "paces": [
+    "balanced",
+    "calm"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fpd-rulers-of-our-lands",
+   "title": "Rulers of Our Lands",
+   "creator": "FreePD",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "freepd",
+   "page": "https://freepd.com",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freepd.com/Rulers%20of%20Our%20Lands.mp3",
+   "bytes": 5887115,
+   "duration": 147.2,
+   "bpm": 60.0,
+   "paces": [
+    "calm"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fpd-rural-industry",
+   "title": "Rural Industry",
+   "creator": "FreePD",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "freepd",
+   "page": "https://freepd.com",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freepd.com/Rural%20Industry.mp3",
+   "bytes": 3027287,
+   "duration": 113.7,
+   "bpm": 95.0,
+   "paces": [
+    "balanced",
+    "calm"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fpd-shenzhen-nightlife",
+   "title": "Shenzhen Nightlife",
+   "creator": "FreePD",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "freepd",
+   "page": "https://freepd.com",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freepd.com/Shenzhen%20Nightlife.mp3",
+   "bytes": 10659995,
+   "duration": 266.5,
+   "bpm": 127.9,
+   "paces": [
+    "fast"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fpd-slice-of-life",
+   "title": "Slice of Life",
+   "creator": "FreePD",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "freepd",
+   "page": "https://freepd.com",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freepd.com/Slice%20of%20Life.mp3",
+   "bytes": 2817471,
+   "duration": 140.9,
+   "bpm": 72.5,
+   "paces": [
+    "calm"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fpd-still-pickin",
+   "title": "Still Pickin",
+   "creator": "FreePD",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "freepd",
+   "page": "https://freepd.com",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freepd.com/Still%20Pickin.mp3",
+   "bytes": 12041331,
+   "duration": 301.0,
+   "bpm": 100.0,
+   "paces": [
+    "balanced",
+    "calm"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fpd-stunted-adventure",
+   "title": "Stunted Adventure",
+   "creator": "FreePD",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "freepd",
+   "page": "https://freepd.com",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freepd.com/Stunted%20Adventure.mp3",
+   "bytes": 1404835,
+   "duration": 70.2,
+   "bpm": 136.7,
+   "paces": [
+    "fast"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fpd-take-the-ride",
+   "title": "Take the Ride",
+   "creator": "FreePD",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "freepd",
+   "page": "https://freepd.com",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freepd.com/Take%20the%20Ride.mp3",
+   "bytes": 5242764,
+   "duration": 262.1,
+   "bpm": 60.5,
+   "paces": [
+    "calm"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fpd-the-britons",
+   "title": "The Britons",
+   "creator": "FreePD",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "freepd",
+   "page": "https://freepd.com",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freepd.com/The%20Britons.mp3",
+   "bytes": 12271315,
+   "duration": 306.8,
+   "bpm": 60.1,
+   "paces": [
+    "calm"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fpd-the-drama",
+   "title": "The Drama",
+   "creator": "FreePD",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "freepd",
+   "page": "https://freepd.com",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freepd.com/The%20Drama.mp3",
+   "bytes": 3885053,
+   "duration": 97.1,
+   "bpm": 60.0,
+   "paces": [
+    "calm"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fpd-trip-up-north",
+   "title": "Trip Up North",
+   "creator": "FreePD",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "freepd",
+   "page": "https://freepd.com",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freepd.com/Trip%20Up%20North.mp3",
+   "bytes": 3358764,
+   "duration": 167.9,
+   "bpm": 95.0,
+   "paces": [
+    "balanced",
+    "calm"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fpd-ukulele-song",
+   "title": "Ukulele Song",
+   "creator": "FreePD",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "freepd",
+   "page": "https://freepd.com",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freepd.com/Ukulele%20Song.mp3",
+   "bytes": 5547793,
+   "duration": 138.7,
+   "bpm": 120.2,
+   "paces": [
+    "fast"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fpd-windy-old-weather-thin",
+   "title": "Windy Old Weather - thin",
+   "creator": "FreePD",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "freepd",
+   "page": "https://freepd.com",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freepd.com/Windy%20Old%20Weather%20-%20thin.mp3",
+   "bytes": 2916300,
+   "duration": 91.1,
+   "bpm": 96.5,
+   "paces": [
+    "balanced",
+    "calm"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-the-wanderer-the-strike",
+   "title": "The Strike",
+   "creator": "The Wanderer",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/The_Wanderer",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/The%20Wanderer%20-%20The%20Strike.mp3",
+   "bytes": 1234278,
+   "duration": 77.1,
+   "bpm": 120.0,
+   "paces": [
+    "fast",
+    "balanced"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-superare-own-it",
+   "title": "Own It",
+   "creator": "SUPERARE",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/SUPERARE",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/SUPERARE%20-%20Own%20It.mp3",
+   "bytes": 2768004,
+   "duration": 115.3,
+   "bpm": 100.2,
+   "paces": [
+    "balanced"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-holiznacc0-families",
+   "title": "Families",
+   "creator": "HoliznaCC0",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/HoliznaCC0",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/HoliznaCC0%20-%20Families.mp3",
+   "bytes": 5760205,
+   "duration": 144.0,
+   "bpm": 79.7,
+   "paces": [
+    "calm"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-holiznacc0-a-cloud-abouv-the-frozen-tundra",
+   "title": "A Cloud Abouv the Frozen Tundra",
+   "creator": "HoliznaCC0",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/HoliznaCC0",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/HoliznaCC0%20-%20A%20Cloud%20Abouv%20the%20Frozen%20Tundra.mp3",
+   "bytes": 5722808,
+   "duration": 143.1,
+   "bpm": 130.1,
+   "paces": [
+    "fast"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-zane-little-detour",
+   "title": "Detour",
+   "creator": "Zane Little",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/Zane_Little",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/Zane%20Little%20-%20Detour.mp3",
+   "bytes": 10048009,
+   "duration": 251.2,
+   "bpm": 100.0,
+   "paces": [
+    "balanced",
+    "calm"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-holiznacc0-rising-hero",
+   "title": "Rising Hero",
+   "creator": "HoliznaCC0",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/HoliznaCC0",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/HoliznaCC0%20-%20Rising%20Hero.mp3",
+   "bytes": 6500365,
+   "duration": 162.5,
+   "bpm": 120.0,
+   "paces": [
+    "fast",
+    "balanced"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-tadz-billions",
+   "title": "Billions",
+   "creator": "Tadz",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/Tadz",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/Tadz%20-%20Billions.mp3",
+   "bytes": 3530277,
+   "duration": 220.6,
+   "bpm": 113.1,
+   "paces": [
+    "fast",
+    "balanced"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-superare-billboard",
+   "title": "BILLboard",
+   "creator": "SUPERARE",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/SUPERARE",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/SUPERARE%20-%20BILLboard.mp3",
+   "bytes": 1653472,
+   "duration": 103.3,
+   "bpm": 115.3,
+   "paces": [
+    "fast",
+    "balanced"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-trg-banks-chicken-john",
+   "title": "Chicken John",
+   "creator": "TRG Banks",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/TRG_Banks",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/TRG%20Banks%20-%20Chicken%20John.mp3",
+   "bytes": 15671367,
+   "duration": 391.8,
+   "bpm": 121.9,
+   "paces": [
+    "fast"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-holiznacc0-grunge",
+   "title": "Grunge",
+   "creator": "HoliznaCC0",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/HoliznaCC0",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/HoliznaCC0%20-%20Grunge.mp3",
+   "bytes": 4361485,
+   "duration": 109.0,
+   "bpm": 103.8,
+   "paces": [
+    "balanced"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-superare-like-money",
+   "title": "Like Money",
+   "creator": "SUPERARE",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/SUPERARE",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/SUPERARE%20-%20Like%20Money.mp3",
+   "bytes": 1643024,
+   "duration": 102.7,
+   "bpm": 66.0,
+   "paces": [
+    "calm"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-holiznacc0-recluse",
+   "title": "Recluse",
+   "creator": "HoliznaCC0",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/HoliznaCC0",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/HoliznaCC0%20-%20Recluse.mp3",
+   "bytes": 9823680,
+   "duration": 245.6,
+   "bpm": 111.3,
+   "paces": [
+    "fast",
+    "balanced"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-holiznacc0-relax-a-while",
+   "title": "Relax A While",
+   "creator": "HoliznaCC0",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/HoliznaCC0",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/HoliznaCC0%20-%20Relax%20A%20While.mp3",
+   "bytes": 5226445,
+   "duration": 130.7,
+   "bpm": 89.4,
+   "paces": [
+    "balanced",
+    "calm"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-holiznacc0-cellar-door",
+   "title": "Cellar Door",
+   "creator": "HoliznaCC0",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/HoliznaCC0",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/HoliznaCC0%20-%20Cellar%20Door.mp3",
+   "bytes": 5296525,
+   "duration": 132.4,
+   "bpm": 87.0,
+   "paces": [
+    "balanced",
+    "calm"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-pablo-perez-beyond",
+   "title": "Beyond",
+   "creator": "Pablo Perez",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/Pablo_Perez",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/Pablo%20Perez%20-%20Beyond.mp3",
+   "bytes": 9607178,
+   "duration": 240.2,
+   "bpm": 79.9,
+   "paces": [
+    "calm"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-patrick-kilpatrick-fashion-coat-for-the-son-of-s",
+   "title": "Fashion Coat for the Son of Scorpio",
+   "creator": "Patrick Kilpatrick",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/Patrick_Kilpatrick",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/Patrick%20Kilpatrick%20-%20Fashion%20Coat%20for%20the%20Son%20of%20Scorpio.mp3",
+   "bytes": 7390888,
+   "duration": 184.8,
+   "bpm": 62.4,
+   "paces": [
+    "calm"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-patrick-kilpatrick-speak-low",
+   "title": "Speak Low",
+   "creator": "Patrick Kilpatrick",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/Patrick_Kilpatrick",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/Patrick%20Kilpatrick%20-%20Speak%20Low.mp3",
+   "bytes": 9284446,
+   "duration": 232.1,
+   "bpm": 114.3,
+   "paces": [
+    "fast",
+    "balanced"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-superare-visa",
+   "title": "Visa",
+   "creator": "SUPERARE",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/SUPERARE",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/SUPERARE%20-%20Visa.mp3",
+   "bytes": 4418490,
+   "duration": 145.1,
+   "bpm": 117.9,
+   "paces": [
+    "fast",
+    "balanced"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-soundtrack-4-life-urban-warrior-9",
+   "title": "URBAN WARRIOR 9",
+   "creator": "Soundtrack 4 Life",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/Soundtrack_4_Life",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/Soundtrack%204%20Life%20-%20URBAN%20WARRIOR%209.mp3",
+   "bytes": 7542455,
+   "duration": 188.6,
+   "bpm": 95.0,
+   "paces": [
+    "balanced",
+    "calm"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-trg-banks-smooth-jacket",
+   "title": "Smooth jacket",
+   "creator": "TRG Banks",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/TRG_Banks",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/TRG%20Banks%20-%20Smooth%20jacket.mp3",
+   "bytes": 6571351,
+   "duration": 164.3,
+   "bpm": 68.2,
+   "paces": [
+    "calm"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-holiznacc0-make-money",
+   "title": "Make Money",
+   "creator": "HoliznaCC0",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/HoliznaCC0",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/HoliznaCC0%20-%20Make%20Money.mp3",
+   "bytes": 8957760,
+   "duration": 223.9,
+   "bpm": 97.0,
+   "paces": [
+    "balanced",
+    "calm"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-keith-jars-aquatic-vision",
+   "title": "Aquatic Vision",
+   "creator": "Keith Jars",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/Keith_Jars",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/Keith%20Jars%20-%20Aquatic%20Vision.mp3",
+   "bytes": 14378661,
+   "duration": 380.2,
+   "bpm": 64.5,
+   "paces": [
+    "calm"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-trg-banks-above-birmingham",
+   "title": "Above Birmingham",
+   "creator": "TRG Banks",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/TRG_Banks",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/TRG%20Banks%20-%20Above%20Birmingham.mp3",
+   "bytes": 12042437,
+   "duration": 301.1,
+   "bpm": 117.6,
+   "paces": [
+    "fast",
+    "balanced"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-john-bartmann-picnic-on-the-seine",
+   "title": "Picnic On The Seine",
+   "creator": "John Bartmann",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/John_Bartmann",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/John%20Bartmann%20-%20Picnic%20On%20The%20Seine.mp3",
+   "bytes": 2396817,
+   "duration": 149.8,
+   "bpm": 94.7,
+   "paces": [
+    "balanced",
+    "calm"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-superare-party-next-door",
+   "title": "Party Next Door",
+   "creator": "SUPERARE",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/SUPERARE",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/SUPERARE%20-%20Party%20Next%20Door.mp3",
+   "bytes": 1456304,
+   "duration": 91.0,
+   "bpm": 113.3,
+   "paces": [
+    "fast",
+    "balanced"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-holiznacc0-dreams-of-lilith",
+   "title": "Dreams Of Lilith",
+   "creator": "HoliznaCC0",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/HoliznaCC0",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/HoliznaCC0%20-%20Dreams%20Of%20Lilith.mp3",
+   "bytes": 14578560,
+   "duration": 364.5,
+   "bpm": 130.2,
+   "paces": [
+    "fast"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-holiznacc0-retro-synths",
+   "title": "Retro Synths",
+   "creator": "HoliznaCC0",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/HoliznaCC0",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/HoliznaCC0%20-%20Retro%20Synths.mp3",
+   "bytes": 8919565,
+   "duration": 223.0,
+   "bpm": 120.0,
+   "paces": [
+    "fast",
+    "balanced"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-superare-upside-down",
+   "title": "Upside Down",
+   "creator": "SUPERARE",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/SUPERARE",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/SUPERARE%20-%20Upside%20Down.mp3",
+   "bytes": 1540062,
+   "duration": 96.3,
+   "bpm": 139.7,
+   "paces": [
+    "fast"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-holiznacc0-pretty-little-lies",
+   "title": "Pretty Little Lies",
+   "creator": "HoliznaCC0",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/HoliznaCC0",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/HoliznaCC0%20-%20Pretty%20Little%20Lies.mp3",
+   "bytes": 7049971,
+   "duration": 176.2,
+   "bpm": 119.5,
+   "paces": [
+    "fast",
+    "balanced"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-trg-banks-boy-meets-girl",
+   "title": "Boy Meets Girl",
+   "creator": "TRG Banks",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/TRG_Banks",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/TRG%20Banks%20-%20Boy%20Meets%20Girl.mp3",
+   "bytes": 7373844,
+   "duration": 184.3,
+   "bpm": 92.5,
+   "paces": [
+    "balanced",
+    "calm"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-trg-banks-ordination",
+   "title": "Ordination",
+   "creator": "TRG Banks",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/TRG_Banks",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/TRG%20Banks%20-%20Ordination.mp3",
+   "bytes": 7799117,
+   "duration": 195.0,
+   "bpm": 115.1,
+   "paces": [
+    "fast",
+    "balanced"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-zane-little-midnight-cruiser",
+   "title": "Midnight Cruiser",
+   "creator": "Zane Little",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/Zane_Little",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/Zane%20Little%20-%20Midnight%20Cruiser.mp3",
+   "bytes": 5778728,
+   "duration": 144.5,
+   "bpm": 67.4,
+   "paces": [
+    "calm"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-holiznacc0-astronaut-part2",
+   "title": "Astronaut Part2",
+   "creator": "HoliznaCC0",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/HoliznaCC0",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/HoliznaCC0%20-%20Astronaut%20Part2.mp3",
+   "bytes": 12744960,
+   "duration": 318.6,
+   "bpm": 61.8,
+   "paces": [
+    "calm"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-holiznacc0-lost-on-the-freeway",
+   "title": "Lost On The Freeway",
+   "creator": "HoliznaCC0",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/HoliznaCC0",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/HoliznaCC0%20-%20Lost%20On%20The%20Freeway.mp3",
+   "bytes": 7110925,
+   "duration": 177.8,
+   "bpm": 107.7,
+   "paces": [
+    "balanced"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-superare-look-mommy-look",
+   "title": "Look Mommy Look!",
+   "creator": "SUPERARE",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/SUPERARE",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/SUPERARE%20-%20Look%20Mommy%20Look%21.mp3",
+   "bytes": 1519413,
+   "duration": 95.0,
+   "bpm": 96.7,
+   "paces": [
+    "balanced",
+    "calm"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-superare-vigor",
+   "title": "Vigor",
+   "creator": "SUPERARE",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/SUPERARE",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/SUPERARE%20-%20Vigor.mp3",
+   "bytes": 1848655,
+   "duration": 115.5,
+   "bpm": 125.0,
+   "paces": [
+    "fast"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-twelvety9-coming-home",
+   "title": "Coming Home",
+   "creator": "Twelvety9",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/Twelvety9",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/Twelvety9%20-%20Coming%20Home.mp3",
+   "bytes": 7364158,
+   "duration": 306.8,
+   "bpm": 79.0,
+   "paces": [
+    "calm"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-holiznacc0-decent-person",
+   "title": "Decent Person",
+   "creator": "HoliznaCC0",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/HoliznaCC0",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/HoliznaCC0%20-%20Decent%20Person.mp3",
+   "bytes": 4912525,
+   "duration": 122.8,
+   "bpm": 84.3,
+   "paces": [
+    "calm"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-zane-little-always-and-forever",
+   "title": "Always and Forever",
+   "creator": "Zane Little",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/Zane_Little",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/Zane%20Little%20-%20Always%20and%20Forever.mp3",
+   "bytes": 5442980,
+   "duration": 136.1,
+   "bpm": 113.2,
+   "paces": [
+    "fast",
+    "balanced"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-trg-banks-city",
+   "title": "City",
+   "creator": "TRG Banks",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/TRG_Banks",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/TRG%20Banks%20-%20City.mp3",
+   "bytes": 5360314,
+   "duration": 134.0,
+   "bpm": 67.5,
+   "paces": [
+    "calm"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-superare-millionaires",
+   "title": "Millionaires",
+   "creator": "SUPERARE",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/SUPERARE",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/SUPERARE%20-%20Millionaires.mp3",
+   "bytes": 1785356,
+   "duration": 111.6,
+   "bpm": 103.5,
+   "paces": [
+    "balanced"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-holiznacc0-interstellar-soap-opra",
+   "title": "Interstellar Soap Opra",
+   "creator": "HoliznaCC0",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/HoliznaCC0",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/HoliznaCC0%20-%20Interstellar%20Soap%20Opra.mp3",
+   "bytes": 7015885,
+   "duration": 175.4,
+   "bpm": 65.1,
+   "paces": [
+    "calm"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-bauchamp-140-in-the-forrest",
+   "title": "140 in the forrest",
+   "creator": "Bauchamp",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/Bauchamp",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/Bauchamp%20-%20140%20in%20the%20forrest.mp3",
+   "bytes": 2581801,
+   "duration": 64.5,
+   "bpm": 139.9,
+   "paces": [
+    "fast"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-trg-banks-cigar",
+   "title": "Cigar",
+   "creator": "TRG Banks",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/TRG_Banks",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/TRG%20Banks%20-%20Cigar.mp3",
+   "bytes": 6312216,
+   "duration": 157.8,
+   "bpm": 139.8,
+   "paces": [
+    "fast"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-holiznacc0-make-funk",
+   "title": "Make Funk",
+   "creator": "HoliznaCC0",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/HoliznaCC0",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/HoliznaCC0%20-%20Make%20Funk.mp3",
+   "bytes": 6522445,
+   "duration": 163.1,
+   "bpm": 98.9,
+   "paces": [
+    "balanced",
+    "calm"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-holiznacc0-ice-temple",
+   "title": "ICE temple",
+   "creator": "HoliznaCC0",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/HoliznaCC0",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/HoliznaCC0%20-%20ICE%20temple.mp3",
+   "bytes": 4200205,
+   "duration": 105.0,
+   "bpm": 120.0,
+   "paces": [
+    "fast",
+    "balanced"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-flowforrhythm-make-a-call",
+   "title": "Make A Call",
+   "creator": "FlowForRhythm",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/FlowForRhythm",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/FlowForRhythm%20-%20Make%20A%20Call.mp3",
+   "bytes": 2422953,
+   "duration": 151.4,
+   "bpm": 82.4,
+   "paces": [
+    "calm"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-zane-little-barriers",
+   "title": "Barriers",
+   "creator": "Zane Little",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/Zane_Little",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/Zane%20Little%20-%20Barriers.mp3",
+   "bytes": 7064829,
+   "duration": 176.6,
+   "bpm": 103.3,
+   "paces": [
+    "balanced"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-wax-lyricist-flipping-in",
+   "title": "Flipping In",
+   "creator": "Wax Lyricist",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/Wax_Lyricist",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/Wax%20Lyricist%20-%20Flipping%20In.mp3",
+   "bytes": 6663880,
+   "duration": 239.2,
+   "bpm": 122.8,
+   "paces": [
+    "fast"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-soundtrack-4-life-cute-melodies-4",
+   "title": "CUTE MELODIES 4",
+   "creator": "Soundtrack 4 Life",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/Soundtrack_4_Life",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/Soundtrack%204%20Life%20-%20CUTE%20MELODIES%204.mp3",
+   "bytes": 9705011,
+   "duration": 242.6,
+   "bpm": 130.7,
+   "paces": [
+    "fast"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-tadz-couple-goals",
+   "title": "Couple Goals",
+   "creator": "Tadz",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/Tadz",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/Tadz%20-%20Couple%20Goals.mp3",
+   "bytes": 4318931,
+   "duration": 269.9,
+   "bpm": 125.1,
+   "paces": [
+    "fast"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-soundtrack-4-life-neon-palms-7",
+   "title": "NEON PALMS 7",
+   "creator": "Soundtrack 4 Life",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/Soundtrack_4_Life",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/Soundtrack%204%20Life%20-%20NEON%20PALMS%207.mp3",
+   "bytes": 3219412,
+   "duration": 201.2,
+   "bpm": 80.0,
+   "paces": [
+    "calm"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-soundtrack-4-life-urban-warrior-8",
+   "title": "URBAN WARRIOR 8",
+   "creator": "Soundtrack 4 Life",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/Soundtrack_4_Life",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/Soundtrack%204%20Life%20-%20URBAN%20WARRIOR%208.mp3",
+   "bytes": 7210012,
+   "duration": 180.3,
+   "bpm": 95.0,
+   "paces": [
+    "balanced",
+    "calm"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-trg-banks-this-train-doesn-t-stop-at-rugby",
+   "title": "This train doesn't stop at Rugby",
+   "creator": "TRG Banks",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/TRG_Banks",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/TRG%20Banks%20-%20This%20train%20doesn%27t%20stop%20at%20Rugby.mp3",
+   "bytes": 6570306,
+   "duration": 164.3,
+   "bpm": 139.8,
+   "paces": [
+    "fast"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-holiznacc0-last-train-to-earth",
+   "title": "Last Train To Earth",
+   "creator": "HoliznaCC0",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/HoliznaCC0",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/HoliznaCC0%20-%20Last%20Train%20To%20Earth.mp3",
+   "bytes": 14865600,
+   "duration": 371.6,
+   "bpm": 111.0,
+   "paces": [
+    "fast",
+    "balanced"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-holiznacc0-ancient-memories",
+   "title": "Ancient Memories",
+   "creator": "HoliznaCC0",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/HoliznaCC0",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/HoliznaCC0%20-%20Ancient%20Memories.mp3",
+   "bytes": 6034765,
+   "duration": 150.9,
+   "bpm": 139.9,
+   "paces": [
+    "fast"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-holiznacc0-all-the-fight-left",
+   "title": "All The Fight Left",
+   "creator": "HoliznaCC0",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/HoliznaCC0",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/HoliznaCC0%20-%20All%20The%20Fight%20Left.mp3",
+   "bytes": 6880525,
+   "duration": 172.0,
+   "bpm": 119.9,
+   "paces": [
+    "fast",
+    "balanced"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-superare-section",
+   "title": "Section",
+   "creator": "SUPERARE",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/SUPERARE",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/SUPERARE%20-%20Section.mp3",
+   "bytes": 1495998,
+   "duration": 93.5,
+   "bpm": 82.4,
+   "paces": [
+    "calm"
+   ],
+   "tags": []
+  },
+  {
+   "id": "fma-superare-hanging-out-hangovers",
+   "title": "Hanging Out & Hangovers",
+   "creator": "SUPERARE",
+   "license": "cc0",
+   "license_version": "1.0",
+   "source": "fma",
+   "page": "https://freemusicarchive.org/music/SUPERARE",
+   "url": "https://raw.githubusercontent.com/SoundSafari/CC0-1.0-Music/655388f987eacf6d08d73080fcc3e727f267bfde/freemusicarchive.org/SUPERARE%20-%20Hanging%20Out%20%26%20Hangovers.mp3",
+   "bytes": 2050159,
+   "duration": 85.4,
+   "bpm": 89.9,
+   "paces": [
+    "balanced",
+    "calm"
+   ],
+   "tags": []
+  },
+  {
+   "id": "th-a-memory-away",
+   "title": "A Memory Away",
+   "creator": "Tanner Helland",
+   "license": "by",
+   "license_version": "4.0",
+   "source": "tannerhelland",
+   "page": "https://github.com/tannerhelland/free-music",
+   "url": "https://raw.githubusercontent.com/tannerhelland/free-music/f6bfe16f49feab2181075ab86b13b24740592aa6/mp3/A%20Memory%20Away.mp3",
+   "bytes": 4208768,
+   "duration": 125.5,
+   "bpm": 162.7,
+   "paces": [
+    "calm"
+   ],
+   "tags": [
+    "cinematic",
+    "score"
+   ]
+  },
+  {
+   "id": "th-crossroads",
+   "title": "Crossroads",
+   "creator": "Tanner Helland",
+   "license": "by",
+   "license_version": "4.0",
+   "source": "tannerhelland",
+   "page": "https://github.com/tannerhelland/free-music",
+   "url": "https://raw.githubusercontent.com/tannerhelland/free-music/f6bfe16f49feab2181075ab86b13b24740592aa6/mp3/Crossroads.mp3",
+   "bytes": 8493184,
+   "duration": 242.0,
+   "bpm": 120.0,
+   "paces": [
+    "fast",
+    "balanced"
+   ],
+   "tags": [
+    "cinematic",
+    "score"
+   ]
+  },
+  {
+   "id": "th-daybreak",
+   "title": "Daybreak",
+   "creator": "Tanner Helland",
+   "license": "by",
+   "license_version": "4.0",
+   "source": "tannerhelland",
+   "page": "https://github.com/tannerhelland/free-music",
+   "url": "https://raw.githubusercontent.com/tannerhelland/free-music/f6bfe16f49feab2181075ab86b13b24740592aa6/mp3/Daybreak.mp3",
+   "bytes": 4251776,
+   "duration": 114.1,
+   "bpm": 120.0,
+   "paces": [
+    "fast",
+    "balanced"
+   ],
+   "tags": [
+    "cinematic",
+    "score"
+   ]
+  },
+  {
+   "id": "th-deeper",
+   "title": "Deeper",
+   "creator": "Tanner Helland",
+   "license": "by",
+   "license_version": "4.0",
+   "source": "tannerhelland",
+   "page": "https://github.com/tannerhelland/free-music",
+   "url": "https://raw.githubusercontent.com/tannerhelland/free-music/f6bfe16f49feab2181075ab86b13b24740592aa6/mp3/Deeper.mp3",
+   "bytes": 8542336,
+   "duration": 257.9,
+   "bpm": 70.8,
+   "paces": [
+    "calm"
+   ],
+   "tags": [
+    "cinematic",
+    "score"
+   ]
+  },
+  {
+   "id": "th-defiance",
+   "title": "Defiance",
+   "creator": "Tanner Helland",
+   "license": "by",
+   "license_version": "4.0",
+   "source": "tannerhelland",
+   "page": "https://github.com/tannerhelland/free-music",
+   "url": "https://raw.githubusercontent.com/tannerhelland/free-music/f6bfe16f49feab2181075ab86b13b24740592aa6/mp3/Defiance.mp3",
+   "bytes": 6352245,
+   "duration": 164.5,
+   "bpm": 60.0,
+   "paces": [
+    "calm"
+   ],
+   "tags": [
+    "cinematic",
+    "score"
+   ]
+  },
+  {
+   "id": "th-deserve-to-be-loved",
+   "title": "Deserve to be Loved",
+   "creator": "Tanner Helland",
+   "license": "by",
+   "license_version": "4.0",
+   "source": "tannerhelland",
+   "page": "https://github.com/tannerhelland/free-music",
+   "url": "https://raw.githubusercontent.com/tannerhelland/free-music/f6bfe16f49feab2181075ab86b13b24740592aa6/mp3/Deserve%20to%20be%20Loved.mp3",
+   "bytes": 7043200,
+   "duration": 205.5,
+   "bpm": 70.8,
+   "paces": [
+    "calm"
+   ],
+   "tags": [
+    "cinematic",
+    "score"
+   ]
+  },
+  {
+   "id": "th-destiny",
+   "title": "Destiny",
+   "creator": "Tanner Helland",
+   "license": "by",
+   "license_version": "4.0",
+   "source": "tannerhelland",
+   "page": "https://github.com/tannerhelland/free-music",
+   "url": "https://raw.githubusercontent.com/tannerhelland/free-music/f6bfe16f49feab2181075ab86b13b24740592aa6/mp3/Destiny.mp3",
+   "bytes": 6850688,
+   "duration": 211.3,
+   "bpm": 77.9,
+   "paces": [
+    "calm"
+   ],
+   "tags": [
+    "cinematic",
+    "score"
+   ]
+  },
+  {
+   "id": "th-faith-love-remix",
+   "title": "Faith (love remix)",
+   "creator": "Tanner Helland",
+   "license": "by",
+   "license_version": "4.0",
+   "source": "tannerhelland",
+   "page": "https://github.com/tannerhelland/free-music",
+   "url": "https://raw.githubusercontent.com/tannerhelland/free-music/f6bfe16f49feab2181075ab86b13b24740592aa6/mp3/Faith%20%28love%20remix%29.mp3",
+   "bytes": 3016037,
+   "duration": 125.5,
+   "bpm": 77.9,
+   "paces": [
+    "calm"
+   ],
+   "tags": [
+    "cinematic",
+    "score"
+   ]
+  },
+  {
+   "id": "th-faith",
+   "title": "Faith",
+   "creator": "Tanner Helland",
+   "license": "by",
+   "license_version": "4.0",
+   "source": "tannerhelland",
+   "page": "https://github.com/tannerhelland/free-music",
+   "url": "https://raw.githubusercontent.com/tannerhelland/free-music/f6bfe16f49feab2181075ab86b13b24740592aa6/mp3/Faith.mp3",
+   "bytes": 9992218,
+   "duration": 306.4,
+   "bpm": 161.7,
+   "paces": [
+    "calm"
+   ],
+   "tags": [
+    "cinematic",
+    "score"
+   ]
+  },
+  {
+   "id": "th-familiar-roads",
+   "title": "Familiar Roads",
+   "creator": "Tanner Helland",
+   "license": "by",
+   "license_version": "4.0",
+   "source": "tannerhelland",
+   "page": "https://github.com/tannerhelland/free-music",
+   "url": "https://raw.githubusercontent.com/tannerhelland/free-music/f6bfe16f49feab2181075ab86b13b24740592aa6/mp3/Familiar%20Roads.mp3",
+   "bytes": 7245952,
+   "duration": 223.1,
+   "bpm": 115.2,
+   "paces": [
+    "fast",
+    "balanced"
+   ],
+   "tags": [
+    "cinematic",
+    "score"
+   ]
+  },
+  {
+   "id": "th-fate",
+   "title": "Fate",
+   "creator": "Tanner Helland",
+   "license": "by",
+   "license_version": "4.0",
+   "source": "tannerhelland",
+   "page": "https://github.com/tannerhelland/free-music",
+   "url": "https://raw.githubusercontent.com/tannerhelland/free-music/f6bfe16f49feab2181075ab86b13b24740592aa6/mp3/Fate.mp3",
+   "bytes": 2658304,
+   "duration": 110.7,
+   "bpm": 133.3,
+   "paces": [
+    "fast"
+   ],
+   "tags": [
+    "cinematic",
+    "score"
+   ]
+  },
+  {
+   "id": "th-find-you",
+   "title": "Find You",
+   "creator": "Tanner Helland",
+   "license": "by",
+   "license_version": "4.0",
+   "source": "tannerhelland",
+   "page": "https://github.com/tannerhelland/free-music",
+   "url": "https://raw.githubusercontent.com/tannerhelland/free-music/f6bfe16f49feab2181075ab86b13b24740592aa6/mp3/Find%20You.mp3",
+   "bytes": 3539072,
+   "duration": 102.7,
+   "bpm": 80.0,
+   "paces": [
+    "calm"
+   ],
+   "tags": [
+    "cinematic",
+    "score"
+   ]
+  },
+  {
+   "id": "th-home",
+   "title": "Home",
+   "creator": "Tanner Helland",
+   "license": "by",
+   "license_version": "4.0",
+   "source": "tannerhelland",
+   "page": "https://github.com/tannerhelland/free-music",
+   "url": "https://raw.githubusercontent.com/tannerhelland/free-music/f6bfe16f49feab2181075ab86b13b24740592aa6/mp3/Home.mp3",
+   "bytes": 2159639,
+   "duration": 89.8,
+   "bpm": 163.3,
+   "paces": [
+    "calm"
+   ],
+   "tags": [
+    "cinematic",
+    "score"
+   ]
+  },
+  {
+   "id": "th-king-of-the-desert",
+   "title": "King of the Desert",
+   "creator": "Tanner Helland",
+   "license": "by",
+   "license_version": "4.0",
+   "source": "tannerhelland",
+   "page": "https://github.com/tannerhelland/free-music",
+   "url": "https://raw.githubusercontent.com/tannerhelland/free-music/f6bfe16f49feab2181075ab86b13b24740592aa6/mp3/King%20of%20the%20Desert.mp3",
+   "bytes": 6633600,
+   "duration": 202.1,
+   "bpm": 133.4,
+   "paces": [
+    "fast"
+   ],
+   "tags": [
+    "cinematic",
+    "score"
+   ]
+  },
+  {
+   "id": "th-lost-islands",
+   "title": "Lost Islands",
+   "creator": "Tanner Helland",
+   "license": "by",
+   "license_version": "4.0",
+   "source": "tannerhelland",
+   "page": "https://github.com/tannerhelland/free-music",
+   "url": "https://raw.githubusercontent.com/tannerhelland/free-music/f6bfe16f49feab2181075ab86b13b24740592aa6/mp3/Lost%20Islands.mp3",
+   "bytes": 2261830,
+   "duration": 94.1,
+   "bpm": 78.0,
+   "paces": [
+    "calm"
+   ],
+   "tags": [
+    "cinematic",
+    "score"
+   ]
+  },
+  {
+   "id": "th-now-or-never",
+   "title": "Now or Never",
+   "creator": "Tanner Helland",
+   "license": "by",
+   "license_version": "4.0",
+   "source": "tannerhelland",
+   "page": "https://github.com/tannerhelland/free-music",
+   "url": "https://raw.githubusercontent.com/tannerhelland/free-music/f6bfe16f49feab2181075ab86b13b24740592aa6/mp3/Now%20or%20Never.mp3",
+   "bytes": 2064384,
+   "duration": 86.0,
+   "bpm": 115.3,
+   "paces": [
+    "fast",
+    "balanced"
+   ],
+   "tags": [
+    "cinematic",
+    "score"
+   ]
+  },
+  {
+   "id": "th-remember",
+   "title": "Remember",
+   "creator": "Tanner Helland",
+   "license": "by",
+   "license_version": "4.0",
+   "source": "tannerhelland",
+   "page": "https://github.com/tannerhelland/free-music",
+   "url": "https://raw.githubusercontent.com/tannerhelland/free-music/f6bfe16f49feab2181075ab86b13b24740592aa6/mp3/Remember.mp3",
+   "bytes": 1506369,
+   "duration": 62.6,
+   "bpm": 96.7,
+   "paces": [
+    "balanced",
+    "calm"
+   ],
+   "tags": [
+    "cinematic",
+    "score"
+   ]
+  },
+  {
+   "id": "th-syntheticity",
+   "title": "Syntheticity",
+   "creator": "Tanner Helland",
+   "license": "by",
+   "license_version": "4.0",
+   "source": "tannerhelland",
+   "page": "https://github.com/tannerhelland/free-music",
+   "url": "https://raw.githubusercontent.com/tannerhelland/free-music/f6bfe16f49feab2181075ab86b13b24740592aa6/mp3/Syntheticity.mp3",
+   "bytes": 7326849,
+   "duration": 205.0,
+   "bpm": 93.6,
+   "paces": [
+    "balanced",
+    "calm"
+   ],
+   "tags": [
+    "cinematic",
+    "score"
+   ]
+  },
+  {
+   "id": "th-the-forest-awakes",
+   "title": "The Forest Awakes",
+   "creator": "Tanner Helland",
+   "license": "by",
+   "license_version": "4.0",
+   "source": "tannerhelland",
+   "page": "https://github.com/tannerhelland/free-music",
+   "url": "https://raw.githubusercontent.com/tannerhelland/free-music/f6bfe16f49feab2181075ab86b13b24740592aa6/mp3/The%20Forest%20Awakes.mp3",
+   "bytes": 4418391,
+   "duration": 125.4,
+   "bpm": 139.8,
+   "paces": [
+    "fast"
+   ],
+   "tags": [
+    "cinematic",
+    "score"
+   ]
+  },
+  {
+   "id": "th-the-journey-kroc-s-theme",
+   "title": "The Journey (Kroc's Theme)",
+   "creator": "Tanner Helland",
+   "license": "by",
+   "license_version": "4.0",
+   "source": "tannerhelland",
+   "page": "https://github.com/tannerhelland/free-music",
+   "url": "https://raw.githubusercontent.com/tannerhelland/free-music/f6bfe16f49feab2181075ab86b13b24740592aa6/mp3/The%20Journey%20%28Kroc%27s%20Theme%29.mp3",
+   "bytes": 1806247,
+   "duration": 112.8,
+   "bpm": 60.5,
+   "paces": [
+    "calm"
+   ],
+   "tags": [
+    "cinematic",
+    "score"
+   ]
+  },
+  {
+   "id": "th-unknown",
+   "title": "Unknown",
+   "creator": "Tanner Helland",
+   "license": "by",
+   "license_version": "4.0",
+   "source": "tannerhelland",
+   "page": "https://github.com/tannerhelland/free-music",
+   "url": "https://raw.githubusercontent.com/tannerhelland/free-music/f6bfe16f49feab2181075ab86b13b24740592aa6/mp3/Unknown.mp3",
+   "bytes": 2285654,
+   "duration": 95.1,
+   "bpm": 129.8,
+   "paces": [
+    "fast"
+   ],
+   "tags": [
+    "cinematic",
+    "score"
+   ]
+  },
+  {
+   "id": "th-wild-waters",
+   "title": "Wild Waters",
+   "creator": "Tanner Helland",
+   "license": "by",
+   "license_version": "4.0",
+   "source": "tannerhelland",
+   "page": "https://github.com/tannerhelland/free-music",
+   "url": "https://raw.githubusercontent.com/tannerhelland/free-music/f6bfe16f49feab2181075ab86b13b24740592aa6/mp3/Wild%20Waters.mp3",
+   "bytes": 1967169,
+   "duration": 81.8,
+   "bpm": 115.2,
+   "paces": [
+    "fast",
+    "balanced"
+   ],
+   "tags": [
+    "cinematic",
+    "score"
+   ]
+  }
+ ]
+}
