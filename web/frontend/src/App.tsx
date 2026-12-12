@@ -2282,6 +2282,8 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
             <div className={cx(card, 'border-t border-line', scenesOn && 'hidden', lit.includes('timeline') && LIT)}>
               <Timeline tl={tl} marks={marks} onMarks={(m) => markStretch(m)} marksOf={marksOf} selected={selected} selectedMany={picked} flash={flash} alt={alt} snapOff={snapOff} onSnapToggle={toggleSnap}
                         onMarker={(id) => { const m = tl.markers?.find((x) => x.id === id); if (m) { transport.stop(); goTo(m.at) } }}
+                        onMarkerEdit={(id, patch) => void run([{ op: 'edit_marker', marker: id, ...patch }],
+                          patch.name != null ? (patch.name ? `You named a marker “${patch.name}”` : 'You took a marker’s name off') : `You moved a marker to ${clock(patch.at ?? 0)}`)}
                         height={layout.timeline}
                         fit={show?.fit ?? null}
                         onTrimEdge={(key, edge, to) => {

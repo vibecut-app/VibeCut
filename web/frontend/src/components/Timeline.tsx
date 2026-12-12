@@ -53,7 +53,7 @@ function growOf(it: SeqItem, ed: { edge: 'in' | 'out'; to: number }): number {
   return first !== !!it.reverse ? it.src_start - ed.to : ed.to - it.src_end
 }
 
-export function Timeline({ tl, marks, marksOf, selected, selectedMany = [], flash, alt, snapOff = false, onSnapToggle, onMarker, onSelect, onReorder,
+export function Timeline({ tl, marks, marksOf, selected, selectedMany = [], flash, alt, snapOff = false, onSnapToggle, onMarker, onMarkerEdit, onSelect, onReorder,
   onInsertShot, onFillGap, onClear, onHelp, overlays = [], graphics = [], selectedOverlay = null, onSelectOverlay, onOverlayEdit, onExport, onTrimEdge,
   selectedAudio = null, onSelectAudio, onAudioMove, joins = [], selectedJoin = null, onSelectJoin,
   music = null, onSelectMusic, onMusicFade, onSplit, onDelete, onTap, onRecord, recording = null, height = 290, fit = null, onMarks }: {
@@ -73,6 +73,8 @@ export function Timeline({ tl, marks, marksOf, selected, selectedMany = [], flas
   onSnapToggle?: () => void
   /** a marker clicked: the playhead goes there */
   onMarker?: (id: string) => void
+  /** a marker dragged along the ruler (at) or renamed (name): one turn */
+  onMarkerEdit?: (id: string, patch: { at?: number; name?: string }) => void
   /** `how`: ⌘ / Ctrl held = add or take away one shot, ⇧ = everything from the picked shot to this one */
   onSelect: (key: string | null, anchor: DOMRect | null, how?: 'add' | 'range') => void
   onReorder: (key: string, toIndex: number) => void
@@ -129,6 +131,8 @@ export function Timeline({ tl, marks, marksOf, selected, selectedMany = [], flas
   const [tcBad, setTcBad] = useState(false)
   // ⌥ flips snapping for one gesture, whichever way the switch is
   const free = (a: boolean) => a !== snapOff
+  const [markerDrag, setMarkerDrag] = useState<{ id: string; at: number } | null>(null)   // a marker flag mid-drag
+  const [naming, setNaming] = useState<string | null>(null)   // a marker whose name is being typed
   const [musicDrag, setMusicDrag] = useState<{ edge: 'in' | 'out'; s: number } | null>(null)   // a music fade handle mid-drag
   const scrubbing = useRef(false)
   // a stretch being dragged out on the ruler: where the drag started and where it is now
@@ -679,18 +683,62 @@ export function Timeline({ tl, marks, marksOf, selected, selectedMany = [], flas
                   <line key={i} x1={xOf(g.t)} x2={xOf(g.t)} y1={28 - TICK_H[g.type]} y2={28}
                         stroke={TICK[g.type]} strokeWidth={g.type === 'shot' ? 1.5 : 1} opacity={g === hl ? 1 : 0.55} />
                 ))}
-                {(tl.markers ?? []).map((m) => (
-                  // a marker: a small flag on the ruler, as in Premiere and CapCut; click = the playhead goes there
-                  <g key={m.id} data-marker={m.id} className="cursor-pointer" style={{ pointerEvents: 'all' }}
-                     onPointerDown={(e) => { e.stopPropagation(); onMarker?.(m.id) }}>
-                    <title>{`${m.name || 'Marker'} · ${clock(m.at)}. Click to go there; M on it again removes it`}</title>
-                    <path d={`M${xOf(m.at) - 5},2 h10 v8 l-5,5 l-5,-5 z`} fill="#b8cde2" />
-                    <line x1={xOf(m.at)} x2={xOf(m.at)} y1={15} y2={28} stroke="#b8cde2" strokeWidth={1.5} />
-                  </g>
-                ))}
+                {(tl.markers ?? []).map((m) => {
+                  // a marker: a small flag on the ruler, as in Premiere and CapCut. Click = the playhead goes
+                  // there; drag = move it (snapping like the playhead); double-click = name it.
+                  const at = markerDrag?.id === m.id ? markerDrag.at : m.at
+                  const x = xOf(at)
+                  return (
+                    <g key={m.id} data-marker={m.id} className="cursor-pointer" style={{ pointerEvents: 'all' }}
+                       onDoubleClick={(e) => { e.stopPropagation(); setNaming(m.id) }}
+                       onPointerDown={(e) => {
+                         e.stopPropagation()
+                         if (e.button !== 0) return
+                         const svg = (e.currentTarget as SVGGElement).ownerSVGElement!
+                         const x0 = e.clientX
+                         let moved = false
+                         let to = m.at
+                         const move = (ev: PointerEvent) => {
+                           if (!moved && Math.abs(ev.clientX - x0) < 4) return
+                           moved = true
+                           const { t: raw0, localPps } = tOf(ev.clientX - svg.getBoundingClientRect().left)
+                           const raw = Math.max(0, Math.min(tl.total, raw0))
+                           // sticks to cuts, beats and the other markers, never to where it started
+                           to = snap(tl.targets.filter((g) => !(g.type === 'marker' && Math.abs(g.t - m.at) < 1e-3)), raw,
+                             { pxPerSec: localPps, disabled: free(ev.altKey) }).t
+                           setMarkerDrag({ id: m.id, at: to })
+                         }
+                         const up = () => {
+                           window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up)
+                           setMarkerDrag(null)
+                           if (!moved) onMarker?.(m.id)
+                           else if (Math.abs(to - m.at) > 1e-3) onMarkerEdit?.(m.id, { at: Math.round(to * 1000) / 1000 })
+                         }
+                         window.addEventListener('pointermove', move); window.addEventListener('pointerup', up)
+                       }}>
+                      <title>{`${m.name || 'Marker'} · ${clock(at)}. Click to go there, drag to move it, double-click to name it; M on it removes it`}</title>
+                      <path d={`M${x - 5},2 h10 v8 l-5,5 l-5,-5 z`} fill="#b8cde2" />
+                      <line x1={x} x2={x} y1={15} y2={28} stroke="#b8cde2" strokeWidth={1.5} />
+                      {m.name && <text x={x + 8} y={11} fill="#b8cde2" fontSize={11.5}>{m.name}</text>}
+                    </g>
+                  )
+                })}
                 {inX != null && <path d={`M${inX},2 v24 h5`} stroke="#b8cde2" fill="none" strokeWidth={2} />}
                 {outX != null && <path d={`M${outX},2 v24 h-5`} stroke="#b8cde2" fill="none" strokeWidth={2} />}
               </svg>
+              {naming && (() => {
+                const m = (tl.markers ?? []).find((x) => x.id === naming)
+                if (!m) return null
+                const done = (v: string | null) => { setNaming(null); if (v != null && v.trim() !== m.name) onMarkerEdit?.(m.id, { name: v.trim() }) }
+                return (
+                  <input autoFocus defaultValue={m.name} placeholder="Name this marker" aria-label="Marker name" maxLength={60}
+                         onPointerDown={(e) => e.stopPropagation()}
+                         onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') done(e.currentTarget.value); if (e.key === 'Escape') done(null) }}
+                         onBlur={(e) => done(e.currentTarget.value)}
+                         className="absolute top-0 z-30 h-7 w-44 rounded-md border border-accent bg-ink px-2 text-[13px] text-zinc-100 outline-none"
+                         style={{ left: xOf(m.at) + 8 }} />
+                )
+              })()}
             </div>
 
             {/* the selected stretch, through every lane: what's said in AI Edit, or picked on the right, changes these seconds */}
