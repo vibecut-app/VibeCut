@@ -121,3 +121,9 @@ the export dialog. Synthetic footage only.
 **Tests**: test_peaks (12, new), test_manual_editing (+7 for a hand-built
 cut), waves.test (5), stage.test (+1); `npm test` 152 / 152; test_board,
 test_length, test_day_picking, test_match pass.
+
+**Full regression suite** (131 files, iterations 1–4 code): 10 fail, the
+same cloud-only set as before (test_adjust, test_dna, test_export_colour,
+test_frontdoor, test_habits, test_recent: same as main; test_remix,
+test_techniques, test_voiceover_app, test_voiceover_record: need macOS).
+test_tutorial passed this run. No regression.
