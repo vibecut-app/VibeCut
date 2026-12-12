@@ -67,7 +67,7 @@ words, snap target, order, a split leaves them, move, delete, undo, bad id).
 ⇧M from the start lands on 00:00:02:24 (2.8 s); M on it removes it; ⌘Z
 brings it back; S → "Snapping off", still off after a reload, click → on.
 
-**Regression suite (iteration 1 + 2 code)**: 112 of 133 files run, 9 fail,
+**Regression suite (iteration 1 + 2 code)**: 112 of 133 files run, 8 fail,
 each also failing (same count of failed checks) on a clean main checkout in
 this container, or needing a Mac (swiftc / Vision / Apple's sound reader):
 test_adjust, test_dna, test_export_colour, test_frontdoor, test_habits,
