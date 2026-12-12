@@ -941,6 +941,7 @@ def music_spec(path: str | None, mix: dict | None) -> dict | None:
     return {"path": path, "in": float(m.get("in") or 0.0),
             "gain": float(m.get("gain", MUSIC_GAIN)) * float(m.get("volume", 1.0)),
             "original": float(m["original"]) if m.get("original") is not None else 1.0,
+            "fade_in": float(m.get("fade_in") or 0.0),
             "fade_out": float(m.get("fade_out", 2.0)), "duck": m.get("duck") or [],
             "sfx": m.get("sfx") or [], "level": bool(m.get("level"))}
 

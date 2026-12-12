@@ -271,6 +271,7 @@ export type Graphics = { items: Graphic[]; can: Record<GraphicPiece, string | nu
 export type MusicTrack = {
   id: string; title: string; duration: number; bpm: number | null; audio: string; credit?: string | null
   volume?: number   // the Volume slider: 1 = as placed, up to 2
+  fade_in?: number; fade_out?: number   // seconds: the fade handles on the music strip
   // a trending sound read as a guide (trend.py): plays here, never exported; add it in the app from start_at
   guide?: boolean; start_at?: number | null
   sfx?: number   // transition sounds on the bed (sfx.py)

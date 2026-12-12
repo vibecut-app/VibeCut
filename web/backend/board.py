@@ -46,7 +46,7 @@ OPS = LLM_OPS + ("split", "trim", "drop_range", "overlay_style", "apply_style", 
 # How the sound crosses a cut (audiomix.py): hard, carried out (L), carried in (J).
 JOIN_SOUNDS = ("cut", "carry_out", "carry_in", "default")
 # What set_music may record about the bed under the edit (export and preview mix it the same).
-MUSIC_KEYS = ("track", "in", "gain", "original", "level", "fade_out", "duck", "sfx", "guide", "volume")
+MUSIC_KEYS = ("track", "in", "gain", "original", "level", "fade_in", "fade_out", "duck", "sfx", "guide", "volume")
 # volume: the music's own Volume slider, on top of the level it was placed at (1 = as placed, up to 2)
 MUSIC_VOLUME_MAX = 2.0
 # Words on screen (overlays.py): same log, same undo, but they never touch a shot.
@@ -451,7 +451,14 @@ def play_offset(e: dict, at: float) -> float:
 
 
 def _insert_at(beat: dict, entry: dict, op: dict) -> None:
-    """Insert before `op.before` (a shot id) if given, else at `op.to_index`, else at the end."""
+    """Insert before `op.before` (a shot id) if given, after `op.after`, else
+    at `op.to_index`, else at the end."""
+    if op.get("after"):
+        for i, s in enumerate(beat["shots"]):
+            if key(s) == op["after"]:
+                beat["shots"].insert(i + 1, entry)
+                return
+        raise OpError(f"shot {op['after']} is not in beat {beat['id']}")
     if op.get("before"):
         for i, s in enumerate(beat["shots"]):
             if key(s) == op["before"]:
@@ -1001,7 +1008,13 @@ def _apply(board: dict | None, op: dict, cat: Catalog, proposals: dict | None,
             raise OpError("an empty space has nothing to copy")
         dup = {**copy.deepcopy(e), "key": op.get("key") or _fresh_key(b, key(e))}
         op["key"] = dup["key"]
-        beat["shots"].insert(i + 1, dup)
+        # Paste (⌘C then ⌘V): the copy goes before / after another shot
+        # instead of right after itself; nothing else on the board moves.
+        if op.get("before") or op.get("after"):
+            where, j = _where(b, op.get("before") or op.get("after"))
+            where["shots"].insert(j if op.get("before") else j + 1, dup)
+        else:
+            beat["shots"].insert(i + 1, dup)
         _sound_follows(b, key(e), dup["key"])
         return b, op
 
@@ -1686,6 +1699,14 @@ def _describe_sound(a: dict | None, b: dict | None) -> list[dict]:
     if (a.get("music") or None) != (b.get("music") or None):
         m, m0 = b.get("music") or {}, a.get("music") or {}
         only_volume = {k: v for k, v in m.items() if k != "volume"} == {k: v for k, v in m0.items() if k != "volume"}
+        fades = ("fade_in", "fade_out")
+        if m and m0 and {k: v for k, v in m.items() if k not in fades} == {k: v for k, v in m0.items() if k not in fades}:
+            for f, word, d in (("fade_in", "in", 0.0), ("fade_out", "out", 2.0)):
+                x, y = float(m0.get(f, d) or 0), float(m.get(f, d) or 0)
+                if x != y:
+                    lines.append({"kind": "sound", "text": f"Music fades {word} over {y:g}s (was {x:g}s)"
+                                  if y else f"Music no longer fades {word}"})
+            return lines
         lines.append({"kind": "sound", "text": f"Music volume {round(float(m0.get('volume', 1)) * 100)}% → "
                                               f"{round(float(m.get('volume', 1)) * 100)}%" if only_volume and m
                       else "Music taken off the edit" if "track" in m and not m["track"]

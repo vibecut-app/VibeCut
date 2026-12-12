@@ -53,20 +53,23 @@ function growOf(it: SeqItem, ed: { edge: 'in' | 'out'; to: number }): number {
   return first !== !!it.reverse ? it.src_start - ed.to : ed.to - it.src_end
 }
 
-export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, onReorder,
+export function Timeline({ tl, marks, marksOf, selected, selectedMany = [], flash, alt, onSelect, onReorder,
   onInsertShot, onFillGap, onClear, onHelp, overlays = [], graphics = [], selectedOverlay = null, onSelectOverlay, onOverlayEdit, onExport, onTrimEdge,
   selectedAudio = null, onSelectAudio, onAudioMove, joins = [], selectedJoin = null, onSelectJoin,
-  music = null, onSelectMusic, onSplit, onDelete, onTap, onRecord, recording = null, height = 290, fit = null, onMarks }: {
+  music = null, onSelectMusic, onMusicFade, onSplit, onDelete, onTap, onRecord, recording = null, height = 290, fit = null, onMarks }: {
   tl: TimelineData
   marks: Marks
   /** a stretch dragged along the ruler with Shift held (or let go): what AI Edit and the tabs on the right then change */
   onMarks?: (m: Marks) => void
   marksOf: Record<string, 'added' | 'moved' | 'trimmed' | undefined>
   selected: string | null
+  /** every shot picked with it (⌘-click / ⇧-click / ⌘A): drawn selected too */
+  selectedMany?: string[]
 
   flash: string | null
   alt: boolean
-  onSelect: (key: string | null, anchor: DOMRect | null) => void
+  /** `how`: ⌘ / Ctrl held = add or take away one shot, ⇧ = everything from the picked shot to this one */
+  onSelect: (key: string | null, anchor: DOMRect | null, how?: 'add' | 'range') => void
   onReorder: (key: string, toIndex: number) => void
   onInsertShot: (shotId: string, at: number) => void
   /** a shot from Media dropped onto an empty space: it takes the gap's seconds (board.fill_gap) */
@@ -92,8 +95,10 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
   selectedJoin?: string | null
   onSelectJoin?: (after: string) => void
   /** the song under the edit, drawn along the Audio lane; clicking it opens its controls */
-  music?: { title: string } | null
+  music?: { title: string; fade_in?: number; fade_out?: number } | null
   onSelectMusic?: () => void
+  /** a fade handle on the music strip let go: the fade's new length in seconds */
+  onMusicFade?: (edge: 'in' | 'out', seconds: number) => void
   /** the toolbar's Split (at the playhead) and Delete (the selection) */
   onSplit?: () => void
   /** the ruler or a shot was clicked: the playhead is now there */
@@ -117,6 +122,7 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
   const [dropAt, setDropAt] = useState<number | null>(null)
   const [tc, setTc] = useState<string | null>(null)   // timecode being typed
   const [tcBad, setTcBad] = useState(false)
+  const [musicDrag, setMusicDrag] = useState<{ edge: 'in' | 'out'; s: number } | null>(null)   // a music fade handle mid-drag
   const scrubbing = useRef(false)
   // a stretch being dragged out on the ruler: where the drag started and where it is now
   // (kept here, not read back from `marks`: the pointer can be let go before the next render)
@@ -677,16 +683,69 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
             {/* the Captions and Audio lanes' bands */}
             <div className="pointer-events-none absolute inset-x-0 rounded-md bg-midnight/45" style={{ bottom: capBottom, height: capH }} />
             <div className="pointer-events-none absolute inset-x-0 rounded-md bg-raised/70" style={{ bottom: audioBottom, height: audioH }} />
-            {music && (
-              <button type="button" onPointerDown={(e) => e.stopPropagation()} onClick={onSelectMusic}
-                      title={`${music.title}: click for the music's controls`}
-                      className="absolute flex items-center gap-2 overflow-hidden rounded-md px-2.5 text-zinc-100 hover:brightness-110"
-                      style={{ left: PAD, width: Math.max(40, still.end), bottom: musicBottom, height: soundH, fontSize: chipText + 2,
-                        background: 'repeating-linear-gradient(90deg, #34506b 0 2px, #2a4057 2px 5px)' }}>
-                <Icon name="music" size={16} />
-                <span className="truncate">{music.title}</span>
-              </button>
-            )}
+            {music && (() => {
+              // The music strip, with a fade handle at each end as in iMovie and
+              // CapCut: drag the corner inward and the ramp shows how long the
+              // music takes to come in / go out. Let go = one undoable turn.
+              const w = Math.max(40, still.end)
+              const pps0 = tl.total > 0 ? w / tl.total : 1
+              const fin = musicDrag?.edge === 'in' ? musicDrag.s : music.fade_in ?? 0
+              const fout = musicDrag?.edge === 'out' ? musicDrag.s : music.fade_out ?? 2
+              const fx = (s: number) => Math.min(w / 2, s * pps0)
+              const grab = (edge: 'in' | 'out') => (e: React.PointerEvent) => {
+                e.stopPropagation(); e.preventDefault()
+                const x0 = e.clientX
+                const s0 = edge === 'in' ? fin : fout
+                const half = tl.total / 2
+                let s = s0
+                const move = (ev: PointerEvent) => {
+                  const d = (ev.clientX - x0) / pps0 * (edge === 'in' ? 1 : -1)
+                  s = Math.round(Math.max(0, Math.min(10, half, s0 + d)) * 10) / 10
+                  setMusicDrag({ edge, s })
+                }
+                const up = () => {
+                  window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up)
+                  setMusicDrag(null)
+                  if (Math.abs(s - s0) >= 0.05) onMusicFade?.(edge, s)
+                }
+                window.addEventListener('pointermove', move); window.addEventListener('pointerup', up)
+              }
+              const h = soundH
+              return (
+                <div data-music className="absolute" style={{ left: PAD, width: w, bottom: musicBottom, height: h }}>
+                  <button type="button" onPointerDown={(e) => e.stopPropagation()} onClick={onSelectMusic}
+                          title={`${music.title}: click for the music's controls`}
+                          className="absolute inset-0 flex items-center gap-2 overflow-hidden rounded-md px-2.5 text-zinc-100 hover:brightness-110"
+                          style={{ fontSize: chipText + 2, background: 'repeating-linear-gradient(90deg, #34506b 0 2px, #2a4057 2px 5px)' }}>
+                    <Icon name="music" size={16} />
+                    <span className="truncate">{music.title}</span>
+                  </button>
+                  {/* the fades, drawn as the volume line: up from nothing, down to nothing */}
+                  <svg className="pointer-events-none absolute inset-0" width={w} height={h} aria-hidden>
+                    {fin > 0 && <polygon points={`0,0 ${fx(fin)},0 0,${h}`} fill="#111820" fillOpacity={0.55} />}
+                    {fout > 0 && <polygon points={`${w},0 ${w - fx(fout)},0 ${w},${h}`} fill="#111820" fillOpacity={0.55} />}
+                    <polyline points={`0,${h} ${fx(fin)},1 ${w - fx(fout)},1 ${w},${h}`} fill="none" stroke="#b8cde2" strokeWidth={1.5} />
+                  </svg>
+                  {onMusicFade && (['in', 'out'] as const).map((edge) => {
+                    const s = edge === 'in' ? fin : fout
+                    const x = edge === 'in' ? fx(fin) : w - fx(fout)
+                    return (
+                      <div key={edge} role="slider" aria-label={`Music fade ${edge}`} aria-valuenow={s} aria-valuemin={0} aria-valuemax={10}
+                           data-fade={edge} onPointerDown={grab(edge)}
+                           title={`Fade ${edge}: ${s.toFixed(1)} s. Drag to change it`}
+                           className="absolute top-0 z-10 grid h-3.5 w-3.5 -translate-x-1/2 cursor-ew-resize place-items-center rounded-full border-2 border-[#b8cde2] bg-ink hover:scale-125"
+                           style={{ left: x, marginTop: -4 }}>
+                        {musicDrag?.edge === edge && (
+                          <span className="mono pointer-events-none absolute -top-7 whitespace-nowrap rounded bg-ink px-1.5 py-0.5 text-[12px] text-zinc-100">
+                            {s.toFixed(1)} s
+                          </span>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+              )
+            })()}
 
             {pills.map((o) => {
               const d = drag?.id === o.id ? drag : null
@@ -803,13 +862,14 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
                   onPointerDown={(e) => {
                     if (e.button !== 0) return
                     const rect = e.currentTarget.getBoundingClientRect()
-                    scrubTo(e.clientX, e.altKey)   // a click also puts the playhead there
-                    onSelect(it.key, new DOMRect(e.clientX - 1, rect.top, 2, rect.height))
+                    const how = e.metaKey || e.ctrlKey ? 'add' : e.shiftKey ? 'range' : undefined
+                    if (!how) scrubTo(e.clientX, e.altKey)   // a click also puts the playhead there
+                    onSelect(it.key, new DOMRect(e.clientX - 1, rect.top, 2, rect.height), how)
                     onTap?.()
                   }}
                   className={`group absolute cursor-pointer overflow-hidden rounded-md ${it.kind === 'gap'
                     ? 'bg-[repeating-linear-gradient(45deg,#1a2430,#1a2430_6px,#212d3a_6px,#212d3a_12px)]' : 'bg-black'} ${
-                    selected === it.key ? 'ring-1 ring-zinc-50/70' : 'ring-1 ring-zinc-800 hover:ring-zinc-600'}`}
+                    selected === it.key || selectedMany.includes(it.key) ? 'ring-1 ring-zinc-50/70' : 'ring-1 ring-zinc-800 hover:ring-zinc-600'}`}
                   style={{
                     top: VIDEO_TOP, bottom: shotsBottom, left: geo.left[k] + PAD, width: w, zIndex: ed ? 5 : undefined,
                     backgroundImage: thumb ? `url(${thumb})` : undefined,
@@ -821,7 +881,7 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
                 >
                   {mark && <div className={`absolute inset-x-0 top-0 h-1 ${MARK_CLS[mark]}`} />}
                   {/* the selected shot is held in viewfinder brackets, as everywhere in the app */}
-                  {selected === it.key && <Brackets className="z-[1] text-zinc-50 [inset:4px]" size={10} />}
+                  {(selected === it.key || selectedMany.includes(it.key)) && <Brackets className="z-[1] text-zinc-50 [inset:4px]" size={10} />}
                   {it.kind === 'gap' && it.beat_title && (
                     // the voiceover line this space is for, so the creator knows what to fill it with
                     <div className="pointer-events-none absolute inset-x-1.5 top-1 truncate text-zinc-400" style={{ fontSize: chipText - 2 }}>“{it.beat_title}”</div>

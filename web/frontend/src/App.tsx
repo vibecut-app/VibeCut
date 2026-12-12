@@ -124,6 +124,11 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
   const [dragging, setDragging] = useState(false)
   const [pending, setPending] = useState<string | null>(null)
   const [selected, setSelected] = useState<string | null>(null)   // Frames: timeline entry
+  // the other shots picked with it (⌘-click, ⇧-click, ⌘A): Delete, Copy, Cut act on all of them
+  const [picked, setPicked] = useState<string[]>([])
+  useEffect(() => { if (!selected) setPicked([]) }, [selected])
+  // ⌘C / ⌘X: the shots on the clipboard, in the order they play; `cut` = they move on ⌘V
+  const clip = useRef<{ keys: string[]; cut: boolean } | null>(null)
   const [copiedFx, setCopiedFx] = useState<{ n: number | null; fx: Record<string, unknown> } | null>(null)   // Copy settings
   const [storySel, setStorySel] = useState<Selection>(null)
   const [menu, setMenu] = useState<{ kind: 'story-shot' | 'frames-shot' | 'gap'; key: string; anchor: DOMRect } | null>(null)
@@ -1172,6 +1177,13 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
       return
     }
     if (artSel) { dropArt(artSel); return }
+    if (selected && picked.length) {
+      const keys = [selected, ...picked].filter((k) => items.some((i) => i.key === k))
+      await run(keys.map((k) => ({ op: 'drop_shot', shot: k, leave_gap: leaveGap || undefined })),
+        `You ${leaveGap ? 'lifted' : 'deleted'} ${keys.length} shots`)
+      setSelected(null)
+      return
+    }
     if (selected) {
       const it = items.find((i) => i.key === selected)
       await run([{ op: 'drop_shot', shot: selected, leave_gap: leaveGap || undefined }],
@@ -1180,6 +1192,46 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
       return
     }
     note('Select a shot, or mark In (I) and Out (O), then Delete')
+  }
+
+  // ---- select all, copy, cut, paste: shots, as every editor has them -----------
+  const pickedShots = (): string[] => {
+    const set = new Set([selected, ...picked].filter(Boolean) as string[])
+    return tlRef.current.items.filter((i) => i.kind === 'shot' && set.has(i.key)).map((i) => i.key)
+  }
+  const selectAll = () => {
+    const keys = tlRef.current.items.filter((i) => i.kind === 'shot').map((i) => i.key)
+    if (!keys.length) return
+    setSelAudio(null); setSelJoin(null); setSelOverlay(null)
+    setSelected(keys[0]); setPicked(keys.slice(1))
+    note(`${keys.length} shots selected`)
+  }
+  const copyShots = (cut: boolean) => {
+    const keys = pickedShots()
+    if (!keys.length) { const it = here(phStore.get()); if (it?.kind === 'shot') keys.push(it.key) }
+    if (!keys.length) { note('Click a shot first'); return }
+    clip.current = { keys, cut }
+    note(`${cut ? 'Cut' : 'Copied'} ${keys.length === 1 ? 'a shot' : `${keys.length} shots`}: put the playhead where it goes and press ⌘V`)
+  }
+  // ⌘V lands at the cut nearest the playhead: before the shot under it when the
+  // playhead is in its first half, after it in its second half.
+  const pasteShots = async () => {
+    const c = clip.current
+    const items = tlRef.current.items
+    if (!c) { note('Copy (⌘C) or cut (⌘X) a shot first'); return }
+    const keys = c.keys.filter((k) => items.some((i) => i.key === k))
+    if (!keys.length) { note('The copied shots are no longer in the edit'); clip.current = null; return }
+    const t = phStore.get()
+    const k = locate(items, Math.min(t, (items[items.length - 1]?.seq_end ?? 0) - 1e-6))
+    const at = items[Math.max(0, k)]
+    if (!at) return
+    const before = t < (at.seq_start + at.seq_end) / 2
+    if (c.cut && keys.includes(at.key)) { note('Put the playhead outside the shots you cut'); return }
+    const ops = c.cut
+      ? (before ? keys : [...keys].reverse()).map((key) => ({ op: 'move_shot', shot: key, beat: at.beat_id, ...(before ? { before: at.key } : { after: at.key }) }))
+      : (before ? keys : [...keys].reverse()).map((key) => ({ op: 'duplicate_shot', shot: key, ...(before ? { before: at.key } : { after: at.key }) }))
+    const s = await run(ops, `You ${c.cut ? 'moved' : 'pasted'} ${keys.length === 1 ? 'a shot' : `${keys.length} shots`} ${before ? 'before' : 'after'} shot ${at.n}`)
+    if (s && c.cut) clip.current = null
   }
 
   const goTo = (t: number, target: Parameters<typeof snapStore.set>[0] = null) => {
@@ -1206,7 +1258,12 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
       let handled = true
 
       if (mod && k === 'z') undoRedo(e.shiftKey)
-      else if ((mod && k === 'k') || (k === 'b' && !mod)) cut()
+      else if (mod && k === 'a' && !e.shiftKey) selectAll()
+      else if (mod && k === 'a' && e.shiftKey) { setSelected(null); setPicked([]) }
+      else if (mod && !e.altKey && k === 'c') copyShots(false)
+      else if (mod && !e.altKey && k === 'x') copyShots(true)
+      else if (mod && !e.altKey && k === 'v') void pasteShots()
+      else if ((mod && (k === 'k' || k === 'b')) || (k === 'b' && !mod)) cut()
       else if (mod && k === 'd') duplicate()
       else if (mod && e.altKey && e.code === 'KeyC') copyFx()
       else if (mod && e.altKey && e.code === 'KeyV') pasteFx()
@@ -1235,7 +1292,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
         trimBy(units, mod ? 'beat' : e.shiftKey ? 'second' : 'frame')
       } else if (e.key === 'Delete' || e.key === 'Backspace') deleteSelection(e.altKey)
       else if (e.key === '?') setHelp((h) => !h)
-      else if (e.key === 'Escape') { setHelp(false); setSelected(null); setSelAudio(null); setSelJoin(null); setMarks({ in: null, out: null }) }
+      else if (e.key === 'Escape') { setHelp(false); setSelected(null); setPicked([]); setSelAudio(null); setSelJoin(null); setMarks({ in: null, out: null }) }
       else handled = false
       if (handled) e.preventDefault()
     }
@@ -1629,6 +1686,11 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
     try { const r = await api.captions(mode !== 'off', mode === 'off' ? undefined : mode); setSession(r); offerUndo(r) }
     catch (e) { note((e as Error).message) }
   }
+  // the music's fade in / out: the handles on its strip and the sliders in the Audio tab
+  const setMusicFade = async (edge: 'in' | 'out', s: number) => {
+    try { const r = await api.musicFades(edge === 'in' ? { fade_in: s } : { fade_out: s }); setSession(r); offerUndo(r) }
+    catch (e) { note((e as Error).message) }
+  }
   const looking = session?.bed?.stage === 'looking'
   const musicNode = session?.board ? (
     <div className="space-y-3">
@@ -1643,6 +1705,14 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                   try { const r = await api.musicVolume(v / 100); setSession(r); offerUndo(r) }
                   catch (e) { note((e as Error).message) }
                 }} />
+      )}
+      {session.music && (
+        <>
+          <Slider label="Fade in" value={session.music.fade_in ?? 0} min={0} max={10} step={0.1} unit=" s"
+                  onCommit={(v) => setMusicFade('in', v)} />
+          <Slider label="Fade out" value={session.music.fade_out ?? 2} min={0} max={10} step={0.1} unit=" s"
+                  onCommit={(v) => setMusicFade('out', v)} />
+        </>
       )}
       <Button variant={session.music ? 'secondary' : 'primary'} disabled={looking}
               title={session.music ? 'Take the music out' : 'Find a free song that fits this edit and put the cuts on its beat'}
@@ -1703,6 +1773,18 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
     graphic: artSel ? null : art.length ? 'Click a graphic animation on the picture or the timeline first'
       : 'Put a graphic animation on your video first (Graphics, on the left), then save it',
   }
+  // Several shots picked: what works on all of them, in one turn each
+  const manyShots = (
+    <div className="space-y-4 p-4">
+      <p className="text-[15px] text-zinc-100"><span className="mono">{picked.length + 1}</span> shots picked</p>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="secondary" onClick={() => void deleteSelection(false)}>Delete</Button>
+        <Button variant="secondary" onClick={() => copyShots(false)}>Copy</Button>
+        <Button variant="secondary" onClick={() => copyShots(true)}>Cut</Button>
+      </div>
+      <p className="text-[14px] leading-snug text-zinc-300">Paste them with ⌘V at the cut nearest the playhead. Click one shot on its own to change its speed, sound or colour.</p>
+    </div>
+  )
   const inspector = (
     <Inspector tab={insTab} onTab={setInsTab} graphicPicked={!!artSel}
                item={selItem} itemThumb={shotThumb(selItem ?? undefined)}
@@ -2128,7 +2210,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
               </div>
               <Handle axis="x" size={layout.inspector} grow={-1} onSize={(v, save) => setSize('inspector', v, save)} className="-mx-1"
                       max={() => window.innerWidth - (side && !narrow ? layout.side : 0) - 560} label="Drag to make the right panel wider or narrower" />
-              <div className={cx(card, 'border-l border-line', lit.includes('inspector') && LIT)} style={{ width: narrow ? Math.min(layout.inspector, 300) : layout.inspector }}>{inspector}</div>
+              <div className={cx(card, 'border-l border-line', lit.includes('inspector') && LIT)} style={{ width: narrow ? Math.min(layout.inspector, 300) : layout.inspector }}>{picked.length && selected ? manyShots : inspector}</div>
             </div>
             {show ? <ShowBar say={show.plan.steps[show.k]?.say ?? 'Done'} k={show.k} n={show.plan.steps.length} onSkip={endShow} />
               : <Handle axis="y" size={layout.timeline} grow={-1} onSize={(v, save) => setSize('timeline', v, save)} className="-my-1"
@@ -2153,7 +2235,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
               </div>
             ) : null}
             <div className={cx(card, 'border-t border-line', scenesOn && 'hidden', lit.includes('timeline') && LIT)}>
-              <Timeline tl={tl} marks={marks} onMarks={(m) => markStretch(m)} marksOf={marksOf} selected={selected} flash={flash} alt={alt} height={layout.timeline}
+              <Timeline tl={tl} marks={marks} onMarks={(m) => markStretch(m)} marksOf={marksOf} selected={selected} selectedMany={picked} flash={flash} alt={alt} height={layout.timeline}
                         fit={show?.fit ?? null}
                         onTrimEdge={(key, edge, to) => {
                           const it = tl.items.find((x) => x.key === key)
@@ -2161,8 +2243,25 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                           run([{ op: 'trim', shot: key, edge, to: r3(to) }],
                             `You made shot ${it?.n ?? ''} ${longer ? 'longer' : 'shorter'} at the ${edge === 'in' ? 'start' : 'end'}`)
                         }}
-                        onSelect={(key, anchor) => {
+                        onSelect={(key, anchor, how) => {
                           timelineOwns()
+                          if (how && key && selected && selected !== key) {
+                            const shots = tl.items.filter((x) => x.kind === 'shot').map((x) => x.key)
+                            if (how === 'add') {
+                              const all = [selected, ...picked]
+                              const next = all.includes(key) ? all.filter((k) => k !== key) : [...all, key]
+                              setSelected(next[0] ?? null); setPicked(next.slice(1))
+                            } else {
+                              const a = shots.indexOf(selected), z = shots.indexOf(key)
+                              if (a >= 0 && z >= 0) setPicked(shots.slice(Math.min(a, z), Math.max(a, z) + 1).filter((k) => k !== selected))
+                            }
+                            setSelAudio(null); setSelJoin(null); setSelOverlay(null)
+                            return
+                          }
+                          if (how && key && selected === key && how === 'add' && picked.length) {
+                            setSelected(picked[0]); setPicked(picked.slice(1)); return
+                          }
+                          setPicked([])
                           setSelected(key)
                           const it = tl.items.find((x) => x.key === key)
                           setSelAudio(null)
@@ -2187,6 +2286,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                         onSelectJoin={(k) => { timelineOwns(); setSelected(null); setSelAudio(null); setSelOverlay(null); setSelJoin(k); setInsTab('effects') }}
                         music={session?.music ?? null}
                         onSelectMusic={() => { setSelected(null); setSelAudio(null); setSelJoin(null); setInsTab('audio') }}
+                        onMusicFade={(edge, s) => setMusicFade(edge, s)}
                         onAudioMove={(id, at) => {
                           const a = [...tl.audio?.strips ?? [], ...tl.audio?.voice ?? []].find((x) => x.id === id)
                           run([{ op: 'edit_audio', audio: id, at }], `You moved ${a ? stripName(a) : 'the sound'} to ${clock(at)}`)
