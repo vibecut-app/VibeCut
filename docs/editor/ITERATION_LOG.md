@@ -72,3 +72,11 @@ each also failing (same count of failed checks) on a clean main checkout in
 this container, or needing a Mac (swiftc / Vision / Apple's sound reader):
 test_adjust, test_dna, test_export_colour, test_frontdoor, test_habits,
 test_recent, test_remix, test_techniques. No regression found.
+
+## Iteration 3 — 2026-12-12 (same session)
+
+**Built**: with several shots picked, the inspector sets speed (0.5× / 1× /
+2× / 4×), volume and mute / sound on for all of them, one turn each.
+**Driven**: ⇧-click shots 4–6, 2× → "You set 3 shots to 2× speed", the edit
+8.0 → 6.8 s (0.4 + 1.6 + 0.4 s halved); Mute → those three muted; ⌘Z twice
+→ back to 8.0 s, all 1×. `vite build`, `tsc -b` clean.

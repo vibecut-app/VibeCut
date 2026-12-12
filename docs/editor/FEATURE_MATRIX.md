@@ -46,7 +46,7 @@ their status is the honest ceiling the existing tests support.
 | B02 | Remove a clip (closes the gap) | CC | UX_VERIFIED | `drop_shot`; iteration 1 driven | |
 | B03 | Lift (leave a gap) | PR | FUNCTIONALLY_VERIFIED | `drop_shot leave_gap`, ⌥Delete (*audit*) | |
 | B04 | Select one clip | iM | UX_VERIFIED | click; viewfinder brackets | |
-| B05 | **Select several clips (⌘-click, ⇧-click)** | PR | UX_VERIFIED | iteration 1: `Timeline selectedMany`, App `picked`, "N shots picked" panel; driven | batch speed / sound / colour not yet (KI-03) |
+| B05 | **Select several clips (⌘-click, ⇧-click)** | PR | UX_VERIFIED | iteration 1: `Timeline selectedMany`, App `picked`, "N shots picked" panel with speed / volume / mute for all (iteration 3, driven: 3 shots at 2× = 8.0 → 6.8 s, undo) | colour / effect for several not yet (KI-03) |
 | B06 | **Select all / none (⌘A / ⇧⌘A)** | PR | UX_VERIFIED | iteration 1, driven | shots only, not captions / audio |
 | B07 | Move / rearrange by drag | CC | FUNCTIONALLY_VERIFIED | `move_shot`, drag on timeline (*audit*) | multi-clip drag not yet (P1 backlog) |
 | B08 | Trim start / end by dragging edges | iM | FUNCTIONALLY_VERIFIED | `trim`, `onTrimEdge`; test_manual_editing (7 s from 10 s, restore) | |

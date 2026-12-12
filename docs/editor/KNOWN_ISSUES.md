@@ -4,7 +4,7 @@
 | --- | --- | --- | --- | --- |
 | KI-01 | low (env) | test_adjust "the pan the camera meant is kept" fails in the cloud container (ffmpeg 9 static build, its vid.stab path); fails the same on main. Passes expected on her Mac. | it. 1 | open, not a regression |
 | KI-02 | low (env) | In the cloud container test_frontdoor (no `swiftc`), test_habits (no Vision labels), test_export_colour / test_recent (colour readings 3–6 / 255 off with ffmpeg 9) fail; checked against a clean main checkout, see ITERATION_LOG. | it. 1 | open, not a regression |
-| KI-03 | medium (UX) | With several shots picked the inspector now says "3 shots picked" with Delete / Copy / Cut; speed, sound and colour for all of them at once are not there yet. | it. 1 | half done; rest batch 2 |
+| KI-03 | medium (UX) | Several shots picked: the inspector now has Delete / Copy / Cut, speed presets, volume, mute / sound on for all of them (one turn each). Colour and effects for several at once not yet. | it. 1 | mostly fixed it. 3; colour / effect later |
 | KI-04 | low | ⌘B (iMovie / CapCut's split key) was not bound. | it. 1 | fixed it. 1 (driven: 8 → 9 shots) |
 | KI-05 | low | Paste always lands at a cut (never splits a shot under the playhead as iMovie does). Deliberate, see ARCHITECTURE; revisit if it confuses. | it. 1 | by design |
 | KI-06 | low | Music fades are linear only. | it. 1 | F12, phase 3 |

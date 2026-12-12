@@ -10,12 +10,12 @@ Each batch: 3–8 related items, acceptance criteria written before code
   multi-select and select all; B15 copy / cut / paste shots; multi-delete in
   one turn; ⌘B.
 - Iteration 2: B26 markers; B22 snapping switch.
+- Iteration 3: speed / volume / mute for several shots at once.
 
 ## Batch 2 (next, phase 1 / 2 foundations)
 
 1. Markers: rename (double-click the flag) and drag along the ruler.
-2. KI-03 **Several shots in the inspector**: the panel exists (Delete /
-   Copy / Cut); add speed, volume, mute, colour, effect for all in one turn.
+2. KI-03 colour and effect for several shots at once.
 3. B07 **Drag several shots at once** (they move as a block).
 4. F14 **Waveforms** on shots' sound, strips and the music strip (cached
    peaks per clip, one request).

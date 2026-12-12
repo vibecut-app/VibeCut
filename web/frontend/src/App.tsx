@@ -1796,6 +1796,11 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
     graphic: artSel ? null : art.length ? 'Click a graphic animation on the picture or the timeline first'
       : 'Put a graphic animation on your video first (Graphics, on the left), then save it',
   }
+  // one setting on every picked shot, as one turn (one Undo)
+  const setForPicked = (fields: Record<string, unknown>, what: string) => {
+    const keys = pickedShots()
+    if (keys.length) void run(keys.map((k) => ({ op: 'set_shot', shot: k, ...fields })), `You set ${keys.length} shots to ${what}`)
+  }
   // Several shots picked: what works on all of them, in one turn each
   const manyShots = (
     <div className="space-y-4 p-4">
@@ -1805,7 +1810,24 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
         <Button variant="secondary" onClick={() => copyShots(false)}>Copy</Button>
         <Button variant="secondary" onClick={() => copyShots(true)}>Cut</Button>
       </div>
-      <p className="text-[14px] leading-snug text-zinc-300">Paste them with ⌘V at the cut nearest the playhead. Click one shot on its own to change its speed, sound or colour.</p>
+      <div className="space-y-2">
+        <p className="text-[13px] text-zinc-300">Speed of all of them</p>
+        <div className="flex flex-wrap gap-2">
+          {[0.5, 1, 2, 4].map((v) => (
+            <Button key={v} variant="secondary" onClick={() => setForPicked({ speed: v }, `${v}× speed`)}><span className="mono">{v}×</span></Button>
+          ))}
+        </div>
+      </div>
+      <div className="space-y-2">
+        <p className="text-[13px] text-zinc-300">Their own sound</p>
+        <Slider label="Volume" value={100} min={0} max={200} step={5} unit="%"
+                onCommit={(v) => setForPicked({ gain: v / 100, mute: false }, `volume ${v}%`)} />
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" onClick={() => setForPicked({ mute: true }, 'muted')}>Mute</Button>
+          <Button variant="secondary" onClick={() => setForPicked({ mute: false }, 'sound on')}>Sound on</Button>
+        </div>
+      </div>
+      <p className="text-[14px] leading-snug text-zinc-300">Paste them with ⌘V at the cut nearest the playhead. Click one shot on its own for everything else.</p>
     </div>
   )
   const inspector = (
