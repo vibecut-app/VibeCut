@@ -80,3 +80,11 @@ test_recent, test_remix, test_techniques. No regression found.
 **Driven**: ⇧-click shots 4–6, 2× → "You set 3 shots to 2× speed", the edit
 8.0 → 6.8 s (0.4 + 1.6 + 0.4 s halved); Mute → those three muted; ⌘Z twice
 → back to 8.0 s, all 1×. `vite build`, `tsc -b` clean.
+
+**Full regression suite, finished** (131 files, iterations 1–3 code): 11
+fail. Each was compared with a clean main checkout in the same container
+or needs macOS: test_adjust, test_dna, test_export_colour, test_frontdoor,
+test_habits, test_recent (same failed-check counts as main); test_remix,
+test_techniques, test_voiceover_app, test_voiceover_record (swiftc / Apple
+sound reader / `say`); test_tutorial (unsteady: 22 failed checks on main
+too). No regression from this work.

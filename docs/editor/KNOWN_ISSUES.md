@@ -10,3 +10,4 @@
 | KI-06 | low | Music fades are linear only. | it. 1 | F12, phase 3 |
 | KI-07 | info | test_dna "…while the cut, the look and the music are all there" fails on main too in this container. | it. 1 | open, not a regression |
 | KI-08 | info | Cut + paste of the only shot of a part (e.g. the Hook) empties that part, which is removed; the shot lands in the target part. Expected for a magnetic storyline, but the part's title is lost. | it. 1 | watch |
+| KI-09 | info (env) | test_tutorial is unsteady in the cloud container: 1, 4 and 22 failed checks on runs of the same code, and 1 / 22 on clean main. test_voiceover_app / test_voiceover_record need macOS `say`. | it. 3 | open, not a regression |
