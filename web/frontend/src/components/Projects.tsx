@@ -129,7 +129,8 @@ export function Projects() {
                     onCreate={create} />
           )}
 
-          {list === null ? (
+          {/* signed out, the owner's films aren't listed */}
+          {signedIn !== true ? null : list === null ? (
             <div className="mt-12 grid grid-cols-2 gap-x-5 gap-y-8 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6" aria-label="Loading your films">
               {[0, 1, 2].map((i) => <div key={i} className="aspect-[9/16] rounded-[3px] bg-panel" />)}
             </div>
