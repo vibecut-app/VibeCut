@@ -773,6 +773,9 @@ def _music_of(b: dict | None, t) -> dict | None:
             "bpm": t.bpm, "audio": f"/api/music/audio/{t.id}",
             # the Volume slider: 1 = as it was placed (board.set_music volume)
             "volume": float(m.get("volume", 1.0)),
+            # the fade handles on the music strip (board.set_music fade_in / fade_out)
+            "fade_in": round(float(m.get("fade_in") or 0.0), 2),
+            "fade_out": round(float(m.get("fade_out", 2.0)), 2),
             # the licence's credit line, for the caption (pasted with it on Save);
             # a trending sound (trend.py) has none: it isn't in the file
             "credit": None if guide else _credit_line(lic),
@@ -3581,6 +3584,41 @@ def api_music_volume(req: MusicVolumeReq) -> dict:
         SESSION.add({"kind": "direct", "text": f"Music volume {round(v * 100)}%",
                      "ops": [{"op": "set_music", **{**m, "volume": v}}],
                      "reply": f"Music at {round(v * 100)}%."}, CATALOG["cat"], _make_proposals)
+        return _session()
+
+
+class MusicFadesReq(BaseModel):
+    fade_in: float | None = None    # seconds; None = leave it
+    fade_out: float | None = None
+
+
+MUSIC_FADE_MAX = 10.0   # the longest fade the handles and sliders give
+
+
+@app.post("/api/music/fades")
+def api_music_fades(req: MusicFadesReq) -> dict:
+    """The music's fade in / fade out, dragged on its strip or typed in the
+    Audio tab: one undoable turn, the rest of the bed as it was. Each fade
+    is at most half the edit, so the two never cross."""
+    with LOCK:
+        b = SESSION.board
+        m = (b or {}).get("music") or {}
+        if not b or not m.get("track"):
+            raise HTTPException(409, "There's no music under this video.")
+        half = max(0.0, bd._total(b) / 2)
+        new = dict(m)
+        said = []
+        for k, v, name in (("fade_in", req.fade_in, "in"), ("fade_out", req.fade_out, "out")):
+            if v is None:
+                continue
+            v = round(max(0.0, min(MUSIC_FADE_MAX, half, float(v))), 2)
+            new[k] = v
+            said.append(f"fade {name} {v:g} s" if v else f"no fade {name}")
+        if not said:
+            return _session()
+        text = "Music " + ", ".join(said)
+        SESSION.add({"kind": "direct", "text": text, "ops": [{"op": "set_music", **new}],
+                     "reply": text + "."}, CATALOG["cat"], _make_proposals)
         return _session()
 
 

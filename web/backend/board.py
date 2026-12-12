@@ -46,7 +46,7 @@ OPS = LLM_OPS + ("split", "trim", "drop_range", "overlay_style", "apply_style", 
 # How the sound crosses a cut (audiomix.py): hard, carried out (L), carried in (J).
 JOIN_SOUNDS = ("cut", "carry_out", "carry_in", "default")
 # What set_music may record about the bed under the edit (export and preview mix it the same).
-MUSIC_KEYS = ("track", "in", "gain", "original", "level", "fade_out", "duck", "sfx", "guide", "volume")
+MUSIC_KEYS = ("track", "in", "gain", "original", "level", "fade_in", "fade_out", "duck", "sfx", "guide", "volume")
 # volume: the music's own Volume slider, on top of the level it was placed at (1 = as placed, up to 2)
 MUSIC_VOLUME_MAX = 2.0
 # Words on screen (overlays.py): same log, same undo, but they never touch a shot.
@@ -91,6 +91,12 @@ OPS = OPS + ("duplicate_shot", "freeze_frame")
 # A mood: the video's one look leaned a little for the whole video, a part or
 # a shot (moods.py). From the Adjust tab or a note said while watching.
 OPS = OPS + ("set_mood",)
+# Markers on the timeline (Premiere's M, CapCut's marker): a named moment in
+# the edit, for coming back to and for the playhead to stick to. Edit time,
+# not tied to a shot (a sequence marker): moving shots leaves them where they
+# are. From the timeline, never chat.
+MARKER_OPS = ("add_marker", "edit_marker", "drop_marker")
+OPS = OPS + MARKER_OPS
 FREEZE_S = 3.0        # a freeze frame's length when none is asked for (CapCut's default)
 FREEZE_MAX = 30.0
 SPEEDS = (0.25, 4.0)           # the slowest and fastest a shot may play
@@ -451,7 +457,14 @@ def play_offset(e: dict, at: float) -> float:
 
 
 def _insert_at(beat: dict, entry: dict, op: dict) -> None:
-    """Insert before `op.before` (a shot id) if given, else at `op.to_index`, else at the end."""
+    """Insert before `op.before` (a shot id) if given, after `op.after`, else
+    at `op.to_index`, else at the end."""
+    if op.get("after"):
+        for i, s in enumerate(beat["shots"]):
+            if key(s) == op["after"]:
+                beat["shots"].insert(i + 1, entry)
+                return
+        raise OpError(f"shot {op['after']} is not in beat {beat['id']}")
     if op.get("before"):
         for i, s in enumerate(beat["shots"]):
             if key(s) == op["before"]:
@@ -546,6 +559,35 @@ def _shot_fx(b: dict, op: dict) -> None:
     for f, plain in FX_PLAIN.items():
         if f in e and e[f] == plain:
             del e[f]
+
+
+def _marker_op(b: dict, op: dict, new_id) -> None:
+    """add_marker {at, name?}; edit_marker {marker, at?, name?}; drop_marker
+    {marker}. Kept sorted by time; the id is written back onto the op so a
+    replay makes the same marker."""
+    ms = b.setdefault("markers", [])
+    kind = op["op"]
+    if kind == "add_marker":
+        at = float(op.get("at", -1))
+        if at < 0:
+            raise OpError("a marker needs a time in the video")
+        mid = op.get("id") or f"m{new_id()}"
+        op["id"] = mid
+        ms.append({"id": mid, "at": round(at, 3), "name": str(op.get("name") or "")[:60]})
+    else:
+        m = next((x for x in ms if x["id"] == op.get("marker")), None)
+        if m is None:
+            raise OpError("that marker isn't on the timeline any more")
+        if kind == "drop_marker":
+            ms.remove(m)
+        else:
+            if op.get("at") is not None:
+                m["at"] = round(max(0.0, float(op["at"])), 3)
+            if op.get("name") is not None:
+                m["name"] = str(op["name"])[:60]
+    ms.sort(key=lambda x: x["at"])
+    if not ms:
+        del b["markers"]
 
 
 def _freeze(b: dict, op: dict) -> None:
@@ -993,6 +1035,10 @@ def _apply(board: dict | None, op: dict, cat: Catalog, proposals: dict | None,
             raise OpError(str(e)) from e
         return b, op
 
+    if kind in MARKER_OPS:
+        _marker_op(b, op, new_id)
+        return b, op
+
     if kind == "duplicate_shot":
         # the shot again, right after itself, with everything done to it
         beat, i = _where(b, op.get("shot"))
@@ -1001,7 +1047,13 @@ def _apply(board: dict | None, op: dict, cat: Catalog, proposals: dict | None,
             raise OpError("an empty space has nothing to copy")
         dup = {**copy.deepcopy(e), "key": op.get("key") or _fresh_key(b, key(e))}
         op["key"] = dup["key"]
-        beat["shots"].insert(i + 1, dup)
+        # Paste (⌘C then ⌘V): the copy goes before / after another shot
+        # instead of right after itself; nothing else on the board moves.
+        if op.get("before") or op.get("after"):
+            where, j = _where(b, op.get("before") or op.get("after"))
+            where["shots"].insert(j if op.get("before") else j + 1, dup)
+        else:
+            beat["shots"].insert(i + 1, dup)
         _sound_follows(b, key(e), dup["key"])
         return b, op
 
@@ -1557,6 +1609,17 @@ def describe(d: dict, a: dict | None, b: dict | None, ops: list[dict] | None = N
     lines += ov.describe(a, b)
     lines += restyle.describe(a, b)
     lines += _describe_sound(a, b)
+    ma = {m["id"]: m for m in (a or {}).get("markers", [])}
+    mb = {m["id"]: m for m in (b or {}).get("markers", [])}
+    clk = lambda t: f"{int(t // 60)}:{t % 60:05.2f}"  # noqa: E731
+    for i in mb.keys() - ma.keys():
+        lines.append({"kind": "marker", "text": f"Marker at {clk(mb[i]['at'])}" + (f" “{mb[i]['name']}”" if mb[i]["name"] else "")})
+    for i in ma.keys() - mb.keys():
+        lines.append({"kind": "marker", "text": f"Marker at {clk(ma[i]['at'])} removed"})
+    for i in ma.keys() & mb.keys():
+        if ma[i] != mb[i]:
+            lines.append({"kind": "marker", "text": f"Marker moved to {clk(mb[i]['at'])}" if ma[i]["at"] != mb[i]["at"]
+                          else f"Marker renamed “{mb[i]['name']}”"})
     from . import looks
     lines += looks.describe(a, b)
     from . import transitions
@@ -1686,6 +1749,14 @@ def _describe_sound(a: dict | None, b: dict | None) -> list[dict]:
     if (a.get("music") or None) != (b.get("music") or None):
         m, m0 = b.get("music") or {}, a.get("music") or {}
         only_volume = {k: v for k, v in m.items() if k != "volume"} == {k: v for k, v in m0.items() if k != "volume"}
+        fades = ("fade_in", "fade_out")
+        if m and m0 and {k: v for k, v in m.items() if k not in fades} == {k: v for k, v in m0.items() if k not in fades}:
+            for f, word, d in (("fade_in", "in", 0.0), ("fade_out", "out", 2.0)):
+                x, y = float(m0.get(f, d) or 0), float(m.get(f, d) or 0)
+                if x != y:
+                    lines.append({"kind": "sound", "text": f"Music fades {word} over {y:g}s (was {x:g}s)"
+                                  if y else f"Music no longer fades {word}"})
+            return lines
         lines.append({"kind": "sound", "text": f"Music volume {round(float(m0.get('volume', 1)) * 100)}% → "
                                               f"{round(float(m.get('volume', 1)) * 100)}%" if only_volume and m
                       else "Music taken off the edit" if "track" in m and not m["track"]

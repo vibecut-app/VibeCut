@@ -177,6 +177,8 @@ import type { SeqItem } from './sequence'
 import type { Trans } from './joinView'
 import type { Target } from './snap'
 export type TimelineData = { fps: number; total: number; items: SeqItem[]; targets: Target[]; grid: { bpm: number; phase: number } | null
+  /** the creator's markers (board add_marker): edit seconds, a name */
+  markers?: { id: string; at: number; name: string }[]
   frame?: { w: number; h: number }
   // Sound taken off shots onto its own strips (backend board.extract_audio): where each
   // sits in the edit, its level, and which shots now play silent.
@@ -271,6 +273,7 @@ export type Graphics = { items: Graphic[]; can: Record<GraphicPiece, string | nu
 export type MusicTrack = {
   id: string; title: string; duration: number; bpm: number | null; audio: string; credit?: string | null
   volume?: number   // the Volume slider: 1 = as placed, up to 2
+  fade_in?: number; fade_out?: number   // seconds: the fade handles on the music strip
   // a trending sound read as a guide (trend.py): plays here, never exported; add it in the app from start_at
   guide?: boolean; start_at?: number | null
   sfx?: number   // transition sounds on the bed (sfx.py)
