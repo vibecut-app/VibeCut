@@ -120,7 +120,7 @@ their status is the honest ceiling the existing tests support.
 | F04 | Music volume | iM | FUNCTIONALLY_VERIFIED | test_clip_tools | |
 | F05 | Detach / extract audio | iM | FUNCTIONALLY_VERIFIED | `extract_audio`; test_extract_audio | |
 | F06 | Move / level / fade / delete a sound strip | CC | FUNCTIONALLY_VERIFIED | `edit_audio`, `drop_audio` | |
-| F07 | Split / trim / duplicate a sound strip | CC | NOT_STARTED | P2, batch 2 |
+| F07 | **Split / trim a sound strip** (taken off a shot, a voiceover file, a recorded take) | CC | UX_VERIFIED | iteration 6: `split_audio {audio, at}` (B with a strip picked, or Split at the playhead in its Audio tab); `edit_audio {from_at, to_at}` from dragging either end, never past the sound it came from (`min`/`max`, a take's `skip`/`len`); the mixer, waves and narration read a take's own seconds; test_extract_audio (+10); driven: shot 2's sound trimmed, split, the second half moved 2.5 s later | duplicate a strip not yet |
 | F08 | Replace music, songs to swap | CC | FUNCTIONALLY_VERIFIED | `/api/music/swap`; test_songs |
 | F09 | Music start point / trim / loop | CC | PARTIAL | in-point set by Make; no user drag of the song's start (P2) |
 | F10 | Voiceover recording | iM | FUNCTIONALLY_VERIFIED | `add_voice`; test_mic | |
@@ -166,7 +166,7 @@ their status is the honest ceiling the existing tests support.
 | I06 | Rotate text, letter / line spacing, exit animation, per-caption style | NOT_STARTED | P3 |
 | I07 | Subtitles from speech, words to check | FUNCTIONALLY_VERIFIED (macOS) | test_subtitles_switch |
 | I08 | Import SRT | PARTIAL | only as a voiceover script (`voiceover.py`) |
-| I09 | Export SRT | NOT_STARTED | P2, cheap: the overlays already carry times |
+| I09 | **Export captions as .srt** | FUNCTIONALLY_VERIFIED | iteration 6: `overlays.srt`, `GET /api/captions.srt` (named after the video), a button in the Captions tab and after export; times as shown, cut at the video's end, place name above its line; test_srt (5); downloaded on Project 3: one caption 0:01–0:04 as on the timeline |
 | I10 | Graphics (title card, map, clock, stickers…) | FUNCTIONALLY_VERIFIED | test_graphics |
 
 ## J. Keyframes

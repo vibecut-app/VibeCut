@@ -158,3 +158,30 @@ test_manual_editing (+3 block moves), joinView.test (+2); `npm test`
 before, plus test_tutorial's "clip C kept" check (1.33 s vs 1 s, limit
 0.3), which fails the same on main in this container: unsteady, not this
 branch. No regression.
+
+## Iteration 6 (2026-12-13)
+
+**Built**
+- **Split and trim a sound strip** (F07): drag either end of a strip (sound
+  taken off a shot, a voiceover file, a take recorded with Record) to trim
+  it, never past the sound it came from; B with a strip picked, or "Split at
+  the playhead" in its Audio tab, cuts it in two, each its own seconds of
+  the same sound, the fades kept at the outer ends. One turn each, undoable.
+  A recorded take now remembers which seconds of its file it plays (`skip`),
+  read the same by the mixer, the waveforms and the narration list.
+- **Captions as a subtitle file** (I09): "Save the captions as a subtitle
+  file (.srt)" in the Captions tab and in the export dialog, named after the
+  video; the times the video shows them, the lines as drawn.
+
+**Driven** (Project 3): shot 2's sound taken off, its end trimmed by drag
+(3.73 → 2.80 s), split at 0:05.13 with B, the second half dragged to 0:07.65;
+the .srt downloaded as "Project 3.srt" with the one caption at 0:01–0:04;
+exported 29.867 s.
+
+**Tests**: test_extract_audio (+10: split sounds as before, the piece moves
+alone, trims clamp to the source, a take's skip), test_srt (5, new);
+test_mic, test_peaks, test_narration, test_scene_lock, test_board pass;
+`npm test` 154 / 154.
+
+**Full regression suite** (134 files): 11 fail, the same set as iteration
+5 (cloud-only, or failing on main too). No regression.
