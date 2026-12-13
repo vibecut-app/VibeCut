@@ -19,6 +19,7 @@ Each batch: 3–8 related items, acceptance criteria written before code
 - Iteration 6: F07 split and trim sound strips; I09 captions as .srt.
 - Iteration 7: F09 slide the song; A04 photos as shots.
 - Iteration 8: I08 .srt in as captions; B11 split everything at the playhead.
+- Iteration 9: D02 position, size and angle of a shot's picture.
 
 ## Batch 3 (next, phase 2: everyday vlog)
 
@@ -26,7 +27,7 @@ Each batch: 3–8 related items, acceptance criteria written before code
 - N04 export a marked range. Needs the browser to draw captions for the range
   only (the export's caption frames come from the browser), so: a range
   board (drop_range before and after on a copy) and the same schedule cut.
-- D02 / D03 free position, scale, rotation and crop of a shot.
+- D03 a free crop box; drag the picture on the preview (D02's sliders today).
 
 ## Phase 3+ (needs design notes first)
 

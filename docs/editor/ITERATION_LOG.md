@@ -235,3 +235,21 @@ timeline).
 
 **Tests**: test_srt (+3), test_extract_audio (+2 history lines);
 `npm test` 155 / 155. Full suite: the same 11 cloud-only failures.
+
+## Iteration 9 (2026-12-13)
+
+**Built**
+- **Position, size and angle** (D02, CapCut's Transform / Premiere's
+  Motion): Clip tab, Size 10–400 %, Left / right, Up / down, Angle −180–180°,
+  Back to as filmed; each one undoable turn. A board field on the shot
+  (`transform`), so it survives cuts and travels with Copy / Paste settings.
+  Export sizes and turns the fitted picture about its centre, lays it on
+  black and moves it by shares of the frame; the player draws the same as
+  CSS. A turned picture keeps its size and runs past the frame, as in CapCut.
+
+**Driven** (Project 3): shot 1 at 25 % and 20 % right with the sliders; the
+preview and the exported frame both put its centre at 0.70 of the width.
+
+**Tests**: test_transform (6, new: placed, turned, plain = none, limits),
+sequence.test (+1); `npm test` 156 / 156. Full suite (136 files): the same
+11 cloud-only failures. No regression.
