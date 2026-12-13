@@ -253,3 +253,33 @@ preview and the exported frame both put its centre at 0.70 of the width.
 **Tests**: test_transform (6, new: placed, turned, plain = none, limits),
 sequence.test (+1); `npm test` 156 / 156. Full suite (136 files): the same
 11 cloud-only failures. No regression.
+
+## Iteration 10 (2026-12-13): size and move a shot on the preview
+
+sarah, on her Mac: "why cant i adjust expanding or shrinking the frame of the
+video?" The sliders from iteration 9 were in the Clip tab only; nothing on the
+picture moved.
+
+**Built**
+- **Handles on the preview** (D02, CapCut's Transform box): with a shot
+  clicked and the playhead on it, paused, its picture has a box with four
+  corners. Drag a corner to make it bigger or smaller (the size follows the
+  corner's distance from the centre, 10–400 %, snaps to its own size, the % is
+  shown while dragging); drag the picture to move it (snaps to the middle
+  lines). The video follows the hand; one undoable turn when let go, the same
+  `transform` the sliders set. A click on a caption still picks the caption.
+  `placeView.ts` (geometry), `Player.tsx`, App passes the clicked shot.
+
+**Fixed**
+- **Back to as filmed did nothing** (bug since iteration 9): the board drops
+  null fields from an op before applying it, and `transform` wasn't among the
+  fields where null means "none". Now it is; the History line says what changed.
+
+**Driven** (Project 3): shot 2's corner pulled halfway in = 50 %, then the
+picture dragged right and up (x 0.43, y −0.08); the video's CSS and the board
+agree; Back to as filmed cleared it; a caption click on the preview picks the
+caption.
+
+**Tests**: placeView.test (5, new), test_transform (+2: null clears it, History
+line); `npm test` 161 / 161; test_manual_editing, test_board, test_clip_tools,
+test_shot_fixes, test_effects, test_match pass.

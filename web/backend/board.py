@@ -1060,7 +1060,7 @@ def _apply(board: dict | None, op: dict, cat: Catalog, proposals: dict | None,
     op = {k: v for k, v in op.items() if v is not None or (k in ("dur", "place") and kind in OVERLAY_OPS + GRAPHIC_OPS)
           or (k in ("template", "enter", "text_color", "typeface", "outline", "shadow", "backdrop", "thick")
               and kind == "overlay_style")   # None = back to the look's own
-          or (k in ("effect", "tone") and kind == "set_shot")}   # None = no effect / the shot as filmed
+          or (k in ("effect", "tone", "transform") and kind == "set_shot")}   # None = no effect / the shot as filmed / back in the middle
 
     if kind == "choose_option":
         snap = op.get("snapshot")

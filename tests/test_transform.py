@@ -5,6 +5,7 @@ the numbers put it, and the default is exactly the old picture.
     python tests/test_transform.py
 """
 from __future__ import annotations
+import json
 
 import os
 import subprocess
@@ -100,6 +101,11 @@ def main() -> int:
     s.add({"kind": "direct", "text": "t", "ops": [{"op": "set_shot", "shot": "A:0", "transform": {"angle": 0, "scale": 1, "x": 0}}]}, cat, mk)
     e = s.board["beats"][0]["shots"][0]
     check("set back to plain: the field is gone", "transform" not in e or e["transform"] is None, str(e))
+    s.add({"kind": "direct", "text": "t", "ops": [{"op": "set_shot", "shot": "A:0", "transform": {"x": 0.3, "scale": 0.5}}]}, cat, mk)
+    s.add({"kind": "direct", "text": "Back to as filmed", "ops": [{"op": "set_shot", "shot": "A:0", "transform": None}]}, cat, mk)
+    e = s.board["beats"][0]["shots"][0]
+    check("Back to as filmed (transform null) takes it off", not e.get("transform"), str(e))
+    check("...and History says what changed, not \"No change\"", "No change" not in json.dumps(s.turns[-1].lines), json.dumps(s.turns[-1].lines))
     check("out-of-range numbers are held to the sliders' ends",
           bd._transform({"scale": 9, "x": -3, "angle": 400}) == {"scale": 4.0, "x": -1.0, "angle": 180.0})
 

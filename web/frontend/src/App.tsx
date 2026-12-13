@@ -61,7 +61,7 @@ import { cutWhilePlaying, step } from './snap'
 import { byKey } from './joinView'
 import { go } from './router'
 import { deriveStage, reached, type Stage } from './stage'
-import { phStore, snapStore, transport, transportStore, useStore } from './transport'
+import { dress, phStore, snapStore, transport, transportStore, useStore } from './transport'
 import { Button, Confirm, cx, Spinner } from './ui'
 import { Mark } from './components/Landing'
 import type { Capabilities, Clip, Msg, Option, Overlay, OverlayKind, Overlays as OverlayData, ProfileStart, Resource, ResourceFolder, ResourceKind, Segment, Session, StyleAnswers, StyleQuestion, TimelineData } from './types'
@@ -1723,6 +1723,12 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
             gap={tr.gap && !segment} overlay={overlayView} frame={tl.frame} overlayEdit={overlayEdit}
             onTime={() => {}} onEnd={() => { if (queue) playAt(queue, queue.index + 1) }} onPlayingChange={() => {}}
             dark={big}
+            place={big && selItem?.kind === 'shot' && !selItem.freeze ? {
+              n: selItem.n ?? 0, transform: selItem.transform ?? null, rotate: selItem.rotate ?? 0, fill: !!selItem.fill,
+              from: selItem.seq_start, to: selItem.seq_end,
+              onLive: (t) => dress(videoRef.current, { ...selItem, transform: t }),
+              onCommit: async (t, label) => !!(await run([{ op: 'set_shot', shot: selItem.key, transform: t }], label)),
+            } : null}
             controls={big ? (
               <PreviewBar total={tl.total} clip={segment ? (clips.find((c) => c.id === segment.clipId)?.name ?? 'from Media') : null}
                           onPlay={() => {
