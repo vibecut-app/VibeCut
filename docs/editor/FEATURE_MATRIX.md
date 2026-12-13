@@ -28,7 +28,7 @@ their status is the honest ceiling the existing tests support.
 | A01 | Import videos (files, many) | iM | UX_VERIFIED | `/api/import`, `/api/upload`; test_projects, test_frontdoor; iteration 4: Home "New film" → 8 files → Create film, driven (it had been broken: the picked files vanished, fixed in Projects.tsx) | .mp4 / .mov only |
 | A02 | Import a folder | iM | FUNCTIONALLY_VERIFIED | `/api/import {folder}`; driven in iteration 1 (8 clips) | |
 | A03 | Drag-and-drop import | CC | IMPLEMENTED_UNTESTED | Home / Footage drop (`drop.ts`) | not driven headless |
-| A04 | Import photos | CC | NOT_STARTED | — | P2. Needs a still-as-clip entry (board `freeze` is close) |
+| A04 | **Import photos** (.jpg / .png / .heic) | CC | FUNCTIONALLY_VERIFIED | iteration 7: `photos.py` makes a 6 s still clip once at import (long side ≤ 2160, silent sound, the photo's time), then it is a clip like any other; a Live Photo's still beside its video is left out (folder and drop); Media shows the photo's name; test_photos (11), drop.test; driven: a photo added from Media and exported (35.87 s, the photo in its last 6 s) | held at most 6 s (a held frame goes further); EXIF rotation and HEIC on the Mac not yet tried (KI-15) |
 | A05 | Import audio (music / SFX / voice files) | CC | PARTIAL | music folder (iteration 4: every track of the folder is offered when none can be matched to the edit, so a hand-built cut can use its own song; driven), YouTube library drop, voiceover upload | no general "add audio file to the timeline" |
 | A06 | Thumbnails, source preview | iM | FUNCTIONALLY_VERIFIED | indexer, Shelf plays a clip in place (*audit*) | |
 | A07 | Search / filter / sort media | CC | PARTIAL | All / Kept / Left out tabs | no search, no sort by name / date / length (P2) |
@@ -122,7 +122,7 @@ their status is the honest ceiling the existing tests support.
 | F06 | Move / level / fade / delete a sound strip | CC | FUNCTIONALLY_VERIFIED | `edit_audio`, `drop_audio` | |
 | F07 | **Split / trim a sound strip** (taken off a shot, a voiceover file, a recorded take) | CC | UX_VERIFIED | iteration 6: `split_audio {audio, at}` (B with a strip picked, or Split at the playhead in its Audio tab); `edit_audio {from_at, to_at}` from dragging either end, never past the sound it came from (`min`/`max`, a take's `skip`/`len`); the mixer, waves and narration read a take's own seconds; test_extract_audio (+10); driven: shot 2's sound trimmed, split, the second half moved 2.5 s later | duplicate a strip not yet |
 | F08 | Replace music, songs to swap | CC | FUNCTIONALLY_VERIFIED | `/api/music/swap`; test_songs |
-| F09 | Music start point / trim / loop | CC | PARTIAL | in-point set by Make; no user drag of the song's start (P2) |
+| F09 | Music start point (slide the song) / trim / loop | CC | PARTIAL | iteration 7: drag the music strip sideways to choose which part of the song plays (`/api/music/start`, one turn, cuts stay, says when the song ends first); driven: 0 → 4.3 s; test_manual_editing (+4). No loop, no music trim at the end other than the fade |
 | F10 | Voiceover recording | iM | FUNCTIONALLY_VERIFIED | `add_voice`; test_mic | |
 | F11 | Ducking under voice (auto + manual) | iM | PARTIAL | automatic under talk and voice; no manual duck range (P3) |
 | F12 | Fade curves (linear / equal power / S) | PR | NOT_STARTED | P3 |

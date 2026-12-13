@@ -17,13 +17,12 @@ Each batch: 3–8 related items, acceptance criteria written before code
 - Iteration 5: KI-10 start / end at cut blends; KI-03 colour and effect for
   several shots; B07 drag several shots as a block; KI-12 Media's words.
 - Iteration 6: F07 split and trim sound strips; I09 captions as .srt.
+- Iteration 7: F09 slide the song; A04 photos as shots.
 
 ## Batch 3 (next, phase 2: everyday vlog)
 
-- F09 drag the song's start (slip the music under the edit).
 - F03 fade handles on a shot's own sound, same look as the music's.
 - I08 import .srt as captions (not only as a voiceover script).
-- A04 photos as shots (held frames from an image file).
 - N04 export a marked range.
 - B11 split every selected shot at the playhead.
 - D02 / D03 free position, scale, rotation and crop of a shot.

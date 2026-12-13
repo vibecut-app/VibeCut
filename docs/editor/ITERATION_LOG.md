@@ -185,3 +185,30 @@ test_mic, test_peaks, test_narration, test_scene_lock, test_board pass;
 
 **Full regression suite** (134 files): 11 fail, the same set as iteration
 5 (cloud-only, or failing on main too). No regression.
+
+## Iteration 7 (2026-12-13)
+
+**Built**
+- **Slide the song** (F09): drag the music strip sideways to choose which
+  part of the song plays under the edit (Premiere's slip). One undoable
+  turn; the cuts stay where they are and the reply says so, and says when
+  the song now ends before the video.
+- **Photos as shots** (A04): .jpg / .png / .heic are taken wherever clips
+  are (drop, Add clips, Add a folder). Each becomes a 6 s still clip once at
+  import (`photos.py`: long side ≤ 2160, silent sound, the photo's own
+  time), then is read, kept, trimmed, cut and exported like any clip, with
+  nothing new in the board or the export. A Live Photo's still beside its
+  video is left out, so a Live Photo comes once. Media shows the photo's name.
+
+**Driven** (Project 3): the song slid from 0 to 4.3 s by drag; a portrait
+photo added from Media at the end and exported: 35.867 s, the photo in its
+last 6 s, fitted in the 9:16 frame.
+
+**Tests**: test_photos (11, new), drop.test (Live Photo pairs),
+test_manual_editing (+4 slide checks); `npm test` 155 / 155.
+
+**Full regression suite** (135 files): 11 fail, the same cloud-only set as
+iterations 5–6. No regression.
+
+**Open**: KI-15 (a photo held at most 6 s; EXIF rotation and HEIC untried on
+real phone photos).

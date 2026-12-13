@@ -16,3 +16,4 @@
 | KI-12 | low (UX) | In a cut built by hand, Media marks every clip not yet on the timeline "Out" / Left out, the rough cut's word for a clip it rejected. It reads as a judgement nobody made. | it. 4 | fixed it. 5: in a hand-built cut the tab is \"Not in yet\", no red badge |
 | KI-13 | low | Home: picking clips with "New film" did nothing (the browser's file list was cleared before it was read), and what was picked appeared below the fold. Also on main. | it. 4 | fixed it. 4 (driven: 8 files → Create film) |
 | KI-14 | low | A cut built by hand exported as "Your cut <date>.mp4" (the hand-built board's internal name). | it. 4 | fixed it. 4: the video's own name ("Project 3 <date>.mp4") |
+| KI-15 | low | A photo is held at most 6 s as a shot (its still clip's length); longer needs Freeze. Its rotation from the phone's EXIF tag and HEIC reading (ffmpeg, else the Mac's `sips`) are untried on real phone photos. | it. 7 | open |
