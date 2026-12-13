@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api'
-import { fromDataTransfer, fromInput, handOff, handOffRefs, mergePicked, type Picked } from '../drop'
+import { ACCEPT, fromDataTransfer, fromInput, handOff, handOffRefs, mergePicked, type Picked } from '../drop'
 import { bytes, dur } from '../format'
 import { loadProfile } from '../profile'
 import { go } from '../router'
@@ -109,7 +109,7 @@ export function Projects() {
   return (
     <div className="relative flex h-full flex-col overflow-hidden bg-ink text-zinc-100">
       {/* A browser's picker takes clips or a folder, never both, so two buttons. */}
-      <input ref={files} type="file" className="hidden" multiple accept=".mp4,.mov,video/mp4,video/quicktime"
+      <input ref={files} type="file" className="hidden" multiple accept={ACCEPT}
              onChange={(e) => { pick(e.target.files); e.target.value = '' }} />
       {/* @ts-expect-error -- non-standard but supported everywhere that matters */}
       <input ref={folder} type="file" className="hidden" webkitdirectory="" multiple onChange={(e) => { pick(e.target.files); e.target.value = '' }} />

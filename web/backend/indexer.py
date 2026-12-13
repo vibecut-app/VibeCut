@@ -23,7 +23,7 @@ import numpy as np
 
 from cutgrammar import bestframe, features, media, shots, signals
 
-from . import ink, sound, vision
+from . import ink, photos, sound, vision
 
 CACHE = Path(os.environ.get("VIBECUT_CACHE", "~/.cache/vibecut")).expanduser()
 VIDEO_EXT = {".mp4", ".mov"}
@@ -42,12 +42,17 @@ def clip_dir(cid: str) -> Path:
 
 
 def find_videos(folder: str) -> list[str]:
+    """The clips in a folder: its videos, and its photos (photos.py) except a
+    Live Photo's still, whose video beside it is the moment."""
     out = []
     for root, dirs, files in os.walk(folder):
         dirs[:] = [d for d in dirs if not d.startswith(".")]
         for f in files:
-            if not f.startswith(".") and Path(f).suffix.lower() in VIDEO_EXT:
-                out.append(os.path.join(root, f))
+            if f.startswith("."):
+                continue
+            p = os.path.join(root, f)
+            if Path(f).suffix.lower() in VIDEO_EXT or (photos.is_photo(p) and not photos.live_pair(p)):
+                out.append(p)
     return sorted(out)
 
 
@@ -99,6 +104,7 @@ def index_clip(path: str) -> dict:
         "path": path,
         "name": os.path.basename(path),
         "duration": m.duration,
+        **photos.origin(path),
         "width": m.width,
         "height": m.height,
         "codec": m.meta.get("codec"),

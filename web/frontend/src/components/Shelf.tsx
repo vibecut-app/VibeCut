@@ -1,3 +1,4 @@
+import { ACCEPT } from '../drop'
 import { useRef, useState } from 'react'
 import type { Clip } from '../types'
 import { dur } from '../format'
@@ -56,7 +57,7 @@ export function Shelf({ clips, inEdit, onPreview, onMove, onAdd, onPick, busy, b
             </div>
           )}
         </div>
-        <input ref={fileInput} type="file" className="hidden" multiple accept=".mp4,.mov,video/mp4,video/quicktime"
+        <input ref={fileInput} type="file" className="hidden" multiple accept={ACCEPT}
                onChange={(e) => { if (e.target.files) onPick(e.target.files); e.target.value = '' }} />
         {/* @ts-expect-error -- non-standard but supported everywhere that matters */}
         <input ref={folderInput} type="file" className="hidden" webkitdirectory="" multiple
@@ -68,7 +69,7 @@ export function Shelf({ clips, inEdit, onPreview, onMove, onAdd, onPick, busy, b
                 className="m-4 grid flex-1 place-items-center rounded-xl border border-dashed border-zinc-700 text-center hover:border-zinc-500">
           <div>
             <div className="text-[15px] text-zinc-200">Drop a folder or clips here</div>
-            <div className="mt-1 text-[14px] text-zinc-300">.mp4 and .mov · they stay on this Mac, nothing is uploaded</div>
+            <div className="mt-1 text-[14px] text-zinc-300">Videos and photos · they stay on this Mac, nothing is uploaded</div>
           </div>
         </button>
       ) : <>

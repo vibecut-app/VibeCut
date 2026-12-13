@@ -1,3 +1,4 @@
+import { ACCEPT } from '../drop'
 import { useEffect, useRef, useState } from 'react'
 import type { Clip, ImportError } from '../types'
 import { dur, when } from '../format'
@@ -76,7 +77,7 @@ export function Footage({ clips, importing, errors, vision, onPick, onRetry, onD
       {/* @ts-expect-error -- non-standard but supported everywhere that matters */}
       <input ref={folder} type="file" className="hidden" webkitdirectory="" multiple
              onChange={(e) => { if (e.target.files) onPick(e.target.files); e.target.value = '' }} />
-      <input ref={files} type="file" className="hidden" multiple accept=".mp4,.mov,video/mp4,video/quicktime"
+      <input ref={files} type="file" className="hidden" multiple accept={ACCEPT}
              onChange={(e) => { if (e.target.files) onPick(e.target.files); e.target.value = '' }} />
     </>
   )

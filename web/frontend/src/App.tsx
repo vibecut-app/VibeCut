@@ -868,7 +868,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
   }, [refresh])
 
   const importPicked = useCallback(async (picked: Picked[]) => {
-    if (!picked.length) { note('No .mp4 or .mov files in that drop.'); return }
+    if (!picked.length) { note('No videos or photos in that drop.'); return }
     if (importing) return
     // Stay on the footage screen while it reads: the creator sees the clips
     // land and moves on when they choose to, not when the machine is done.
@@ -2495,7 +2495,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
         <div className="pointer-events-none fixed inset-0 z-50 grid place-items-center bg-black/60 backdrop-blur-[2px]">
           <div className="rounded-xl border-2 border-dashed border-accent px-10 py-8 text-center">
             <div className="text-[18px] font-semibold text-zinc-100">Drop clips or a folder</div>
-            <div className="mt-1 text-[12px] text-muted">.mp4 / .mov — added to this video, read on this computer</div>
+            <div className="mt-1 text-[12px] text-muted">.mp4 / .mov and photos — added to this video, read on this computer</div>
           </div>
         </div>
       )}

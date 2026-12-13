@@ -1,7 +1,19 @@
-// Turn a drop (files, folders, or both) into a flat list of video files.
+// Turn a drop (files, folders, or both) into a flat list of clips: videos and photos.
 export type Picked = { file: File; relpath: string }
 
 const VIDEO = /\.(mp4|mov)$/i
+const PHOTO = /\.(jpe?g|png|heic|heif)$/i
+const CLIP = /\.(mp4|mov|jpe?g|png|heic|heif)$/i
+/** What the file pickers accept: the same videos and photos. */
+export const ACCEPT = '.mp4,.mov,video/mp4,video/quicktime,.jpg,.jpeg,.png,.heic,.heif,image/jpeg,image/png,image/heic'
+
+/** A Live Photo comes as a still and a video of the same name: the video is
+ *  the moment, so its still is left out (else every Live Photo came twice). */
+export function dropLiveStills(picked: Picked[]): Picked[] {
+  const stem = (p: Picked) => p.relpath.replace(/\.[^./]+$/, '').toLowerCase()
+  const videos = new Set(picked.filter((p) => VIDEO.test(p.file.name)).map(stem))
+  return picked.filter((p) => !(PHOTO.test(p.file.name) && videos.has(stem(p))))
+}
 
 function readAll(reader: FileSystemDirectoryReader): Promise<FileSystemEntry[]> {
   // readEntries hands back at most ~100 at a time; keep asking until empty.
@@ -19,7 +31,7 @@ function readAll(reader: FileSystemDirectoryReader): Promise<FileSystemEntry[]> 
 async function walk(entry: FileSystemEntry, into: Picked[]): Promise<void> {
   if (entry.name.startsWith('.')) return
   if (entry.isFile) {
-    if (!VIDEO.test(entry.name)) return
+    if (!CLIP.test(entry.name)) return
     const file = await new Promise<File>((res, rej) => (entry as FileSystemFileEntry).file(res, rej))
     into.push({ file, relpath: entry.fullPath.replace(/^\//, '') })
   } else if (entry.isDirectory) {
@@ -35,13 +47,13 @@ export async function fromDataTransfer(dt: DataTransfer): Promise<Picked[]> {
     .filter((e): e is FileSystemEntry => !!e)
   const out: Picked[] = []
   await Promise.all(entries.map((e) => walk(e, out)))
-  return out.sort((a, b) => a.relpath.localeCompare(b.relpath))
+  return dropLiveStills(out).sort((a, b) => a.relpath.localeCompare(b.relpath))
 }
 
 export function fromInput(files: FileList): Picked[] {
-  return Array.from(files)
-    .filter((f) => VIDEO.test(f.name) && !f.name.startsWith('.'))
-    .map((f) => ({ file: f, relpath: f.webkitRelativePath || f.name }))
+  return dropLiveStills(Array.from(files)
+    .filter((f) => CLIP.test(f.name) && !f.name.startsWith('.'))
+    .map((f) => ({ file: f, relpath: f.webkitRelativePath || f.name })))
 }
 
 // Clips picked on the home page before the video exists. Create makes the

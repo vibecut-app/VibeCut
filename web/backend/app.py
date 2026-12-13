@@ -43,6 +43,7 @@ from . import projects as pj
 from . import shipcheck
 from . import techniques
 from . import templates as tpl
+from . import photos
 from . import audiomix, bed, brief, captionmem, cloud, cutnotes, defaults, director, habits, make, match, recipes, review, sfx, songs, trend, vibes, vlog, ytlib, tempo, ink, moment, cut, export, looks, pitch, seams, selfcheck, smooth, sound, subtitles, places, indexer, llm, locate, musiclib, oai, overlays, reference, remix, share, covers, postcopy, speech, story, storyboard, talk, timeline, vision, voiceover, youtube
 from .preferences import PreferenceError, Preferences
 from .workflow import GATE, Workflow, WorkflowError
@@ -1033,8 +1034,8 @@ async def api_upload(request: Request) -> dict:
     rel = unquote(request.headers.get("x-relpath", ""))
     batch = request.headers.get("x-batch", "default")
     name = Path(rel).name
-    if Path(name).suffix.lower() not in indexer.VIDEO_EXT:
-        raise HTTPException(400, "only .mp4 / .mov")
+    if Path(name).suffix.lower() not in indexer.VIDEO_EXT | photos.PHOTO_EXT:
+        raise HTTPException(400, "only videos (.mp4 / .mov) and photos (.jpg / .png / .heic)")
     d = UPLOADS / "".join(ch for ch in batch if ch.isalnum())[:32]
     d.mkdir(parents=True, exist_ok=True)
     dest = d / uuid.uuid4().hex[:8] / name  # keep the creator's file name
@@ -1058,17 +1059,26 @@ def api_import(req: ImportReq) -> dict:
             raise HTTPException(400, f"not a folder: {req.folder}")
         paths += indexer.find_videos(req.folder)
     asked = list(dict.fromkeys(paths))
-    paths = [p for p in asked if os.path.isfile(p) and Path(p).suffix.lower() in indexer.VIDEO_EXT]
+    # A photo becomes a still clip once (photos.py), then is read like any clip.
+    stills, bad = {}, {}
+    for p in asked:
+        if os.path.isfile(p) and photos.is_photo(p):
+            try:
+                stills[p] = photos.as_clip(p)
+            except (ValueError, OSError, subprocess.CalledProcessError) as e:
+                bad[p] = str(e)
+    paths = [stills.get(p, p) for p in asked if os.path.isfile(p) and p not in bad
+             and (Path(p).suffix.lower() in indexer.VIDEO_EXT or p in stills)]
     pr = PROJECT["p"]
     # A file that isn't there (moved since the project was saved, a bad
     # path) is reported on the footage screen, not dropped on the floor.
-    gone = [{"path": p, "error": "no such file" if not os.path.isfile(p) else "only .mp4 / .mov"}
-            for p in asked if p not in paths]
+    gone = [{"path": p, "error": "no such file" if not os.path.isfile(p) else bad.get(p) or "only videos and photos"}
+            for p in asked if p not in paths and stills.get(p) not in paths]
     if pr is not None and gone:
         with LOCK:
             pr.import_errors = [e for e in pr.import_errors if e.get("path") not in {g["path"] for g in gone}] + gone
     if not paths:
-        raise HTTPException(400, "no .mp4 or .mov files" if not gone else gone[0]["error"] + ": " + Path(gone[0]["path"]).name)
+        raise HTTPException(400, "no videos or photos" if not gone else gone[0]["error"] + ": " + Path(gone[0]["path"]).name)
     # Adding to a session: only what isn't on the shelf already gets indexed.
     fresh = [p for p in paths if indexer.clip_id(p) not in CLIPS]
 
