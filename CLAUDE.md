@@ -2463,6 +2463,23 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   (Spaced caps, Script, Serif, Bold caps = `look`) are the first tiles, then
   the fonts (`lines.main.typeface`, keeping the design's case and spacing);
   picking a design clears the font.
+  **The whole Google Fonts library** (sarah, 2026-12-11: "font有没有一个库？",
+  then "The whole library"; `web/backend/fontlib.py`, `/api/fonts/library`,
+  `/api/fonts/meta/{id}`, `/api/fonts/file/{id}/{name}`, `FontLibrary.tsx`).
+  Under the font tiles, "More fonts" opens ~1,900 Google families (OFL /
+  Apache / UFL only, from Fontsource's catalogue, sorted by Google's own
+  popular / trending / new; kinds Serif, Sans, Display, Handwriting, Mono,
+  中文), with a "Picked for vlogs" shelf by eye. A pick is `typeface:
+  "gf:<id>"` (`overlays.TYPEFACES` accepts any valid one); the server
+  fetches its woff2 files from jsDelivr the first time and keeps them with
+  their licence under `$VIBECUT_CACHE/fonts/`; the browser registers one face
+  per subset with its unicode range (`captionFonts.registerLibraryFont`), so
+  a Chinese font loads only the pieces a caption's letters use, and
+  `ensureFonts(style, items)` loads them for those letters before the
+  preview or the export draws. The last 8 picked sit beside the tiles
+  (localStorage). Only the font's name and files cross the network; nothing
+  of hers. Offline with nothing cached: the panel says so. Tried in the app
+  on her copy (a caption drawn in Instrument Serif); not in an export.
   **Caption text panel** (sarah, 2026-10-18: "pick different fonts, colors,
   outlining, shadows, backgrounds and adjust how thick they are"; plain
   controls, no video behind them; word art shown on a frame). Captions tab:
@@ -2476,6 +2493,88 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   is drawn the template way from the look's lettering. Picking a word art
   starts it fresh (clears the four). One look for every caption, undoable,
   same drawing in preview, typing box and export. `overlayDress.test.ts`.
+
+- **A real vlog, not a reel** (2026-12-10; sarah: "现在剪出来的视频就不是我的
+  预期", then "就是不smooth 不像一个真正的vlog 各种的 music 然后font都没有美感").
+  Her project was a 35 s Short paced from the popular-reels vibe: words
+  flashed 0.75 s, a hospital's name over her class and a Thai restaurant's
+  over "desk time", a ukulele pop-rock song at 85% over her sound at 12%,
+  the title in Cozy's book serif over her friend's face. Changed:
+  **the frame** (`brief.suggest_format`: a Short only with ≤ `SHORT_MAX_S`
+  of footage; the setup counts the footage, `app._footage_s`, not the edit
+  on the board, which after a Short capped every frame at 51 s); **each view
+  once** (`select.one_view_each` / `same_view`: the same spot at any hour,
+  or cos ≥ `SAME_VIEW` 0.85 anywhere; job and score decide which stays);
+  **an ending that lands** (`make.END_MIN_S` vlog 1.4 / short 0.9, the
+  pros' p25; `hold_ending(least=)`, tastepick offers no shorter `end_k`);
+  **words to read** (`make.readable`: ≥ `READ_MIN_S` 1.5 or
+  `overlays.read_time`, never into the next line); **names that are right**
+  (`places.steady_name`: a name the points around it agree with; a venue
+  only when ≥ `VENUE_SHARE` of the stop's shots show its kind); **a vlog's
+  song** (`songs.fits_vlog` / `vlog_lean`: no club, rock, epic or occasion
+  songs unless also tagged calm; calm ahead, sung behind; on her cache 14 of
+  59 out) and **one song at a time** (`vlog.no_second_song`: a shot whose
+  own sound is music, nobody talking, at `SONG_GAIN` 0.25); **the faces**
+  (`overlayDraw`: with no template or font picked, Make's opening title is
+  the Spaced chapter title and a stop line the Soft caption). Tried in the
+  app on a scratch copy of her cache: a 1:23 vertical vlog, "Brighter Folk",
+  "Columbia University" / "Johnny's Food Truck". Not judged by her yet; the
+  song was never listened to. Also tried and dropped: growing every b-roll
+  shot evenly in `vlog.fill` (scored the same). Priors throughout.
+  `tests/test_one_view.py`, `tests/test_real_vlog.py`, `captionFonts.test.ts`.
+  **Then the joins and the songs** (2026-12-11, sarah: "I don't like these
+  transitions"; the music "isn't what's popular or what vlogs use"; and "don't
+  test, just make it better", so this part was not tested or tried in the
+  app). Of 5840 joins in the 104 pro vlogs (`taste/descriptions`), 95% are
+  cuts; the only blends are dissolves (median 0.79 s, ~2 a video) and a few
+  dips; no swipe, flash or zoom. So Cozy joins parts with a cut (was a
+  0.3 s swipe); a vlog Make fades (`vlog.soft_joins`, 0.8 s) only into a
+  scene ≥ `SOFT_GAP_H` 3 h later or on another day, at most `SOFT_MAX` 2;
+  push-ins and the 2× ramp into the drop only for Hype / Playful shorts;
+  transition sounds only when she switched them on (`defaults` `sfx` "on").
+  Songs: a vlog asks the catalogues for `bed.MOODS["vlog"]` (vlog, lofi,
+  chill, mellow, jazz, dreamy, bossa, coffee, chillout, acoustic; each
+  returned a page that day) instead of the pace's pop / funk / ukulele, the
+  pace still setting the tempo; a track tagged "vlog" leans ahead. Her
+  settings' music folder pointed at VibeCut's own Openverse downloads, so
+  the catalogues were never asked again; a folder inside the cache is no
+  longer read as hers (`musiclib.load_setting`). Trending platform songs
+  still can't go into an export (licences); her own folder or YouTube's
+  Audio Library drop are the way to those.
+  **Trendy vibes** (`web/backend/trendy.py`, same day; sarah: "not what Apple
+  or a Mac's automatic edit makes, I want trendy", then of four offered
+  "implement all and the user can select which kind of vibe they want"). The
+  two-picks popup asks **Which vibe?** first: Classic vlog (the above, the
+  default) or Fast montage (her Template 1's ~0.5 s cuts, flash on the drop
+  and at each scene, push-ins), Digicam (camcorder frame with the date per
+  part, grain, camera flashes, two shots opening on a burst of stills),
+  Aesthetic cinematic (~1.4 s, speed ramps through the middle third of the
+  most moving shots with the length kept, light grain, the Cinematic look)
+  or Stop-motion photo dump (six shots open on four stills, half a beat
+  each, the shot then playing from there so its length holds). A vibe =
+  the reel grammar at its own shot length and cap (`trendy.fingerprint`,
+  `fp["trend"]`; make.ops gives it the 2× into the drop, flash and pushes
+  by vibe) + one turn after Make, "Vibe: <name>", of hand-made ops only
+  (`trendy.ops`; in `app.REDRESS`), so Undo takes the dress off and leaves
+  the cut. Remembered as `defaults` `trend` ("classic" = none); a request
+  without one uses last time's. The look and "Cut it like" are hidden while
+  a vibe is picked. **Not tested and not tried in the app** (her word);
+  every number a prior.
+- **Photos** (`web/backend/photos.py`, 2026-12-11, sarah: "Yes, add
+  photos"). .jpg / .jpeg / .heic / .heif / .png are taken wherever clips are
+  (drop, pickers, folder, `/api/upload`, `/api/import`; `indexer.MEDIA_EXT`).
+  Each photo is made once into a still clip in `$VIBECUT_CACHE/photos/`
+  (`STILL_S` 5 s, 30 fps, long side ≤ 1920, silent sound, stood upright by
+  ffmpeg from the EXIF orientation) carrying its EXIF time (with its offset,
+  as Apple's `creationdate`) and GPS (ISO 6709 `location`), so the index,
+  Vision, scenes, places, Make and export read it as any clip; the record
+  keeps the original as `photo`. HEIC goes through macOS `sips` (no HEIF in
+  this ffmpeg). In Make a photo gets a slow push, in and out by turns
+  (`make.stills`, `PHOTO_PUSH` 0.07); the photo-dump bursts skip stills.
+  `tests/test_photos.py` (a JPEG with a built EXIF block: its time, place
+  and orientation against controls). A Live Photo's .heic and .mov both come
+  in; the rough cut's look-alike check is what folds them. Not tried on her
+  photos or in the app.
 
 ## The rule that matters most
 

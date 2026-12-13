@@ -287,6 +287,59 @@ def _novel(s: sb.Shot, taken: list[sb.Shot]) -> float:
     return 1.0 - max(sims) if sims else 1.0
 
 
+# The whole video shows each view once (2026-12-10, Make on her 42-clip day:
+# the picker kept look-alikes apart only inside one stop and within the hour,
+# so her friend on the library steps came back in three parts and the
+# evening lecture hall twice in a row at the end). [priors]
+SAME_VIEW = 0.85          # feature-print cosine that is the same picture whenever and wherever it was
+                          # filmed: on that day different scenes stayed <= 0.80 (selfies in a car and
+                          # on a street), two shots of one evening lecture hall read 0.87
+KEEP_JOB = {"hook": 4, "payoff": 3, "signoff": 3, "setup": 2}   # of two, the one holding the story up stays
+
+
+def same_view(a: sb.Shot, b: sb.Shot) -> bool:
+    """A viewer reads the two as the same shot twice: brief.alike's retake
+    rule (close in time), the same spot (GPS within brief.SAME_PLACE_M) at
+    its same-spot line at any hour, or a picture this close anywhere. On her
+    day every same-spot pair at or above that line was the same view to the
+    eye (her friend on the library steps at 12:21 and 12:50, 0.74-0.78; the
+    evening lecture hall twice, 0.87), so the hour no longer splits them.
+    Two windows of one clip are the clip cap's business, not this."""
+    from . import brief
+    if a.clip_id == b.clip_id or a.vec.shape != b.vec.shape or not a.vec.size:
+        return False
+    cos = float(a.vec @ b.vec)
+    return (cos >= SAME_VIEW or (cos >= brief.SAME_PLACE_SIMILAR and brief._same_place(a, b))
+            or brief.alike(a, b))
+
+
+def one_view_each(plan: Plan) -> list[str]:
+    """Drop the weaker of every pair of picks that show the same view, over
+    the whole video (hook and every stop; a teaser glimpses later moments on
+    purpose and isn't planned yet). The one holding the story up stays (the
+    hook, a payoff, a sign-off, a setup), else the better moment. A stop
+    whose only shot repeats a view shown elsewhere goes with it: the same
+    view means the same place, already in the video (an empty stop is
+    skipped where the board is built, as one emptied by the hook is).
+    Returns the clip names left out."""
+    body = [p for s in plan.sessions for p in s]
+    hooked = set(map(id, plan.hook))
+    rank = lambda p: (5 if id(p) in hooked else KEEP_JOB.get(p.job or "", 0), p.score)  # noqa: E731
+    kept: list[Pick] = []
+    gone: list[Pick] = []
+    for p in sorted(plan.hook + body, key=rank, reverse=True):
+        if id(p) in hooked or not any(same_view(p.shot, k.shot) for k in kept):
+            kept.append(p)
+        else:
+            gone.append(p)
+    for s in plan.sessions:
+        s[:] = [p for p in s if not any(p is g for g in gone)]
+    if gone:
+        plan.notes.append(f"Showed each view once: {len(gone)} shot{'s' * (len(gone) != 1)} that repeated "
+                          f"one already in the video left out.")
+    return [p.shot.clip_name for p in gone]
+
+
 def choose(shots: list[sb.Shot], clips: dict[str, dict], n: int, hook_n: int = 1,
            bias: dict[str, float] | None = None, min_s: float = MIN_SHOT_S,
            boost: dict[str, float] | None = None, lift: float = 1.0) -> Plan:

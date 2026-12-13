@@ -39,7 +39,9 @@ def main() -> int:
     print("the frame")
     check("the looks the brief knows are the looks there are", set(brief.LOOK_IDS) == set(looks.all_looks()),
           str(sorted(looks.all_looks())))
-    check("upright footage, a small shoot: a short", brief.suggest_format(0.9, 120) == "short")
+    check("upright footage, a short's worth: a short", brief.suggest_format(0.9, 80) == "short")
+    check("upright footage, a day of it (her 42 clips, ~2-3 min usable): a vertical vlog",
+          brief.suggest_format(0.9, 150) == "tall")
     check("upright footage, a big shoot: a vertical vlog", brief.suggest_format(0.9, 900) == "tall")
     check("sideways footage: wide", brief.suggest_format(0.2, 900) == "wide")
     marks = brief.length_marks(900.0, "a day in my life")

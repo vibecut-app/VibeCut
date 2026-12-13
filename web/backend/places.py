@@ -85,6 +85,40 @@ def short_name(r: dict | None) -> str | None:
     return None
 
 
+def steady_name(gps, found: dict | None) -> str | None:
+    """short_name for the point, but only a name the points around it agree
+    with. The geocoder answers a rounded point (~100 m) with the nearest
+    named place, so a single cell can name a building she only passed (a
+    hospital among a campus's cells). Of the point's cell and its eight
+    neighbours that were looked up, the name must be the one most of them
+    give; else the one most of them give when that is more than half; else
+    None."""
+    k = key(gps)
+    if not k or not found:
+        return None
+    own = short_name(found.get(k))
+    try:
+        disk = json.loads(_cache_file().read_text())
+    except (OSError, ValueError):
+        disk = {}
+    lat, lon = (float(x) for x in k.split(","))
+    step = 10 ** -ROUND
+    names = []
+    for i in (-1, 0, 1):
+        for j in (-1, 0, 1):
+            kk = f"{round(lat + i * step, ROUND)},{round(lon + j * step, ROUND)}"
+            r = found.get(kk) or disk.get(kk)
+            n = short_name(r) if isinstance(r, dict) else None
+            if n:
+                names.append(n)
+    if len(names) <= 1:
+        return own                       # nothing around it was looked up: take it as it is
+    top, n_top = max(((n, names.count(n)) for n in set(names)), key=lambda x: (x[1], x[0] == own))
+    if own and names.count(own) >= n_top:
+        return own
+    return top if n_top > len(names) / 2 else None
+
+
 def lookup(gps_list: list, ask=None) -> dict[str, dict]:
     """{rounded "lat,lon": answer} for every coordinate, asking only for new ones.
     `ask(keys) -> [answers]` stands in for the helper (tests)."""

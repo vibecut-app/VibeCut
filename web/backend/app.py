@@ -42,7 +42,7 @@ from . import projects as pj
 from . import shipcheck
 from . import techniques
 from . import templates as tpl
-from . import audiomix, bed, brief, captionmem, cloud, cutnotes, defaults, director, habits, make, match, recipes, review, sfx, songs, trend, vibes, vlog, ytlib, tempo, ink, moment, cut, export, looks, pitch, seams, selfcheck, smooth, sound, subtitles, places, indexer, llm, locate, musiclib, oai, overlays, reference, remix, share, covers, postcopy, speech, story, storyboard, talk, timeline, vision, voiceover, youtube
+from . import audiomix, bed, brief, trendy, captionmem, cloud, cutnotes, defaults, director, habits, make, match, recipes, review, sfx, songs, trend, vibes, vlog, ytlib, tempo, ink, moment, cut, export, looks, pitch, seams, selfcheck, smooth, sound, subtitles, places, indexer, llm, locate, musiclib, oai, overlays, reference, remix, share, covers, postcopy, speech, story, storyboard, talk, timeline, vision, voiceover, youtube
 from .preferences import PreferenceError, Preferences
 from .workflow import GATE, Workflow, WorkflowError
 from . import dna, graphics, mic, resources, reverse, show, transitions
@@ -497,6 +497,28 @@ def _from_profile(captions: bool, about: str = "") -> None:
     if ops:
         SESSION.add({"kind": "direct", "text": "From your profile", "ops": ops,
                      "reply": "From your profile: " + " and ".join(said) + ". Undo takes it away."},
+                    cat, _make_proposals)
+
+
+TREND: dict = {"period": None}
+
+
+def _trend_turn(trend: str | None) -> None:
+    """A trendy vibe's dress on the video just made (trendy.ops), as its own
+    turn "Vibe: <name>" so one Undo takes it away and leaves the cut."""
+    b, cat = SESSION.board, CATALOG["cat"]
+    if trend not in trendy.VIBES or not b:
+        return
+    name = (PROJECT["p"].name if PROJECT["p"] else None) or "My day"
+    try:
+        found = places.lookup([c.get("gps") for c in CLIPS.values()])
+    except Exception:   # noqa: BLE001 -- no names: the date stamp still shows
+        found = None
+    ops_, said = trendy.ops(b, cat, trend, TREND["period"], name, found)
+    if len(ops_) > 1:
+        v = trendy.VIBES[trend]
+        SESSION.add({"kind": "direct", "text": trendy.TURN + v["name"], "ops": ops_,
+                     "reply": f"{v['name']}: " + (said or "plain cuts") + ". Undo takes the vibe off and leaves the cut."},
                     cat, _make_proposals)
 
 
@@ -995,14 +1017,46 @@ def api_locate(req: LocateReq) -> dict:
 UPLOADS = indexer.CACHE / "uploads"
 
 
+# --------------------------------------------------------------------------
+# The Google Fonts library for captions (fontlib.py): a list, a font, a file
+# --------------------------------------------------------------------------
+
+@app.get("/api/fonts/library")
+def api_fonts_library(q: str = "", category: str | None = None, sort: str = "popular", offset: int = 0) -> dict:
+    from . import fontlib
+    try:
+        return fontlib.search(q, category, sort if sort in fontlib.SORTS else "popular", max(0, offset))
+    except fontlib.FontError as e:
+        raise HTTPException(503, str(e)) from e
+
+
+@app.get("/api/fonts/meta/{tid}")
+def api_fonts_meta(tid: str) -> dict:
+    from . import fontlib
+    try:
+        return fontlib.meta(tid)
+    except fontlib.FontError as e:
+        raise HTTPException(404, str(e)) from e
+
+
+@app.get("/api/fonts/file/{tid}/{name}")
+def api_fonts_file(tid: str, name: str) -> FileResponse:
+    from . import fontlib
+    try:
+        path = fontlib.file(tid, name)
+    except fontlib.FontError as e:
+        raise HTTPException(404, str(e)) from e
+    return FileResponse(path, media_type="font/woff2", headers={"Cache-Control": "public, max-age=31536000, immutable"})
+
+
 @app.post("/api/upload")
 async def api_upload(request: Request) -> dict:
     """Raw-body upload of one file the locator couldn't find on disk."""
     rel = unquote(request.headers.get("x-relpath", ""))
     batch = request.headers.get("x-batch", "default")
     name = Path(rel).name
-    if Path(name).suffix.lower() not in indexer.VIDEO_EXT:
-        raise HTTPException(400, "only .mp4 / .mov")
+    if Path(name).suffix.lower() not in indexer.MEDIA_EXT:
+        raise HTTPException(400, "only videos (.mp4 / .mov) and photos (.jpg / .heic / .png)")
     d = UPLOADS / "".join(ch for ch in batch if ch.isalnum())[:32]
     d.mkdir(parents=True, exist_ok=True)
     dest = d / uuid.uuid4().hex[:8] / name  # keep the creator's file name
@@ -1026,11 +1080,11 @@ def api_import(req: ImportReq) -> dict:
             raise HTTPException(400, f"not a folder: {req.folder}")
         paths += indexer.find_videos(req.folder)
     asked = list(dict.fromkeys(paths))
-    paths = [p for p in asked if os.path.isfile(p) and Path(p).suffix.lower() in indexer.VIDEO_EXT]
+    paths = [p for p in asked if os.path.isfile(p) and Path(p).suffix.lower() in indexer.MEDIA_EXT]
     pr = PROJECT["p"]
     # A file that isn't there (moved since the project was saved, a bad
     # path) is reported on the footage screen, not dropped on the floor.
-    gone = [{"path": p, "error": "no such file" if not os.path.isfile(p) else "only .mp4 / .mov"}
+    gone = [{"path": p, "error": "no such file" if not os.path.isfile(p) else "only videos and photos"}
             for p in asked if p not in paths]
     if pr is not None and gone:
         with LOCK:
@@ -1723,7 +1777,7 @@ def api_brief_setup() -> dict:
         if not CLIPS:
             raise HTTPException(409, "Add clips first.")
         about = pitch.guess(list(CLIPS.values())) or "My video"
-        marks = brief.length_marks(_usable_s(), about)
+        marks = brief.length_marks(_footage_s(), about)
         share = _portrait_share()
         remembered = dna.allowed(defaults.get())      # a pick refused on Your style isn't offered again
         vs = vibes.choices()          # a remembered pick that's gone (a deleted recipe) isn't shown as picked
@@ -1740,7 +1794,8 @@ def api_brief_setup() -> dict:
                 "vibes": vs, "vibe": remembered.get("vibe") if any(v["id"] == remembered.get("vibe") for v in vs) else None,
                 # "In your style" (dna.py): a named style, or everything said yes to so far
                 "styles": mine, "style": remembered.get("dna") if any(s["id"] == remembered.get("dna") for s in mine) else None,
-                "looks": looks.public(), "about": about, "direction": _direction_words(about, remembered)}
+                "looks": looks.public(), "about": about, "direction": _direction_words(about, remembered),
+                "trends": trendy.names(), "trend": remembered.get("trend") if remembered.get("trend") in trendy.VIBES else "classic"}
 
 
 class PostToReq(BaseModel):
@@ -1759,7 +1814,7 @@ def api_post_to(req: PostToReq) -> dict:
     with LOCK:
         frame = None
         if got and CLIPS:
-            marks = brief.length_marks(_usable_s(), pitch.guess(list(CLIPS.values())) or "")
+            marks = brief.length_marks(_footage_s(), pitch.guess(list(CLIPS.values())) or "")
             frame = brief.frame_for(got, _portrait_share(), marks["max"])
         defaults.note(post_to=got or None, format=frame[0] if frame else None)
     return {"post_to": got, "format": frame[0] if frame else None, "why": frame[1] if frame else None}
@@ -1770,6 +1825,7 @@ class BriefAutoReq(BaseModel):
     look: str | None = None
     music: bool | None = None       # None = as last time (defaults.py), else this time's switch
     vibe: str | None = None         # "Cut it like": a library vibe id or ref:<rid> (vibes.py); None = the frame's prior
+    trend: str | None = None        # "Vibe" (trendy.py): montage / digicam / cinematic / photodump; "classic" = the vlog
     dna: str | None = None          # "In your style": a named style (style:<id>) or "current" (dna.py)
     ai_ok: float | None = None      # Make only: the AI estimate the creator saw and went ahead with
 
@@ -1790,7 +1846,7 @@ def api_brief_auto(req: BriefAutoReq | None = None) -> dict:
         raise HTTPException(422, "no such look")
     with LOCK:
         about = pitch.guess(list(CLIPS.values())) or "My video"
-        marks = brief.length_marks(_usable_s(), about)
+        marks = brief.length_marks(_footage_s(), about)
         # the tempo the footage asks for (sarah, 2026-10-07), not a question
         feel = tempo.read(list(CLIPS.values()), cut.for_story(PLAN["plan"]))
         # ... unless the creator's profile says how they like it (asked after an export)
@@ -1803,7 +1859,10 @@ def api_brief_auto(req: BriefAutoReq | None = None) -> dict:
             subtitles.prefetch(list(CLIPS.values()), about)
         fmt = req.format or brief.suggest_format(_portrait_share(), marks["max"])
         style = {"seconds": brief.length_for(fmt, marks, _vlog_reach()), "captions": said_words, "pace": feel["pace"],
-                 "format": fmt, "look": req.look or "cozy", "vibe": req.vibe or None, "dna": req.dna or None}
+                 "format": fmt, "look": req.look or "cozy", "vibe": req.vibe or None, "dna": req.dna or None,
+                 # the Vibe: this time's pick, else last time's (None = as last time, "classic" = the vlog)
+                 "trend": (req.trend if req.trend is not None else defaults.get().get("trend")) if
+                          (req.trend if req.trend is not None else defaults.get().get("trend")) in trendy.VIBES else None}
         pr.brief = {"message": about, "style": brief.clean_style(style) or {}, "tempo": feel["why"],
                     "said": f"{brief.FORMATS[fmt].split(' ·')[0]} · about {brief.say_length(style['seconds'])} · "
                             f"{tempo.NAMES[feel['pace']].lower()} · {looks.get(style['look'])['name']} · "
@@ -2726,9 +2785,12 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
         # (places.with_venues): a restaurant's name goes on without typing
         found = places.with_venues(found, CATALOG["cat"].shots.values())
         # the creator's own picks follow them to the next video (defaults.py, layer 1)
+        vibe_id = style.get("trend") if style.get("trend") in trendy.VIBES else None
         defaults.note(format=style.get("format"), look=style.get("look"), music="on" if want_music else "off",
-                      vibe=style.get("vibe") or None, dna=style.get("dna") or None)
-        vibe_fp = vibes.fingerprint_for(style.get("vibe"))
+                      vibe=style.get("vibe") or None, dna=style.get("dna") or None, trend=vibe_id or "classic")
+        # a trendy vibe (trendy.py) sets the cut itself, over "Cut it like"
+        vibe_fp = (trendy.fingerprint(vibe_id, style.get("format", "tall"), float(style.get("seconds") or 60.0))
+                   if vibe_id else vibes.fingerprint_for(style.get("vibe")))
         # the creator's own style (dna.py): each group from the source they chose for it, laid over the
         # fingerprint; its dress rides on the Make turn below, as a recipe's does
         mine = dna.style_of(style.get("dna"), getattr(pr, "id", None), PREFS)
@@ -2843,6 +2905,12 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
                     job.result.setdefault("notes", []).append(f"no nudge: {e}")
             if not mine:                    # a chosen style already says how the video starts
                 _from_profile(True, about)      # its own Undo, like the check
+            if vibe_id:
+                TREND["period"] = (mx or {}).get("period") if isinstance(mx, dict) else None
+                try:
+                    _trend_turn(vibe_id)         # the vibe's dress, its own Undo
+                except Exception as e:  # noqa: BLE001 -- the cut stands without its dress
+                    job.result.setdefault("notes", []).append(f"no vibe: {e}")
             if told["voices"] and SESSION.board:
                 # her own recordings, only the ones she approved, as a turn she can undo on its own
                 v_ops, placed, missed = _director_voices(d_state, d_scenes)
@@ -2900,12 +2968,14 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
         return _check(board_, cat_, clips_, style.get("format", "tall"), float(style.get("seconds") or 60.0), period)
 
     job = make.start(clips, cut_now, style.get("format", "tall"), style.get("pace", "balanced"),
-                     style.get("look"), about,
+                     trendy.look_for(vibe_id, style.get("look")), about,
                      max(scenes.MIN_REMAKE_S, float(style.get("seconds") or 60.0) - held["seconds"]), own, None, None, on_done,
                      want_music=want_music, register=register, vibe=vibe_fp, taste=taste,
                      bias=h_bias, found=found, phrasing=phrasing, told=told,
                      use_ai=use_ai, check=check_made if use_ai else None,
-                     want_sfx=remembered.get("sfx", "on") != "off" and not (mine and mine["sfx"] is False),
+                     # transition sounds only when she turned them on (2026-12-11: whooshes are
+                     # a reel's, no pro vlog in taste/ has them; the Music panel's switch adds them)
+                     want_sfx=remembered.get("sfx") == "on" and not (mine and mine["sfx"] is False),
                      shape=dna.shape_for(mine))
     return job.public()
 
@@ -3215,6 +3285,8 @@ PREFER_LOCK = threading.Lock()     # builds a card outside LOCK; never taken whi
 # on again. Under such a turn the video is still as made, so a pick may land; the picked version
 # then gets it too, inside the pick's own turn, so one Undo brings the other version back whole.
 REDRESS: dict[str, Callable[[prefer.Deck], None]] = {}
+for _k, _v in trendy.VIBES.items():
+    REDRESS[trendy.TURN + _v["name"]] = (lambda k: lambda _d: _trend_turn(k))(_k)
 
 
 def _basis(d: prefer.Deck) -> int | None:
@@ -3617,6 +3689,16 @@ def _usable_s() -> float:
     if not CLIPS:
         return 0.0
     return brief.reachable_s(SESSION.board, CATALOG["cat"], _pool(), VISION_USED["value"])
+
+
+def _footage_s() -> float:
+    """The good footage a *new* Make can use: the pool with look-alikes once,
+    whatever the edit on the board is. _usable_s counts from the edit (the
+    length slider's end), so after a 35 s Short her setup offered a 51 s
+    vlog at most and kept suggesting a Short (2026-12-10)."""
+    if not CLIPS:
+        return 0.0
+    return brief.reachable_s(None, CATALOG["cat"], _pool(), VISION_USED["value"])
 
 
 def _vlog_reach() -> float:

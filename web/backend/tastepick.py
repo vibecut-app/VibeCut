@@ -35,6 +35,7 @@ first shorts model (4 creators) managed 66% and stayed off; retrained on
 from __future__ import annotations
 
 import dataclasses
+import math
 import os
 import time
 from pathlib import Path
@@ -48,7 +49,7 @@ MAX_VARIANTS = 8        # today's edit plus up to 7 changes; each costs ~0.05 s 
 MIN_GAIN = 0.05         # a variant must beat today's edit by this much to replace it: scores are
                         # differences on the model's own scale, and a hair's breadth is noise [prior]
 OPEN_HOLD = 1.6         # "hold the opening": the hook this many times as long [prior]
-END_TRY = (1, 2, 3)     # ending holds tried, in beats [prior; make.END_BEATS is today's]
+END_TRY = (1, 2, 3)     # ending holds tried, in beats, none under make.END_MIN_S [prior; make.END_BEATS is today's]
 WIDE_FACE = 0.05        # a shot whose largest face fills less than this is a wide look at the place [prior]
 MIN_LOCO = 0.75         # a model picks only if, on creators it never saw, it tells the real edit from a
                         # damaged copy this often (the report's "leave one creator out") [prior]
@@ -253,7 +254,9 @@ def variants(plan: sel.Plan, fp: dict, fmt: str, look: str | None = None, mx: di
         out.append({"name": "runner_up_hook"})
     if mx and plan.sessions and plan.sessions[-1]:
         today = make.end_beats(fp, mx["period"])
-        out.extend({"name": f"end_{k}", "end": k} for k in END_TRY if k != today)
+        least = make.end_min(fmt, fp)
+        out.extend({"name": f"end_{k}", "end": k} for k in END_TRY
+                   if k != today and k * mx["period"] >= least - 1e-3)
     for name, how in (("strongest_last", _strongest_last), ("filming_order", _filming_order),
                       ("wide_first", _wide_first)):
         trial = copy_plan(plan)
@@ -275,11 +278,13 @@ def _refit(clips: dict[str, dict], plan: sel.Plan, fp: dict, mx: dict | None, en
     vmx = dict(mx)
     period = vmx["period"]
     make.fit_beat(plan, clips, fp, fmt, period, talking)
-    make.hold_ending(clips, plan, period, make.end_beats(fp, period))
+    least = make.end_min(fmt, fp)
+    make.hold_ending(clips, plan, period, make.end_beats(fp, period), least=least)
     if end and plan.sessions and plan.sessions[-1]:
         p = plan.sessions[-1][-1]
-        if p.shot.end - p.shot.start >= end * period - 1e-3:
-            p.start, p.end, p.short = sel.window(clips, p.shot, end * period)
+        want = max(end, math.ceil(least / period - 1e-6)) * period
+        if p.shot.end - p.shot.start >= want - 1e-3:
+            p.start, p.end, p.short = sel.window(clips, p.shot, want)
     vmx["in"] = round(max(0.0, vmx["drop"] - make.opening_s(plan, fp)), 3)
     if vmx["in"] + plan.duration > vmx["track"].duration:
         return False

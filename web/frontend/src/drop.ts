@@ -1,7 +1,7 @@
 // Turn a drop (files, folders, or both) into a flat list of video files.
 export type Picked = { file: File; relpath: string }
 
-const VIDEO = /\.(mp4|mov)$/i
+const VIDEO = /\.(mp4|mov|jpe?g|heic|heif|png)$/i   // videos and photos (photos.py)
 
 function readAll(reader: FileSystemDirectoryReader): Promise<FileSystemEntry[]> {
   // readEntries hands back at most ~100 at a time; keep asking until empty.

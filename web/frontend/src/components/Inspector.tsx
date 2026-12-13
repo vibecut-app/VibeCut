@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { CAPTION_FONTS, type CaptionFont } from '../captionFonts'
+import { CAPTION_FONTS, fontById, isLibrary, type CaptionFont } from '../captionFonts'
+import { FontLibrary, LibTile, asCaptionFont, recentFonts } from './FontLibrary'
 import type { SeqItem } from '../sequence'
 import { dressOf, HEADING_DEFAULT, HEADINGS, isDressed, KIND_META } from '../overlayDraw'
 import { multiline, typable, wordsOf, wordsPatch } from '../captionWords'
@@ -567,7 +568,13 @@ function CaptionFonts({ value, onPick, designs, design, onDesign }: {
 }) {
   const tile = (on: boolean) => cx('flex h-14 min-w-0 items-center justify-center rounded-lg border px-2 text-center',
     on ? 'border-accent ring-2 ring-accent ring-offset-2 ring-offset-panel' : 'border-black/15 hover:brightness-125')
+  const [library, setLibrary] = useState(false)
+  // fonts from the library: the one in use, then the last few picked
+  const mine = recentFonts()
+  const lib = [...(isLibrary(value) && !mine.some((f) => f.id === value)
+    ? [{ id: value!, family: fontById(value)!.name, category: 'sans-serif' }] : []), ...mine]
   return (
+    <div>
     <div className="grid grid-cols-2 gap-2.5">
       {designs ? designs.map((t) => {
         const on = !value && design === t.id
@@ -588,6 +595,14 @@ function CaptionFonts({ value, onPick, designs, design, onDesign }: {
                 style={{ fontFamily: f.family, fontWeight: f.weight, fontSize: Math.round((f.name.length > 12 ? 16 : 19) * f.size) }}>{f.name}</span>
         </button>
       ))}
+      {lib.map((f) => <LibTile key={f.id} f={f} on={value === f.id} onPick={() => value !== f.id && onPick(asCaptionFont(f))} />)}
+    </div>
+    {library
+      ? <FontLibrary value={value} onPick={(f) => value !== f.id && onPick(f)} onClose={() => setLibrary(false)} />
+      : <button type="button" onClick={() => setLibrary(true)}
+                className="mt-2.5 w-full rounded-lg border border-dashed border-line py-2 text-[13px] text-zinc-300 hover:bg-raised">
+          More fonts — the whole Google Fonts library
+        </button>}
     </div>
   )
 }

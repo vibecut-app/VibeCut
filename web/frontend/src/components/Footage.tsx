@@ -74,7 +74,7 @@ export function Footage({ clips, importing, errors, vision, onPick, onRetry, onD
       {/* @ts-expect-error -- non-standard but supported everywhere that matters */}
       <input ref={folder} type="file" className="hidden" webkitdirectory="" multiple
              onChange={(e) => { if (e.target.files) onPick(e.target.files); e.target.value = '' }} />
-      <input ref={files} type="file" className="hidden" multiple accept=".mp4,.mov,video/mp4,video/quicktime"
+      <input ref={files} type="file" className="hidden" multiple accept=".mp4,.mov,.jpg,.jpeg,.heic,.heif,.png,video/mp4,video/quicktime,image/jpeg,image/heic,image/png"
              onChange={(e) => { if (e.target.files) onPick(e.target.files); e.target.value = '' }} />
     </>
   )

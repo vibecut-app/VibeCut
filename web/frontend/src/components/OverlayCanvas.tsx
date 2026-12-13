@@ -99,7 +99,7 @@ export function OverlayCanvas({ view, width, height, edit }: { view: OverlayView
     }
     draw()
     let alive = true
-    ensureFonts(shown.style).then(() => { if (alive) draw() })
+    ensureFonts(shown.style, shown.items).then(() => { if (alive) draw() })
     if (shown.graphics?.length) ensureGraphicFonts().then(() => { if (alive) draw() })
     const off = phStore.subscribe(draw)
     return () => { alive = false; off(); cancelAnimationFrame(raf) }

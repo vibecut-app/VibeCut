@@ -574,7 +574,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
     return () => { live = false }
   }, [!!setup, ai?.on]) // eslint-disable-line react-hooks/exhaustive-deps
   const makeIt = async (format: string, look: string, music: boolean = true, vibe: string | null = null, aiCost: number | null = null, dna: string | null = null,
-                        tell?: (job: MakeJob) => void) => {
+                        tell?: (job: MakeJob) => void, trend?: string) => {
     if (autoBrief.current) return
     autoBrief.current = true
     setSetup((x) => x && { ...x, busy: true })
@@ -585,7 +585,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
     try {
       if (forVersion) madeIn = (await api.versionCreate(forVersion.name)).id
       // the price the button showed goes with it; without one the rules make the edit, free
-      let job = await api.make({ format, look, music, vibe, dna, ai_ok: aiCost })
+      let job = await api.make({ format, look, music, vibe, dna, ai_ok: aiCost, trend })
       setSetup((x) => x && { ...x, progress: job })
       tell?.(job)
       while (job.stage !== 'done' && job.stage !== 'error') {
@@ -853,7 +853,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
   }, [refresh])
 
   const importPicked = useCallback(async (picked: Picked[]) => {
-    if (!picked.length) { note('No .mp4 or .mov files in that drop.'); return }
+    if (!picked.length) { note('No videos or photos in that drop.'); return }
     if (importing) return
     // Stay on the footage screen while it reads: the creator sees the clips
     // land and moves on when they choose to, not when the machine is done.
@@ -1924,7 +1924,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
   return (
     <>
     <ToneDefs tones={tonesOf(tl.items)} moods={moodsOf(tl.items)} />
-    {setup && <Setup data={setup.data} busy={setup.busy} progress={setup.progress} onDone={makeIt} version={versionFor.current}
+    {setup && <Setup data={setup.data} busy={setup.busy} progress={setup.progress} onDone={(f, l, m, v, c, st, tr) => makeIt(f, l, m, v, c, st, undefined, tr)} version={versionFor.current}
                      onCancel={() => { if (!setup.busy) { versionFor.current = null; setSetup(null) } }}
                      told={session?.director?.facts ? session.director.facts + (session.director.story ? 1 : 0) : session?.director?.story ? 1 : 0}
                      ai={ai} estimate={estimate} onAI={toggleAI}
@@ -2263,7 +2263,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
         <div className="pointer-events-none fixed inset-0 z-50 grid place-items-center bg-black/60 backdrop-blur-[2px]">
           <div className="rounded-xl border-2 border-dashed border-accent px-10 py-8 text-center">
             <div className="text-[18px] font-semibold text-zinc-100">Drop clips or a folder</div>
-            <div className="mt-1 text-[12px] text-muted">.mp4 / .mov — added to this video, read on this computer</div>
+            <div className="mt-1 text-[12px] text-muted">Videos and photos — added to this video, read on this computer</div>
           </div>
         </div>
       )}
