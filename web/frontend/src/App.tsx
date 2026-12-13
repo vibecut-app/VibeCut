@@ -44,6 +44,7 @@ import { ShowBar } from './components/ShowBar'
 import { compact, dwell, panelOf, showFit, viewOf, type MakeShow } from './makeShow'
 import { TONES, toneOf } from './tone'
 import { Inspector, Slider, type InspectorTab, type JoinPick } from './components/Inspector'
+import { EFFECTS } from './effectView'
 import { PreviewBar, type FrameChoice } from './components/PreviewBar'
 import { Handle, useLayout } from './components/Split'
 import { GraphicAnimations, type GraphicPatch } from './components/Graphics'
@@ -1821,6 +1822,12 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
     const keys = pickedShots()
     if (keys.length) void run(keys.map((k) => ({ op: 'set_shot', shot: k, ...fields })), `You set ${keys.length} shots to ${what}`)
   }
+  // a setting the picked shots share (the slider shows it), else 0
+  const pickedCommon = (k: 'brightness' | 'contrast' | 'saturation'): number => {
+    const set = new Set(pickedShots())
+    const vals = tl.items.filter((i) => set.has(i.key)).map((i) => Number(i[k] ?? 0))
+    return vals.length && vals.every((v) => Math.abs(v - vals[0]) < 1e-6) ? Math.round(vals[0] * 100) : 0
+  }
   // Several shots picked: what works on all of them, in one turn each
   const manyShots = (
     <div className="space-y-4 p-4">
@@ -1845,6 +1852,23 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
         <div className="flex flex-wrap gap-2">
           <Button variant="secondary" onClick={() => setForPicked({ mute: true }, 'muted')}>Mute</Button>
           <Button variant="secondary" onClick={() => setForPicked({ mute: false }, 'sound on')}>Sound on</Button>
+        </div>
+      </div>
+      <div className="space-y-2">
+        <p className="text-[13px] text-zinc-300">Colour of all of them</p>
+        {([['brightness', 'Brightness'], ['contrast', 'Contrast'], ['saturation', 'Saturation']] as const).map(([k, name]) => (
+          <Slider key={k} label={name} value={pickedCommon(k)} min={-100} max={100} step={5} unit=""
+                  onCommit={(v) => setForPicked({ [k]: v / 100 }, `${name.toLowerCase()} ${v > 0 ? '+' : ''}${v}`)} />
+        ))}
+        <Button variant="secondary" onClick={() => setForPicked({ brightness: 0, contrast: 0, saturation: 0 }, 'their colour as filmed')}>Back to as filmed</Button>
+      </div>
+      <div className="space-y-2">
+        <p className="text-[13px] text-zinc-300">Effect on all of them</p>
+        <div className="flex flex-wrap gap-1.5">
+          <Button size="sm" variant="secondary" onClick={() => setForPicked({ effect: null }, 'no effect')}>None</Button>
+          {EFFECTS.map(([id, name]) => (
+            <Button key={id} size="sm" variant="secondary" onClick={() => setForPicked({ effect: id }, name)}>{name}</Button>
+          ))}
         </div>
       </div>
       <p className="text-[14px] leading-snug text-zinc-300">Paste them with ⌘V at the cut nearest the playhead. Click one shot on its own for everything else.</p>
