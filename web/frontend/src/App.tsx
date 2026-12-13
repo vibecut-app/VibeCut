@@ -1337,6 +1337,19 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
   // ---- direct timeline edits ----------------------------------------------------
   const reorder = (key: string, to: number) => {
     const items = tl.items
+    // dragging one of several picked shots moves them all, as a block in their order (CapCut, Premiere)
+    const group = pickedShots()
+    if (group.length > 1 && group.includes(key)) {
+      const inGroup = new Set(group)
+      const target = items.slice(to).find((x) => !inGroup.has(x.key))
+      const rest = items.filter((x) => !inGroup.has(x.key))
+      const after = target ? rest.indexOf(target) : rest.length
+      const order = [...rest.slice(0, after).map((x) => x.key), ...group, ...rest.slice(after).map((x) => x.key)]
+      if (order.every((k, i) => k === items[i]?.key)) return
+      run(group.map((k) => target ? { op: 'move_shot', shot: k, beat: target.beat_id, before: target.key }
+        : { op: 'move_shot', shot: k, beat: rest.at(-1)?.beat_id ?? items.at(-1)?.beat_id ?? null }), `You moved ${group.length} shots on the timeline`)
+      return
+    }
     const from = items.findIndex((x) => x.key === key)
     if (from < 0 || to === from || to === from + 1) return
     const rest = items.filter((x) => x.key !== key)
@@ -1996,7 +2009,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
     </header>
   )
   const sidePanel = side === 'media' ? (
-    <Shelf clips={clips} inEdit={inEdit} busy={!!importing}
+    <Shelf clips={clips} inEdit={inEdit} busy={!!importing} byHand={!session?.board || session.board.option === 'manual'}
            onPick={(fl) => importPicked(fromInput(fl))}
            onPreview={(c) => {
              // what the video uses of it, else its first shot
@@ -2357,6 +2370,8 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                           if (how && key && selected === key && how === 'add' && picked.length) {
                             setSelected(picked[0]); setPicked(picked.slice(1)); return
                           }
+                          // a plain press on one of several picked shots keeps them all picked, so they can be dragged together
+                          if (!how && key && picked.length && (key === selected || picked.includes(key))) return
                           setPicked([])
                           setSelected(key)
                           const it = tl.items.find((x) => x.key === key)

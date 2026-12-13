@@ -263,6 +263,17 @@ def main() -> int:
     check("several clips in one turn onto an empty timeline replay the same",
           [x["key"] for x in timeline.layout(two.board)] == ["C:0", "A:0"])
 
+    print("several shots dragged together (one turn of move_shot ops, before the same shot)")
+    tb = hand({"op": "move_shot", "shot": "A:0", "before": "C:0", "beat": h.board["beats"][0]["id"]},
+              {"op": "move_shot", "shot": "B:0", "before": "C:0", "beat": h.board["beats"][0]["id"]})
+    check("the block keeps its own order", order() == ["A:0", "B:0", "C:0"], str(order()))
+    tc_ = hand({"op": "move_shot", "shot": "A:0", "beat": h.board["beats"][0]["id"]},
+               {"op": "move_shot", "shot": "B:0", "beat": h.board["beats"][0]["id"]})
+    check("to the end: C, then A and B in their order", order() == ["C:0", "A:0", "B:0"], str(order()))
+    h.toggle(tc_.id, cat, mk)
+    check("one undo puts the whole block back", order() == ["A:0", "B:0", "C:0"], str(order()))
+    h.toggle(tb.id, cat, mk)
+
     print()
     if failures:
         print(f"{len(failures)} failed: {', '.join(failures)}")
