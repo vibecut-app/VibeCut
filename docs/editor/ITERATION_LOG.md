@@ -212,3 +212,26 @@ iterations 5–6. No regression.
 
 **Open**: KI-15 (a photo held at most 6 s; EXIF rotation and HEIC untried on
 real phone photos).
+
+## Iteration 8 (2026-12-13)
+
+**Built**
+- **Captions from a subtitle file** (I08): Captions tab, "Add captions from a
+  subtitle file (.srt)": each timed line becomes a caption at its time and
+  length, one undoable turn; lines after the video's end are left out and
+  the reply says how many; a file with no times is refused.
+- **Split all** (B11): ⇧B / ⇧⌘K, or "Split all" in the timeline bar once
+  the edit has sound strips: the shot and every sound strip or recorded take
+  under the playhead, in one turn (Premiere's Add Edit to All Tracks).
+- The edit history now says "Split a sound strip in two" / "Trimmed a sound
+  strip to 1.50s" (it said "Took a shot's sound off" for a split).
+
+**Driven** (Project 3): trip.srt in (2 captions, 1 after the end left out);
+Split all at 0:04.50: 9 → 10 shots and 2 → 3 strips in one turn.
+
+**Not done**: N04 export a marked range, moved to the backlog with what it
+needs (the export's caption frames are drawn by the browser for the whole
+timeline).
+
+**Tests**: test_srt (+3), test_extract_audio (+2 history lines);
+`npm test` 155 / 155. Full suite: the same 11 cloud-only failures.

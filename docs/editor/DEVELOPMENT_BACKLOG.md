@@ -18,13 +18,14 @@ Each batch: 3–8 related items, acceptance criteria written before code
   several shots; B07 drag several shots as a block; KI-12 Media's words.
 - Iteration 6: F07 split and trim sound strips; I09 captions as .srt.
 - Iteration 7: F09 slide the song; A04 photos as shots.
+- Iteration 8: I08 .srt in as captions; B11 split everything at the playhead.
 
 ## Batch 3 (next, phase 2: everyday vlog)
 
 - F03 fade handles on a shot's own sound, same look as the music's.
-- I08 import .srt as captions (not only as a voiceover script).
-- N04 export a marked range.
-- B11 split every selected shot at the playhead.
+- N04 export a marked range. Needs the browser to draw captions for the range
+  only (the export's caption frames come from the browser), so: a range
+  board (drop_range before and after on a copy) and the same schedule cut.
 - D02 / D03 free position, scale, rotation and crop of a shot.
 
 ## Phase 3+ (needs design notes first)

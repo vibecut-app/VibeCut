@@ -52,7 +52,7 @@ their status is the honest ceiling the existing tests support.
 | B08 | Trim start / end by dragging edges | iM | FUNCTIONALLY_VERIFIED | `trim`, `onTrimEdge`; test_manual_editing (7 s from 10 s, restore) | |
 | B09 | Restore trimmed footage | iM | FUNCTIONALLY_VERIFIED | drag back to `src_min/src_max`; test_manual_editing | |
 | B10 | Split at playhead (B / ⌘K, Split button) | iM | FUNCTIONALLY_VERIFIED | `split`; test_manual_editing (4 + 6 s, undo / redo); B / ⌘B / ⌘K driven | |
-| B11 | Split several selected clips / across tracks | PR | NOT_STARTED | — | P2: only the shot under the playhead splits |
+| B11 | **Split across tracks** (the shot and every sound strip under the playhead) | PR | UX_VERIFIED | iteration 8: ⇧B / ⇧⌘K and "Split all" in the timeline bar (shown once there are sound strips), one turn; driven at 0:04.50: 9 → 10 shots, 2 → 3 strips | captions aren't split (they hang off shots) |
 | B12 | Delete a marked section (I / O, Delete) | PR | FUNCTIONALLY_VERIFIED | `drop_range`; test_time_range (*audit*) | |
 | B13 | Trim to playhead (Q / W, ⌥ = leave gap) | PR | FUNCTIONALLY_VERIFIED | `trimToPlayhead` (*audit*) | |
 | B14 | Duplicate (⌘D) | CC | FUNCTIONALLY_VERIFIED | `duplicate_shot`; test_clip_tools | |
@@ -165,7 +165,7 @@ their status is the honest ceiling the existing tests support.
 | I05 | Entrance animations | FUNCTIONALLY_VERIFIED | test_caption_templates |
 | I06 | Rotate text, letter / line spacing, exit animation, per-caption style | NOT_STARTED | P3 |
 | I07 | Subtitles from speech, words to check | FUNCTIONALLY_VERIFIED (macOS) | test_subtitles_switch |
-| I08 | Import SRT | PARTIAL | only as a voiceover script (`voiceover.py`) |
+| I08 | **Import SRT as captions** | FUNCTIONALLY_VERIFIED | iteration 8: `POST /api/captions/srt` (Captions tab: Add captions from a subtitle file), each cue a caption at its time and length on the shot under it, one turn, cues past the end left out and said; test_srt (+3); driven: trip.srt → 2 captions, 1 left out. Also still a voiceover script |
 | I09 | **Export captions as .srt** | FUNCTIONALLY_VERIFIED | iteration 6: `overlays.srt`, `GET /api/captions.srt` (named after the video), a button in the Captions tab and after export; times as shown, cut at the video's end, place name above its line; test_srt (5); downloaded on Project 3: one caption 0:01–0:04 as on the timeline |
 | I10 | Graphics (title card, map, clock, stickers…) | FUNCTIONALLY_VERIFIED | test_graphics |
 
