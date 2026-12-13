@@ -279,6 +279,7 @@ export type MusicTrack = {
   // a trending sound read as a guide (trend.py): plays here, never exported; add it in the app from start_at
   guide?: boolean; start_at?: number | null
   sfx?: number   // transition sounds on the bed (sfx.py)
+  start?: number   // seconds into the song at the edit's first second (slid on its strip)
   yt_only?: boolean   // a YouTube Audio Library song on its standard licence: YouTube only (ytlib.py)
 }
 // My resources: a caption look, animation, transition, effect, shot settings

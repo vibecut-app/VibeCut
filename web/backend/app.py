@@ -783,6 +783,8 @@ def _music_of(b: dict | None, t) -> dict | None:
             # a song from YouTube's Audio Library on its standard licence: YouTube only (ytlib.py)
             "yt_only": ytlib.yt_only(lic),
             "guide": guide, "start_at": round(float(m.get("in") or 0.0), 2) if guide else None,
+            # where in the song the edit's first second is (slid under the edit on its strip)
+            "start": round(float(m.get("in") or 0.0), 3),
             "sfx": len(m.get("sfx") or [])}
 
 
@@ -3646,6 +3648,34 @@ def api_music_fades(req: MusicFadesReq) -> dict:
         text = "Music " + ", ".join(said)
         SESSION.add({"kind": "direct", "text": text, "ops": [{"op": "set_music", **new}],
                      "reply": text + "."}, CATALOG["cat"], _make_proposals)
+        return _session()
+
+
+class MusicStartReq(BaseModel):
+    at: float    # seconds into the song that play at the edit's first second
+
+
+@app.post("/api/music/start")
+def api_music_start(req: MusicStartReq) -> dict:
+    """Slide the song under the edit (Premiere's slip, CapCut's drag of the
+    music clip's content): which part of it plays, the cuts left where they
+    are. One undoable turn; at least a second of song stays under the edit."""
+    with LOCK:
+        b = SESSION.board
+        m = (b or {}).get("music") or {}
+        t = _track()
+        if not b or not m.get("track") or t is None:
+            raise HTTPException(409, "There's no music under this video.")
+        v = round(max(0.0, min(float(req.at), max(0.0, float(t.duration) - 1.0))), 3)
+        if abs(v - float(m.get("in") or 0.0)) < 1e-3:
+            return _session()
+        mm, ss = divmod(v, 60)
+        text = f"The music starts {int(mm)}:{ss:05.2f} into the song"
+        reply = text + ". The cuts stay where they are, so they may no longer sit on its beat."
+        if float(t.duration) - v < bd._total(b) - 0.05:
+            reply += " The song ends before the video does."
+        SESSION.add({"kind": "direct", "text": text, "ops": [{"op": "set_music", **{**m, "in": v}}],
+                     "reply": reply}, CATALOG["cat"], _make_proposals)
         return _session()
 
 

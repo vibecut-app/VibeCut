@@ -178,7 +178,24 @@ def main() -> int:
           and s.board["music"]["fade_in"] == 1.5 and "fade_out" not in s.board["music"], r.text)
     r = c.post("/api/music/fades", json={"fade_out": 30})
     check("held to half the edit (5 s)", r.status_code == 200 and s.board["music"]["fade_out"] == 5.0, str(s.board["music"]))
-    undo(s.turns[-1]); undo(s.turns[-2])
+    print("slide the song under the edit (/api/music/start)")
+    from types import SimpleNamespace
+    keep_track = AP._track
+    AP._track = lambda: SimpleNamespace(duration=30.0, path=str(song), id="t1")
+    n = len(s.turns)
+    r = c.post("/api/music/start", json={"at": 12.5})
+    check("one turn, the song from 12.5 s, the fades kept", r.status_code == 200 and len(s.turns) == n + 1
+          and s.board["music"]["in"] == 12.5 and s.board["music"]["fade_in"] == 1.5, str(s.board["music"]))
+    check("the mix reads the song from there", export.music_spec(str(song), s.board["music"])["in"] == 12.5,
+          str(export.music_spec(str(song), s.board["music"])))
+    ts1 = s.turns[-1]
+    r = c.post("/api/music/start", json={"at": 99})
+    check("never past the song's last second (29 s), and it says the song ends first",
+          s.board["music"]["in"] == 29.0 and "ends before" in s.turns[-1].reply, s.turns[-1].reply)
+    undo(s.turns[-1]); undo(ts1)
+    check("undo: from its start again", float(s.board["music"].get("in") or 0) == 0.0)
+    AP._track = keep_track
+    undo(s.turns[-3]); undo(s.turns[-4])
     undo(tm)
     r = c.post("/api/music/fades", json={"fade_in": 1})
     check("no music: refused, said why", r.status_code == 409 and "no music" in r.json()["detail"], r.text)

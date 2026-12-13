@@ -2411,6 +2411,9 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                         music={session?.music ?? null}
                         onSelectMusic={() => { setSelected(null); setSelAudio(null); setSelJoin(null); setInsTab('audio') }}
                         onMusicFade={(edge, s) => setMusicFade(edge, s)}
+                        onMusicSlip={async (at) => {
+                          try { const r = await api.musicStart(at); setSession(r); offerUndo(r) } catch (e) { note((e as Error).message) }
+                        }}
                         onAudioMove={(id, at) => {
                           const a = [...tl.audio?.strips ?? [], ...tl.audio?.voice ?? []].find((x) => x.id === id)
                           run([{ op: 'edit_audio', audio: id, at }], `You moved ${a ? stripName(a) : 'the sound'} to ${clock(at)}`)

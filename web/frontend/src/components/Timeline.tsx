@@ -58,7 +58,7 @@ function growOf(it: SeqItem, ed: { edge: 'in' | 'out'; to: number }): number {
 export function Timeline({ tl, marks, marksOf, selected, selectedMany = [], flash, alt, snapOff = false, onSnapToggle, onMarker, onMarkerEdit, onSelect, onReorder,
   onInsertShot, onFillGap, onClear, onHelp, overlays = [], graphics = [], selectedOverlay = null, onSelectOverlay, onOverlayEdit, onExport, onTrimEdge,
   selectedAudio = null, onSelectAudio, onAudioMove, onAudioTrim, joins = [], selectedJoin = null, onSelectJoin,
-  music = null, onSelectMusic, onMusicFade, onSplit, onDelete, onTap, onRecord, recording = null, height = 290, fit = null, onMarks }: {
+  music = null, onSelectMusic, onMusicFade, onMusicSlip, onSplit, onDelete, onTap, onRecord, recording = null, height = 290, fit = null, onMarks }: {
   tl: TimelineData
   marks: Marks
   /** a stretch dragged along the ruler with Shift held (or let go): what AI Edit and the tabs on the right then change */
@@ -106,10 +106,12 @@ export function Timeline({ tl, marks, marksOf, selected, selectedMany = [], flas
   selectedJoin?: string | null
   onSelectJoin?: (after: string) => void
   /** the song under the edit, drawn along the Audio lane; clicking it opens its controls */
-  music?: { id?: string; title: string; volume?: number; fade_in?: number; fade_out?: number } | null
+  music?: { id?: string; title: string; volume?: number; fade_in?: number; fade_out?: number; start?: number; duration?: number } | null
   onSelectMusic?: () => void
   /** a fade handle on the music strip let go: the fade's new length in seconds */
   onMusicFade?: (edge: 'in' | 'out', seconds: number) => void
+  /** the music strip dragged sideways: which second of the song now plays at the start */
+  onMusicSlip?: (start: number) => void
   /** the toolbar's Split (at the playhead) and Delete (the selection) */
   onSplit?: () => void
   /** the ruler or a shot was clicked: the playhead is now there */
@@ -138,6 +140,7 @@ export function Timeline({ tl, marks, marksOf, selected, selectedMany = [], flas
   const [markerDrag, setMarkerDrag] = useState<{ id: string; at: number } | null>(null)   // a marker flag mid-drag
   const [naming, setNaming] = useState<string | null>(null)   // a marker whose name is being typed
   const [musicDrag, setMusicDrag] = useState<{ edge: 'in' | 'out'; s: number } | null>(null)   // a music fade handle mid-drag
+  const [slip, setSlip] = useState<{ x0: number; start0: number; start: number; moved: boolean } | null>(null)   // the song slid under the edit
   const scrubbing = useRef(false)
   // a stretch being dragged out on the ruler: where the drag started and where it is now
   // (kept here, not read back from `marks`: the pointer can be let go before the next render)
@@ -793,19 +796,45 @@ export function Timeline({ tl, marks, marksOf, selected, selectedMany = [], flas
               const h = soundH
               return (
                 <div data-music className="absolute" style={{ left: PAD, width: w, bottom: musicBottom, height: h }}>
-                  <button type="button" onPointerDown={(e) => e.stopPropagation()} onClick={onSelectMusic}
-                          title={`${music.title}: click for the music's controls`}
+                  <button type="button"
+                          onPointerDown={(e) => {
+                            e.stopPropagation()
+                            if (e.button !== 0 || !onMusicSlip) return
+                            e.currentTarget.setPointerCapture(e.pointerId)
+                            const s0 = music.start ?? 0
+                            setSlip({ x0: e.clientX, start0: s0, start: s0, moved: false })
+                          }}
+                          onPointerMove={(e) => {
+                            if (!slip) return
+                            if (!slip.moved && Math.abs(e.clientX - slip.x0) < 4) return
+                            // dragged left = a later part of the song comes under the edit, as sliding a clip's content
+                            const at = slip.start0 - (e.clientX - slip.x0) / pps0
+                            const most = Math.max(0, (music.duration ?? 0) - 1)
+                            setSlip({ ...slip, moved: true, start: Math.round(Math.max(0, Math.min(most, at)) * 10) / 10 })
+                          }}
+                          onPointerUp={() => {
+                            if (!slip) return
+                            setSlip(null)
+                            if (slip.moved && Math.abs(slip.start - slip.start0) >= 0.05) onMusicSlip?.(slip.start)
+                          }}
+                          onClick={() => { if (!slip?.moved) onSelectMusic?.() }}
+                          title={`${music.title}: click for the music's controls, drag sideways to choose which part of the song plays`}
                           className="absolute inset-0 flex items-center gap-2 overflow-hidden rounded-md px-2.5 text-zinc-100 hover:brightness-110"
                           style={{ fontSize: chipText + 2, background: '#2a4057' }}>
                     {waves?.music && (
                       // the song as it plays under the edit, from its in-point
-                      <svg data-wave="music" className="pointer-events-none absolute inset-0 h-full w-full" viewBox={`0 0 ${waves.music.length} 100`}
+                      <svg data-wave="music" className="pointer-events-none absolute inset-0 h-full w-full"
+                           style={slip?.moved ? { transform: `translateX(${(slip.start0 - slip.start) * pps0}px)` } : undefined} viewBox={`0 0 ${waves.music.length} 100`}
                            preserveAspectRatio="none" aria-hidden>
                         <path d={wavePath(waves.music, music.volume ?? 1)} fill="#b8cde2" fillOpacity={0.35} />
                       </svg>
                     )}
                     <Icon name="music" size={16} className="relative" />
                     <span className="relative truncate">{music.title}</span>
+                    {slip?.moved && (
+                      <span className="mono relative ml-auto shrink-0 rounded bg-ink px-1.5 py-0.5 text-[12px] text-zinc-100">
+                        song from {Math.floor(slip.start / 60)}:{(slip.start % 60).toFixed(1).padStart(4, '0')}</span>
+                    )}
                   </button>
                   {/* the fades, drawn as the volume line: up from nothing, down to nothing */}
                   <svg className="pointer-events-none absolute inset-0" width={w} height={h} aria-hidden>
