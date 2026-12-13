@@ -122,7 +122,7 @@ def lanes(board: dict | None, items: list[dict], clips: dict, music_path: str | 
                 path = str(mic.path_of(x["file"]))
             except mic.MicError:
                 path = None
-            voice[x["id"]] = slice_of(pk(path), 0.0, float(x["dur"]), _n(float(x["dur"])))
+            voice[x["id"]] = slice_of(pk(path), float(x.get("skip") or 0.0), float(x.get("skip") or 0.0) + float(x["dur"]), _n(float(x["dur"])))
     total = max([float(it["seq_end"]) for it in items] or [0.0])
     music = None
     if music_path and total > 0:

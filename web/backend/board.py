@@ -59,7 +59,7 @@ OVERLAY_OPS = ("add_overlay", "edit_overlay", "drop_overlay", "overlay_style")
 # way (edit_audio / drop_audio). From the Record button, never chat.
 # add_audio: a sound file of the creator's own (their voiceover) on a strip of
 # its own; `role: "voice"` makes the music duck under it (audiomix).
-SOUND_OPS = ("extract_audio", "edit_audio", "drop_audio", "add_voice", "add_audio")
+SOUND_OPS = ("extract_audio", "edit_audio", "drop_audio", "add_voice", "add_audio", "split_audio")
 OPS = OPS + SOUND_OPS
 # An empty space (a voiceover line nothing matched) filled by hand from
 # Media: the shot takes the gap's seconds, so the voice's timing holds.
@@ -630,6 +630,45 @@ def _effect_name(k) -> str:
     return effects.describe(k)
 
 
+MIN_STRIP_S = 0.1   # the shortest a sound strip may be cut to (seconds)
+
+
+def _strip_src(x: dict) -> tuple[float, float]:
+    """The seconds of its sound a strip plays: a recorded take keeps `skip`
+    (where in the file it starts) and `dur`; the others `start` and `end`."""
+    if "file" in x:
+        s = float(x.get("skip") or 0.0)
+        return s, s + float(x["dur"])
+    return float(x["start"]), float(x["end"])
+
+
+def _strip_set_src(x: dict, lo: float, hi: float) -> None:
+    if "file" in x:
+        x.setdefault("len", round(float(x.get("skip") or 0.0) + float(x["dur"]), 3))
+        if lo > 1e-4:
+            x["skip"] = round(lo, 3)
+        else:
+            x.pop("skip", None)
+        x["dur"] = round(hi - lo, 3)
+    else:
+        x.setdefault("min", x["start"])
+        x.setdefault("max", x["end"])
+        x["start"], x["end"] = round(lo, 3), round(hi, 3)
+
+
+def _strip_bounds(x: dict) -> tuple[float, float]:
+    """How far a trim may open a strip back out: the sound it first had."""
+    if "file" in x:
+        return 0.0, float(x.get("len") or (float(x.get("skip") or 0.0) + float(x["dur"])))
+    return float(x.get("min", x["start"])), float(x.get("max", x["end"]))
+
+
+def _strip_span(x: dict) -> tuple[float, float]:
+    """Where a strip sits in the edit (seconds)."""
+    lo, hi = _strip_src(x)
+    return float(x["at"]), float(x["at"]) + (hi - lo) / float(x.get("speed") or 1.0)
+
+
 def _sound_op(b: dict, op: dict, kind: str, new_id) -> None:
     """Extracted sound. `sound.off` lists the entries whose own sound no
     longer plays under them; `sound.strips` is what was taken off, each at a
@@ -703,6 +742,43 @@ def _sound_op(b: dict, op: dict, kind: str, new_id) -> None:
         # Like any editor: deleting the strip leaves the shot silent. Undo brings it back.
         (voice if strip in voice else snd["strips"]).remove(strip)
         return
+    if kind == "split_audio":
+        # Split a sound strip at a moment of the edit (CapCut / Premiere's
+        # razor on an audio clip): two strips, each its own seconds of the
+        # same sound, at their places; the fades stay at the outer ends.
+        at = float(op.get("at", -1))
+        a0, a1 = _strip_span(strip)
+        if not (a0 + MIN_STRIP_S <= at <= a1 - MIN_STRIP_S):
+            raise OpError("put the playhead inside the sound strip, not at its ends")
+        lo, hi = _strip_src(strip)
+        cut = lo + (at - a0) * float(strip.get("speed") or 1.0)
+        two = dict(strip)
+        two["id"] = op.get("id2") or new_id()
+        op["id2"] = two["id"]
+        two["at"] = round(at, 3)
+        _strip_set_src(strip, lo, cut)
+        _strip_set_src(two, cut, hi)
+        strip.pop("fade_out", None)
+        two.pop("fade_in", None)
+        lane = voice if strip in voice else snd["strips"]
+        lane.insert(lane.index(strip) + 1, two)
+        return
+    if "from_at" in op or "to_at" in op:
+        # Trim a strip's start or end by dragging it, in edit seconds: never
+        # past the sound it was taken from (the shot's seconds, the file).
+        sp = float(strip.get("speed") or 1.0)
+        a0, a1 = _strip_span(strip)
+        lo, hi = _strip_src(strip)
+        bl, bh = _strip_bounds(strip)
+        if op.get("from_at") is not None:
+            want = float(op["from_at"])
+            nlo = min(max(bl, lo + (want - a0) * sp), hi - MIN_STRIP_S * sp)
+            strip["at"] = round(max(0.0, a0 + (nlo - lo) / sp), 3)
+            lo = nlo
+        if op.get("to_at") is not None:
+            want = float(op["to_at"])
+            hi = max(min(bh, hi + (want - a1) * sp), lo + MIN_STRIP_S * sp)
+        _strip_set_src(strip, lo, hi)
     if "gain" in op:
         strip["gain"] = round(max(0.0, min(AUDIO_GAIN_MAX, float(op["gain"]))), 3)
     if "mute" in op:

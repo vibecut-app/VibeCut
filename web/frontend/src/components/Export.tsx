@@ -173,6 +173,10 @@ export function Export({ tl, overlays, graphics = [], parts, music, credit, styl
                 {phase.job.alt ? ` (${phase.job.size.h > phase.job.size.w ? 'vertical' : 'wide'} version)` : ''} in Movies/VibeCut.
                 {phase.job.notes?.length ? <span className="block text-muted">{phase.job.notes.join(' ')}</span> : null}</p>
             )}
+            {phase.kind === 'done' && overlays.items.some((o) => o.text?.trim()) && (
+              <a href="/api/captions.srt" download className="mt-2 inline-flex w-fit items-center rounded-md border border-line px-3 py-2 text-[13px] text-zinc-100 transition-colors hover:bg-raised">
+                Save the captions as a subtitle file (.srt)</a>
+            )}
             {phase.kind === 'done' && made.length > 0 && (
               <ul className="mt-1.5 space-y-0.5 text-[12px] text-muted">
                 {made.map((m) => (

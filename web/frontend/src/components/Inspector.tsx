@@ -63,6 +63,8 @@ export function Inspector(p: {
   captionsMode: CaptionsMode
   /** subtitles with words the recogniser wasn't sure of, in time order */
   captionsToCheck: Overlay[]
+  /** any caption with words in the video: they can be saved as .srt */
+  hasCaptions: boolean
   captionThumb: string | null
   captionSample: string
   /** the caption clicked on the picture or the timeline */
@@ -115,6 +117,8 @@ export function Inspector(p: {
   onExtract: () => void
   onStrip: (patch: Patch, label: string) => void
   onStripDelete: () => void
+  /** split the picked sound strip at the playhead */
+  onStripSplit: () => void
   onCaptions: (mode: CaptionsMode) => void
   onCaptionStyle: (patch: CaptionStylePatch, label: string) => void
   /** one line of the picked group (a title and the line under it), null = the whole group */
@@ -274,6 +278,11 @@ export function Inspector(p: {
               </Section>
             ) : <Hint>Subtitles of what's said, heard on this Mac. Every word was heard clearly.</Hint>)}
             <Button onClick={p.onCaptionAdd}>{st ? `+ Add a caption over ${st.name}` : '+ Add a caption at the playhead'}</Button>
+            {p.hasCaptions && (
+              <a href="/api/captions.srt" download title="For YouTube's subtitle upload, or another editor"
+                 className="inline-flex w-fit items-center rounded-md border border-line px-3 py-2 text-[14px] text-zinc-100 transition-colors hover:bg-raised">
+                Save the captions as a subtitle file (.srt)</a>
+            )}
           </>}
           {cap && grouped && (
             <Line label="Change">
@@ -342,19 +351,25 @@ export function Inspector(p: {
 
         {p.tab === 'audio' && (p.strip?.voice ? (
           <Section title="Your voice">
-            <Hint>Recorded over your video. The music goes quieter while you talk. Drag the strip on the timeline to move it.</Hint>
+            <Hint>Recorded over your video. The music goes quieter while you talk. Drag the strip on the timeline to move it, or drag an end to trim it.</Hint>
             <SoundLines gain={p.strip.gain} mute={p.strip.mute} fadeIn={p.strip.fade_in ?? 0} fadeOut={p.strip.fade_out ?? 0}
                         onFix={(x, what) => p.onStrip(x, `You ${what} on your voice`)} />
-            <div className="pt-1"><Chip danger onClick={p.onStripDelete}><Icon name="trash" size={17} /> Delete this recording</Chip></div>
+            <div className="flex flex-wrap gap-2 pt-1">
+              <Chip onClick={p.onStripSplit}><Icon name="split" size={17} /> Split at the playhead</Chip>
+              <Chip danger onClick={p.onStripDelete}><Icon name="trash" size={17} /> Delete this recording</Chip>
+            </div>
           </Section>
         ) : p.strip ? (
           <Section title={p.strip.name ?? `Sound of shot ${p.strip.n ?? ''}`}>
             <Hint>{p.strip.role === 'voice'
-              ? 'Your recording, as it is, on its own strip under the picture; the music sits under it. Drag the strip on the timeline to move it.'
-              : 'It sits on its own strip under the picture. Drag the strip on the timeline to move it.'}</Hint>
+              ? 'Your recording, as it is, on its own strip under the picture; the music sits under it. Drag the strip on the timeline to move it, or drag an end to trim it.'
+              : 'It sits on its own strip under the picture. Drag the strip on the timeline to move it, or drag an end to trim it.'}</Hint>
             <SoundLines gain={p.strip.gain} mute={p.strip.mute} fadeIn={p.strip.fade_in ?? 0} fadeOut={p.strip.fade_out ?? 0}
                         onFix={(x, what) => p.onStrip(x, `You ${what} on ${p.strip!.name ? p.strip!.name.toLowerCase() : `the sound of shot ${p.strip!.n ?? ''}`}`)} />
-            <div className="pt-1"><Chip danger onClick={p.onStripDelete}><Icon name="trash" size={17} /> {p.strip.role === 'voice' ? 'Take the voiceover off' : 'Delete this sound'}</Chip></div>
+            <div className="flex flex-wrap gap-2 pt-1">
+              <Chip onClick={p.onStripSplit}><Icon name="split" size={17} /> Split at the playhead</Chip>
+              <Chip danger onClick={p.onStripDelete}><Icon name="trash" size={17} /> {p.strip.role === 'voice' ? 'Take the voiceover off' : 'Delete this sound'}</Chip>
+            </div>
           </Section>
         ) : shot ? (
           <Section title={`Sound of shot ${shot.n}`}>

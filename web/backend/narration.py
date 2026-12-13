@@ -78,7 +78,7 @@ def assets(board: dict | None) -> list[dict]:
             path = str(mic.path_of(v["file"]))
         except mic.MicError:
             path = ""
-        out.append({"id": v["id"], "kind": "recorded", "lane": "voice", "file": path, "src": [0.0, float(v["dur"])],
+        out.append({"id": v["id"], "kind": "recorded", "lane": "voice", "file": path, "src": [float(v.get("skip") or 0.0), float(v.get("skip") or 0.0) + float(v["dur"])],
                     "at": float(v["at"]), "dur": float(v["dur"])})
     for s in snd.get("strips") or []:
         if s.get("role") != "voice":

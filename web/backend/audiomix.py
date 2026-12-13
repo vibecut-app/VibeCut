@@ -459,6 +459,10 @@ def _voice(out: np.ndarray, v: dict) -> list:
     q0 = int(round(float(v["at"]) * SR))
     if snd is None or v["gain"] <= 0 or q0 >= len(out):
         return []
+    # a take trimmed or split plays only its own seconds of the recording
+    k0 = int(round(float(v.get("skip") or 0.0) * SR))
+    k1 = k0 + int(round(float(v["dur"]) * SR)) if v.get("dur") else len(snd)
+    snd = snd[k0:k1]
     seg = np.array(snd[:len(out) - q0], np.float32)
     f = min(len(seg) // 2, int(round(MICRO_S * SR)))
     if f:
@@ -499,6 +503,7 @@ def strips_of(board: dict | None) -> dict | None:
             st["duck"] = TALK_DUCK   # music under the creator's voice, as under talking in a shot
         return st
     return {"voice": [{"path": str(mic.path_of(x["file"])), "at": x["at"], "gain": float(x.get("gain", 1.0)),
+                       "skip": float(x.get("skip") or 0.0), "dur": float(x["dur"]),
                        "fades": (float(x.get("fade_in") or 0.0), float(x.get("fade_out") or 0.0))}
                       for x in snd.get("voice") or [] if not x.get("mute")],
             "off": list(snd.get("off") or []),

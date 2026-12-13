@@ -188,7 +188,9 @@ export type SoundStrip = { id: string; at: number; dur: number; gain: number; mu
   // taken off a shot (clip_id, shot, n), the creator's own file (name; role 'voice' = the music ducks under it),
   // or (voice) a take recorded with the Record button
   clip_id?: string | null; shot?: string | null; src_start?: number; n: number | null; fade_in: number; fade_out: number
-  voice?: boolean; name?: string | null; role?: string | null }
+  voice?: boolean; name?: string | null; role?: string | null
+  // how far each end can be dragged back out (seconds of the edit): to the sound it was taken from
+  room_in?: number; room_out?: number }
 
 // Words on screen. Anchored to the edit, its end, a part or a shot; the
 // server resolves each to sequence time (start/end) for drawing.

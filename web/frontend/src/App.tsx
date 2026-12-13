@@ -1136,7 +1136,19 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
     run([{ op: 'set_shot', shot: it.key, ...fx }], `You gave shot ${it.n} the settings of shot ${copiedFx.n ?? ''}`)
   }
 
+  // A sound strip picked: B splits the strip at the playhead, not the shot under it
+  const splitStrip = (): boolean => {
+    if (!selAudio) return false
+    const a = [...tlRef.current.audio?.strips ?? [], ...tlRef.current.audio?.voice ?? []].find((x) => x.id === selAudio)
+    if (!a) return false
+    const t = phStore.get()
+    if (t <= a.at + 0.1 || t >= a.at + a.dur - 0.1) { note(`Put the playhead inside ${stripName(a)} to split it`); return true }
+    void run([{ op: 'split_audio', audio: a.id, at: r3(t) }], `You split ${stripName(a)} at ${clock(t)}`)
+    return true
+  }
+
   const cut = () => {
+    if (splitStrip()) return
     const t = phStore.get()
     if (transportStore.get().playing) {
       const r = cutWhilePlaying(tlRef.current.targets, t)
@@ -1894,7 +1906,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                extracted={!!selItem && !!tl.audio?.off.includes(selItem.key)}
                strip={selStrip}
                join={pickedJoin ? joinAt(pickedJoin) : allJoins[0] ? joinAt(allJoins[0]) : null} joinPicked={!!pickedJoin}
-               style={ovData.style} captionsMode={captionsMode} captionsToCheck={ovData.items.filter((o) => o.unsure?.length)} captionThumb={shotThumb(capUnder)}
+               style={ovData.style} captionsMode={captionsMode} captionsToCheck={ovData.items.filter((o) => o.unsure?.length)} hasCaptions={ovData.items.some((o) => o.text?.trim())} captionThumb={shotThumb(capUnder)}
                captionSample={capText.length > 20 ? capText.slice(0, Math.max(10, capText.lastIndexOf(' ', 20))) : capText}
                caption={ovSel ?? null}
                onCaptionEdit={(patch, label) => ovSel && run([{ op: 'edit_overlay', overlay: ovSel.id, ...patch }], label)}
@@ -1973,6 +1985,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                onCloseGap={() => { if (!selItem) return; run([{ op: 'drop_shot', shot: selItem.key }], 'You closed up an empty space'); setSelected(null) }}
                onExtract={() => selItem && run([{ op: 'extract_audio', shot: selItem.key }], `You took the sound off shot ${selItem.n}`)}
                onStrip={(patch, label) => selStrip && run([{ op: 'edit_audio', audio: selStrip.id, ...patch }], label)}
+                onStripSplit={() => { splitStrip() }}
                 onStripDelete={() => { if (!selStrip) return; run([{ op: 'drop_audio', audio: selStrip.id }], `You deleted ${stripName(selStrip)}`); setSelAudio(null) }}
                 onCaptions={setCaptions} onCaptionPick={(id) => setSelOverlay(id)}
                onCaptionStyle={(patch, label) => run([{ op: 'overlay_style', ...patch }], label)}
@@ -2401,6 +2414,11 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                         onAudioMove={(id, at) => {
                           const a = [...tl.audio?.strips ?? [], ...tl.audio?.voice ?? []].find((x) => x.id === id)
                           run([{ op: 'edit_audio', audio: id, at }], `You moved ${a ? stripName(a) : 'the sound'} to ${clock(at)}`)
+                        }}
+                        onAudioTrim={(id, edge, at) => {
+                          const a = [...tl.audio?.strips ?? [], ...tl.audio?.voice ?? []].find((x) => x.id === id)
+                          run([{ op: 'edit_audio', audio: id, [edge === 'in' ? 'from_at' : 'to_at']: at }],
+                            `You trimmed the ${edge === 'in' ? 'start' : 'end'} of ${a ? stripName(a) : 'the sound'} to ${clock(at)}`)
                         }} />
             </div>
             {undoable && <UndoToast text={undoable.text} lift={layout.timeline + 28} onUndo={() => { toggle(undoable.turn); setUndoable(null) }} />}

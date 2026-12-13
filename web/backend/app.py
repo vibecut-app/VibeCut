@@ -21,7 +21,7 @@ import time
 import uuid
 from pathlib import Path
 from typing import Callable
-from urllib.parse import unquote
+from urllib.parse import quote, unquote
 
 from contextlib import asynccontextmanager
 
@@ -880,6 +880,20 @@ def api_peaks() -> dict:
     t = _track()
     items = timeline.build(b, CLIPS, t)["items"]
     return peaks.lanes(b, items, CLIPS, t.path if t else None)
+
+
+@app.get("/api/captions.srt")
+def api_captions_srt() -> Response:
+    """The captions as a subtitle file (.srt), named after the video: for
+    YouTube's subtitle upload, or another editor."""
+    b = SESSION.board
+    text = overlays.srt(b) if b else ""
+    if not text:
+        raise HTTPException(404, "this video has no captions to save")
+    pr = PROJECT["p"]
+    name = ((pr.name if pr else "") or (b or {}).get("name") or "Captions").replace('"', "'").replace("/", "-")
+    return Response(text, media_type="application/x-subrip; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="{name}.srt"; filename*=UTF-8\'\'{quote(name)}.srt'})
 
 
 @app.get("/api/mix/{name}")

@@ -174,6 +174,12 @@ def audio_lane(board: dict | None, items: list[dict]) -> dict:
     voice = [{"id": x["id"], "at": x["at"], "dur": x["dur"], "gain": x["gain"], "mute": x["mute"], "n": i + 1,
               "voice": True, "fade_in": x.get("fade_in", 0.0), "fade_out": x.get("fade_out", 0.0)}
              for i, x in enumerate(snd.get("voice") or [])]
+    # how far each end may be dragged out again (edit seconds): to the sound it was taken from
+    for row, x in zip(strips + voice, (snd.get("strips") or []) + (snd.get("voice") or [])):
+        lo, hi = bd._strip_src(x)
+        bl, bh = bd._strip_bounds(x)
+        sp = float(x.get("speed") or 1.0)
+        row["room_in"], row["room_out"] = round(max(0.0, lo - bl) / sp, 3), round(max(0.0, bh - hi) / sp, 3)
     return {"strips": strips, "voice": voice, "off": [k for k in snd.get("off") or [] if k in num]}
 
 

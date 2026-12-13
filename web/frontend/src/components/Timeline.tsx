@@ -57,7 +57,7 @@ function growOf(it: SeqItem, ed: { edge: 'in' | 'out'; to: number }): number {
 
 export function Timeline({ tl, marks, marksOf, selected, selectedMany = [], flash, alt, snapOff = false, onSnapToggle, onMarker, onMarkerEdit, onSelect, onReorder,
   onInsertShot, onFillGap, onClear, onHelp, overlays = [], graphics = [], selectedOverlay = null, onSelectOverlay, onOverlayEdit, onExport, onTrimEdge,
-  selectedAudio = null, onSelectAudio, onAudioMove, joins = [], selectedJoin = null, onSelectJoin,
+  selectedAudio = null, onSelectAudio, onAudioMove, onAudioTrim, joins = [], selectedJoin = null, onSelectJoin,
   music = null, onSelectMusic, onMusicFade, onSplit, onDelete, onTap, onRecord, recording = null, height = 290, fit = null, onMarks }: {
   tl: TimelineData
   marks: Marks
@@ -99,6 +99,8 @@ export function Timeline({ tl, marks, marksOf, selected, selectedMany = [], flas
   onSelectAudio?: (id: string, anchor: DOMRect) => void
   /** a sound strip dragged to start at this point of the edit */
   onAudioMove?: (id: string, at: number) => void
+  /** an end of a sound strip dragged: where in the edit that end now sits */
+  onAudioTrim?: (id: string, edge: 'in' | 'out', at: number) => void
   /** every cut (session.mix.joins): a dot between the two shots opens its transitions below */
   joins?: JoinInfo[]
   selectedJoin?: string | null
@@ -508,6 +510,8 @@ export function Timeline({ tl, marks, marksOf, selected, selectedMany = [], flas
   // recorded voice on its own row above the shots' strips, as CapCut keeps its voiceover track
   const voiceBottom = (strips.length ? stripBottom : musicBottom) + soundH + 4
   const [moving, setMoving] = useState<{ id: string; x0: number; grab: number; at: number; moved: boolean } | null>(null)
+  // an end of a sound strip being dragged (CapCut / iMovie trim): where that end is now
+  const [stripEnd, setStripEnd] = useState<{ id: string; edge: 'in' | 'out'; t: number; moved: boolean } | null>(null)
   const overlayTime = (clientX: number, bypass: boolean) => {
     const el = track.current!
     const { t, localPps } = tOf(clientX - el.getBoundingClientRect().left + el.scrollLeft)
@@ -1009,13 +1013,40 @@ export function Timeline({ tl, marks, marksOf, selected, selectedMany = [], flas
 
             {[...strips, ...voice].map((a) => {
               const m = moving?.id === a.id ? moving : null
-              const at = m ? m.at : a.at
+              const ed = stripEnd?.id === a.id ? stripEnd : null
+              const at = m ? m.at : ed?.edge === 'in' ? ed.t : a.at
+              const end = ed?.edge === 'out' ? ed.t : a.at + a.dur
               const x = xAt(Math.min(at, tl.total))
-              const w = Math.max(28, Math.min(still.end + PAD, xAt(Math.min(at + a.dur, tl.total))) - x)
+              const w = Math.max(28, Math.min(still.end + PAD, xAt(Math.min(end, tl.total))) - x)
+              // the ends: drag either one to trim the strip (never past the sound it came from)
+              const edgeOf = (edge: 'in' | 'out') => onAudioTrim && (
+                <span data-strip-edge={edge} aria-label={edge === 'in' ? 'Drag to trim the start' : 'Drag to trim the end'}
+                      className={`absolute inset-y-0 z-10 w-2 cursor-ew-resize ${edge === 'in' ? 'left-0 rounded-l-md' : 'right-0 rounded-r-md'} bg-white/0 hover:bg-white/50 ${ed?.edge === edge ? 'bg-white/60' : ''}`}
+                      onPointerDown={(e) => {
+                        if (e.button !== 0) return
+                        e.stopPropagation()
+                        e.currentTarget.setPointerCapture(e.pointerId)
+                        setStripEnd({ id: a.id, edge, t: edge === 'in' ? a.at : a.at + a.dur, moved: false })
+                      }}
+                      onPointerMove={(e) => {
+                        if (!ed || ed.edge !== edge) return
+                        const t = overlayTime(e.clientX, free(e.altKey))
+                        const lo = edge === 'in' ? a.at - (a.room_in ?? 0) : a.at + 0.1
+                        const hi = edge === 'in' ? a.at + a.dur - 0.1 : a.at + a.dur + (a.room_out ?? 0)
+                        setStripEnd({ ...ed, moved: true, t: Math.max(Math.max(0, lo), Math.min(hi, t)) })
+                      }}
+                      onPointerUp={(e) => {
+                        e.stopPropagation()
+                        if (!ed) return
+                        setStripEnd(null)
+                        const was = edge === 'in' ? a.at : a.at + a.dur
+                        if (ed.moved && Math.abs(ed.t - was) > 1 / 60) onAudioTrim(a.id, edge, Math.round(ed.t * 1000) / 1000)
+                      }} />
+              )
               const label = a.voice ? `Your voice${voice.length > 1 ? ` ${a.n}` : ''} · ${a.dur.toFixed(1)}s` : a.name ?? `Sound of shot ${a.n ?? ''}`.trim()
               return (
                 <div key={a.id}
-                     title={`${label} · ${a.mute ? 'muted' : `${Math.round(a.gain * 100)}%`}\nClick to change its volume and fades. Drag to move it (it sticks to cuts; hold ⌥ for exact).`}
+                     title={`${label} · ${a.mute ? 'muted' : `${Math.round(a.gain * 100)}%`}\nClick to change its volume and fades. Drag to move it, drag an end to trim it, B splits it at the playhead (it sticks to cuts; hold ⌥ for exact).`}
                      onPointerDown={(e) => {
                        if (e.button !== 0) return
                        e.stopPropagation()
@@ -1037,6 +1068,8 @@ export function Timeline({ tl, marks, marksOf, selected, selectedMany = [], flas
                        a.mute ? 'bg-stone-300 text-stone-600' : a.voice ? 'bg-orange-500 text-white' : 'bg-teal-600 text-white'} ${
                        selectedAudio === a.id ? 'ring-2 ring-accent' : ''} ${m?.moved ? 'opacity-80' : ''}`}
                      style={{ left: x, width: w, bottom: a.voice ? voiceBottom : stripBottom, height: soundH, fontSize: chipText }}>
+                  {edgeOf('in')}
+                  {edgeOf('out')}
                   {!a.mute && (a.voice ? waves?.voice[a.id] : waves?.strips[a.id]) && (
                     <svg data-wave="strip" className="pointer-events-none absolute inset-0 h-full w-full" viewBox={`0 0 ${(a.voice ? waves!.voice[a.id] : waves!.strips[a.id]).length} 100`}
                          preserveAspectRatio="none" aria-hidden>
