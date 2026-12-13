@@ -113,7 +113,8 @@ def main() -> int:
     ops_tall = make.ops(plan4, fp, mx, "tall", "hype", "A day", set(), lines=[""])
     kinds = [o["op"] for o in ops_tall]
     pushes = [o for o in ops_tall if o["op"] == "set_shot" and "punch" in o]
-    check("no split, no flash, only the hook's push", "split" not in kinds and not any(o.get("kind") == "flash" for o in ops_tall) and len(pushes) == 1 and pushes[0]["shot"] == "h:0", str(kinds))
+    # since 2026-12-11 push-ins are for Hype / Playful shorts only: pros' vlogs cut plainly
+    check("no split, no flash, no push", "split" not in kinds and not any(o.get("kind") == "flash" for o in ops_tall) and not pushes, str(kinds))
     ops_short = make.ops(sel.Plan(hook=[pick(shot("h:1", 0, {"sky": 0.9}, when=t0, dur=6.0))], sessions=[[pick(s.shot) for s in body]], titles=["one"]),
                          make.fingerprint("short", "fast", 60.0), mx, "short", "hype", "A day", set(), lines=[""])
     check("a short still hits and pushes", sum(1 for o in ops_short if o["op"] == "set_shot" and "punch" in o) >= 2)
