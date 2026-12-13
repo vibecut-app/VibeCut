@@ -65,6 +65,8 @@ export function Inspector(p: {
   captionsToCheck: Overlay[]
   /** any caption with words in the video: they can be saved as .srt */
   hasCaptions: boolean
+  /** a subtitle file (.srt / .vtt) picked: its lines become captions */
+  onCaptionsFile: (file: File) => void
   captionThumb: string | null
   captionSample: string
   /** the caption clicked on the picture or the timeline */
@@ -278,6 +280,12 @@ export function Inspector(p: {
               </Section>
             ) : <Hint>Subtitles of what's said, heard on this Mac. Every word was heard clearly.</Hint>)}
             <Button onClick={p.onCaptionAdd}>{st ? `+ Add a caption over ${st.name}` : '+ Add a caption at the playhead'}</Button>
+            <label className="inline-flex w-fit cursor-pointer items-center rounded-md border border-line px-3 py-2 text-[14px] text-zinc-100 transition-colors hover:bg-raised"
+                   title="Each timed line becomes a caption at its time">
+              Add captions from a subtitle file (.srt)
+              <input type="file" accept=".srt,.vtt,application/x-subrip,text/vtt" className="hidden"
+                     onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) p.onCaptionsFile(f) }} />
+            </label>
             {p.hasCaptions && (
               <a href="/api/captions.srt" download title="For YouTube's subtitle upload, or another editor"
                  className="inline-flex w-fit items-center rounded-md border border-line px-3 py-2 text-[14px] text-zinc-100 transition-colors hover:bg-raised">

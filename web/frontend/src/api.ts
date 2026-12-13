@@ -351,6 +351,7 @@ export const api = {
   trend: (source: string) => j<TrendJob>(post('/api/music/trend', { source })),
   trendStatus: (id: string) => j<TrendJob & { session: Session | null }>(fetch(`/api/music/trend/${id}`)),
   musicVolume: (volume: number) => j<Session>(post('/api/music/volume', { volume })),   // 1 = as placed
+  captionsFromSrt: (text: string, name: string) => j<Session>(post('/api/captions/srt', { text, name })),   // a subtitle file in as captions
   musicStart: (at: number) => j<Session>(post('/api/music/start', { at })),   // seconds into the song
   musicFades: (f: { fade_in?: number; fade_out?: number }) => j<Session>(post('/api/music/fades', f)),   // seconds
   // a song the creator downloaded from YouTube's Audio Library, with the licence the library showed

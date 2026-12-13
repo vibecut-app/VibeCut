@@ -58,7 +58,7 @@ function growOf(it: SeqItem, ed: { edge: 'in' | 'out'; to: number }): number {
 export function Timeline({ tl, marks, marksOf, selected, selectedMany = [], flash, alt, snapOff = false, onSnapToggle, onMarker, onMarkerEdit, onSelect, onReorder,
   onInsertShot, onFillGap, onClear, onHelp, overlays = [], graphics = [], selectedOverlay = null, onSelectOverlay, onOverlayEdit, onExport, onTrimEdge,
   selectedAudio = null, onSelectAudio, onAudioMove, onAudioTrim, joins = [], selectedJoin = null, onSelectJoin,
-  music = null, onSelectMusic, onMusicFade, onMusicSlip, onSplit, onDelete, onTap, onRecord, recording = null, height = 290, fit = null, onMarks }: {
+  music = null, onSelectMusic, onMusicFade, onMusicSlip, onSplit, onSplitAll, onDelete, onTap, onRecord, recording = null, height = 290, fit = null, onMarks }: {
   tl: TimelineData
   marks: Marks
   /** a stretch dragged along the ruler with Shift held (or let go): what AI Edit and the tabs on the right then change */
@@ -114,6 +114,8 @@ export function Timeline({ tl, marks, marksOf, selected, selectedMany = [], flas
   onMusicSlip?: (start: number) => void
   /** the toolbar's Split (at the playhead) and Delete (the selection) */
   onSplit?: () => void
+  /** split the shot and every sound strip under the playhead at once (Premiere's ⇧⌘K) */
+  onSplitAll?: () => void
   /** the ruler or a shot was clicked: the playhead is now there */
   onTap?: () => void
   /** the Record button: start a voiceover from the playhead, or stop the one recording */
@@ -543,6 +545,9 @@ export function Timeline({ tl, marks, marksOf, selected, selectedMany = [], flas
         </div>
         <span className="h-4 w-px bg-line" aria-hidden />
         {onSplit && <Tool icon="split" label="Split" title="Split the shot at the playhead (B)" onClick={onSplit} disabled={!items.length} />}
+        {onSplitAll && (strips.length > 0 || voice.length > 0) && (
+          <Tool icon="split" label="Split all" title="Split the shot and every sound strip under the playhead (⇧B)" onClick={onSplitAll} disabled={!items.length} />
+        )}
         {onDelete && <Tool icon="trash" label="Delete" title="Delete the selected shot, or the marked part (Delete)" onClick={onDelete} disabled={!items.length} />}
         {onRecord && (recording ? (
           <button type="button" onClick={onRecord} title="Stop recording (Space). Your voice lands on its own strip where you started."

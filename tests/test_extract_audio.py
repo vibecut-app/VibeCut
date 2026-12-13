@@ -152,6 +152,8 @@ def main() -> int:
     check("…and sounds as before, the cut only a micro-fade", abs(energy(x, 440, 0.2, 1.8) / full - 1) < 0.02
           and float(np.abs(x - pre)[:int(1.1 * SR)].max()) < 1e-4 and float(np.abs(x - pre)[int(1.3 * SR):].max()) < 1e-4,
           f"{energy(x, 440, 0.2, 1.8) / full:.3f}")
+    check("the turn says it was split, not taken off again", [x["text"] for x in sp.lines] == ["Split a sound strip in two"],
+          str([x["text"] for x in sp.lines]))
     bad = s.add({"kind": "direct", "text": "edge", "ops": [{"op": "split_audio", "audio": sid, "at": 1.15}]}, cat, mk)
     check("a split at its very end is refused", bool(bad.skipped), str(bad.skipped))
     s.toggle(bad.id, cat, mk)
@@ -166,6 +168,7 @@ def main() -> int:
     tr = s.add({"kind": "direct", "text": "trim", "ops": [{"op": "edit_audio", "audio": sid, "from_at": 0.5}]}, cat, mk)
     st = s.board["sound"]["strips"][0]
     x = mix()
+    check("the turn says trimmed", [y["text"] for y in tr.lines] == ["Trimmed a sound strip to 1.50s"], str([y["text"] for y in tr.lines]))
     check("trim the start to 0.5 s: it starts there with the same seconds under it",
           (st["at"], st["start"]) == (0.5, 1.5) and energy(x, 440, 0.05, 0.45) < 0.01 and abs(energy(x, 440, 0.6, 1.8) / full - 1) < 0.03,
           f"{st} {energy(x, 440, 0.05, 0.45):.3f}")

@@ -1147,6 +1147,19 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
     return true
   }
 
+  // Everything under the playhead at once: the shot and each sound strip or
+  // recorded take that runs across it (Premiere's Add Edit to All Tracks).
+  const splitAll = () => {
+    const t = phStore.get()
+    const ops: Record<string, unknown>[] = []
+    const it = here(t)
+    if (it && it.kind !== 'gap' && t - it.seq_start >= fr / 2 && it.seq_end - t >= fr / 2) ops.push({ op: 'split', shot: it.key, at: r3(toSource(it, t)) })
+    const under = [...tlRef.current.audio?.strips ?? [], ...tlRef.current.audio?.voice ?? []].filter((a) => t > a.at + 0.1 && t < a.at + a.dur - 0.1)
+    for (const a of under) ops.push({ op: 'split_audio', audio: a.id, at: r3(t) })
+    if (!ops.length) { note(`Nothing to split at ${clock(t)}`); return }
+    void run(ops, `You split everything at ${clock(t)}${under.length ? ` (${under.length} sound strip${under.length > 1 ? 's' : ''} too)` : ''}`)
+  }
+
   const cut = () => {
     if (splitStrip()) return
     const t = phStore.get()
@@ -1293,6 +1306,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
       else if (mod && !e.altKey && k === 'c') copyShots(false)
       else if (mod && !e.altKey && k === 'x') copyShots(true)
       else if (mod && !e.altKey && k === 'v') void pasteShots()
+      else if ((mod && e.shiftKey && k === 'k') || (k === 'b' && e.shiftKey && !mod)) splitAll()
       else if ((mod && (k === 'k' || k === 'b')) || (k === 'b' && !mod)) cut()
       else if (mod && k === 'd') duplicate()
       else if (mod && e.altKey && e.code === 'KeyC') copyFx()
@@ -1906,7 +1920,10 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                extracted={!!selItem && !!tl.audio?.off.includes(selItem.key)}
                strip={selStrip}
                join={pickedJoin ? joinAt(pickedJoin) : allJoins[0] ? joinAt(allJoins[0]) : null} joinPicked={!!pickedJoin}
-               style={ovData.style} captionsMode={captionsMode} captionsToCheck={ovData.items.filter((o) => o.unsure?.length)} hasCaptions={ovData.items.some((o) => o.text?.trim())} captionThumb={shotThumb(capUnder)}
+               style={ovData.style} captionsMode={captionsMode} captionsToCheck={ovData.items.filter((o) => o.unsure?.length)} hasCaptions={ovData.items.some((o) => o.text?.trim())}
+               onCaptionsFile={async (f) => {
+                 try { const r = await api.captionsFromSrt(await f.text(), f.name); setSession(r); offerUndo(r) } catch (e) { note((e as Error).message) }
+               }} captionThumb={shotThumb(capUnder)}
                captionSample={capText.length > 20 ? capText.slice(0, Math.max(10, capText.lastIndexOf(' ', 20))) : capText}
                caption={ovSel ?? null}
                onCaptionEdit={(patch, label) => ovSel && run([{ op: 'edit_overlay', overlay: ovSel.id, ...patch }], label)}
@@ -2395,7 +2412,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                           if (key && anchor && it?.kind === 'gap') setMenu({ kind: 'gap', key, anchor })
                         }}
                         onReorder={reorder} onInsertShot={insertShot} onFillGap={fillGap} onClear={clear} onHelp={() => setHelp(true)}
-                        onSplit={cut} onDelete={() => deleteSelection(false)} onTap={backToVideo}
+                        onSplit={cut} onSplitAll={splitAll} onDelete={() => deleteSelection(false)} onTap={backToVideo}
                         onRecord={rec ? stopRecording : () => { void startRecording() }} recording={rec}
                         overlays={ovData.items} graphics={art} selectedOverlay={selOverlay}
                         onSelectOverlay={(id) => (isArt(id) ? selectArt(id) : selectOverlay(id))}

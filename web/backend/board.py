@@ -1786,8 +1786,15 @@ def _describe_sound(a: dict | None, b: dict | None) -> list[dict]:
                               if t else "A shot is back to how it was filmed"})
     sa = {x["id"]: x for x in (a.get("sound") or {}).get("strips", [])}
     sb_ = {x["id"]: x for x in (b.get("sound") or {}).get("strips", [])}
+    def _halves(new: dict, old: dict, now: dict) -> bool:
+        # a strip split in two (split_audio): the new piece starts where a strip it came from now ends
+        src = lambda x: (x.get("shot"), x.get("path"), x.get("file"))  # noqa: E731
+        return any(src(new) == src(o) and abs(_strip_src(o)[1] - _strip_src(new)[0]) < 1e-3
+                   for k, o in now.items() if k in old and k != new["id"])
     for i in sb_.keys() - sa.keys():
-        if sb_[i].get("path"):
+        if _halves(sb_[i], sa, sb_):
+            lines.append({"kind": "sound", "text": "Split a sound strip in two"})
+        elif sb_[i].get("path"):
             lines.append({"kind": "sound", "text": f"Your voiceover is on its own strip under the picture ({sb_[i].get('name', '')})"
                           if sb_[i].get("role") == "voice" else f"Added a sound ({sb_[i].get('name', '')}) on its own strip"})
         else:
@@ -1805,11 +1812,18 @@ def _describe_sound(a: dict | None, b: dict | None) -> list[dict]:
             if x.get(f, 0) != y.get(f, 0):
                 lines.append({"kind": "sound", "text": f"Sound strip fades {word} over {y.get(f, 0):g}s"
                               if y.get(f) else f"Sound strip no longer fades {word}"})
-        if x["at"] != y["at"]:
+        if _strip_src(x) != _strip_src(y):
+            d = (_strip_src(y)[1] - _strip_src(y)[0]) / float(y.get("speed") or 1.0)
+            if not any(_halves(sb_[k], sa, sb_) for k in sb_.keys() - sa.keys()):
+                lines.append({"kind": "sound", "text": f"Trimmed a sound strip to {d:.2f}s"})
+        elif x["at"] != y["at"]:
             lines.append({"kind": "sound", "text": f"Moved a sound strip {'later' if y['at'] > x['at'] else 'earlier'} by {abs(y['at'] - x['at']):.2f}s"})
     va = {x["id"]: x for x in (a.get("sound") or {}).get("voice", [])}
     vb = {x["id"]: x for x in (b.get("sound") or {}).get("voice", [])}
     for i in vb.keys() - va.keys():
+        if _halves(vb[i], va, vb):
+            lines.append({"kind": "sound", "text": "Split a recording of your voice in two"})
+            continue
         lines.append({"kind": "sound", "text": f"Recorded {vb[i]['dur']:.1f}s of your voice at {int(vb[i]['at'] // 60)}:{int(vb[i]['at'] % 60):02d}"})
     for i in va.keys() - vb.keys():
         lines.append({"kind": "sound", "text": "Deleted a recording of your voice"})
@@ -1823,7 +1837,10 @@ def _describe_sound(a: dict | None, b: dict | None) -> list[dict]:
             if x.get(f, 0) != y.get(f, 0):
                 lines.append({"kind": "sound", "text": f"Your voice fades {word} over {y.get(f, 0):g}s"
                               if y.get(f) else f"Your voice no longer fades {word}"})
-        if x["at"] != y["at"]:
+        if _strip_src(x) != _strip_src(y):
+            if not any(_halves(vb[k], va, vb) for k in vb.keys() - va.keys()):
+                lines.append({"kind": "sound", "text": f"Trimmed your voice to {float(y['dur']):.2f}s"})
+        elif x["at"] != y["at"]:
             lines.append({"kind": "sound", "text": f"Moved your voice {'later' if y['at'] > x['at'] else 'earlier'} by {abs(y['at'] - x['at']):.2f}s"})
     if (a.get("music") or None) != (b.get("music") or None):
         m, m0 = b.get("music") or {}, a.get("music") or {}

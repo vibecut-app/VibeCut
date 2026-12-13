@@ -63,6 +63,30 @@ def main() -> int:
     check("each caption keeps to its shot after a move, and the file follows",
           times == ["00:00:01,000 --> 00:00:05,000", "00:00:03,500 --> 00:00:04,700"], str(times))
 
+    print("a subtitle file brought in as captions (/api/captions/srt)")
+    from fastapi.testclient import TestClient
+    from web.backend import app as AP
+    from web.backend import projects as pj
+    s2 = bd.Session()
+    s2.add({"kind": "chat", "text": "go", "ops": [], "direction": {"text": "go"}}, cat, mk)
+    s2.add({"kind": "direct", "text": "pick", "ops": [{"op": "choose_option", "option": "o"}]}, cat, mk)
+    AP.SESSION, AP.CATALOG["cat"], AP._make_proposals = s2, cat, mk
+    AP._session = lambda: {"turns": len(AP.SESSION.turns)}
+    AP._save = lambda: None
+    AP.PROJECT["p"] = pj.Project(id="srt", name="Srt")
+    c = TestClient(AP.app)
+    n = len(s2.turns)
+    srt_in = out + "\n3\n00:00:09,000 --> 00:00:10,000\nafter the end\n"
+    r = c.post("/api/captions/srt", json={"text": srt_in, "name": "trip.srt"})
+    t = s2.turns[-1]
+    check("one turn, two captions, the line past the end left out and said",
+          r.status_code == 200 and len(s2.turns) == n + 1 and "2 captions from trip.srt" in t.text and "1 line after" in t.reply,
+          f"{r.status_code} {t.text} | {t.reply}")
+    back = [(o["start"], o["shown_end"], o["text"]) for o in ov.resolve(s2.board)]
+    check("each at its time, as long as it was", back == [(0.5, 1.7, "Brooklyn first day out"), (3.0, 5.0, "coffee 😌")], str(back))
+    r = c.post("/api/captions/srt", json={"text": "just some words", "name": "notes.txt"})
+    check("words with no times are refused, nothing changes", r.status_code == 400 and len(s2.turns) == n + 1, r.text)
+
     print()
     if failures:
         print(f"{len(failures)} failed: {', '.join(failures)}")

@@ -899,6 +899,44 @@ def api_captions_srt() -> Response:
                     headers={"Content-Disposition": f'attachment; filename="{name}.srt"; filename*=UTF-8\'\'{quote(name)}.srt'})
 
 
+class CaptionsSrtReq(BaseModel):
+    text: str               # the subtitle file's words (.srt / .vtt)
+    name: str = ""          # its file name, for the turn's line
+
+
+@app.post("/api/captions/srt")
+def api_captions_srt_in(req: CaptionsSrtReq) -> dict:
+    """A subtitle file brought in as captions (Premiere's and CapCut's
+    import): each cue a caption at its time, as long as it was, hanging off
+    the shot under it. One undoable turn; cues past the video's end are
+    left out and said."""
+    parsed = voiceover.parse(req.text or "")
+    if parsed["source"] != "subtitles" or not parsed["lines"]:
+        raise HTTPException(400, "That isn't a subtitle file: no timed lines (00:00:01,000 --> 00:00:03,000) in it.")
+    with LOCK:
+        b = SESSION.board
+        if not b or not timeline.layout(b):
+            raise HTTPException(409, "Put a shot on the timeline first: captions hang off the video.")
+        total = bd._total(b)
+        ops, past = [], 0
+        for ln in parsed["lines"]:
+            a, z = float(ln["start"]), min(float(ln["end"]), total)
+            if a >= total - 0.05:
+                past += 1
+                continue
+            if z - a < 0.1:
+                continue
+            ops.append({"op": "add_overlay", "kind": "caption", "text": ln["text"][:200], "start": round(a, 3),
+                        "dur": round(z - a, 3)})
+        if not ops:
+            raise HTTPException(400, "Every line in that file starts after the video ends.")
+        name = Path(req.name).name or "a subtitle file"
+        text = f"{len(ops)} caption{'s' if len(ops) != 1 else ''} from {name}"
+        reply = text + "." + (f" {past} line{'s' if past != 1 else ''} after the video's end left out." if past else "")
+        SESSION.add({"kind": "direct", "text": text, "ops": ops, "reply": reply}, CATALOG["cat"], _make_proposals)
+        return _session()
+
+
 @app.get("/api/mix/{name}")
 def api_mix(name: str) -> FileResponse:
     k = name.removesuffix(".wav")
