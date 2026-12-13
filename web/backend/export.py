@@ -642,12 +642,21 @@ def plan_transitions(items: list[dict], clips: dict[str, dict], style: dict | No
         if n < 1:
             continue
         if kind in BLENDS:
-            if a["kind"] == "shot" and b["kind"] == "shot" and _room(a, clips, "tail", n) and _room(b, clips, "head", n):
-                per[k]["tail"], per[k + 1]["head"] = n, n
-                per[k]["blend"] = kind
-                if kind == "swipe":
-                    per[k]["swipe"] = True
-                continue
+            if a["kind"] == "shot" and b["kind"] == "shot":
+                # Centred on the cut when both shots were filmed past it; else all of
+                # the blend from the side that was ("start at cut" / "end at cut",
+                # Premiere's alignments), so a shot trimmed to its clip's first or
+                # last frame still blends. Its length is the one asked for.
+                ta, hb = _spare(a, clips, "tail"), _spare(b, clips, "head")
+                tail, head = min(ta, n), min(hb, n)
+                tail = min(ta, 2 * n - head)
+                head = min(hb, 2 * n - tail)
+                if tail + head == 2 * n:
+                    per[k]["tail"], per[k + 1]["head"] = tail, head
+                    per[k]["blend"] = kind
+                    if kind == "swipe":
+                        per[k]["swipe"] = True
+                    continue
             if a["kind"] == "shot" and b["kind"] == "shot":
                 fell_back[kind] = fell_back.get(kind, 0) + 1
                 continue
@@ -668,6 +677,16 @@ def plan_transitions(items: list[dict], clips: dict[str, dict], style: dict | No
         notes.append(f"{n} {name}{'s' * (n != 1 and not name.endswith('h'))}{'es' * (n != 1 and name.endswith('h'))} "
                      f"became {'a cut' if n == 1 else 'cuts'}: the shot wasn't filmed long enough past the cut to blend")
     return per, notes
+
+
+def _spare(it: dict, clips: dict[str, dict], side: str) -> int:
+    """Frames of footage filmed beyond this span's edge that a blend may use
+    (0 for a shot at another speed, played backwards or held)."""
+    c = clips.get(it.get("clip_id") or "")
+    if not c or float(it.get("speed") or 1) != 1 or it.get("reverse") or it.get("freeze"):
+        return 0
+    s = it["src_start"] if side == "head" else float(c.get("duration") or 0) - 1 / FPS - it["src_end"]
+    return max(0, int(s * FPS + 1e-6))
 
 
 def _room(it: dict, clips: dict[str, dict], side: str, n: int) -> bool:
@@ -840,7 +859,7 @@ def _dissolve_runs(job: Job, segs: list[Path], plan: list[dict], seg_dir: Path) 
     out, k = [], 0
     while k < len(segs):
         j = k
-        while j + 1 < len(segs) and plan[j]["tail"]:
+        while j + 1 < len(segs) and (plan[j]["tail"] or plan[j + 1]["head"]):
             j += 1
         if j == k:
             out.append(segs[k])

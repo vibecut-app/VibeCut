@@ -158,10 +158,25 @@ def main() -> int:
     apart = min(np.abs(mids[x] - mids[y]).mean() for i, x in enumerate(names) for y in names[i + 1:])
     check("no two blends look the same at the cut", apart > 3, f"closest pair differs by {apart:.1f}/255")
 
-    # every cut: the one with no footage past it says it fell back
+    # every cut: the second one has no footage before C (it starts at its file's first
+    # frame), so all of the blend comes from B's spare footage after the cut
+    # ("start at cut"), still as long as asked and the export as long as the timeline
     s.add({"kind": "direct", "text": "j", "ops": [{"op": "set_transition", "all": True, "kind": "slide_up"}]}, cat, mk)
-    _, job = render(looks.picture(s.board, None), "all")
-    check("a blend that can't fit becomes a cut, and the export says so", any("slide up" in n for n in job.notes), str(job.notes))
+    fr, job = render(looks.picture(s.board, None), "all")
+    k2 = int(round(items[2]["seq_start"] * FPS))
+    d2 = between(fr[k2 - 12:k2 + 12], fr)
+    mixed2 = np.flatnonzero(d2 > 0.08) + k2 - 12
+    check("start at cut: the shot with no footage before it still blends", len(mixed2) >= 6, f"{len(mixed2)} frames")
+    check("start at cut: the blend is after the cut, not across it",
+          len(mixed2) > 0 and mixed2.min() >= k2 - 1, f"{mixed2.min() if len(mixed2) else None} vs cut {k2}")
+    check("start at cut: exactly as long as the timeline", abs(len(fr) - total) <= 1, f"{len(fr)} vs {total} frames")
+    check("start at cut: nothing fell back to a cut", not any("slide up" in n for n in job.notes), str(job.notes))
+
+    # neither side has footage to give (both played backwards): it becomes a cut, and says so
+    s.add({"kind": "direct", "text": "r", "ops": [{"op": "set_shot", "shot": "B:0", "reverse": True},
+                                                  {"op": "set_shot", "shot": "C:0", "reverse": True}]}, cat, mk)
+    plan, said = export.plan_transitions(export.spans(timeline.layout(s.board)), clips, looks.picture(s.board, None))
+    check("no footage on either side: a cut, and the export says so", any("slide up" in n for n in said), str(said))
 
     print()
     if failures:

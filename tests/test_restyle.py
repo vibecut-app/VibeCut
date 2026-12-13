@@ -230,7 +230,13 @@ def round_trip() -> None:
     near = [min(abs(w - x) for x in ts) for w in want] if ts else [9.9]
     check("each dissolve is centred on its timeline cut", float(np.median(near)) < 0.1,
           f"median offset {np.median(near):.3f}s")
-    check("the missing handle fell back to a cut, and said so", bool(job.notes), str(job.notes))
+    # the third shot has no footage past its cut: the dissolve takes all of its
+    # frames from the next shot's footage before its in point ("end at cut"),
+    # so nothing falls back to a cut and the blend sits just before that cut
+    c3 = items[3]["seq_start"]
+    check("the missing handle still dissolves, from the next shot's side (end at cut)",
+          not any("cut" in n and "blend" in n for n in job.notes) and any(c3 - 0.6 <= x <= c3 + 0.05 for x in ts),
+          f"notes {job.notes}, dissolves at {[round(x, 2) for x in ts]}, cut at {c3}")
     lw, lb, lr = got["look"], base["look"], ref["look"]
     # This reference is warm partly by *content* (crimson, goldenrod); only
     # the grade should come across, and colour shifts are bounded so other
