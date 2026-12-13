@@ -229,6 +229,7 @@ export function Inspector(p: {
             <span className="flex-1" />
             <Value>{shot.rotate ?? 0}°</Value>
           </Line>
+          <PlaceLines shot={shot} onFix={p.onFix} />
           <Line label="Mirror">
             <Segmented options={[['off', 'Off'], ['on', 'Mirrored']]} value={shot.mirror ? 'on' : 'off'}
                        onPick={(v) => (v === 'on') !== !!shot.mirror && p.onFix({ mirror: v === 'on' }, `You ${v === 'on' ? 'mirrored' : 'unmirrored'} shot ${shot.n}`)} />
@@ -718,6 +719,29 @@ function IconChip({ icon, label, onClick }: { icon: IconName; label: string; onC
 }
 
 /** A labelled slider with its value beside it; one turn when let go. */
+/** Where the shot's picture sits in the frame (board transform; CapCut's
+ *  Transform): size, left / right, up / down and a free angle, each one turn
+ *  when let go, and back to as filmed. */
+function PlaceLines({ shot, onFix }: { shot: SeqItem; onFix: (x: Record<string, unknown>, label: string) => void }) {
+  const t = shot.transform ?? {}
+  const set = (k: 'x' | 'y' | 'scale' | 'angle', v: number, label: string) => onFix({ transform: { ...t, [k]: v } }, label)
+  return <>
+    <Slider label="Size" value={Math.round((t.scale ?? 1) * 100)} min={10} max={400} step={5} unit="%"
+            onCommit={(v) => set('scale', v / 100, `Shot ${shot.n} at ${v}% of its size`)} />
+    <Slider label="Left / right" value={Math.round((t.x ?? 0) * 100)} min={-100} max={100} step={1} unit=""
+            show={(v) => (v ? `${Math.abs(v)}% ${v > 0 ? 'right' : 'left'}` : 'Middle')}
+            onCommit={(v) => set('x', v / 100, `You moved shot ${shot.n}'s picture ${v ? `${Math.abs(v)}% ${v > 0 ? 'right' : 'left'}` : 'back to the middle'}`)} />
+    <Slider label="Up / down" value={Math.round((t.y ?? 0) * 100)} min={-100} max={100} step={1} unit=""
+            show={(v) => (v ? `${Math.abs(v)}% ${v > 0 ? 'down' : 'up'}` : 'Middle')}
+            onCommit={(v) => set('y', v / 100, `You moved shot ${shot.n}'s picture ${v ? `${Math.abs(v)}% ${v > 0 ? 'down' : 'up'}` : 'back to the middle'}`)} />
+    <Slider label="Angle" value={Math.round(t.angle ?? 0)} min={-180} max={180} step={1} unit="°"
+            onCommit={(v) => set('angle', v, `You turned shot ${shot.n}'s picture to ${v}°`)} />
+    {shot.transform && (
+      <div><Chip onClick={() => onFix({ transform: null }, `Shot ${shot.n}'s picture is back in the middle, at its own size`)}>Back to as filmed</Chip></div>
+    )}
+  </>
+}
+
 export function Slider({ label, value, min, max, step, unit, disabled, show, onCommit }: {
   label: string; value: number; min: number; max: number; step: number; unit: string; disabled?: boolean
   /** how the value reads beside it, when not the number and its unit */

@@ -38,6 +38,8 @@ export type SeqItem = {
   contrast?: number
   saturation?: number
   stabilize?: number    // held steady, 0..1 (backend stable.py makes the file the player shows)
+  /** where its picture sits in the frame (board transform): centre moved by shares of the frame, size, free angle */
+  transform?: { x?: number; y?: number; scale?: number; angle?: number } | null
 }
 
 /** Index of the item under t (binary search). The very end belongs to the
@@ -171,4 +173,12 @@ export function pushAt(it: SeqItem | null | undefined, t: number): number {
   if (!it || !push) return 1
   const f = Math.max(0, Math.min(1, (t - it.seq_start) / Math.max(0.2, it.seq_end - it.seq_start)))
   return push > 0 ? 1 + push * f : 1 - push * (1 - f)
+}
+
+/** A shot's own position, size and angle as CSS, as export._placed draws it:
+ *  sized and turned about the picture's centre, then moved by shares of the frame. */
+export function placeCss(t: SeqItem['transform']): string {
+  if (!t) return ''
+  const x = t.x ?? 0, y = t.y ?? 0, k = t.scale ?? 1, a = t.angle ?? 0
+  return `${x || y ? `translate(${x * 100}%, ${y * 100}%) ` : ''}${a ? `rotate(${a}deg) ` : ''}${k !== 1 ? `scale(${k}) ` : ''}`.trim()
 }

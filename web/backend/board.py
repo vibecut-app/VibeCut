@@ -103,14 +103,16 @@ SPEEDS = (0.25, 4.0)           # the slowest and fastest a shot may play
 SHOT_FX = ("speed", "gain", "mute", "rotate", "fill", "mirror", "fade_in", "fade_out",
            "punch", "effect", "effect_amount", "reverse", "aim", "backdrop",
            # the Adjust tab's three sliders (tone.py) and Stabilise (stable.py)
-           "brightness", "contrast", "saturation", "stabilize")
+           "brightness", "contrast", "saturation", "stabilize",
+           # position, size and angle of the picture in the frame (CapCut's Transform, Premiere's Motion)
+           "transform")
 # backdrop: "blur" = the whole picture over a blurred, enlarged copy of itself, where filling the frame
 # would cut a face off (Make, aim.cuts_face); no bars, nothing cut. None = bars, as before.
 # aim: where a filled shot's crop centres, [x, y] as shares of its turned picture (aim.py); None = the middle.
 # Set by Make for shots filmed the other way to the frame, so the crop keeps the people (preview and export alike).
 PUNCH_MAX = 0.25     # a push into (or out of) the frame over the shot, as a share of its size
 # effect: one of effects.KINDS (Shake, Glitch, VHS...), picked in the Effects tab
-FX_PLAIN = {"aim": None, "backdrop": None, "speed": 1.0, "gain": 1.0, "mute": False, "rotate": 0, "fill": False, "mirror": False,
+FX_PLAIN = {"transform": None, "aim": None, "backdrop": None, "speed": 1.0, "gain": 1.0, "mute": False, "rotate": 0, "fill": False, "mirror": False,
             "fade_in": 0.0, "fade_out": 0.0, "punch": 0.0, "effect": None, "effect_amount": 1.0,
             "reverse": False, "brightness": 0.0, "contrast": 0.0, "saturation": 0.0, "stabilize": 0.0}
 FADE_MAX = 5.0   # a shot's own sound fading in or out, seconds
@@ -527,6 +529,8 @@ def _shot_fx(b: dict, op: dict) -> None:
         e["aim"] = None if a is None else [round(min(1.0, max(0.0, float(v))), 4) for v in a]
     elif ("rotate" in op or "mirror" in op) and e.get("aim"):
         e["aim"] = None   # the point was found on the picture as it was turned; turned again, it's wrong
+    if "transform" in op:
+        e["transform"] = _transform(op["transform"])
     for f in ("fade_in", "fade_out"):
         if f in op:
             e[f] = round(max(0.0, min(FADE_MAX, float(op[f]))), 2)
@@ -559,6 +563,25 @@ def _shot_fx(b: dict, op: dict) -> None:
     for f, plain in FX_PLAIN.items():
         if f in e and e[f] == plain:
             del e[f]
+
+
+# Where a shot's picture sits in the frame (CapCut's Transform, Premiere's
+# Motion): x / y move its centre by shares of the frame's width / height,
+# scale sizes it against how it fits, angle turns it freely (degrees).
+TRANSFORM = {"x": (-1.0, 1.0, 0.0), "y": (-1.0, 1.0, 0.0), "scale": (0.1, 4.0, 1.0), "angle": (-180.0, 180.0, 0.0)}
+
+
+def _transform(t) -> dict | None:
+    if t is None:
+        return None
+    if not isinstance(t, dict) or set(t) - set(TRANSFORM):
+        raise OpError("a shot's position is x, y, scale and angle")
+    out = {}
+    for k, (lo, hi, plain) in TRANSFORM.items():
+        v = round(min(hi, max(lo, float(t.get(k, plain)))), 4)
+        if abs(v - plain) > 1e-4:
+            out[k] = v
+    return out or None
 
 
 def _marker_op(b: dict, op: dict, new_id) -> None:
@@ -618,6 +641,21 @@ def _freeze(b: dict, op: dict) -> None:
         _split(b, key(e), at)
         pos = i + 1
     beat["shots"].insert(pos, hold)
+
+
+def _transform_line(t: dict | None) -> str:
+    if not t:
+        return "Shot back in the middle of the frame, at its own size"
+    bits = []
+    if "scale" in t:
+        bits.append(f"{round(t['scale'] * 100)}% of its size")
+    if "x" in t or "y" in t:
+        bits.append("moved " + " and ".join(w for w in (
+            ("right" if t.get("x", 0) > 0 else "left") if t.get("x") else "",
+            ("down" if t.get("y", 0) > 0 else "up") if t.get("y") else "") if w))
+    if "angle" in t:
+        bits.append(f"turned {t['angle']:g}°")
+    return "Shot's picture " + ", ".join(bits)
 
 
 def _tone_line(f: str, y: float) -> str:
@@ -1760,6 +1798,7 @@ def _describe_sound(a: dict | None, b: dict | None) -> list[dict]:
                         "rotate": lambda: f"Turned a shot to {y}°",
                         "fill": lambda: "Shot fills the frame (edges cropped)" if y else "Shot shows its whole picture",
                         "aim": lambda: "Shot's crop follows the people in it" if y else "Shot's crop back to the middle",
+                        "transform": lambda: _transform_line(y),
                         "backdrop": lambda: "Shot shows its whole picture over a blur of itself" if y else "Shot's blur behind it taken away",
                         "mirror": lambda: "Mirrored a shot" if y else "Shot no longer mirrored",
                         "fade_in": lambda: f"Shot's sound fades in over {y:g}s" if y else "Shot's sound starts without a fade",

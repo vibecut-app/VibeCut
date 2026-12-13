@@ -4,7 +4,7 @@
 // it 60 times a second re-renders only what shows it (timeline, readout)
 // instead of the whole app.
 import { useSyncExternalStore } from 'react'
-import { fromMedia, locate, mediaEnd, mediaUrl, pushAt, toMedia, toSource, type SeqItem } from './sequence'
+import { fromMedia, locate, mediaEnd, mediaUrl, placeCss, pushAt, toMedia, toSource, type SeqItem } from './sequence'
 import { aimPosition, drawBackdrop } from './aimView'
 import type { Target } from './snap'
 import { hideStill, settleStill, swapSource } from './hold'
@@ -544,6 +544,9 @@ export function dress(el: HTMLVideoElement | null, it: SeqItem | null | undefine
     const k = fill ? Math.max(W / w, H / h) : Math.min(W / w, H / h)
     transform = `rotate(${r}deg) scale(${k})${flip}`
   }
+  // her own position, size and angle (board transform) on top, as export lays it on black
+  const placed = it?.kind === 'shot' ? placeCss(it.transform) : ''
+  if (placed) transform = `${placed} ${transform}`.trim()
   // The push over the shot (board punch) is not dressed here: it follows the
   // playhead (pushAt, in paint), so it moves only while the edit plays.
   // the held frame laid over the picture (hold.ts) is the same picture: dress it alike
