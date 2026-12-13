@@ -14,17 +14,10 @@ Each batch: 3–8 related items, acceptance criteria written before code
 - Iteration 4: marker drag and names; F14 waveforms; "Edit it myself" (an
   empty timeline, Media's "Add to the timeline"); the music folder offers
   every track to a hand-built cut; Scenario A run end to end.
+- Iteration 5: KI-10 start / end at cut blends; KI-03 colour and effect for
+  several shots; B07 drag several shots as a block; KI-12 Media's words.
 
-## Batch 2 (next, phase 1 / 2 foundations)
-
-1. KI-10 blends where one side has no spare footage: "start at cut" /
-   "end at cut" alignment (Premiere), so a picked fade never becomes a cut.
-2. KI-03 colour and effect for several shots at once.
-3. B07 **Drag several shots at once** (they move as a block).
-4. KI-12 Media's words in a hand-built cut: "Not in the video yet", not
-   "Left out".
-
-## Batch 3 (phase 2: everyday vlog)
+## Batch 3 (next, phase 2: everyday vlog)
 
 - F07 split / trim / duplicate a sound strip, with the same keys as shots.
 - F09 drag the song's start (slip the music under the edit).

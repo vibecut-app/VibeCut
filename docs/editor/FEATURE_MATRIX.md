@@ -46,9 +46,9 @@ their status is the honest ceiling the existing tests support.
 | B02 | Remove a clip (closes the gap) | CC | UX_VERIFIED | `drop_shot`; iteration 1 driven | |
 | B03 | Lift (leave a gap) | PR | FUNCTIONALLY_VERIFIED | `drop_shot leave_gap`, ⌥Delete (*audit*) | |
 | B04 | Select one clip | iM | UX_VERIFIED | click; viewfinder brackets | |
-| B05 | **Select several clips (⌘-click, ⇧-click)** | PR | UX_VERIFIED | iteration 1: `Timeline selectedMany`, App `picked`, "N shots picked" panel with speed / volume / mute for all (iteration 3, driven: 3 shots at 2× = 8.0 → 6.8 s, undo) | colour / effect for several not yet (KI-03) |
+| B05 | **Select several clips (⌘-click, ⇧-click)** | PR | UX_VERIFIED | iteration 1: `Timeline selectedMany`, App `picked`, "N shots picked" panel with speed / volume / mute for all (iteration 3, driven: 3 shots at 2× = 8.0 → 6.8 s, undo); iteration 5: brightness / contrast / saturation, Back to as filmed and an effect for all of them, driven (VHS on 3, undone) | |
 | B06 | **Select all / none (⌘A / ⇧⌘A)** | PR | UX_VERIFIED | iteration 1, driven | shots only, not captions / audio |
-| B07 | Move / rearrange by drag | CC | FUNCTIONALLY_VERIFIED | `move_shot`, drag on timeline (*audit*) | multi-clip drag not yet (P1 backlog) |
+| B07 | Move / rearrange by drag, **several picked shots as one block** | CC | UX_VERIFIED | `move_shot`; iteration 5: dragging a picked shot moves every picked shot together, in their order, one turn; driven: shots 2–3 dragged before shot 8, undone; test_manual_editing (3 block checks) | |
 | B08 | Trim start / end by dragging edges | iM | FUNCTIONALLY_VERIFIED | `trim`, `onTrimEdge`; test_manual_editing (7 s from 10 s, restore) | |
 | B09 | Restore trimmed footage | iM | FUNCTIONALLY_VERIFIED | drag back to `src_min/src_max`; test_manual_editing | |
 | B10 | Split at playhead (B / ⌘K, Split button) | iM | FUNCTIONALLY_VERIFIED | `split`; test_manual_editing (4 + 6 s, undo / redo); B / ⌘B / ⌘K driven | |
@@ -140,7 +140,7 @@ their status is the honest ceiling the existing tests support.
 | --- | --- | --- | --- |
 | G01 | Cut, fade, dip, flash, zoom, slide, blur, light leak, swipe | FUNCTIONALLY_VERIFIED | test_transitions (each really at its cut) |
 | G02 | Duration per cut, every cut at once | FUNCTIONALLY_VERIFIED | `set_transition {shot | all, dur}` |
-| G03 | Not enough footage past the cut | FUNCTIONALLY_VERIFIED | falls back to a cut and says so (never freezes) |
+| G03 | Not enough footage past the cut: **start at cut / end at cut** | FUNCTIONALLY_VERIFIED | iteration 5 (`export._spare`): the blend takes its frames from whichever side has them, as Premiere's alignment; a cut only when neither side has enough, said in words; player matches (joinView); test_transitions, test_restyle, joinView.test; exported on Scenario A: the fade starts at the cut and ramps over 16 frames |
 | G04 | Direction, fade to white / any colour, wipes, push | PARTIAL | flash = white dip; no colour pick, no wipes / push (P3) |
 | G05 | Drag a transition onto a cut | NOT_STARTED | click the dot between shots instead (P3) |
 

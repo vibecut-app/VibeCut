@@ -127,3 +127,34 @@ same cloud-only set as before (test_adjust, test_dna, test_export_colour,
 test_frontdoor, test_habits, test_recent: same as main; test_remix,
 test_techniques, test_voiceover_app, test_voiceover_record: need macOS).
 test_tutorial passed this run. No regression.
+
+## Iteration 5 (2026-12-13)
+
+**Built**
+- **Blends never become a plain cut for want of one side** (KI-10, G03):
+  `export._spare` counts the frames each shot has past the cut, and a fade,
+  dip or other blend takes them from whichever side has them (Premiere's
+  start at cut / end at cut). A cut only when neither side has enough, said
+  in words as before. The player's join window follows the same plan;
+  the rendered-file check no longer reads an end-at-cut blend as a plain cut.
+- **Colour and effect for several shots** (KI-03): the "N shots picked"
+  panel has Brightness / Contrast / Saturation, Back to as filmed, and an
+  effect (or none) for all of them, one turn each.
+- **Drag several picked shots as one block** (B07): they keep their order and
+  land together, one turn; a plain press on a picked shot keeps the group.
+- **Media in a hand-built cut** (KI-12): "Not in yet", no red badge.
+
+**Driven** (synthetic Project 3, 8 clips): the fade at the cut after a shot
+starting at frame 0 now starts at the cut and ramps over 16 frames, length
+still 29.867 s; brightness and VHS on 3 shots, undone; shots 2–3 dragged
+before shot 8, undone.
+
+**Tests**: test_transitions (+ start / end at cut, both sides short),
+test_restyle (missing handle now dissolves from the other side),
+test_manual_editing (+3 block moves), joinView.test (+2); `npm test`
+154 / 154.
+
+**Full regression suite** (133 files): 11 fail. The cloud-only ten as
+before, plus test_tutorial's "clip C kept" check (1.33 s vs 1 s, limit
+0.3), which fails the same on main in this container: unsteady, not this
+branch. No regression.
