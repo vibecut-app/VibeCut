@@ -67,7 +67,9 @@ export function Projects() {
   }
   const files = useRef<HTMLInputElement>(null)
   const folder = useRef<HTMLInputElement>(null)
-  const pick = (fl: FileList | null) => { if (fl) setPicked((p) => mergePicked(p, fromInput(fl))) }
+  // Read the list now: the input is reset right after, which empties the same
+  // FileList, and React may run the updater only later (the picker then did nothing).
+  const pick = (fl: FileList | null) => { if (fl) { const more = fromInput(fl); setPicked((p) => mergePicked(p, more)) } }
 
   // The whole page takes a drop, not just one box.
   const [dragging, setDragging] = useState(false)
