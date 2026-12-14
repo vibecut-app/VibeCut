@@ -126,7 +126,7 @@ def edge() -> dict[str, str]:
     p.write_text("not a video")
     f["text"] = str(p)
     f["tiny"] = clip(e / "very-short.mp4", 0, 0.4, when=when(16))
-    f["long"] = clip(e / "long-5min.mp4", 1, 300, "1280x720", when(17))
+    f["long"] = clip(e / "long-5min.mp4", 0, 300, "1280x720", when(17))
     # sync probe: testsrc's seconds counter + a beep each second
     f["sync"] = clip(e / "sync.mp4", 7, 12, when=when(18), audio="tone")
     for ext, extra in (("jpg", ()), ("png", ())):
