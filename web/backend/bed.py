@@ -36,6 +36,7 @@ behind it. Music never comes from a platform library (CLAUDE.md).
 from __future__ import annotations
 
 import copy
+import os
 import threading
 import time
 
@@ -110,6 +111,8 @@ def fingerprint(board: dict, cat, pace: str | None) -> dict:
 
 ONLINE = "the free catalogues (Openverse and ccMixter, credited)"
 PACK = "VibeCut's own songs"
+# how long a Make or the Music switch waits for the online catalogues before the pack [prior]
+ONLINE_WAIT_S = float(os.environ.get("VIBECUT_MUSIC_WAIT", "90"))
 
 
 def online(pace: str, progress=None) -> list[mu.Track]:
@@ -132,7 +135,29 @@ def candidates(pace: str, own: list[mu.Track] | None, progress=None) -> tuple[li
     catalogues. Nothing from them (offline, blocked) hands over the pack."""
     if own:
         return list(own), "your music folder"
-    pool = online(pace, progress)
+    # The catalogues get a limited wait (beta QA, 2026-12-14): one stalled
+    # download held "Finding music and its drop…" for 28 minutes with no way
+    # out. Past the wait the fetch carries on in the background for next time
+    # and this video takes the built-in songs.
+    box: dict = {}
+    live = threading.Event()
+    live.set()
+
+    def tell(done: int, total: int) -> None:
+        if progress and live.is_set():
+            progress(done, total)
+
+    def run() -> None:
+        try:
+            box["pool"] = online(pace, tell)
+        except Exception:  # noqa: BLE001 -- offline is what the pack is for
+            box["pool"] = []
+
+    th = threading.Thread(target=run, name=f"bed-online-{pace}", daemon=True)
+    th.start()
+    th.join(ONLINE_WAIT_S)
+    live.clear()
+    pool = box.get("pool") or []
     if pool:
         return pool, ONLINE
     return fallback(pace, progress), PACK
