@@ -1,7 +1,7 @@
 import type { SetupData } from './components/Setup'
 import type { FaceArea } from './overlayDraw'
 import type { MakeShow } from './makeShow'
-import type { FamilyFull, VersionCompare, VersionMoment, VersionScene, CaptionVoice, Habit, Capabilities, GraphicPiece, ProfileStart, StickerKind, Resource, ResourceFolder, ResourceKind, StartPicks, CutData, CutReport, ExportJob, ShipCheckState, ShipTold, ReelTechniques, Job, LengthSlider, LookFit, PrefClass, Project, ProjectMeta, RefCard, RefJob, RefSummary, Session, StyleAnswers, StyleQuestion, TalkState } from './types'
+import type { MotionCatalogue, MotionSuggest, FamilyFull, VersionCompare, VersionMoment, VersionScene, CaptionVoice, Habit, Capabilities, GraphicPiece, ProfileStart, StickerKind, Resource, ResourceFolder, ResourceKind, StartPicks, CutData, CutReport, ExportJob, ShipCheckState, ShipTold, ReelTechniques, Job, LengthSlider, LookFit, PrefClass, Project, ProjectMeta, RefCard, RefJob, RefSummary, Session, StyleAnswers, StyleQuestion, TalkState } from './types'
 
 // songs to swap between (songs.py), transition sounds (sfx.py), a trending sound as a guide (trend.py)
 export type Song = { id: string; title: string; duration: number; bpm: number; in: number; credit: string | null; why: string; audio: string; in_use: boolean; score: number | null }
@@ -465,6 +465,13 @@ export const api = {
   // a piece from the Graphic animations tab at the playhead (backend graphics.py)
   addGraphic: (piece: GraphicPiece, t: number, picked: { tint?: string | null; sticker?: StickerKind | null } = {}) =>
     j<Session & { added: string }>(post('/api/graphics', { piece, t, ...picked })),
+  // motion designs over the footage (backend motion.py, motion_api.py)
+  motion: (t: number) => j<MotionCatalogue>(fetch(`/api/motion?t=${t.toFixed(3)}`)),
+  motionAdd: (design: string, t: number) => j<Session & { added: string }>(post('/api/motion', { design, t })),
+  motionSuggest: () => j<MotionSuggest>(fetch('/api/motion/suggest')),
+  motionDirect: (aiOk: number | null) => j<Session & { said?: string; note?: string | null }>(post('/api/motion/direct', { ai_ok: aiOk })),
+  motionSay: (id: string, text: string, aiOk: number | null) =>
+    j<Session & { read: string }>(post(`/api/motion/${encodeURIComponent(id)}/say`, { text, ai_ok: aiOk })),
   renameResource: (id: string, name: string) => j<{ items: Resource[] }>(sendAs('PATCH', `/api/resources/${encodeURIComponent(id)}`, { name })),
   deleteResource: (id: string) => j<{ items: Resource[] }>(sendAs('DELETE', `/api/resources/${encodeURIComponent(id)}`)),
   // your profile's start: asked once after an export, where every next video starts

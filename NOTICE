@@ -120,3 +120,19 @@ Regular 2026-11-24), are
 licensed under the SIL Open Font License 1.1; Luckiest Guy and
 Permanent Marker under the Apache License 2.0. Files from Fontsource
 (https://fontsource.org), unmodified; each folder carries its licence.
+
+HyperFrames — https://github.com/heygen-com/hyperframes
+Copyright HeyGen. Licensed under the Apache License 2.0.
+An optional render engine, NOT included and NOT installed by VibeCut: when a
+creator has installed its command-line tool themselves,
+web/backend/hyperframes.py writes each motion design as a small HTML
+composition in its format (data-composition-id, data-start, data-duration)
+and asks that tool for a transparent PNG sequence. No HyperFrames code,
+scripts or assets are copied into VibeCut, and its compositions are written
+without GSAP or any network asset. The motion designs themselves use only
+the caption fonts above.
+
+MotionGit — idea only, from its reusable motion templates: a design is
+saved under a name with every earlier version kept (hash,
+parent, time) -> web/backend/resources.py (_version, revert). No MotionGit
+code, service or file format is used or depended on.

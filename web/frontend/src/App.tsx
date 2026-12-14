@@ -46,9 +46,9 @@ import { TONES, toneOf } from './tone'
 import { Inspector, Slider, type InspectorTab, type JoinPick } from './components/Inspector'
 import { PreviewBar, type FrameChoice } from './components/PreviewBar'
 import { Handle, useLayout } from './components/Split'
-import { GraphicAnimations, type GraphicPatch } from './components/Graphics'
+import { GraphicAnimations, type GraphicPatch, type MotionHandlers } from './components/Graphics'
 import { PIECES } from './graphicDraw'
-import type { Graphic, GraphicPiece, CaptionsMode } from './types'
+import type { Graphic, GraphicPiece, CaptionsMode, MotionCatalogue } from './types'
 import { Icon, type IconName } from './components/icons'
 import { lineName } from './overlayDraw'
 import type { LineRole } from './types'
@@ -130,6 +130,8 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
   const [selAudio, setSelAudio] = useState<string | null>(null)   // Frames: a sound strip (extract audio)
   const [selJoin, setSelJoin] = useState<string | null>(null)     // Frames: the cut after this entry (its transition)
   const [insTab, setInsTab] = useState<InspectorTab>('edit')      // Frames: the inspector on the right
+  const [motionCat, setMotionCat] = useState<MotionCatalogue | null>(null)   // motion designs (motion.py)
+  const [motionBusy, setMotionBusy] = useState(false)
   const [swap, setSwap] = useState<{ key: string; thumb: string; id: string } | null>(null)
   const [undoable, setUndoable] = useState<{ turn: number; text: string } | null>(null)
   // The rough cut and its gate.
@@ -146,6 +148,14 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
   useEffect(() => { setSelLine(null) }, [selOverlay])
   // Frames: the panel beside the rail on the left (closed by clicking its item again)
   const [side, setSide] = useState<'media' | 'text' | 'graphics' | 'music' | 'chat' | 'resources' | null>(() => (window.innerWidth < 1100 ? null : 'media'))
+  // the motion designs' gallery: what each needs at the playhead, read when the tab or the rail's panel opens or the edit changes
+  const motionKey = (insTab === 'graphics' || side === 'graphics') && session?.board ? `${session.graphics?.items.length ?? 0}:${session.board.beats?.length ?? 0}` : ''
+  useEffect(() => {
+    if (!motionKey) return
+    let alive = true
+    api.motion(phStore.get()).then((c) => { if (alive) setMotionCat(c) }).catch(() => {})
+    return () => { alive = false }
+  }, [motionKey])
   // My resources: the creator's saved looks, effects, songs... (null until the folder is first opened)
   const [folder, setFolder] = useState<ResourceFolder | null>(null)
   const [folderError, setFolderError] = useState<string | null>(null)
@@ -1429,7 +1439,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
   // ---- graphic animations (graphics.py) ---------------------------------------
   const isArt = (id: string | null) => !!id && art.some((g) => g.id === id)
   const artSel = selOverlay ? art.find((g) => g.id === selOverlay) ?? null : null
-  const artName = (g: Graphic) => PIECES[g.piece].name.toLowerCase()
+  const artName = (g: Graphic) => (g.piece === 'motion' ? g.name ?? 'motion design' : PIECES[g.piece].name).toLowerCase()
   const editArt = (g: Graphic, patch: GraphicPatch & { start?: number }, label: string) =>
     run([{ op: 'edit_graphic', graphic: g.id, ...patch }], label)
   const dropArt = (g: Graphic) => {
@@ -1469,6 +1479,41 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
       if (g) playArt(g, g.start)
     } catch (e) { note((e as Error).message.replace(/^./, (c) => c.toUpperCase())) }
   }
+  // motion designs (motion.py): the director's moments, the gallery, a picked one's words
+  const motionHandlers: MotionHandlers = {
+    data: motionCat,
+    busy: motionBusy,
+    onAdd: async (design) => {
+      try {
+        const s = await api.motionAdd(design, phStore.get())
+        setSession(s)
+        offerUndo(s)
+        setSelOverlay(s.added)
+        const g = s.graphics?.items.find((x) => x.id === s.added)
+        if (g) playArt(g, g.start)
+      } catch (e) { note((e as Error).message.replace(/^./, (c) => c.toUpperCase())) }
+    },
+    onSuggest: () => api.motionSuggest(),
+    onDirect: async (aiOk) => {
+      setMotionBusy(true)
+      try {
+        const s = await api.motionDirect(aiOk)
+        setSession(s)
+        offerUndo(s)
+        if (s.note) note(s.note)
+      } catch (e) { note((e as Error).message) } finally { setMotionBusy(false) }
+    },
+    onEdit: (patch, label) => { if (artSel) run([{ op: 'edit_graphic', graphic: artSel.id, ...patch }], label) },
+    onSay: async (text, aiOk) => {
+      if (!artSel) return 'Click a design first.'
+      try {
+        const s = await api.motionSay(artSel.id, text, aiOk)
+        setSession(s)
+        offerUndo(s)
+        return null
+      } catch (e) { return (e as Error).message }
+    },
+  }
   const artThumb = shotThumb(tl.items[locate(tl.items, Math.min(artSel?.start ?? phStore.get(), Math.max(0, tl.total - 1e-3)))])
   const graphicsTab = session?.board ? (
     <GraphicAnimations data={session.graphics ?? null} selected={artSel} thumb={artThumb}
@@ -1476,7 +1521,8 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                        onEdit={(patch, label) => artSel && editArt(artSel, patch, label)}
                        onDelete={() => artSel && dropArt(artSel)}
                        onWatch={() => artSel && playArt(artSel, Math.max(0, artSel.start - 0.5))}
-                       saveReady={!!artSel} onSave={() => saveResource('graphic', artSel ? null : 'Click a graphic animation on the picture or the timeline first')} />
+                       saveReady={!!artSel} onSave={() => saveResource('graphic', artSel ? null : 'Click a graphic animation on the picture or the timeline first')}
+                       motion={motionHandlers} />
   ) : <p className="text-[13px] leading-snug text-zinc-300">Make your video first, then put graphic animations on it here.</p>
   const applyTalk = async (captions: boolean) => {
     const { profile } = loadProfile(window.localStorage)

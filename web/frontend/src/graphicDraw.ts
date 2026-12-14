@@ -11,6 +11,7 @@
 // Everything is drawn over the creator's own frames; nothing is generated.
 
 import { safe } from './overlayDraw.ts'
+import { drawMotion, ensureMotionFonts, motionKey } from './motionDraw.ts'
 import type { Graphic, GraphicPiece, StickerKind } from './types'
 
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
@@ -28,6 +29,7 @@ export const PIECES: Record<GraphicPiece, { name: string; line: string; life: nu
   sparkles: { name: 'Sparkles', line: 'Little stars twinkling over a spot', life: 3 },
   circle: { name: 'Circle it', line: 'A marker circle draws itself around something', life: 3 },
   progress: { name: 'Progress bar', line: 'A thin bar along the top fills as the video plays', life: 4 },
+  motion: { name: 'Motion design', line: 'An editorial design drawn over your frames', life: 4 },
 }
 export const PIECE_ORDER: GraphicPiece[] = ['title', 'chapter', 'route', 'pin', 'camcorder', 'clock', 'stickers', 'sparkles', 'circle', 'progress']
 export const STICKER_NAMES: Record<StickerKind, string> = {
@@ -36,7 +38,7 @@ export const STICKER_NAMES: Record<StickerKind, string> = {
 /** Which pieces carry words the creator can change in the tab. */
 export const HAS_WORDS: Record<GraphicPiece, 'two' | 'one' | null> = {
   title: 'two', chapter: 'two', route: null, pin: 'one', camcorder: 'one', clock: 'one',
-  stickers: null, sparkles: null, circle: 'one', progress: null,
+  stickers: null, sparkles: null, circle: 'one', progress: null, motion: null,
 }
 /** Frame-wide pieces aren't picked or dragged on the picture, only on the timeline. */
 export const FRAMEWIDE: GraphicPiece[] = ['camcorder', 'progress']
@@ -72,7 +74,7 @@ const FONTS = [`700 40px ${SERIF}`, `italic 400 40px ${SERIF}`, `400 40px ${SANS
 export async function ensureGraphicFonts(): Promise<void> {
   if (typeof document === 'undefined' || !document.fonts) return
   addLight()
-  await Promise.all(FONTS.map((f) => document.fonts.load(f).catch(() => [])))
+  await Promise.all([...FONTS.map((f) => document.fonts.load(f).catch(() => [])), ensureMotionFonts()])
 }
 
 // ---- timing -----------------------------------------------------------------
@@ -1146,14 +1148,15 @@ const progress: Draw = (ctx, W, H, g, t) => {
   return null
 }
 
-const DRAW: Record<GraphicPiece, Draw> = { title, chapter, route, pin, camcorder, clock, stickers, sparkles, circle, progress }
+const motion: Draw = (ctx, W, H, g, t) => drawMotion(ctx, W, H, g, t)
+const DRAW: Record<GraphicPiece, Draw> = { title, chapter, route, pin, camcorder, clock, stickers, sparkles, circle, progress, motion }
 
 /** Every graphic on screen at t, drawn over what's already on the canvas
  *  (it doesn't clear). Where each landed goes into `boxes`, for picking and
  *  dragging on the preview. */
 export function drawGraphics(ctx: Ctx, W: number, H: number, items: Graphic[], t: number, boxes?: GraphicBox[]): void {
   for (const g of items) {
-    if (t < g.start || t >= g.shown_end) continue
+    if (t < g.start || t >= g.shown_end || g.off) continue
     ctx.save()
     const box = DRAW[g.piece]?.(ctx, W, H, g, t)
     ctx.restore()
@@ -1168,9 +1171,10 @@ export function drawGraphics(ctx: Ctx, W: number, H: number, items: Graphic[], t
 export function graphicsKey(items: Graphic[], t: number, fps = 30): string {
   const out: string[] = []
   for (const g of items) {
-    if (t < g.start || t >= g.shown_end) continue
+    if (t < g.start || t >= g.shown_end || g.off) continue
     const el = t - g.start
-    if (g.piece === 'camcorder' && el > 0.25 && g.shown_end - t > 0.25) {
+    if (g.piece === 'motion') out.push(motionKey(g, t, fps))
+    else if (g.piece === 'camcorder' && el > 0.25 && g.shown_end - t > 0.25) {
       const sec = filmedAt(g, t)
       out.push(`${g.id}:${sec == null ? Math.floor(el) : Math.floor(sec)}:${el % 1 < 0.62 ? 1 : 0}`)
     } else if (g.piece === 'progress' && el > 0.35 && g.shown_end - t > 0.2) {
@@ -1187,6 +1191,7 @@ export function graphicFrames(items: Graphic[], fps: number, total: number): num
   const set = new Set<number>()
   const last = Math.round(total * fps)
   for (const g of items) {
+    if (g.off) continue
     for (let f = Math.max(0, Math.floor(g.start * fps)); f < Math.min(last, Math.ceil(g.shown_end * fps)); f++) set.add(f)
   }
   return [...set].sort((a, b) => a - b)
@@ -1222,5 +1227,5 @@ export function tilePiece(piece: GraphicPiece, k = 1, tint?: string, sticker?: S
 }
 export const DEFAULT_TINT: Record<GraphicPiece, string> = {
   title: '#ffffff', chapter: '#f6ead7', route: '#c97b84', pin: '#c97b84', camcorder: '#ffffff',
-  clock: '#c97b84', stickers: '#e8b4b8', sparkles: '#ffe08a', circle: '#c96f58', progress: '#ffffff',
+  clock: '#c97b84', stickers: '#e8b4b8', sparkles: '#ffe08a', circle: '#c96f58', progress: '#ffffff', motion: '#f3efe6',
 }
