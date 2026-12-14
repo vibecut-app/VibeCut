@@ -841,6 +841,13 @@ class Job:
         # told "done": the app reads the edit the moment it hears it, and must find the new video
         # there, not the one before (2026-11-30: the job said done a moment before its turn landed).
         self.landed = False
+        self.failed_at: str | None = None    # the stage a failed Make stopped in, so the page can say where
+        # what each finished step really found, for the page to show as it goes (never a guess):
+        # moments picked and the clips they come from, the song (or none), the captions put on it
+        self.found: dict = {}
+        # "Make it without music": finding a song can take minutes on a cold cache or a slow line;
+        # the creator may say not to wait (run() then leaves the search and goes on with no song)
+        self.skip_music = False
         # what actually ran, step by step (2026-12-14: "do not assume a feature works because its
         # implementation exists"): which planner chose the moments and why another didn't, each
         # window as picked and as the beat left it, where the music and the words came from.
@@ -849,13 +856,6 @@ class Job:
 
     def note(self, step: str, **facts) -> None:
         self.trace.append({"step": step, "t": round(time.time() - self.started, 2), **facts})
-        self.failed_at: str | None = None    # the stage a failed Make stopped in, so the page can say where
-        # what each finished step really found, for the page to show as it goes (never a guess):
-        # moments picked and the clips they come from, the song (or none), the captions put on it
-        self.found: dict = {}
-        # "Make it without music": finding a song can take minutes on a cold cache or a slow line;
-        # the creator may say not to wait (run() then leaves the search and goes on with no song)
-        self.skip_music = False
 
     def public(self) -> dict:
         stage = self.stage if self.stage != "done" or self.landed else "landing"
