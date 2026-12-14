@@ -93,6 +93,8 @@ SAID_WORDS = (2, 7)          # a spoken line short enough to stand on screen as 
 OPEN_TALK_S = (1.0, 5.5)     # a cold open on a line: long enough to land, short enough to hook
 MIN_BROLL_S = 0.5
 AMBIENT_DB = -38.0           # a quiet shot with this much sound of its own is worth hearing
+FINISH_S = 2.5               # a sentence is let finish when that takes no more than this
+END_MIN_S = 1.5              # the last shot stays at least this long, where it was filmed: a video ends, it doesn't stop
 GLIMPSE_S = 0.55             # one glimpse in an opening run (the founder's references: 8-10 shots in the first 5 s)
 GLIMPSE_STOPS = 3            # ...which needs this many stops to glimpse, or it is just the first scene twice
 BURST_MIN = 3                # a run of quick shots needs this many moving moments at one stop
@@ -102,7 +104,8 @@ SCENES_MAX = 7
 
 def names() -> list[dict]:
     """The directions as the Make popup lists them (beside trendy.names)."""
-    return [{"id": PREFIX + k, "name": v["name"], "line": v["line"]} for k, v in STYLES.items()]
+    return ([{"id": PREFIX + AUTO, "name": "Directed for you", "line": "VibeCut reads what was said and done in the footage and picks the direction."}]
+            + [{"id": PREFIX + k, "name": v["name"], "line": v["line"]} for k, v in STYLES.items()])
 
 
 def style_of(trend: str | None) -> str | None:
@@ -207,6 +210,7 @@ def candidates(clips: dict[str, dict], cut=None, listen: bool = True) -> list[di
                             max(0.0, min(m["t1"], e["t1"]) - max(m["t0"], e["t0"])) for e in evs if e["kind"] == "says")
                             >= 0.3 * (m["t1"] - m["t0"]),
                         "speech": [(e["t0"], e["t1"]) for e in evs if e["kind"] == "says" and e["t1"] > m["t0"] and e["t0"] < m["t1"]],
+                        "clip_s": float(rec.get("duration") or 0.0),
                         "worth": float(shot.worth if shot.worth is not None else shot.score), "when": shot.when, "shot": shot,
                         "photo": bool(rec.get("photo"))})
     return out
@@ -252,6 +256,19 @@ def _length(c: dict, st: dict) -> tuple[float, float]:
     middle, longer the stiller it is."""
     a, b = c["t0"], c["t1"]
     if c["kind"] in ("talk", "laugh"):
+        # never leave in the middle of a sentence: one that starts inside the moment and runs past
+        # its end is finished if that is close (FINISH_S), else the moment ends before it begins
+        for x, y in sorted(c.get("speech") or []):
+            if a <= x < b and y > b + 0.15:
+                if x - 0.1 - a >= cutplan.MIN_SHOT_S + 0.3 and (b - x < 0.6 or y - b > FINISH_S):
+                    b = x - 0.1                       # it had barely begun (or runs long): leave before it
+                elif y - b <= FINISH_S:
+                    b = min(c.get("clip_s", y + 0.2), y + 0.2)
+            if x < a and a + 0.1 < y < b:             # ...and never arrive in the middle of one
+                if y - a < 0.6 or a - x > FINISH_S:
+                    a = min(b - cutplan.MIN_SHOT_S, y + 0.1)   # only its tail: start after it
+                else:
+                    a = max(0.0, x - 0.2)
         return a, b
     # a shot with no talk never clips a sentence: it is cut from the longest stretch of the moment nobody speaks in
     free, t = [], a
@@ -451,6 +468,10 @@ def write(clips: dict[str, dict], cut=None, fmt: str = "tall", seconds: float = 
             last.remove(end)
             last.append(end)
             end["ending"] = True
+        fin = last[-1]
+        if fin["len"] < END_MIN_S and fin["kind"] not in ("talk", "laugh"):
+            fin["b"] = min(fin["t1"], fin["a"] + END_MIN_S)
+            fin["len"] = fin["b"] - fin["a"]
 
     # ---- the document
     out_scenes: list[dict] = []
