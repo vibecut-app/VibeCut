@@ -2242,7 +2242,10 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   held a scrapbook page and a Barnard College callout for the budget; a
   scrapbook added by hand at 0:28 moved below the faces. Not tried: a real
   HyperFrames render (its CLI flags are from its docs), the AI path beyond
-  stand-in replies, a wide video. Every number is a prior.
+  stand-in replies, a wide video. Known: a design's colour isn't checked
+  against the picture behind it (ink.py reads captions only): in that
+  export the chapter mark sat over a bright projector screen and read
+  faintly. Every number is a prior.
   `tests/test_motion.py` (each director rule against a control),
   `motionDraw.test.ts`.
 - **Every cut checked** (`cutgrammar/joins.py`, `web/backend/seams.py`;
