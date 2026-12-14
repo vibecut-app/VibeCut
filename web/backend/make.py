@@ -38,7 +38,7 @@ import uuid
 
 from cutgrammar import music as mu
 
-from . import audiomix, beats, bed, chrono, cutplan, trendy, habits, house, oai, overlays, places, remix, select as sel, sfx, story, storyboard as sb, tempo, timeline, vlog
+from . import audiomix, beats, bed, chrono, cutplan, direct, trendy, habits, house, oai, overlays, places, remix, select as sel, sfx, story, storyboard as sb, tempo, timeline, vlog
 
 # Shot length and hook by frame and pace: since 2026-10-24 the house style
 # (house.py: what the good vlogs measured) sets them; PRIOR keeps only each
@@ -889,7 +889,7 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
           register=None, vibe: dict | None = None, taste: str = "", words_ask=None,
           bias: dict | None = None, found: dict | None = None, phrasing: list[str] | None = None,
           use_ai: bool = False, check=None, want_sfx: bool = True, told: dict | None = None,
-          shape: dict | None = None, directed: dict | None = None) -> Job:
+          shape: dict | None = None, directed: dict | None = None, direction: str | None = None) -> Job:
     """Run the pipeline in a thread; `on_done(job)` puts the ops on the session.
     Everything the thread needs is copied in now, so later edits can't move it.
     `register(job)` is called before the thread starts: a fast job (no music,
@@ -907,7 +907,11 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
     teaser, no hook lifted out of its stop, no strongest-last, and no taste
     model trying other orders. `directed`: a cut plan someone wrote for this
     footage (cutplan.py): it is checked against the clips and carried out as
-    written -- no picker, no beat grid, no taste pick."""
+    written -- no picker, no beat grid, no taste pick. `direction`: one of
+    direct.STYLES (or "auto"): the cut plan is written for it -- by the
+    model when AI was agreed for this edit (briefed with the direction and
+    any reference's principles together), else by the rules (direct.py),
+    free; a model that fails hands over to the rules, and the reply says so."""
     told = told or {}
     in_order = told.get("order") == "time"
     if told.get("skip"):
@@ -940,15 +944,34 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
             plan, chapters, ai = None, None, None
             # ---- a directed cut (cutplan.py): one document decides the edit, the code checks and executes it
             cp, cp_notes, cp_by, cp_usage = None, [], None, None
-            if cutplan.enabled() and (directed is not None or (use_ai and oai.enabled())):
+            ai_failed = None
+            if cutplan.enabled() and (directed is not None or direction or (use_ai and oai.enabled())):
                 refs_text = cutplan.principles(fp, styles)
+                want_style = direction if direction in direct.STYLES else None
+                brief_text = "\n\n".join(x for x in (refs_text, direct.brief_for(want_style, fp, {"format": fmt, "seconds": seconds}) if want_style else "") if x)
                 try:
+                    answer = None
                     if directed is not None:
                         answer, cp_by = directed, "a cut plan posted to Make"
-                    else:
+                    elif use_ai and oai.enabled():
                         job.line = "Reading every clip and planning the cut…"
-                        answer, cp_usage = cutplan.ask(clips, cut, fmt, fp["duration"], about, taste=taste, refs=refs_text)
-                        cp_by = f"the model ({cp_usage.get('model')})"
+                        try:
+                            answer, cp_usage = cutplan.ask(clips, cut, fmt, fp["duration"], about, taste=taste, refs=brief_text)
+                            cp_by = f"the model ({cp_usage.get('model')})"
+                            cutplan.check(answer, {k: v for k, v in clips.items() if k not in (cut[0] if cut else set())})
+                        except Exception as e:  # noqa: BLE001 -- said in the reply; the rules direct it instead
+                            if not direction:
+                                raise
+                            ai_failed = {"error": f"{type(e).__name__}: {str(e)[:160]}",
+                                         "cost": (getattr(e, "usage", None) or cp_usage or {}).get("cost", 0.0)}
+                            job.note("director", ran=True, by="the model", failed=ai_failed["error"], cost=ai_failed["cost"],
+                                     then="the rules direct this cut instead")
+                            answer, cp_usage = None, None
+                    if answer is None:
+                        job.line = "Reading every clip for its moments…"
+                        answer = direct.write(clips, cut, fmt, seconds if fp.get("duration") is None else fp["duration"],
+                                              direction or direct.AUTO, fp, about, told)
+                        cp_by = "the rules (direct.py), free, on this Mac"
                     cp, cp_notes = cutplan.check(answer, {k: v for k, v in clips.items() if k not in (cut[0] if cut else set())})
                     job.note("director", ran=True, by=cp_by, sees="every clip as timestamped frames and timestamped events "
                              "(speech, laughs, movement, looks, sounds), every second of it on offer",
@@ -1009,9 +1032,13 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
                                                    " No music." if not want_music else " No music turned up; the video keeps its own sound.")
                 if cp_usage and cp_usage.get("cost"):
                     reply += f" AI planned this cut: ${cp_usage['cost']:.2f}."
+                if ai_failed:
+                    reply += (" The AI couldn't plan this one, so the cut was directed by rules on this Mac"
+                              + (f" (${ai_failed['cost']:.2f} was spent)." if ai_failed["cost"] else "."))
                 job.result = {"ops": made, "music": mx, "fp": fp, "plan": plan, "taste": bool(taste), "written": bool(cp_usage),
                               "trace": job.trace, "directed": cp, "explain": cutplan.explain(cp),
-                              "remake": None, "ai": ({"director": True, **{k: cp_usage.get(k) for k in ("cost", "model")}} if cp_usage else None),
+                              "remake": None, "ai": ({"director": True, **{k: cp_usage.get(k) for k in ("cost", "model")}} if cp_usage
+                                                     else ai_failed),
                               "taste_pick": None, "deck": None, "reply": reply}
                 job.stage = "done"      # the `finally` below puts the turn on the edit
                 return

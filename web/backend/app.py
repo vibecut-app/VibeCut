@@ -38,6 +38,7 @@ from cutgrammar import music as mu
 
 from . import board as bd
 from . import chrono
+from . import direct
 from . import projects as pj
 from . import shipcheck
 from . import techniques
@@ -1795,7 +1796,9 @@ def api_brief_setup() -> dict:
                 # "In your style" (dna.py): a named style, or everything said yes to so far
                 "styles": mine, "style": remembered.get("dna") if any(s["id"] == remembered.get("dna") for s in mine) else None,
                 "looks": looks.public(), "about": about, "direction": _direction_words(about, remembered),
-                "trends": trendy.names(), "trend": remembered.get("trend") if remembered.get("trend") in trendy.VIBES else "classic"}
+                # the creative directions (direct.py) sit in the same list as the trendy vibes: one pick, "How should it be cut?"
+                "trends": direct.names() + trendy.names(),
+                "trend": remembered.get("trend") if (remembered.get("trend") in trendy.VIBES or direct.style_of(remembered.get("trend"))) else "classic"}
 
 
 class PostToReq(BaseModel):
@@ -1831,6 +1834,11 @@ class BriefAutoReq(BaseModel):
     cut: dict | None = None         # Make only: a cut plan written for this footage (cutplan.py), carried out as written
 
 
+def _trend_of(v):
+    """The picked way to cut it: a trendy vibe's id, a creative direction (`dir:…`), else None (the classic vlog)."""
+    return v if (v in trendy.VIBES or direct.style_of(v)) else None
+
+
 @app.post("/api/brief/auto")
 def api_brief_auto(req: BriefAutoReq | None = None) -> dict:
     """Two picks and no more (the format and the look, plan step 2; the rest
@@ -1862,8 +1870,7 @@ def api_brief_auto(req: BriefAutoReq | None = None) -> dict:
         style = {"seconds": brief.length_for(fmt, marks, _vlog_reach()), "captions": said_words, "pace": feel["pace"],
                  "format": fmt, "look": req.look or "cozy", "vibe": req.vibe or None, "dna": req.dna or None,
                  # the Vibe: this time's pick, else last time's (None = as last time, "classic" = the vlog)
-                 "trend": (req.trend if req.trend is not None else defaults.get().get("trend")) if
-                          (req.trend if req.trend is not None else defaults.get().get("trend")) in trendy.VIBES else None}
+                 "trend": _trend_of(req.trend if req.trend is not None else defaults.get().get("trend"))}
         pr.brief = {"message": about, "style": brief.clean_style(style) or {}, "tempo": feel["why"],
                     "said": f"{brief.FORMATS[fmt].split(' ·')[0]} · about {brief.say_length(style['seconds'])} · "
                             f"{tempo.NAMES[feel['pace']].lower()} · {looks.get(style['look'])['name']} · "
@@ -2787,8 +2794,10 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
         found = places.with_venues(found, CATALOG["cat"].shots.values())
         # the creator's own picks follow them to the next video (defaults.py, layer 1)
         vibe_id = style.get("trend") if style.get("trend") in trendy.VIBES else None
+        direction = direct.style_of(style.get("trend"))       # a creative direction (direct.py), not a trendy vibe
         defaults.note(format=style.get("format"), look=style.get("look"), music="on" if want_music else "off",
-                      vibe=style.get("vibe") or None, dna=style.get("dna") or None, trend=vibe_id or "classic")
+                      vibe=style.get("vibe") or None, dna=style.get("dna") or None,
+                      trend=vibe_id or (direct.PREFIX + direction if direction else "classic"))
         # a trendy vibe (trendy.py) sets the cut itself, over "Cut it like"
         vibe_fp = (trendy.fingerprint(vibe_id, style.get("format", "tall"), float(style.get("seconds") or 60.0))
                    if vibe_id else vibes.fingerprint_for(style.get("vibe")))
@@ -2996,7 +3005,7 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
                      # transition sounds only when she turned them on (2026-12-11: whooshes are
                      # a reel's, no pro vlog in taste/ has them; the Music panel's switch adds them)
                      want_sfx=remembered.get("sfx") == "on" and not (mine and mine["sfx"] is False),
-                     shape=dna.shape_for(mine), directed=(req.cut if req else None))
+                     shape=dna.shape_for(mine), directed=(req.cut if req else None), direction=direction)
     return job.public()
 
 

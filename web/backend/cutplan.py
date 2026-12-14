@@ -59,6 +59,7 @@ BEAT_NUDGE_S = 0.2        # how far a free cut may drift onto the beat
 SHARED_S = 0.3            # two shots may share this much of a clip (a match cut), no more
 MAX_SHOTS = 80
 MAX_TEXT = 42
+HOLD_MAX = 2.0            # a frozen last frame: a beat for a punchline, never a slide
 
 # what a shot's own sound does, and what the music does under it
 KEEP_MUSIC = 0.08         # under sound that leads (talk, a laugh): the music all but leaves
@@ -99,6 +100,8 @@ Say where the music comes in (it need not be the first shot: a cold open on the 
 
 5. Words on screen. Few. A title only if it adds something; a line on a shot only where a thought or a plain "what I'm doing" adds what the picture does not say. First person, lowercase, 3 to 5 words, never a description of the picture.
 
+6. Motion, rarely. `punch`: a push into the frame over the shot, 0 (none) to 0.25; use it only where it means something (the second piece of a jump cut, a reaction). `hold`: seconds the shot's last frame is frozen after it, 0 (none) to 2; only for a punchline or a look. Most shots: 0 and 0. Never at regular intervals.
+
 Rules that are not yours to break: only seconds that exist in the clips; no seconds shown twice; nothing generated."""
 
 SCHEMA = {
@@ -119,11 +122,12 @@ SCHEMA = {
                 "name": {"type": "string"}, "purpose": {"type": "string"},
                 "shots": {"type": "array", "items": {
                     "type": "object", "additionalProperties": False,
-                    "required": ["clip", "in", "out", "purpose", "sound", "join", "text", "free"],
+                    "required": ["clip", "in", "out", "purpose", "sound", "join", "text", "free", "punch", "hold"],
                     "properties": {"clip": {"type": "string"}, "in": {"type": "number"}, "out": {"type": "number"},
                                    "purpose": {"type": "string"}, "sound": {"type": "string", "enum": list(SOUNDS)},
                                    "join": {"type": "string", "enum": list(JOINS)}, "text": {"type": "string"},
-                                   "free": {"type": "boolean"}}}}}}},
+                                   "free": {"type": "boolean"},
+                                   "punch": {"type": "number"}, "hold": {"type": "number"}}}}}}},
         "music": {"type": "object", "additionalProperties": False,
                   "required": ["feel", "starts_at_shot", "out_for_shots", "drop_at_shot"],
                   "properties": {"feel": {"type": "string"}, "starts_at_shot": {"type": "integer"},
@@ -301,6 +305,15 @@ def _out_of_words(rec: dict, t: float, lo: float, hi: float, listen: bool) -> fl
     return t
 
 
+def _num(v, lo: float, hi: float) -> float:
+    """A number the plan gave, held to what the board can do; 0 when it gave none."""
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        return 0.0
+    return round(max(lo, min(hi, x)), 3) if x == x else 0.0
+
+
 def _text(s) -> str:
     t = " ".join(str(s or "").split()).strip().strip("\"'“”‘’")
     return t[:MAX_TEXT].rstrip() if t else ""
@@ -376,7 +389,11 @@ def check(plan: dict, clips: dict[str, dict], listen: bool = True) -> tuple[dict
                           "sound": sound, "join": sh.get("join") if sh.get("join") in JOINS else "cut",
                           "text": _text(sh.get("text")),
                           # free to drift onto the beat: only a shot whose sound does not lead
-                          "free": bool(sh.get("free", sound != "keep")) and sound != "keep"})
+                          "free": bool(sh.get("free", sound != "keep")) and sound != "keep",
+                          # the few moves a plan may ask for: a push into the frame over the shot (the board's
+                          # own limit) and its last frame held after it (a freeze), both 0 unless asked
+                          "punch": _num(sh.get("punch"), -bd.PUNCH_MAX, bd.PUNCH_MAX),
+                          "hold": _num(sh.get("hold"), 0.0, HOLD_MAX)})
         if shots:
             scenes.append({"name": " ".join(str(sc.get("name") or "").split())[:40] or f"Part {len(scenes) + 1}",
                            "purpose": " ".join(str(sc.get("purpose") or "").split())[:200], "shots": shots})
@@ -394,12 +411,14 @@ def check(plan: dict, clips: dict[str, dict], listen: bool = True) -> tuple[dict
     music = {"feel": " ".join(str(m.get("feel") or "").split())[:80],
              "starts_at_shot": shot_no(m.get("starts_at_shot"), 1),
              "out_for_shots": sorted({k for k in (shot_no(v, 0) for v in (m.get("out_for_shots") or [])) if k}),
-             "drop_at_shot": shot_no(m.get("drop_at_shot"), 0)}
+             "drop_at_shot": shot_no(m.get("drop_at_shot"), 0),
+             "gain": _num(m.get("gain"), 0.1, 0.8) or MUSIC_GAIN}
     clean = {"understanding": str(plan.get("understanding") or "")[:1200],
              "concepts": [{k: str(c.get(k) or "")[:400] for k in ("name", "idea", "opening", "ending")}
                           for c in (plan.get("concepts") or []) if isinstance(c, dict)][:4],
              "chosen": str(plan.get("chosen") or "")[:80], "why_chosen": str(plan.get("why_chosen") or "")[:600],
-             "title": _text(plan.get("title")), "scenes": scenes, "music": music}
+             "title": _text(plan.get("title")), "scenes": scenes, "music": music,
+             "direction": str(plan.get("direction") or "")[:24]}
     return clean, notes
 
 
@@ -412,7 +431,7 @@ def starts(plan: dict) -> list[float]:
     t, out = 0.0, []
     for s in shots_of(plan):
         out.append(round(t, 3))
-        t += s["out"] - s["in"]
+        t += s["out"] - s["in"] + float(s.get("hold") or 0.0)
     return out + [round(t, 3)]
 
 
@@ -437,6 +456,9 @@ def settle(plan: dict, clips: dict[str, dict], period: float | None, anchor_shot
     t = 0.0
     for k, s in enumerate(shots):
         end = t + (s["out"] - s["in"])
+        if s.get("hold"):                 # a held frame follows it: its cut is the freeze's, and stays
+            t = end + float(s["hold"])
+            continue
         if k < len(shots) - 1:
             rep["cuts"] += 1
             beat = origin + round((end - origin) / (period / 2)) * (period / 2)
@@ -597,7 +619,7 @@ def ops(plan: dict, clips: dict[str, dict], mx: dict | None, fmt: str, look: str
         m = plan["music"]
         anchor = st[m["drop_at_shot"] - 1] if m["drop_at_shot"] else st[m["starts_at_shot"] - 1]
         out.append({"op": "set_music", "track": mx["track"].id, "in": round(max(0.0, mx["drop"] - anchor), 3),
-                    "gain": MUSIC_GAIN, "original": 1.0, "level": True,
+                    "gain": m.get("gain") or MUSIC_GAIN, "original": 1.0, "level": True,
                     "fade_out": min(3.0, max(1.5, 4 * mx["period"])), "duck": music_ducks(plan), "sfx": []})
     for s, (_sid, key), g in zip(shots, ks, balance(plan, clips)):
         if s["sound"] == "mute" and mx:
@@ -617,6 +639,12 @@ def ops(plan: dict, clips: dict[str, dict], mx: dict | None, fmt: str, look: str
             out.append({"op": "set_transition", "shot": key, "kind": "dissolve", "dur": FADE_S})
         else:
             out.append({"op": "set_join", "shot": key, "sound": "cut"})
+    for s, (_sid, key) in zip(shots, ks):
+        if s.get("punch"):
+            out.append({"op": "set_shot", "shot": key, "punch": s["punch"]})
+    for s, (_sid, key) in zip(shots, ks):
+        if s.get("hold"):                 # the last frame held after the shot (board's freeze_frame; silent, its own shot)
+            out.append({"op": "freeze_frame", "shot": key, "at": round(s["out"] - 0.04, 3), "dur": s["hold"]})
     if look:
         out.append({"op": "set_look", "look": look})
     if plan.get("title"):
