@@ -38,7 +38,7 @@ import uuid
 
 from cutgrammar import music as mu
 
-from . import audiomix, beats, bed, chrono, trendy, habits, house, oai, overlays, places, remix, select as sel, sfx, story, storyboard as sb, tempo, timeline, vlog
+from . import audiomix, beats, bed, chrono, cutplan, trendy, habits, house, oai, overlays, places, remix, select as sel, sfx, story, storyboard as sb, tempo, timeline, vlog
 
 # Shot length and hook by frame and pace: since 2026-10-24 the house style
 # (house.py: what the good vlogs measured) sets them; PRIOR keeps only each
@@ -372,16 +372,21 @@ def fit_beat(plan: sel.Plan, clips: dict[str, dict], fp: dict, fmt: str, period:
 
 def music(clips: dict[str, dict], plan: sel.Plan, fp: dict, pace: str, own: list[mu.Track] | None,
           progress=None, pool: list[mu.Track] | None = None, fmt: str = "short",
-          talking: set[str] | None = None, look: str | None = None) -> tuple[dict | None, str]:
+          talking: set[str] | None = None, look: str | None = None, fit: bool = True,
+          opening: float | None = None) -> tuple[dict | None, str]:
     """A track for this plan, and the plan re-cut to its beat. `pool` stands
-    in for bed.candidates in tests. Returns (pick, where it came from)."""
+    in for bed.candidates in tests. Returns (pick, where it came from).
+    `fit` False: the track is chosen and nothing is re-cut (a directed cut,
+    cutplan.py: its windows are decisions, and `cutplan.settle` only lets
+    the free ones drift onto the beat); `opening`: where in the edit the
+    song's drop should land, when the plan has no hook to read it from."""
     source = "given"
     if pool is None:
         # a vlog asks the catalogues for a vlog's songs (bed.MOODS["vlog"]),
         # not the pace's pop / funk / ukulele; the pace still sets the tempo
         pool, source = bed.candidates(bed.VLOG if is_vlog(fmt, fp) else trendy.song_pace(fp.get("trend"), pace),
                                       own, progress)
-    hook_s = opening_s(plan, fp)
+    hook_s = opening if opening is not None else opening_s(plan, fp)
     # the top few, best first (songs.py): the first goes under the video, the
     # rest are the Music panel's swaps; the look and the creator's past picks lean it
     from . import songs
@@ -396,6 +401,7 @@ def music(clips: dict[str, dict], plan: sel.Plan, fp: dict, pace: str, own: list
     mx = ranked[0] if ranked else None
     if mx:
         mx["others"] = ranked[1:]
+    if mx and fit:
         fit_beat(plan, clips, fp, fmt, mx["period"], talking)
         hold_ending(clips, plan, mx["period"], end_beats(fp, mx["period"]), least=end_min(fmt, fp))
         hook_s = opening_s(plan, fp)
@@ -815,6 +821,14 @@ class Job:
         # told "done": the app reads the edit the moment it hears it, and must find the new video
         # there, not the one before (2026-11-30: the job said done a moment before its turn landed).
         self.landed = False
+        # what actually ran, step by step (2026-12-14: "do not assume a feature works because its
+        # implementation exists"): which planner chose the moments and why another didn't, each
+        # window as picked and as the beat left it, where the music and the words came from.
+        # Facts only, written as the job goes; kept on the result and on the project's folder.
+        self.trace: list[dict] = []
+
+    def note(self, step: str, **facts) -> None:
+        self.trace.append({"step": step, "t": round(time.time() - self.started, 2), **facts})
 
     def public(self) -> dict:
         stage = self.stage if self.stage != "done" or self.landed else "landing"
@@ -826,12 +840,56 @@ class Job:
 JOBS: dict[str, Job] = {}
 
 
+def _rows(plan: sel.Plan, clips: dict[str, dict]) -> list[dict]:
+    """Each pick as the trace keeps it: which clip, the seconds of it shown, of how many filmed."""
+    out = []
+    for where, picks in [("teaser", plan.teaser), ("hook", plan.hook)] + [(f"part {i + 1}", s) for i, s in enumerate(plan.sessions)]:
+        for p in picks:
+            c = clips.get(p.shot.clip_id) or {}
+            out.append({"where": where, "clip": p.shot.clip_name, "shot": p.shot.id, "in": round(p.start, 2), "out": round(p.end, 2),
+                        "s": round(p.duration, 2), "filmed_s": round(float(c.get("duration") or 0.0), 1),
+                        "offered": [round(p.shot.start, 2), round(p.shot.end, 2)], "role": p.role, "job": p.job, "why": p.why})
+    return out
+
+
+def _moved(before: list[dict], after: list[dict]) -> dict:
+    """How far a later stage moved the windows a stage before it chose."""
+    was = {(r["where"], r["shot"]): r for r in before}
+    # the same shots in the same order (a clip may give two): compared place by place
+    same_order = len(before) == len(after) and all(x["shot"] == y["shot"] for x, y in zip(before, after))
+    d_len, d_in, n = [], [], 0
+    for k, r in enumerate(after):
+        w = before[k] if same_order else was.get((r["where"], r["shot"]))
+        if w:
+            n += 1
+            d_len.append(abs(r["s"] - w["s"]))
+            d_in.append(abs(r["in"] - w["in"]))
+    return {"same_shots": n, "of": len(after), "changed_length": sum(1 for x in d_len if x > 0.04),
+            "moved_in_point": sum(1 for x in d_in if x > 0.04),
+            "mean_length_change_s": round(sum(d_len) / len(d_len), 2) if d_len else 0.0,
+            "max_length_change_s": round(max(d_len), 2) if d_len else 0.0}
+
+
+def _units(rows: list[dict], clips: dict[str, dict]) -> dict:
+    """What the edit was cut from: how many clips, how many gave more than one moment, and how
+    much of what was filmed is ever looked at as a candidate."""
+    per: dict[str, int] = {}
+    for r in rows:
+        if r["where"] != "teaser":
+            per[r["clip"]] = per.get(r["clip"], 0) + 1
+    filmed = sum(float(c.get("duration") or 0.0) for c in clips.values())
+    shots = sum(len(c.get("shots") or []) for c in clips.values())
+    return {"clips_in_shoot": len(clips), "seconds_filmed": round(filmed, 1), "units_offered": shots,
+            "clips_used": len(per), "clips_giving_two_or_more": sum(1 for v in per.values() if v > 1),
+            "seconds_shown": round(sum(r["s"] for r in rows), 1)}
+
+
 def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, about: str, seconds: float,
           own: list[mu.Track] | None, styles: list[dict] | None, judge, on_done, want_music: bool = True,
           register=None, vibe: dict | None = None, taste: str = "", words_ask=None,
           bias: dict | None = None, found: dict | None = None, phrasing: list[str] | None = None,
           use_ai: bool = False, check=None, want_sfx: bool = True, told: dict | None = None,
-          shape: dict | None = None) -> Job:
+          shape: dict | None = None, directed: dict | None = None) -> Job:
     """Run the pipeline in a thread; `on_done(job)` puts the ops on the session.
     Everything the thread needs is copied in now, so later edits can't move it.
     `register(job)` is called before the thread starts: a fast job (no music,
@@ -847,7 +905,9 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
     motion is added (no ramp, push, flash or transition sound). `told`'s
     `order` "time": she asked for the order it was filmed (chrono.py) -- no
     teaser, no hook lifted out of its stop, no strongest-last, and no taste
-    model trying other orders."""
+    model trying other orders. `directed`: a cut plan someone wrote for this
+    footage (cutplan.py): it is checked against the clips and carried out as
+    written -- no picker, no beat grid, no taste pick."""
     told = told or {}
     in_order = told.get("order") == "time"
     if told.get("skip"):
@@ -872,7 +932,95 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
             fp = fingerprint(fmt, pace, seconds, styles, vibe)
             if shape:
                 fp = {**fp, **shape}
+            job.note("shape", frame=fmt, pace=pace, asked_s=seconds, target_s=fp.get("duration"), median_shot_s=fp.get("median_s"),
+                     source=("a trendy vibe: " + str(fp.get("trend")) if fp.get("trend") else "a chosen vibe or recipe" if vibe
+                             else "reference reels" if styles else "the creator's style" if shape and shape.get("refs_used")
+                             else "the house style (taste/)" if (fp.get("house") or {}).get("n") else "the frame's prior"),
+                     vlog_grammar=is_vlog(fmt, fp), refs_used=bool(fp.get("refs_used")))
             plan, chapters, ai = None, None, None
+            # ---- a directed cut (cutplan.py): one document decides the edit, the code checks and executes it
+            cp, cp_notes, cp_by, cp_usage = None, [], None, None
+            if cutplan.enabled() and (directed is not None or (use_ai and oai.enabled())):
+                refs_text = cutplan.principles(fp, styles)
+                try:
+                    if directed is not None:
+                        answer, cp_by = directed, "a cut plan posted to Make"
+                    else:
+                        job.line = "Reading every clip and planning the cut…"
+                        answer, cp_usage = cutplan.ask(clips, cut, fmt, fp["duration"], about, taste=taste, refs=refs_text)
+                        cp_by = f"the model ({cp_usage.get('model')})"
+                    cp, cp_notes = cutplan.check(answer, {k: v for k, v in clips.items() if k not in (cut[0] if cut else set())})
+                    job.note("director", ran=True, by=cp_by, sees="every clip as timestamped frames and timestamped events "
+                             "(speech, laughs, movement, looks, sounds), every second of it on offer",
+                             decides="concept, scenes, each shot's clip and exact in and out, its sound, its join, the music's "
+                                     "entry, exits and drop, the words", references_as_principles=bool(refs_text),
+                             concepts=[c.get("name") for c in cp["concepts"]], chosen=cp["chosen"], why=cp["why_chosen"],
+                             corrections=cp_notes, cost=(cp_usage or {}).get("cost"))
+                except Exception as e:  # noqa: BLE001 -- said, and the edit is made the way it was before
+                    paid = (getattr(e, "usage", None) or cp_usage or {}).get("cost", 0.0)
+                    job.note("director", ran=True, by=cp_by, failed=f"{type(e).__name__}: {str(e)[:200]}", cost=paid,
+                             then="the plan was not used; the edit is made the way it was before")
+                    cp, ai = None, {"error": str(e)[:160], "cost": paid}
+                job.line = ""
+            elif not cutplan.enabled():
+                job.note("director", ran=False, why="switched off (VIBECUT_DIRECTOR=0)")
+            else:
+                job.note("director", ran=False, why="no cut plan was given and no AI price was agreed for this edit")
+            if cp is not None:
+                asked = cutplan.copy_of(cp)
+                plan = cutplan.to_plan(cp, clips)
+                picked_rows = _rows(plan, clips)
+                job.note("moments", by="the cut plan: exact in and out per shot", picks=len(picked_rows),
+                         seconds=round(plan.duration, 1), **_units(picked_rows, clips), rows=picked_rows)
+                job.stage = "music"
+                st_ = cutplan.starts(cp)
+                m_ = cp["music"]
+                anchor = st_[m_["drop_at_shot"] - 1] if m_["drop_at_shot"] else st_[m_["starts_at_shot"] - 1]
+                mx, source = (music(clips, plan, fp, pace, own, progress, fmt=fmt, talking=set(), look=look, fit=False,
+                                    opening=anchor) if want_music else (None, "off, as last time"))
+                drift = cutplan.settle(cp, clips, mx["period"] if mx else None, m_["drop_at_shot"] or m_["starts_at_shot"])
+                plan = cutplan.to_plan(cp, clips)
+                fitted_rows = _rows(plan, clips)
+                job.note("music", source=source, track=(mx["track"].title if mx else None), bpm=(round(mx["bpm"], 1) if mx else None),
+                         others=len((mx or {}).get("others") or []),
+                         fitter=f"none: free cuts may drift at most {cutplan.BEAT_NUDGE_S} s onto a beat, kept sound never moves",
+                         drift=drift, beat_moved=_moved(picked_rows, fitted_rows), seconds=round(plan.duration, 1))
+                job.stage = "words"
+                made = cutplan.ops(cp, clips, mx, fmt, look, fill=fill_ops(plan, clips, fmt))
+                made += stills(plan, clips)
+                job.note("words", by="the cut plan", lines=[x for x in [cp.get("title")] + [s_["text"] for s_ in cutplan.shots_of(cp)] if x])
+                job.note("taste model", ran=False, why="a directed cut is not re-ordered or re-timed by a scorer")
+                kinds: dict[str, int] = {}
+                for o in made:
+                    kinds[o.get("op", "?")] = kinds.get(o.get("op", "?"), 0) + 1
+                music_op = next((o for o in made if o.get("op") == "set_music"), None)
+                heard = [s_ for s_ in cutplan.shots_of(cp) if s_["sound"] == "keep"]
+                job.note("the turn", ops=kinds, final=fitted_rows, seconds=round(plan.duration, 1),
+                         music_level=(music_op or {}).get("gain"), music_stretches=(music_op or {}).get("duck"),
+                         shots_heard=len(heard), shots_under=sum(1 for s_ in cutplan.shots_of(cp) if s_["sound"] == "under"),
+                         shots_muted=sum(1 for s_ in cutplan.shots_of(cp) if s_["sound"] == "mute"),
+                         sound_across_cuts=sum(1 for o in made if o.get("op") == "set_join" and o.get("sound") != "cut"),
+                         asked_vs_made=_moved(_rows(cutplan.to_plan(asked, clips), clips), fitted_rows))
+                lens = sorted(p.duration for p in plan.picks)
+                fp = {**fp, "median_s": round(lens[len(lens) // 2], 2), "duration": round(plan.duration, 1)}
+                where = {"your music folder": "from your music folder", "openverse": "found online (free to use, credited)",
+                         "pack": "one of VibeCut's own backup songs"}.get(source, "")
+                reply = cutplan.say(cp, cp_notes) + (f" Music: {mx['track'].title}, {where}." if mx else
+                                                   " No music." if not want_music else " No music turned up; the video keeps its own sound.")
+                if cp_usage and cp_usage.get("cost"):
+                    reply += f" AI planned this cut: ${cp_usage['cost']:.2f}."
+                job.result = {"ops": made, "music": mx, "fp": fp, "plan": plan, "taste": bool(taste), "written": bool(cp_usage),
+                              "trace": job.trace, "directed": cp, "explain": cutplan.explain(cp),
+                              "remake": None, "ai": ({"director": True, **{k: cp_usage.get(k) for k in ("cost", "model")}} if cp_usage else None),
+                              "taste_pick": None, "deck": None, "reply": reply}
+                job.stage = "done"      # the `finally` below puts the turn on the edit
+                return
+            why_no_ai = ("not asked for (no price agreed for this edit)" if not use_ai
+                         else "the AI switch is off or there is no key" if not oai.enabled()
+                         else "reference reels set the cut" if styles else "a vibe sets the cut" if vibe
+                         else "a learnt style sets the cut" if fp.get("refs_used") else None)
+            if why_no_ai:
+                job.note("ai planner", ran=False, why=why_no_ai)
             if use_ai and oai.enabled() and not styles and not vibe and not fp.get("refs_used"):
                 # the story editor (story.py): only with the AI switch on and this edit's cost agreed;
                 # references or a chosen vibe set the cut themselves
@@ -882,17 +1030,27 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
                                                                taste=taste, phrasing=phrasing)
                     ai = {"model": usage.get("model"), "cost": usage.get("cost", 0.0), "chapters": len(chapters),
                           "tokens_in": usage.get("prompt_tokens"), "tokens_out": usage.get("completion_tokens")}
+                    job.note("ai planner", ran=True, sees="one still per rough-cut shot, with its labels, faces, talking and worth",
+                             chooses="which shots, their order, a job and a length each; never the seconds inside a clip", **ai)
                 except Exception as e:  # noqa: BLE001 -- the rules make the edit instead, and say so
                     paid = (getattr(e, "usage", None) or {}).get("cost", 0.0)
                     plan, chapters, ai = None, None, {"error": str(e)[:160], "cost": paid}
+                    job.note("ai planner", ran=True, failed=str(e)[:160], cost=paid, then="the rules made the edit instead")
                 job.line = ""
             pool, _ = sb.usable(sb.shots_from_clips(list(clips.values()), cut))
             talking = tempo.talking(list(clips.values()), pool)
+            by = "the AI's chapters"
             if plan is None:
                 plan = moments(clips, cut, fp, judge, taste, bias, fmt, talking, told.get("boost"),
                                told.get("lift", 1.0))
+                by = ("the reel picker (remix.plan_shots)" if not is_vlog(fmt, fp)
+                      else "the beat sheet (beats.py) + the vlog grammar" if beats.enabled() else "the scene grammar (vlog.py)")
                 if not in_order:
                     teaser(plan, fmt, fp, talking)   # a vlog opens on glimpses of what's coming (AI chapters plan their own)
+            picked_rows = _rows(plan, clips)
+            job.note("moments", by=by, judged_by_claude=bool(judge) and any(n.startswith("Claude judged") for n in plan.notes),
+                     pool=len(pool), talking_shots=len(talking), picks=len(picked_rows), seconds=round(plan.duration, 1),
+                     notes=list(plan.notes), **_units(picked_rows, clips), rows=picked_rows)
             if not plan.picks:
                 raise ValueError("none of the clips had a moment worth keeping — add more footage")
             if in_order:
@@ -916,6 +1074,12 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
             remake = {"raw": _copy_plan(plan), "fp": fp, "fmt": fmt, "look": look, "about": about, "talking": talking}
             mx, source = (music(clips, plan, fp, pace, own, progress, fmt=fmt, talking=talking, look=look) if want_music
                           else (None, "off, as last time"))
+            fitted_rows = _rows(plan, clips)
+            job.note("music", source=source, track=(mx["track"].title if mx else None), bpm=(round(mx["bpm"], 1) if mx else None),
+                     in_point_s=(mx.get("in") if mx else None), others=len((mx or {}).get("others") or []),
+                     fitter=("none" if not mx else "phrases: scene changes on the bar, cuts inside where the action ends"
+                             if is_vlog(fmt, fp) else "every cut on the half-beat grid (remix.quantise)"),
+                     beat_moved=_moved(picked_rows, fitted_rows), seconds=round(plan.duration, 1))
             if told.get("quiet_end"):
                 # a quiet ending rests on its last shot, as long as it was filmed, music or not
                 from . import director
@@ -932,6 +1096,9 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
             if plain_now and told.get("quiet_end"):
                 plain_now[-1] = ""
             wrote = bool(lines) and lines != plain_now
+            job.note("words", by=("the AI's chapter titles and captions" if chapters else "a model (words_ask)" if wrote
+                                  else "her talk, her caption memory, then the place / time-of-day table"),
+                     lines=[l for l in (lines or []) if l])
             made = ops(plan, fp, mx, fmt, look, about, talking, lines=lines, chapters=chapters, clips=clips)
             picked = deck = None
             if raw is not None:
@@ -946,11 +1113,26 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
                     print(f"tastepick: {e!r}; today's edit stands", file=sys.stderr)
                     picked = {"error": str(e)[:160]}
                 job.line = ""
+            job.note("taste model", ran=raw is not None,
+                     why=(None if raw is not None else "AI chapters name their own picks" if chapters
+                          else "she named the highlight, the ending or the order" if (told.get("boost") or told.get("quiet_end") or in_order)
+                          else "no trusted model for this frame"),
+                     chosen=[c.get("name") for c in ((picked or {}).get("chosen") or [])], error=(picked or {}).get("error"),
+                     moved=_moved(fitted_rows, _rows(plan, clips)))
             chose = tastepick.sentence(picked) if raw is not None else ""
             sounds = with_sounds(made, clips, mx, fmt, fp) if want_sfx and not fp.get("plain") else []
             remake.update(lines=lines, chosen=[c for c in ((picked or {}).get("chosen") or []) if c.get("name") != "today"],
                           clips=clips)
+            kinds: dict[str, int] = {}
+            for o in made:
+                kinds[o.get("op", "?")] = kinds.get(o.get("op", "?"), 0) + 1
+            music_op = next((o for o in made if o.get("op") == "set_music"), None)
+            job.note("the turn", ops=kinds, final=_rows(plan, clips), seconds=round(plan.duration, 1),
+                     music_level=(music_op or {}).get("gain"), original_level=(music_op or {}).get("original"),
+                     music_dips=len((music_op or {}).get("duck") or []),
+                     sound_across_cuts=sum(1 for o in made if o.get("op") == "set_join" and o.get("kind") != "cut"))
             job.result = {"ops": made, "music": mx, "fp": fp, "plan": plan, "taste": taste, "written": wrote,
+                          "trace": job.trace,
                           "remake": None if chapters else remake,
                           "ai": ai, "taste_pick": picked, "deck": deck,
                           "reply": say(plan, fp, mx, source, judged, ai, fmt) + (" Claude wrote the lines, in your voice." if wrote else "")
