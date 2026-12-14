@@ -2575,6 +2575,67 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   and orientation against controls). A Live Photo's .heic and .mov both come
   in; the rough cut's look-alike check is what folds them. Not tried on her
   photos or in the app.
+- **The beta's first run** (2026-12-14, the private beta's brief: activation,
+  first-time experience, feedback; `tests/test_beta.py`). **Home** has two
+  ways to start, "Start with my clips" and "Try with sample footage"; the
+  second shows only when this copy has a prepared sample (`sample.py`,
+  `/api/sample`, `/api/sample/open`): a set listed in a `manifest.json`
+  (the repo's `samples/`, or beside the files in `$VIBECUT_SAMPLE_DIR`),
+  every file with its source and an open or team-owned licence, checked by
+  sha256, read and made once by the real pipeline (`python -m
+  web.backend.sample prepare`, kept as `template.json` beside the files).
+  Opening it gives the visitor a project of their own from that template
+  (event kind `sample`, `session.sample`); an untouched copy is handed back,
+  an edited one stays and a fresh one opens. No footage is in the repo.
+  **One question** before the first video (`WhatMaking.tsx`, `brief.MAKING`,
+  `making` on `/api/make`): A day in my life / Travel diary / Cinematic
+  recap / Talking vlog / Instagram Reel / Surprise me, or Skip; an answer is
+  only picks that exist (frame, look, vibe, pace; a vlog is never squeezed
+  into a Short), never over a pick made by hand. It replaced the automatic
+  jump into the Story workspace on a project with no video yet; the talk
+  and the picks dialog are one click away, and "Make it again" still opens
+  Story. The dialog shows the server's own stages, what each finished step
+  really found (`make.Job.found`: moments and the clips they come from, the
+  song or none, the captions put on it; `firstRun.foundLine`) and, on a
+  failure, the step (`make.Job.failed_at`), that the clips are untouched,
+  and Try again. **Make it without music**: once the song search has run
+  `SLOW_MUSIC_S` 8 s the dialog offers the video now (`POST
+  /api/make/{jid}/skip-music`, `Job.skip_music`); the search runs on a copy
+  of the plan in its own thread (`find_music` in `make.start`), so one left
+  behind can't touch the video and what it fetched stays cached. Found on
+  the walk-through: with a cold music cache on a busy machine the search
+  was still running after 25 minutes with nothing to click.
+  **Quick edits** under a made video (`quick.py`, `POST /api/quick`,
+  `AfterMake.tsx`): Too slow (every non-talking shot to `FASTER` 0.72 of its
+  length around its best moment), Too chaotic (holds ×`SLOWER` 1.4 inside
+  the rough-cut window, busy effects and transitions off), Feels like a
+  slideshow (the smoother's nudge, sound carried inside parts, stills
+  shorter with a slow push), More personality / More talking (moments with
+  a face / someone talking to the lens put back where they were filmed, ≤
+  `ADD_MAX` 3), Less text (every other line, then the last, then all),
+  Change the music (the next ranked song through the song swap), Try
+  another direction (the next of the three stories, look, caption style and
+  music kept). Rules only, one turn each, so one Undo; nothing to change =
+  no turn and it says why, with the sentence AI Edit could try (put in its
+  box, never sent). Priors throughout. **Would you actually post this?**
+  after `WATCHED_S` 8 s (or 60%) has played on the Watch screen: Yes, right
+  now / With a few changes / Probably not + an optional why (`POST
+  /api/verdict`, event `verdict` `where: preview`, `session.verdict` until
+  the next Make); the Export dialog asks the same three unless it was
+  answered (`VerdictReq.answer`; the old `post` bool still lands);
+  `launchlog` counts `answers`, `quick`, `make_failed`, `sample_projects`.
+  **Analytics** (`analytics.py`, `analytics.ts`): one adapter to PostHog's
+  capture endpoint over urllib, no SDK; off without `POSTHOG_KEY` (env or
+  web/.env); the page posts its five events to `/api/analytics` and never
+  talks to PostHog. `EVENTS` is the whole vocabulary: numbers, yes / no and
+  short codes only, anything else dropped (`clean`); never a file name,
+  path, caption, transcript, prompt, note or picture; no session replay, no
+  automatic capture, no person profile, an anonymous id per install. Walked
+  through in the app on drawn clips only (the clips put in through the API:
+  the Browser pane can't drive a file picker); the sample's real footage, a
+  PostHog key and live AI answers are the owner's. Not done: Setup's and the
+  Story workspace's Make don't offer "without music" yet; a first Make that
+  failed leaves the project on "Three ways to tell it" after a reload.
 
 ## The rule that matters most
 

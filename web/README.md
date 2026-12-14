@@ -678,8 +678,63 @@ every project record into the numbers the launch checklist asks for:
 completions (an export made without a typed chat edit), successes (a yes),
 failures (unreadable files, a music hunt that found nothing, exports judged
 not postable, with the words), costs (model calls, render seconds, seconds
-spent hunting music) and how much was undone. Nothing is sent anywhere; it
-is a file on this Mac.
+spent hunting music) and how much was undone. The launch log itself is
+never sent anywhere; it is a file on this Mac.
+
+## The beta's first run
+
+**Two ways to start.** Home has *Start with my clips* and, when this copy
+has a prepared sample, *Try with sample footage*. The sample is a project of
+the visitor's own (`web/backend/sample.py`, `/api/sample`,
+`/api/sample/open`): its clips already read and a video already made by the
+real pipeline, so everything works on it as on their own clips — quick
+edits, the chat, Make it again, undo, export. An untouched copy is handed
+back; once it has been changed, trying the sample again gives a fresh one.
+A set is listed in `manifest.json` (the repo's `samples/manifest.json`, or
+one beside the files in `$VIBECUT_SAMPLE_DIR`, default
+`$VIBECUT_CACHE/samples`); every file needs its source and an open or
+team-owned licence written down, and one that isn't the file the manifest
+recorded (sha256) is refused. No footage is in the repo. Once per serving
+machine:
+
+    python -m web.backend.sample status     # what is listed, what is missing
+    python -m web.backend.sample prepare    # read the clips and make the video once
+
+Until that has run, Home shows only *Start with my clips*.
+
+**One question.** Once the clips are read: *What are we making?* — A day in
+my life, Travel diary, Cinematic recap, Talking vlog, Instagram Reel,
+Surprise me — or *Skip, just make it*. An answer is only picks that already
+exist (`brief.MAKING`: frame, look, vibe, pace), sent as `making` on
+`/api/make`; the talk and the picks dialog are one click away. The dialog
+then shows the steps the server reports and what each one found (moments,
+the song, the captions); if the song search runs long it offers *Make it
+without music* (`POST /api/make/{jid}/skip-music`); and if making fails it
+says which step, that the clips are untouched, and offers the same again.
+
+**Quick edits.** Under a made video: Too slow, Too chaotic, Feels like a
+slideshow, More personality, More talking, Less text, Change the music, Try
+another direction (`web/backend/quick.py`, `POST /api/quick`). Each is the
+app's own rules reading the edit and landing ops as one turn, so one Undo
+takes it back; no model is asked. When a rule has nothing to change it says
+so, and where AI Edit is on the same wish can be put in its box as a
+sentence (never sent by itself).
+
+**Would you actually post this?** After enough of the video has played:
+Yes, right now / With a few changes / Probably not, with an optional why
+(`POST /api/verdict`); the Export dialog asks the same three when it wasn't
+answered. The words stay on the project's record; the launch log counts
+the answers, quick edits and failed makes.
+
+**Analytics.** One adapter, `web/backend/analytics.py`, posts to PostHog's
+capture endpoint over urllib (no SDK; the page reports its few events to
+`/api/analytics`, never to PostHog). Off unless `POSTHOG_KEY` is set in the
+environment or `web/.env` (`POSTHOG_HOST` for an EU or self-hosted
+instance; `VIBECUT_ANALYTICS=0` switches it off). Every event is in one
+table with the properties it may carry: numbers, yes / no and short codes.
+File names, paths, captions, transcripts, prompts, notes and media are
+never sent; there is no session replay and nothing is captured by itself.
+`python -m web.backend.analytics` prints the table. `tests/test_beta.py`.
 
 ## Out of scope
 
