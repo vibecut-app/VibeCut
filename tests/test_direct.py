@@ -108,9 +108,9 @@ checked = {k: cp.check(p, clips) for k, p in plans.items()}
 print("five directions, five cuts")
 talk_s = {k: sum(s["out"] - s["in"] for s in flat(p) if s["sound"] == "keep" and s["clip"].startswith("t")) for k, p in plans.items()}
 check("personality keeps more talk than minimal", talk_s["personality"] > talk_s["minimal"] + 2.0, talk_s)
-b = {k: sorted(s["out"] - s["in"] for s in flat(p) if not s["clip"].startswith("t")) for k, p in plans.items()}
-med = {k: v[len(v) // 2] for k, v in b.items() if v}
-check("dayreel's b-roll is shorter than cinematic's", med["dayreel"] < med["cinematic"] - 0.5, med)
+b = {k: [s["out"] - s["in"] for s in flat(p)[1:-1] if s["clip"].startswith("v") and "held after" not in s["purpose"]] for k, p in plans.items()}
+med = {k: round(sum(v) / len(v), 2) for k, v in b.items() if v}
+check("the same held views run shorter in a dayreel than in a cinematic diary", med["dayreel"] < med["cinematic"] - 0.5, med)
 check("no two directions give the same timeline", len({tuple((s["clip"], s["in"], s["out"]) for s in flat(p)) for p in plans.values()}) == 5)
 check("a direction's shots are not all one length", all(max(lens(p)) - min(lens(p)) > 0.5 for p in plans.values()),
       {k: (round(min(lens(p)), 1), round(max(lens(p)), 1)) for k, p in plans.items()})

@@ -204,6 +204,7 @@ def candidates(clips: dict[str, dict], cut=None, listen: bool = True) -> list[di
                         "voiced": m["kind"] not in ("talk", "laugh") and sum(
                             max(0.0, min(m["t1"], e["t1"]) - max(m["t0"], e["t0"])) for e in evs if e["kind"] == "says")
                             >= 0.3 * (m["t1"] - m["t0"]),
+                        "speech": [(e["t0"], e["t1"]) for e in evs if e["kind"] == "says" and e["t1"] > m["t0"] and e["t0"] < m["t1"]],
                         "worth": float(shot.worth if shot.worth is not None else shot.score), "when": shot.when, "shot": shot,
                         "photo": bool(rec.get("photo"))})
     return out
@@ -211,21 +212,22 @@ def candidates(clips: dict[str, dict], cut=None, listen: bool = True) -> list[di
 
 def pick_style(cands: list[dict], fmt: str) -> tuple[str, str]:
     """The direction the footage itself suggests, and why (for "auto")."""
-    talk = [c for c in cands if c["kind"] == "talk" and c["lens"] >= 0.3 and c["words"] >= 3]
+    # words that were heard and read, to the lens or not: a day full of talk is a personality's, whoever it is said to
+    talk = [c for c in cands if c["kind"] == "talk" and c["words"] >= 4]
     laughs = [c for c in cands if c["kind"] == "laugh"]
     clips = len({c["clip"] for c in cands}) or 1
     said = len({c["clip"] for c in talk})
     if fmt == "short":
         if len(laughs) >= 2 and said >= 3:
-            return "chaotic", f"{len(laughs)} laughs and {said} clips where she talks to the camera"
+            return "chaotic", f"{len(laughs)} laughs and {said} clips with talk"
         return "dayreel", "a short: the day told fast"
     if said >= 4 or said / clips >= 0.25:
-        return "personality", f"she talks to the camera in {said} of {clips} clips"
+        return "personality", f"someone talks in {said} of {clips} clips"
     holds = sum(1 for c in cands if c["kind"] == "hold")
     moves = sum(1 for c in cands if c["kind"] == "action")
     if said == 0 and holds >= moves:
-        return "minimal", "nobody talks to the camera and most of it is held views"
-    return "cinematic", "mostly views and movement, little said to the camera"
+        return "minimal", "nobody talks and most of it is held views"
+    return "cinematic", "mostly views and movement, little said"
 
 
 def _score(c: dict, st: dict) -> float:
@@ -249,9 +251,23 @@ def _length(c: dict, st: dict) -> tuple[float, float]:
     a, b = c["t0"], c["t1"]
     if c["kind"] in ("talk", "laugh"):
         return a, b
+    # a shot with no talk never clips a sentence: it is cut from the longest stretch of the moment nobody speaks in
+    free, t = [], a
+    for x, y in sorted(c.get("speech") or []):
+        if x - 0.15 > t:
+            free.append((t, x - 0.15))
+        t = max(t, y + 0.15)
+    if t < b:
+        free.append((t, b))
+    if c.get("speech"):
+        if not free:
+            return a, a
+        a, b = max(free, key=lambda r: r[1] - r[0])
     lo, hi = st["broll"]
     still = 1.0 - max(0.0, min(1.0, c["motion"] / 45.0))
-    want = lo + (hi - lo) * still
+    # long because something is in it, short because one look is enough: the stiller and the
+    # stronger the moment (its rank among this shoot's moments), the longer it stays
+    want = (lo + (hi - lo) * still) * (0.7 + 0.75 * float(c.get("rank", 0.5)))
     if c.get("photo"):
         want = min(want, 2.5)
     want = max(MIN_BROLL_S, min(want, b - a))
@@ -311,6 +327,9 @@ def write(clips: dict[str, dict], cut=None, fmt: str = "tall", seconds: float = 
         "talk_clips": len({c["clip"] for c in cands if c["kind"] == "talk" and c["lens"] >= 0.3})}})
     told = told or {}
     boost = told.get("boost") if isinstance(told.get("boost"), dict) else {}     # the Director's talk: shot id -> weight
+    order = sorted(cands, key=lambda c: c["worth"])
+    for k, c in enumerate(order):
+        c["rank"] = k / max(1, len(order) - 1)
     for c in cands:
         c["a"], c["b"] = _length(c, st)
         c["len"] = c["b"] - c["a"]
@@ -466,7 +485,8 @@ def write(clips: dict[str, dict], cut=None, fmt: str = "tall", seconds: float = 
 
     first_scene_shot = 2 if op is not None and len(shots_flat) > 1 else 1
     late = st["music_from"] == "after_open" and op is not None and len(shots_flat) > 1
-    out_for = [k for k, (s, c) in enumerate(shots_flat, 1) if st.get("music_out_on_talk") and s["sound"] == "keep" and k >= first_scene_shot]
+    out_for = [k for k, (s, c) in enumerate(shots_flat, 1) if st.get("music_out_on_talk") and s["sound"] == "keep" and k >= first_scene_shot
+               and (c["laugh"] or s["hold"])]      # the song drops out for the punchline, not for every sentence
     alt = {"personality": "cinematic", "cinematic": "minimal", "dayreel": "personality", "chaotic": "dayreel", "minimal": "cinematic"}[style]
     return {
         "understanding": _understanding(cands, stops),
@@ -532,7 +552,7 @@ def _dress(scenes: list[dict], flat: list[tuple[dict, dict]], st: dict) -> None:
         nxt = flat[k + 1] if k + 1 < len(flat) else None
         prev = flat[k - 1] if k > 0 else None
         # her voice runs on over the cutaway that follows it (an L cut), when that cutaway has no voice of its own
-        if nxt and s["sound"] == "keep" and c["kind"] == "talk" and nxt[0]["sound"] == "under" and not st.get("music_out_on_talk"):
+        if nxt and s["sound"] == "keep" and c["kind"] == "talk" and nxt[0]["sound"] == "under" and not s["hold"]:
             s["join"] = "sound_runs_on"
         # a fade only where the day really jumps
         if nxt and st["fade_gap_h"] and c["when"] and nxt[1]["when"] and \

@@ -2576,6 +2576,57 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   in; the rough cut's look-alike check is what folds them. Not tried on her
   photos or in the app.
 
+- **The directed cut** (2026-12-14, the beta brief: the output "feels like an
+  Apple Memories slideshow"; branch `feature/creative-intelligence`; audit,
+  measures and limits in `design/specs/creative-intelligence-2026-12-14.md`).
+  What the audit found: Make's unit was one window per clip around its
+  busiest second; the AI story editor saw one still per shot, chose no
+  seconds, and was switched off by any reference, vibe or learnt style
+  (`make.start`), which also switched off the vlog grammar (`is_vlog`); the
+  beat fitter, taste pick and smoother then moved every window. Now:
+  `reading.py` reads a clip over time (sentences with their seconds, laughs,
+  movement starting and settling, looks to the lens, sharp sounds, pauses →
+  `moments`); `cutplan.py` is the edit as one document (scenes → shots with
+  exact in / out, what the shot's sound does, how it joins, words, `punch`,
+  `hold`; the music's entry, exits, drop and level), **checked against the
+  footage and carried out as written** (`check`, `settle`: a free cut may
+  drift ≤ 0.2 s onto the beat, kept sound never moves; `ops`). Three writers
+  of that document: a model (`cutplan.ask`, only with the AI switch and the
+  price agreed; every clip as a timestamped filmstrip + events), anyone
+  (`POST /api/make {cut}`, the package from `GET /api/make/package`), and
+  **the rules** (`direct.py`, free, on this Mac): five *directions* —
+  Personality vlog, Cinematic diary, Day in my life reel, Chaotic Gen Z vlog,
+  Minimal lifestyle — each a conditional strategy (what a talk / laugh /
+  action / hold moment is worth, how it opens and ends, what the music
+  does), never effects at intervals: a punch-in only on a jump cut inside
+  one piece of talk, a frozen frame only after a laugh, a fade only across
+  hours, a burst only where a stop has the movement. They are listed in the
+  Make popup's "Which vibe?" with the trendy vibes (`/api/brief/setup`
+  `trends`, id `dir:<style>`, remembered like a vibe); "Classic vlog" is
+  still the old Make. **References and AI work together**: a reel / vibe /
+  learnt style reaches the director as principles (`cutplan.principles`) and
+  bends a direction's numbers (`direct.strategy`) instead of switching the
+  planner off; an AI that fails hands over to the rules and the reply says
+  so. `knowledge.py` is an optional provider of reference research
+  (`design/specs/creative-knowledge-interface.md`; the Creative Research
+  Engine's seam): absent, the priors stand. A directed Make skips the taste
+  pick, Smoother cuts and From your profile (they would re-cut it), and
+  keeps a trace of what ran (`GET /api/make/trace`). **After the render**:
+  `screening.py` watches the exported file (frames on sheets, the mix's
+  loudness and Apple's classifier on it, against the timeline) and
+  `POST /api/screen/revise` answers what a timeline op can (a repeated
+  picture, a dead long shot, a sentence cut off, an abrupt ending) as one
+  "Screening fixes" turn, one round per export. Also fixed: a clip whose
+  sound failed to read once was remembered as silent for good
+  (`audiomix.decode`; 24 of 42 clips of the real shoot). `tests/test_reading
+  .py`, `test_cutplan.py`, `test_direct.py`, `test_knowledge.py`,
+  `test_screening.py`; `design/eval/creative_eval.py` is the before / after
+  on the real shoot. Not run against a live model (no credit); no frontend
+  for the trace, the screening or the revision yet (API only); the popup
+  hides "Cut it like" while a direction is picked, so a reference meets a
+  direction only through Remix, Your style or the API. Every number is a
+  prior.
+
 ## The rule that matters most
 
 **Do not build the fixer until the thresholds are calibrated against real
