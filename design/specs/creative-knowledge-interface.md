@@ -47,14 +47,26 @@ Limits (anything outside is clamped or dropped): at most 8 items per list,
 240 characters each; `broll_s` 0.4–12 s; `talk_max_s` 2–30; `talk_share`
 0–0.9; `opening_s` 0.8–8; `music_gain` 0.1–0.8; `words_per_scene` 0–4.
 
-## Three ways to provide it (first that answers wins)
+## Four ways to provide it (first that answers wins)
 
 1. In process: `knowledge.set_provider(fn)` with `fn(query) -> dict | None`.
 2. A file: `VIBECUT_KNOWLEDGE=/path/knowledge.json`, or
    `design/research/references/knowledge.json`. Either one answer, or
    `{"version": 1, "source": "...", "directions": {"personality": {…}, "*": {…}}}`
    (`*` applies to every direction; the named one lies over it).
-3. Built in: pacing from `design/research/references/*-creator-references.json`
+3. The research engine's own library, with no glue code: when the package
+   `creative_research` (branch `feature/creative-research-engine`) is in the
+   tree and its library is not empty, `knowledge._from_research` calls
+   `retrieve_editing_patterns` and passes its picks on as text
+   (`scene_strategy` → narrative strategies, the rest → patterns, its
+   anti-patterns as they are; a pattern whose `vibecut.capability` is
+   `cannot` or `unknown` is left out). Reads the library on disk only. Tried
+   against that branch's seeded library (version 1): 5 patterns and 7
+   anti-patterns for a personality vlog. **Needs from that branch:**
+   `creative_research/config.default.json` and `library/library.json` are
+   untracked there (the repo's `*.json` ignore rule), so a fresh checkout has
+   an empty library and `library init` fails; they need `git add -f`.
+4. Built in: pacing from `design/research/references/*-creator-references.json`
    (`by_kind.<kind>.shots.p25_s / p75_s`).
 
 A provider that raises, returns nothing, or returns the wrong shape is the
