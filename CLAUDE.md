@@ -1012,7 +1012,7 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   moment and labels; now several frames a clip, the readings and the words
   heard. The two-picks dialog says so with the price (`/api/make/estimate`:
   `frames`, worked out from the sheet itself, `editorial.estimate`; about
-  8¢ for 8 short clips against 4¢ before). Not built or not true yet: the
+  8¢ to plan 8 short clips against 5¢ before, by each one's own estimate). Not built or not true yet: the
   readings are one a second and frames ~1 s apart, so "a half-second
   glance" is cut on evidence coarser than the cut; clips the rough cut
   rejected by its own rules are not offered (only its trims are lifted);
