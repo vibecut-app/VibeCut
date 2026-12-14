@@ -8,6 +8,7 @@ import { families } from '../versionStore'
 import type { ExportJob, ProjectMeta } from '../types'
 import { ago, Brackets, Button, Confirm, cx, Dialog, Field, inputCls, Notice, Wordmark } from '../ui'
 import { Mark } from './Landing'
+import { LittleFrames } from './LittleFrames'
 import { SharePanel } from './SharePanel'
 
 // Home: your studio (sarah, 2026-12-10, "Focal plane"): not a landing page.
@@ -41,6 +42,11 @@ export function Projects() {
     if (r.filling) again.current = window.setTimeout(load, 2500)
   }).catch((e) => setError((e as Error).message))
   useEffect(() => { load(); return () => window.clearTimeout(again.current) }, [])
+  // Signed out (a visitor, or "?visitor"), the right side is never someone's
+  // film: it's the little frames. Until that's known it stays empty, so a
+  // visitor never glimpses the owner's picture.
+  const [signedIn, setSignedIn] = useState<boolean | null>(null)
+  useEffect(() => { api.resources().then((f) => setSignedIn(f.signed_in), () => setSignedIn(false)) }, [])
 
   const open = async (p: ProjectMeta) => {
     try { await api.openProject(p.id); go({ kind: 'project', id: p.id, view: 'story' }) }
@@ -108,8 +114,9 @@ export function Projects() {
                   className="grid size-8 place-items-center rounded-full border border-zinc-700 text-[12px] font-medium text-zinc-200 hover:border-zinc-500">{initial}</button>
         </header>
 
-        <Studio hello={greeting(hello)} latest={latest} loading={list === null}
-                onOpen={latest ? () => open(latest) : undefined} onNew={newFilm} onFolder={() => folder.current?.click()} />
+        {/* signed out, the top says nothing of the owner: no name, no film, a general line */}
+        <Studio hello={greeting(signedIn ? hello : '')} latest={signedIn ? latest : null} loading={list === null || signedIn === null} signedIn={signedIn}
+                onOpen={signedIn && latest ? () => open(latest) : undefined} onNew={newFilm} onFolder={() => folder.current?.click()} />
 
         <div className="mx-auto max-w-[1360px] px-6 pb-16 lg:px-10">
           {error && <Notice tone="bad" className="mt-6">{error} <button type="button" className="underline" onClick={load}>Try again</button></Notice>}
@@ -122,7 +129,8 @@ export function Projects() {
                     onCreate={create} />
           )}
 
-          {list === null ? (
+          {/* signed out, the owner's films aren't listed */}
+          {signedIn !== true ? null : list === null ? (
             <div className="mt-12 grid grid-cols-2 gap-x-5 gap-y-8 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6" aria-label="Loading your films">
               {[0, 1, 2].map((i) => <div key={i} className="aspect-[9/16] rounded-[3px] bg-panel" />)}
             </div>
@@ -178,8 +186,8 @@ const STAGE_LINE: Record<ProjectMeta['stage'], (n: string) => string> = {
 // The top of the studio: who it belongs to, the latest film shown large on
 // a field of its own picture (blurred, dimmed: the footage lights the page),
 // held in viewfinder brackets, and the two ways on: back into it, or a new one.
-function Studio({ hello, latest, loading, onOpen, onNew, onFolder }: {
-  hello: string; latest: ProjectMeta | null; loading: boolean
+function Studio({ hello, latest, loading, signedIn, onOpen, onNew, onFolder }: {
+  hello: string; latest: ProjectMeta | null; loading: boolean; signedIn: boolean | null
   onOpen?: () => void; onNew: () => void; onFolder: () => void
 }) {
   const v = latest?.video ?? null
@@ -188,6 +196,7 @@ function Studio({ hello, latest, loading, onOpen, onNew, onFolder }: {
   useEffect(() => setMiss(0), [pics.join('|')])
   const pic = pics[miss] ?? null
   const seconds = v?.seconds ?? latest?.seconds ?? null
+  const guest = signedIn === false
   const facts = latest ? [
     seconds ? dur(seconds) : null,
     latest.board?.parts ? `${latest.board.parts} scene${latest.board.parts === 1 ? '' : 's'}` : null,
@@ -196,7 +205,8 @@ function Studio({ hello, latest, loading, onOpen, onNew, onFolder }: {
   ].filter(Boolean) : []
   return (
     <section aria-label="Your studio" className="relative -mt-16 overflow-hidden pt-16">
-      {pic && <img src={pic} alt="" aria-hidden onError={() => setMiss((m) => m + 1)}
+      {guest && <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_72%_45%,rgb(184_205_226/.14),transparent_60%)]" />}
+      {pic && signedIn && <img src={pic} alt="" aria-hidden onError={() => setMiss((m) => m + 1)}
                    className="pointer-events-none absolute -inset-16 left-[38%] size-[calc(100%+8rem)] max-w-none object-cover opacity-50 blur-[44px] saturate-[.8]" />}
       <div aria-hidden className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,#111820_0%,#111820_36%,rgb(17_24_32/.35)_68%,rgb(17_24_32/.6)_100%),linear-gradient(0deg,#111820_0%,rgb(17_24_32/0)_35%)]" />
       {/* the focal plane: a fine grid of points, only where the picture is */}
@@ -218,7 +228,9 @@ function Studio({ hello, latest, loading, onOpen, onNew, onFolder }: {
             <Button variant="ghost" size="lg" onClick={onFolder}>Add a folder</Button>
           </div>
         </div>
-        {latest ? (
+        {signedIn === null ? <div className="hidden h-[480px] w-[460px] shrink-0 md:block" /> : guest ? (
+          <LittleFrames className="hidden h-[480px] w-[460px] shrink-0 md:block lg:mr-6" />
+        ) : latest ? (
           <button type="button" onClick={onOpen} aria-label={`Open ${latest.name}`}
                   className="group relative hidden aspect-[9/16] w-[256px] shrink-0 text-zinc-50 md:block lg:mr-24">
             <span className="absolute inset-0 overflow-hidden bg-zinc-900 shadow-2xl shadow-black/50">

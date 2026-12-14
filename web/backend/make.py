@@ -342,12 +342,15 @@ def end_beats(fp: dict, period: float) -> int:
 
 
 def hold_ending(clips: dict[str, dict], plan: sel.Plan, period: float, beats: int = END_BEATS,
-                least: float = 0.0) -> None:
+                least: float = 0.0, asked: bool = False) -> None:
     """The last shot gets `beats` beats (and at least `least` seconds, in
-    whole beats) if it was filmed long enough."""
+    whole beats) if it was filmed long enough. `asked`: the creator asked for
+    this ending in the talk, which outranks an editor's own choice."""
     if not plan.sessions or not plan.sessions[-1]:
         return
     p = plan.sessions[-1][-1]
+    if p.fixed and not asked:
+        return      # the AI editor chose where it ends (editorial.py): an abrupt cut may be the point
     want = max(beats, math.ceil(least / period - 1e-6)) * period
     if p.duration + 1e-3 < want:
         p.start, p.end, p.short = sel.window(clips, p.shot, want)
@@ -581,14 +584,20 @@ def ops(plan: sel.Plan, fp: dict, mx: dict | None, fmt: str, look: str | None, a
     time per stop."""
     plain = bool(fp.get("plain"))     # a style that asks for plain cuts (dna.py): nothing below moves the picture
     trend = fp.get("trend")              # a trendy vibe (trendy.py): its own motion, whatever the look
-    loud = look in FLASH_LOOKS or trend in trendy.FLASH
+    # the AI editor's cut (editorial.py; her prompt: "never add an effect simply because the tool
+    # supports it"): no speed ramp, no push on the beat, no flash -- it asked for none of them
+    by_editor = bool(chapters and chapters[0].get("editor"))
+    loud = (look in FLASH_LOOKS or trend in trendy.FLASH) and not by_editor
     ramp = None if plain or not (loud or trend) else ramp_hook(plan, mx, "short" if trend else fmt)   # the 2x into the drop
     board = remix.board_of(plan, fp, name)
     board["option"] = "made"
     board["structure"] = (f"Made from your clips, cut like {fp['like']} — " if fp.get("like")
                           else "Made from your clips in the style of your references — " if fp.get("refs_used")
                           else "Made from your clips — ") + remix.describe(fp)
-    if chapters:
+    if chapters and chapters[0].get("editor"):
+        board["structure"] = (f"Cut by the AI editor as {len(chapters)} sequences, from your clips read second by second — "
+                              + "; ".join(c["idea"] for c in chapters if c.get("idea"))[:300])
+    elif chapters:
         board["structure"] = f"Told in {len(chapters)} chapters, each a setup, its steps and a payoff — " + remix.describe(fp)
     out: list[dict] = [{"op": "choose_option", "option": "made", "snapshot": board}]
     # before the hook's split, so both halves of it keep the crop
@@ -613,7 +622,7 @@ def ops(plan: sel.Plan, fp: dict, mx: dict | None, fmt: str, look: str | None, a
         out.append({"op": "set_look", "look": look})
     if is_vlog(fmt, fp) and not plain:
         out.extend(vlog.soft_joins(plan))                    # cuts, and a slow fade where the day jumps
-    if not plain and not is_vlog(fmt, fp) and (look in FLASH_LOOKS or trend in trendy.PUSHES):
+    if not plain and not by_editor and not is_vlog(fmt, fp) and (look in FLASH_LOOKS or trend in trendy.PUSHES):
         # push-ins on the beat only when the look is a loud one (Hype, Playful);
         # a vlog's camera holds still, as the pros' do (vlog.soft_joins)
         out.extend(punches(plan, mx, True))
@@ -775,7 +784,11 @@ def say(plan: sel.Plan, fp: dict, mx: dict | None, source: str, judged: bool, ai
     like = fp.get("like")         # a saved recipe names itself (recipes.py)
     parts = [f"Made your video: {len(plan.picks)} moments, {plan.duration:.0f} s"
              + (f", cut like {like}" if like else ", in the style of your references" if fp.get("refs_used") else "") + "."]
-    if ai and ai.get("chapters"):
+    if ai and ai.get("editor"):
+        from . import editorial
+        parts.append(f"{ai['model']} cut it as {ai['chapters']} sequence{'s' * (ai['chapters'] != 1)} (cost ${ai['cost']:.3f}). "
+                     + editorial.say(ai["editor"]))
+    elif ai and ai.get("chapters"):
         parts.append(f"{ai['model']} planned it as {ai['chapters']} chapters (cost ${ai['cost']:.3f}).")
     elif ai and ai.get("error"):
         parts.append(f"The story plan didn't work ({ai['error']}), so the usual rules picked the moments."
@@ -787,7 +800,12 @@ def say(plan: sel.Plan, fp: dict, mx: dict | None, source: str, judged: bool, ai
         src = "like your recipe" if like else "like the reel"
         parts.append(f"No words, {src}." if t["share"] < 0.05 else
                      f"Words at the {t.get('band') or 'bottom'}, held about {t.get('hold_s') or 1.5:.1f} s, {src}.")
-    if mx and is_vlog(fmt, fp):
+    if mx and ai and ai.get("editor"):
+        # the editor's timing is the edit: nothing was re-cut to the beat (editorial.nudge moves an
+        # out point a few frames at most), so nothing about the beat is claimed
+        parts.append(f"Music: {mx['track'].title} ({mx['bpm']:.0f} BPM, from {source}), stepping down under the "
+                     "shots whose own sound it kept; the cuts are where it put them, not moved onto the beat.")
+    elif mx and is_vlog(fmt, fp):
         # a vlog has no ramp and no push on the bar (vlog.py): its scenes change on the phrases
         parts.append(f"Music: {mx['track'].title} ({mx['bpm']:.0f} BPM, from {source}); each chapter changes on "
                      "its phrases, under the place's own sound.")
@@ -939,6 +957,7 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
                              else "the house style (taste/)" if (fp.get("house") or {}).get("n") else "the frame's prior"),
                      vlog_grammar=is_vlog(fmt, fp), refs_used=bool(fp.get("refs_used")))
             plan, chapters, ai = None, None, None
+            pace_now = pace
             # ---- a directed cut (cutplan.py): one document decides the edit, the code checks and executes it
             cp, cp_notes, cp_by, cp_usage = None, [], None, None
             # (a model is the director only when that was agreed with its own price: `director_ok`)
@@ -1041,9 +1060,15 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
                     plan, chapters, _title, usage = story.plan(clips, cut, fmt, fp["duration"], about,
                                                                taste=taste, phrasing=phrasing)
                     ai = {"model": usage.get("model"), "cost": usage.get("cost", 0.0), "chapters": len(chapters),
-                          "tokens_in": usage.get("prompt_tokens"), "tokens_out": usage.get("completion_tokens")}
-                    job.note("ai planner", ran=True, sees="one still per rough-cut shot, with its labels, faces, talking and worth",
-                             chooses="which shots, their order, a job and a length each; never the seconds inside a clip", **ai)
+                          "tokens_in": usage.get("prompt_tokens"), "tokens_out": usage.get("completion_tokens"),
+                          # the AI editor's report (editorial.py): what it read, what was checked and corrected
+                          "editor": usage.get("editor")}
+                    job.note("ai planner", ran=True,
+                             **({"sees": "every clip whole, in its own seconds, with labelled frames (editorial.py)",
+                                 "chooses": "the shots as clip, in and out, their sound, joins and captions"} if ai["editor"]
+                                else {"sees": "one still per rough-cut shot, with its labels, faces, talking and worth",
+                                      "chooses": "which shots, their order, a job and a length each; never the seconds inside a clip"}),
+                             **{k: v for k, v in ai.items() if k != "editor"})
                 except Exception as e:  # noqa: BLE001 -- the rules make the edit instead, and say so
                     paid = (getattr(e, "usage", None) or {}).get("cost", 0.0)
                     plan, chapters, ai = None, None, {"error": str(e)[:160], "cost": paid}
@@ -1051,7 +1076,14 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
                 job.line = ""
             pool, _ = sb.usable(sb.shots_from_clips(list(clips.values()), cut))
             talking = tempo.talking(list(clips.values()), pool)
-            by = "the AI's chapters"
+            cut_by = (ai or {}).get("editor")
+            if cut_by:
+                # the editor said which shots' own sound is heard (the music steps down under them, as under
+                # talk) and which are silent; its word, not the voice reading's
+                talking = (talking | set(cut_by["heard"])) - set(cut_by["mutes"])
+                if cut_by.get("music"):
+                    pace_now = cut_by["music"]      # "listen before choosing music": the feel it asked for
+            by = "the AI editor (editorial.py)" if cut_by else "the AI's chapters"
             if plan is None:
                 plan = moments(clips, cut, fp, judge, taste, bias, fmt, talking, told.get("boost"),
                                told.get("lift", 1.0))
@@ -1084,7 +1116,7 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
                     print(f"tastepick: {e!r}; today's edit stands", file=sys.stderr)
             job.stage = "music"
             remake = {"raw": _copy_plan(plan), "fp": fp, "fmt": fmt, "look": look, "about": about, "talking": talking}
-            mx, source = (music(clips, plan, fp, pace, own, progress, fmt=fmt, talking=talking, look=look) if want_music
+            mx, source = (music(clips, plan, fp, pace_now, own, progress, fmt=fmt, talking=talking, look=look) if want_music
                           else (None, "off, as last time"))
             fitted_rows = _rows(plan, clips)
             job.note("music", source=source, track=(mx["track"].title if mx else None), bpm=(round(mx["bpm"], 1) if mx else None),
@@ -1096,7 +1128,7 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
                 # a quiet ending rests on its last shot, as long as it was filmed, music or not
                 from . import director
                 period = mx["period"] if mx else 1.0
-                hold_ending(clips, plan, period, max(1, round(director.QUIET_END_S / period)))
+                hold_ending(clips, plan, period, max(1, round(director.QUIET_END_S / period)), asked=True)
             job.stage = "words"
             judged = any(n.startswith("Claude judged") for n in plan.notes)
             # chapters carry their own words (a designed title over a line), else a line per stop
@@ -1112,6 +1144,9 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
                                   else "her talk, her caption memory, then the place / time-of-day table"),
                      lines=[l for l in (lines or []) if l])
             made = ops(plan, fp, mx, fmt, look, about, talking, lines=lines, chapters=chapters, clips=clips)
+            if cut_by:
+                from . import editorial
+                made = made + editorial.extra_ops(cut_by)     # a shot it silenced, the sound across the cuts it named
             picked = deck = None
             if raw is not None:
                 job.line = "Weighing a few cuts…"
