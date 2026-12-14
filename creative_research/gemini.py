@@ -69,8 +69,8 @@ def estimate(cfg: dict, duration_s: float, fps: float | None = None, resolution:
     """Dollars for one pass over `duration_s` of video, before it is sent.
 
     Input: frames x tokens-per-frame + sound + the brief. Output: the answer
-    plus thinking [priors]. `worst` prices it on the dearest listed model
-    with the answer at twice its allowance: the number the cap is held to.
+    plus thinking [priors]. `worst` prices the answer at twice its
+    allowance: the number the cap is held to.
     """
     g = cfg["gemini"]
     fps = fps or g["fps"]
@@ -78,7 +78,7 @@ def estimate(cfg: dict, duration_s: float, fps: float | None = None, resolution:
     per_s = fps * g["frame_tokens"].get(res, g["frame_tokens"]["default"]) + g["audio_tokens_per_s"]
     t_in = duration_s * per_s + g["prompt_tokens"]
     t_out = (g["answer_tokens"] + g["thinking_tokens"]) * (2 if worst else 1)
-    p_in, p_out = g["dearest"] if worst else g["prices_usd_per_mtok"].get(g["model"], g["dearest"])
+    p_in, p_out = g["prices_usd_per_mtok"].get(g["model"], g["dearest"])   # a model with no listed price: the dearest
     return {"usd": round((t_in * p_in + t_out * p_out) / 1e6, 4), "tokens_in": int(t_in), "tokens_out": int(t_out),
             "model": g["model"], "fps": fps, "resolution": res}
 
