@@ -2576,6 +2576,136 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   in; the rough cut's look-alike check is what folds them. Not tried on her
   photos or in the app.
 
+- **A directed cut: the edit as one decision list** (2026-12-14, barbie's
+  brief "fundamentally improve the editorial intelligence": Make's videos
+  read as an automatic memory slideshow; audit → understanding → concept →
+  timeline → sound → review of the render, shown on one real project
+  before generalising). **What the audit found** (code and a traced Make
+  of the 42-clip Columbia day): the unit of editing was the clip. 42 clips
+  were 50 shots, each known by one best frame, that frame's labels, a face
+  count and averages; a window was "N seconds around the busiest second";
+  Make never read what was said (the clips' speech folders were empty). The
+  AI story planner saw one low-detail still a shot, could not choose source
+  seconds, and was skipped whenever a reference, a vibe or a learnt style
+  was in play. After the picks, five things re-cut them: the beat fitter,
+  the ending hold, the taste model's version, "Smoother cuts" (≤ 2 s
+  nudges), the repeat check. **And the mixer had been dropping sound**:
+  `audiomix.decode` remembered any failed read as "this clip has no sound",
+  for good; on this Mac 24 of the 42 clips had been marked that way on
+  2026-10-11 and every edit and export since played them with no sound of
+  their own. Now only a file read and found to have no sound track is
+  remembered (`NO_SOUND` in the marker), a failed read is tried again
+  (`UNREAD`, `RETRY_S`), old markers are looked at once more, the mix says
+  which clip it couldn't read, and cached preview mixes are rebuilt (spec
+  `v` 2). `reading.level` had the same habit and lost it.
+  **The trace** (`make.Job.trace` / `note`, `GET /api/make/trace`, written
+  to the project's `make-trace.json` once the turn lands): what ran, in
+  order: the shape and its source, whether a director or the AI planner ran
+  and why not, who picked the moments and from how many, the song and what
+  the beat fitter moved (shots whose length or in-point changed, by how
+  much), who wrote the words, what the taste model changed, the turn's ops
+  by kind, and the turns added after landing.
+  **Reading a clip over time** (`web/backend/reading.py`; nothing leaves
+  the Mac): per clip, timestamped events from readings the index already
+  has plus speech heard once (Apple's recogniser, cached): says (the
+  sentence, its seconds), laughs, sings, music, moves / holds, a look into
+  the lens (|yaw| ≤ `FACING_YAW`), someone enters / leaves, close, a sharp
+  sound (`accents`), quiet; loudness ten times a second (`level`), pauses.
+  `moments(rec)`: candidate moments with in and out points that follow the
+  events (a sentence whole with a breath either side, a laugh with
+  `LEAD_S` before it, an action from just before it starts to where it
+  settles; `_snap_out` moves a point into the nearest pause). `filmstrip`
+  / `page`: a clip as timestamped frames on one sheet, more where the
+  picture changes (`strip_times`).
+  **The cut plan** (`web/backend/cutplan.py`): one inspectable document
+  decides the edit: what the footage is, two or three concepts and the one
+  chosen with why, the title and the shot it sits over, scenes with a
+  purpose, and per shot the clip, exact in and out, its purpose, its sound
+  (`keep` = it is heard and the music steps out; `under`; `mute`), how it
+  joins the next (cut, sound runs on = L cut, sound leads = J cut, fade),
+  words, and `free` (may drift onto a beat); for the music: where it
+  enters, which shots it leaves, where the drop lands. `package` is what a
+  director is given (every clip's events and moments as text, a filmstrip
+  each, the brief, her taste, a reference's measurements as *principles*,
+  `principles`, never a template); `SYSTEM` / `SCHEMA` are the
+  instructions and the answer's shape. **The code validates and executes,
+  it does not re-decide**: `check` holds the plan to what was filmed (a
+  clip that isn't there, seconds past the end, seconds shown twice, a cut
+  inside a word moved to the word's edge; each correction is a note in the
+  trace); `settle` lets only `free` shots drift ≤ `BEAT_NUDGE_S` 0.2 s onto
+  a half-beat, kept sound never moves; `ops` writes the turn: the board's
+  windows are the plan's seconds, `music_ducks` (silent before the music
+  enters, `KEEP_MUSIC` 0.08 under sound that leads, eased `EASE_S`),
+  `balance` (each shot's volume from how loud its seconds were filmed:
+  sound that leads lifted toward `HEARD_DB` -22 within the board's 200%,
+  sound under the music held to `UNDER_GAIN` and `UNDER_DB`), joins, the
+  title, the words; `explain` is the edit as a timestamped list with each
+  shot's reason. In Make (`make.start(directed=, director_ok=)`) a directed
+  cut skips the picker, the beat fitter (`music(fit=False)`), the taste
+  model, `scenes.name_parts`, "Smoother cuts" and "From your profile"; the
+  turn is one undoable turn like any Make, so the timeline, chat editing,
+  undo and export work on it unchanged. A plan that can't be shown is said
+  in the trace and the rules make the edit.
+  **Who directs.** A plan posted to `POST /api/make {cut}` is carried out
+  as written (`GET /api/make/package` hands out the package, free). A paid
+  model as the director (`cutplan.ask`, the course key) is **off** unless
+  `VIBECUT_DIRECTOR=model` (`by_model`), and then only for a Make that
+  agreed to at least its own price (`/api/make/estimate` shows it;
+  `director_ok`): about $0.20 a Make on this shoot at the listed prices
+  (`estimate`; every clip's frames go, not one still a shot), against the
+  story planner's cents. **It has not been run against a live model**:
+  whether a model writes a plan this good from the package is unjudged,
+  and switching it on is the owner's yes. `VIBECUT_DIRECTOR=0` = Make as it
+  was. With it off (the default), an AI-on Make still plans with story.py.
+  **The screening** (`web/backend/screening.py`, `POST /api/screen`): the
+  rendered file read once more, small, and held against the timeline:
+  timestamped contact sheets of the file's own frames (cuts marked), its
+  sound second by second (loudness; Apple's classifier on the *mix*), and
+  notes in the file's seconds with the number behind each: mechanical
+  pacing, music at one level, interrupted dialogue (a cut inside a word, a
+  sentence cut off), voice lost in the mix, kept sound missing (the file's
+  loudness doesn't follow the clip's where the music is out of the way),
+  nothing happens, same picture again, weak opening / ending, plan and
+  file differ. It changes nothing: the notes are for whoever revises the
+  plan. shipcheck.py reads a file for faults; this reads it for the edit.
+  **On the one real project** (her copy on a scratch cache; the plans were
+  written in the session by Claude reading the package, not by the
+  product's model; three renders, each revised from the one before):
+  the baseline (rules, 27 shots, 83 s) opened on five 1.3 s glimpses and a
+  title over her sitting, put the 8:35 car ride after the campus walk,
+  showed the plate before the food was served, and played one song under
+  ~80 of 83 s with a voice heard in ~3; its screening: 8 cuts inside a word
+  or sentence, 10 shots whose voice was lost. Made again by the same rules
+  on the fixed mixer (to separate the sound bug from the editing): a voice
+  in 6 s, music in 77, still 8 and 8. The directed cut ("between
+  classes": four classes as one repeated tilt with the lecturer heard, the
+  gaps between them cut to music; 30 shots, 73 s) opens cold on a friend's
+  laugh, brings the music and title in after it, ends on her own line over
+  the night campus; the file: a voice heard in 16 s, laughter in 2, music
+  in 46 of 73, one note left (a lecturer cut at a comma, on purpose). The
+  first render's screening is what found the silent clips. The numbers are
+  the classifier's and the checks' own; whether it is a better video is
+  for the people watching to say. The three files, their frames, traces
+  and the plan: `out/directed-2026-12-14/` (not in the repo).
+  **Not done**: the default no-AI Make is unchanged (the rules still pick
+  around the busiest second; giving them `reading.moments` is the next
+  step); nothing was judged by sarah or barbie yet; references as
+  principles is written and tested on numbers, not on a real reel; a
+  concept is one plan (the director names alternatives but only the chosen
+  one is cut); the screening's notes are not fed back by the code (a
+  person or a model revises and posts again); music is still one song
+  (it moves in level, not in track); the app has no screen for the plan,
+  the trace or the screening (endpoints only); shot numbers in a plan's
+  music fields shift if `check` leaves an earlier shot out. Every number
+  is a prior. `tests/test_reading.py`, `test_cutplan.py`,
+  `test_screening.py` (each fixture against a control; `tests/fake_shoot.py`
+  builds clips from readings alone), additions in `test_audiomix.py`.
+  `tests/test_bed.py` has one failing check from before this work
+  ("Cozy: the board's style promises its grade and its joins": Cozy's part
+  joins became cuts on 2026-12-11, untested by her word). The research
+  provider (`research.py`, another session's work) rides on the
+  director's package as recommendations.
+
 ## The rule that matters most
 
 **Do not build the fixer until the thresholds are calibrated against real
