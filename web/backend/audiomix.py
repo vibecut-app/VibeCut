@@ -40,6 +40,7 @@ import hashlib
 import json
 import os
 import subprocess
+import time
 import tempfile
 import wave
 from pathlib import Path
@@ -70,19 +71,47 @@ def _file_key(path: str) -> str:
     return hashlib.sha1(f"{os.path.realpath(path)}|{st.st_size}|{st.st_mtime_ns}".encode()).hexdigest()[:16]
 
 
+NO_SOUND = "no audio stream"     # what a marker says once the file itself was read and has none
+RETRY_S = 60.0                   # a file that couldn't be read is tried again after this long
+UNREAD: dict[str, float] = {}    # path -> when reading its sound last failed (this sitting)
+
+
+def _has_audio(path: str) -> bool | None:
+    """Whether the file has a sound track; None when the file couldn't be read."""
+    p = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=index",
+                        "-of", "csv=p=0", path], capture_output=True, text=True)
+    return None if p.returncode != 0 else bool(p.stdout.strip())
+
+
 def decode(path: str) -> np.ndarray | None:
-    """(n, 2) float32 at SR, or None when the file has no sound."""
+    """(n, 2) float32 at SR, or None when the file has no sound.
+
+    "No sound" is only remembered when the file was read and has no sound
+    track. Any failed read used to be remembered as that, for good: on the
+    one real shoot here (2026-12-14) 24 of 42 clips had been marked silent
+    on a day their folder couldn't be read, and every edit and export since
+    played them with no sound of their own. A read that fails is tried
+    again (`UNREAD`), and a marker from before this says nothing and is
+    looked at once more."""
     AUDIO_CACHE.mkdir(parents=True, exist_ok=True)
     k = _file_key(path)
     raw, none = AUDIO_CACHE / f"{k}.f32", AUDIO_CACHE / f"{k}.none"
     if none.exists():
-        return None
+        if none.read_text() == NO_SOUND:
+            return None
+        none.unlink(missing_ok=True)
     if not raw.exists():
+        if time.time() - UNREAD.get(path, 0.0) < RETRY_S:
+            return None
         p = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-i", path, "-vn", "-map", "0:a:0?",
                             "-f", "f32le", "-ac", "2", "-ar", str(SR), "-"], capture_output=True)
         if p.returncode != 0 or not p.stdout:
-            none.touch()
+            if _has_audio(path) is False:
+                none.write_text(NO_SOUND)
+            else:
+                UNREAD[path] = time.time()
             return None
+        UNREAD.pop(path, None)
         tmp = raw.with_suffix(".part")
         tmp.write_bytes(p.stdout)
         tmp.replace(raw)
@@ -294,6 +323,7 @@ def render(items: list[dict], clips: dict, *, joins: list[dict] | None = None,
     spans, notes = plan(items, clips, joins, transitions)
     original = float((music or {}).get("original", 1.0)) if (music or {}).get("path") else 1.0
     off = set((sound or {}).get("off") or [])
+    unread: set[str] = set()
     for s in spans:
         if s.get("key") in off:
             continue
@@ -313,6 +343,8 @@ def render(items: list[dict], clips: dict, *, joins: list[dict] | None = None,
         else:
             snd = decode(c["path"])
             if snd is None:
+                if c["path"] in UNREAD:
+                    unread.add(c.get("name") or os.path.basename(c["path"]))
                 continue
             s0, s1 = int(round(s["src"][0] * SR)), int(round(s["src"][1] * SR))
             length = s1 - s0
@@ -349,6 +381,10 @@ def render(items: list[dict], clips: dict, *, joins: list[dict] | None = None,
         if z > a:
             out[a:z] += seg[a - q0:z - q0]
 
+    if unread:
+        names = sorted(unread)
+        notes.append(f"Couldn't read the sound of {', '.join(names[:4])}{' and others' if len(names) > 4 else ''}, "
+                     f"so {'that clip plays' if len(names) == 1 else 'those clips play'} with no sound of {'its' if len(names) == 1 else 'their'} own.")
     for st in (sound or {}).get("strips") or []:
         if not _place(out, st, clips, original) and st.get("path"):
             notes.append(f"Couldn't read the sound file {os.path.basename(st['path'])}, so it isn't in the mix.")
@@ -525,7 +561,7 @@ def spec(items: list[dict], clips: dict, board_joins: dict | None, transitions: 
         "transitions": transitions,
         "music": music,
         "sound": sound,
-        "v": 1,
+        "v": 2,          # 2: mixes made while clips were wrongly marked as having no sound are made again
     }
 
 
