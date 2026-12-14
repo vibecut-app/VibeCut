@@ -442,9 +442,19 @@ def phrase(plan: sel.Plan, clips: dict, period: float, fp: dict | None = None,
         p.start = round(max(lo, min(p.start, hi - want)), 3)
         p.end = round(p.start + want, 3)
     for p in plan.hook:
+        if p.fixed:
+            continue
         beats = max(2, int(round(p.duration / period)))
         p.start, p.end, p.short = sel.window(clips, p.shot, beats * period)
     report = {"scenes": 0, "on_phrase": 0}
+    if any(p.fixed for p in plan.picks):
+        # the AI editor's cut (editorial.py): every window is its own decision on real seconds, so no
+        # scene is stretched onto a phrase; an out point already within a few frames of the grid lands on it
+        from . import editorial
+        for p in plan.picks:
+            if p.fixed and not _talks(p, talking):
+                editorial.nudge(p, period / 2)
+        return report
     # a scene rounds up to its next phrase while the video is short of its length, so
     # the beat fit doesn't take back what was promised (50 s asked, 32 cut, 29 after the fit)
     short = float((fp or {}).get("duration") or 0.0) - plan.duration
