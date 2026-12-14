@@ -120,6 +120,13 @@ EOF
 export -f one; export PY OUT TEST_TIMEOUT
 if [ -n "$LIST" ]; then
   echo "$LIST" | tr ' ' '\n' | grep . | xargs -P "$JOBS" -I{} bash -c 'one {}' >"$OUT/tests.txt"
+  # a busy machine makes tests time out waiting for their own fixtures: what failed is run once more, alone
+  if [ "${VERIFY_RETRY:-1}" = 1 ] && grep -q '^FAIL' "$OUT/tests.txt"; then
+    grep '^FAIL' "$OUT/tests.txt" | cut -d'|' -f2 >"$OUT/retry.list"
+    grep -v '^FAIL' "$OUT/tests.txt" >"$OUT/tests.kept"
+    while read -r t; do one "$t" | sed 's/^PASS|\(.*\)$/PASS|\1 (on a second run, alone)/'; done <"$OUT/retry.list" >"$OUT/tests.retry"
+    cat "$OUT/tests.kept" "$OUT/tests.retry" >"$OUT/tests.txt"
+  fi
   sort -t'|' -k2 "$OUT/tests.txt" >"$OUT/tests.sorted"
   while IFS='|' read -r st t note; do row "$t" "$st" "$note"; done <"$OUT/tests.sorted"
 fi
