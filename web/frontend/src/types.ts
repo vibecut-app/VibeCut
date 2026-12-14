@@ -67,7 +67,7 @@ export type RecentVideo = { n: number; file: string; seconds: number | null; siz
 export type ExportRecord = { job: string; file: string; path: string; at: number; seconds: number; size: { w: number; h: number }
   music: boolean; overlays: number; bytes: number | null
   // launch tracking (backend/launchlog.py): the one question after an export, and what it cost
-  verdict?: { post: boolean; note: string; at: number }; elapsed?: number; default_path?: boolean; undone?: number }
+  verdict?: { post: boolean | null; answer?: 'yes' | 'changes' | 'no'; note: string; at: number }; elapsed?: number; default_path?: boolean; undone?: number }
 export type Brief = { message: string; style: StyleAnswers; said: string; at: number; tempo?: string }
 // What this machine can do -- shown, so nothing is offered that then fails.
 export type Capabilities = { cloud?: boolean; llm: boolean; speech: boolean; vision: string; links: boolean; music_folder: string | null; platform: string
@@ -339,6 +339,10 @@ export type Session = {
   storyboard?: Storyboard | null
   // a hand edit that would change a locked scene: nothing landed, these are the scenes to ask about
   locked_ask?: string[]
+  // made from the sample footage (backend sample.py), not the creator's own clips
+  sample?: boolean
+  // "Would you actually post this?", answered after watching the cut that is on the board now (null = not yet)
+  verdict?: { answer: 'yes' | 'changes' | 'no'; note: boolean; at: number } | null
   // which state of the project this is: the turn log's ids and which are undone
   version?: { turn: number; turns: number; rev: string }
   // the versions of this video (backend versions.py): which one this is, and the others

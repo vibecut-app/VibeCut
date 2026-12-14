@@ -788,6 +788,8 @@ def say(plan: sel.Plan, fp: dict, mx: dict | None, source: str, judged: bool, ai
     elif mx:
         parts.append(f"Music: {mx['track'].title} ({mx['bpm']:.0f} BPM, from {source}); every cut sits on its beat, "
                      "the hook speeds into the drop, the picture pushes in on it and on every bar.")
+    elif source == SKIPPED:
+        parts.append("No music: you asked for the video without waiting for a song. Music in the rail puts one under it.")
     elif source.startswith("off"):
         parts.append("No music, as you had it last time; Music in the rail puts one under it.")
     else:
@@ -815,15 +817,23 @@ class Job:
         # told "done": the app reads the edit the moment it hears it, and must find the new video
         # there, not the one before (2026-11-30: the job said done a moment before its turn landed).
         self.landed = False
+        self.failed_at: str | None = None    # the stage a failed Make stopped in, so the page can say where
+        # what each finished step really found, for the page to show as it goes (never a guess):
+        # moments picked and the clips they come from, the song (or none), the captions put on it
+        self.found: dict = {}
+        # "Make it without music": finding a song can take minutes on a cold cache or a slow line;
+        # the creator may say not to wait (run() then leaves the search and goes on with no song)
+        self.skip_music = False
 
     def public(self) -> dict:
         stage = self.stage if self.stage != "done" or self.landed else "landing"
         return {"id": self.id, "stage": stage, "line": (self.line if stage == self.stage else "") or STAGES.get(stage, ""),
-                "done": self.done, "total": self.total, "error": self.error,
+                "done": self.done, "total": self.total, "error": self.error, "failed_at": self.failed_at, "found": dict(self.found),
                 "elapsed": round(time.time() - self.started, 1)}
 
 
 JOBS: dict[str, Job] = {}
+SKIPPED = "skipped"      # where the music came from when the creator said not to wait for it
 
 
 def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, about: str, seconds: float,
@@ -864,7 +874,31 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
         register(job)
 
     def progress(done: int, total: int) -> None:
-        job.done, job.total = done, total
+        if job.stage == "music" and not job.skip_music:   # a search that was left behind no longer counts
+            job.done, job.total = done, total
+
+    def find_music(plan):
+        """The music step with a way out (Job.skip_music). The search works on a copy of the plan
+        (it re-cuts the plan to the song's beat), so one that is left running can't touch the video
+        being made; what it fetched stays in the cache for next time."""
+        work, box = _copy_plan(plan), {}
+
+        def go() -> None:
+            try:
+                box["got"] = music(clips, work, fp_now["fp"], pace, own, progress, fmt=fmt, talking=fp_now["talking"], look=look)
+            except Exception as e:  # noqa: BLE001 -- raised again below, in the job's own thread
+                box["err"] = e
+        t = threading.Thread(target=go, daemon=True)
+        t.start()
+        while t.is_alive():
+            if job.skip_music:
+                return None, SKIPPED, plan
+            t.join(0.2)
+        if "err" in box:
+            raise box["err"]
+        return (*box["got"], work)
+
+    fp_now: dict = {}
 
     def run() -> None:
         try:
@@ -912,15 +946,21 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
                            and not (told.get("boost") or told.get("quiet_end") or in_order) else None)
                 except Exception as e:  # noqa: BLE001 -- no model to ask: today's edit, as before
                     print(f"tastepick: {e!r}; today's edit stands", file=sys.stderr)
+            job.found.update(moments=len(plan.picks), clips=len({p.shot.id.split(":")[0] for p in plan.picks}))
             job.stage = "music"
             remake = {"raw": _copy_plan(plan), "fp": fp, "fmt": fmt, "look": look, "about": about, "talking": talking}
-            mx, source = (music(clips, plan, fp, pace, own, progress, fmt=fmt, talking=talking, look=look) if want_music
-                          else (None, "off, as last time"))
+            fp_now.update(fp=fp, talking=talking)
+            mx, source = None, "off, as last time"
+            if want_music:
+                mx, source, plan = find_music(plan)
+            job.done = job.total = 0      # the song count was the music step's
             if told.get("quiet_end"):
                 # a quiet ending rests on its last shot, as long as it was filmed, music or not
                 from . import director
                 period = mx["period"] if mx else 1.0
                 hold_ending(clips, plan, period, max(1, round(director.QUIET_END_S / period)))
+            if want_music:
+                job.found["song"] = mx["track"].title if mx else ""
             job.stage = "words"
             judged = any(n.startswith("Claude judged") for n in plan.notes)
             # chapters carry their own words (a designed title over a line), else a line per stop
@@ -933,6 +973,7 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
                 plain_now[-1] = ""
             wrote = bool(lines) and lines != plain_now
             made = ops(plan, fp, mx, fmt, look, about, talking, lines=lines, chapters=chapters, clips=clips)
+            job.found["captions"] = sum(1 for o in made if o.get("op") == "add_overlay")
             picked = deck = None
             if raw is not None:
                 job.line = "Weighing a few cuts…"
@@ -960,6 +1001,7 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
                 job.result["check"] = check(job.result["ops"], mx["period"] if mx else None)
             job.stage = "done"
         except Exception as e:  # noqa: BLE001 -- the dialog shows it; nothing was changed
+            job.failed_at = job.stage
             job.stage, job.error = "error", str(e)[:300]
         finally:
             try:
