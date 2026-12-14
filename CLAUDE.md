@@ -2631,6 +2631,22 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   without one uses last time's. The look and "Cut it like" are hidden while
   a vibe is picked. **Not tested and not tried in the app** (her word);
   every number a prior.
+- **Creative assets** (2026-12-14, branch `feature/creative-assets`, not
+  merged; `web/frontend/src/creative/`, `web/backend/creative.py`,
+  `design/specs/creative-assets.md`). Ten assets in five collections (NYC
+  Editorial, Korean Minimal, Digital Diary, Indie Film, Playful Gen Z), each
+  collection one palette, one pair of bundled faces and one way of moving.
+  Drawn as pure functions of time on a Canvas (`assetDraw.drawAsset`), the
+  same rule as graphicDraw / overlayDraw, so no new renderer or dependency;
+  no image files (the seven-segment date, film border and marker lines are
+  drawn from points). `registry.json` is what a selector reads (parameters,
+  moments, use / not when, never-with, needs, rendering cost, frame shapes);
+  `creative.select / check / place / for_model` is the way in. Gallery:
+  `/creative-gallery.html` on the dev server (stand-in scenes, no footage);
+  stills in `design/creative-assets/previews/`. **Not wired into the board,
+  preview or export yet**: a placement is a record nothing draws in a video.
+  Judged on drawn scenes only. Priors. `tests/test_creative.py`,
+  `creativeAssets.test.ts`.
 - **Photos** (`web/backend/photos.py`, 2026-12-11, sarah: "Yes, add
   photos"). .jpg / .jpeg / .heic / .heif / .png are taken wherever clips are
   (drop, pickers, folder, `/api/upload`, `/api/import`; `indexer.MEDIA_EXT`).
