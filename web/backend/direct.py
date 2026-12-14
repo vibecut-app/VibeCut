@@ -104,7 +104,8 @@ SCENES_MAX = 7
 
 def names() -> list[dict]:
     """The directions as the Make popup lists them (beside trendy.names)."""
-    return [{"id": PREFIX + k, "name": v["name"], "line": v["line"]} for k, v in STYLES.items()]
+    return ([{"id": PREFIX + AUTO, "name": "Directed for you", "line": "VibeCut reads what was said and done in the footage and picks the direction."}]
+            + [{"id": PREFIX + k, "name": v["name"], "line": v["line"]} for k, v in STYLES.items()])
 
 
 def style_of(trend: str | None) -> str | None:
