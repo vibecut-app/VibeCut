@@ -1,0 +1,25 @@
+# VibeCut hosted beta on a Replit Reserved VM (Linux).
+# What this sets up and what the owner still has to do: design/specs/hosted-beta-audit.md
+#
+# Secrets (Replit → Secrets, and again under Publishing → production secrets; never in a file):
+#   VIBECUT_SECRET          16+ random characters; signs every session cookie      (required)
+#   VIBECUT_INVITE_CODES    comma-separated invite codes, one per tester            (required)
+#   OPENAI_API_KEY          only if AI is to be on for testers                      (optional)
+#   VIBECUT_HOSTED_AI=1     the owner's yes to AI on this deployment                (optional, off without it)
+
+modules = ["python-3.12", "nodejs-20"]
+
+# The workspace Run button: the same server the deployment runs.
+run = "VIBECUT_HOSTED=1 PORT=8080 python -m web.backend"
+
+[nix]
+channel = "stable-24_11"
+
+[[ports]]
+localPort = 8080
+externalPort = 80
+
+[deployment]
+deploymentTarget = "vm"
+build = ["sh", "-c", "pip install -r requirements.txt && cd web/frontend && npm ci && npm run build"]
+run = ["sh", "-c", "VIBECUT_HOSTED=1 PORT=8080 python -m web.backend"]

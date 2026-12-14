@@ -71,7 +71,11 @@ export type ExportRecord = { job: string; file: string; path: string; at: number
 export type Brief = { message: string; style: StyleAnswers; said: string; at: number; tempo?: string }
 // What this machine can do -- shown, so nothing is offered that then fails.
 export type Capabilities = { cloud?: boolean; llm: boolean; speech: boolean; vision: string; links: boolean; music_folder: string | null; platform: string
-  chat?: 'openai' | 'claude' | null }
+  chat?: 'openai' | 'claude' | null
+  // a copy on a server (backend hosted.py): clips are uploaded in pieces, what needs this computer's own
+  // files and apps is hidden, and the limits are said before they are hit
+  hosted?: boolean
+  limits?: { upload_mb: number; upload_files: number; user_gb: number; keep_days: number; links: boolean } | null }
 export type ImportError = { path: string | null; error: string }
 
 export type Job = {

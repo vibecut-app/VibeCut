@@ -49,12 +49,18 @@ from . import dna, graphics, mic, resources, reverse, show, transitions
 from . import narration
 from . import scenes
 from . import stretch
+from . import budget, hosted
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     # Compiling the Vision helper takes ~30s the first time ever; do it now,
     # not when the first folder lands. Same for spinning up the workers.
     threading.Thread(target=vision.ensure_built, daemon=True).start()
+    if hosted.on():
+        # one person's copy on a server (hosted.py): every ffmpeg run is bounded, and what
+        # earlier sittings left in the upload folder without ever importing it goes
+        hosted.watch_children()
+        threading.Thread(target=_sweep_uploads, daemon=True).start()
     # videos named by their dates before 2026-12-09 become Project 1, 2, 3 ...
     try:
         pj.number_unnamed()
@@ -66,7 +72,7 @@ async def lifespan(_: FastAPI):
     # VibeCut's own songs, rendered once on the first run (songpack.warm):
     # before, the first time the free catalogues failed the creator waited
     # a minute while the bed rendered them inside its job.
-    if os.environ.get("VIBECUT_BED", "1") != "0":
+    if os.environ.get("VIBECUT_BED", "1") != "0" and not hosted.on():   # hosted: the gateway renders them once for everyone
         from cutgrammar import songpack
         songpack.warm()
     # What the mirror knows that this Mac doesn't yet (cloud.py): defaults and
@@ -547,15 +553,19 @@ def _capabilities() -> dict:
         "music_folder": musiclib.STATE.get("folder"),
         "youtube": youtube.configured(),
         "platform": sys.platform,
+        # a copy on a server (hosted.py): the page hides what needs this computer's own files and
+        # apps, uploads in pieces, and says the limits before they are hit
+        "hosted": hosted.on(),
+        "limits": hosted.limits_public() if hosted.on() else None,
     }
 
 
 # Mutating calls need an open project (the dashboard has none), and after
 # they succeed the project is written to disk. Uploads, the finished-video
 # tool and the reference library stand apart: they are not project state.
-_NO_PROJECT_OK = ("/api/projects", "/api/upload", "/api/locate", "/api/polish", "/api/music/folder",
+_NO_PROJECT_OK = ("/api/projects", "/api/upload", "/api/sample", "/api/locate", "/api/polish", "/api/music/folder",
                   "/api/references", "/api/profile", "/api/vibes", "/api/recipes", "/api/youtube")
-_NOT_SAVED = ("/api/projects", "/api/upload", "/api/voiceover/upload", "/api/locate", "/api/polish", "/api/music/folder", "/api/profile", "/api/vibes",
+_NOT_SAVED = ("/api/projects", "/api/upload", "/api/sample", "/api/voiceover/upload", "/api/locate", "/api/polish", "/api/music/folder", "/api/profile", "/api/vibes",
               "/api/recipes", "/api/youtube")
 
 
@@ -586,6 +596,58 @@ async def project_scope(request: Request, call_next):
             and "/frames/" not in path:
         _save()
     return response
+
+
+# A hosted worker (hosted.py): requests come only from the gateway, name no file but the
+# person's own, and never reach a desktop-only endpoint. Added last, so it runs first.
+app.add_middleware(hosted.Firewall)
+
+
+@app.exception_handler(hosted.Refused)
+async def _refused(_: Request, e: hosted.Refused) -> JSONResponse:
+    return JSONResponse({"detail": e.detail}, status_code=e.status)
+
+
+@app.get("/api/_worker/busy")
+def api_worker_busy() -> dict:
+    """For the gateway only (it never passes this address on): is anything of this
+    person's still running? A worker with a job in flight isn't stopped for being idle."""
+    live = lambda jobs, done: any(getattr(j, "stage", "done") not in done for j in jobs.values())  # noqa: E731
+    busy = (live(indexer.JOBS, ("done", "error")) or live(export.JOBS, ("waiting", "done", "error", "cancelled"))
+            or live(make.JOBS, ("done", "error")) or live(remix.JOBS, ("done", "error"))
+            or live(reference.JOBS, ("done", "error")) or live(tpl.JOBS, ("done", "error"))
+            or hosted.running_children() > 0)
+    return {"busy": bool(busy)}
+
+
+def _sweep_uploads() -> None:
+    """Uploads no project uses, a day after they arrived: a drop that was never made into
+    a video, a voiceover that was replaced. What any saved project points at stays."""
+    try:
+        used: set[str] = set()
+        for pr in pj.list_all():
+            used |= _paths_in(vars(pr))
+        for folder in (UPLOADS, UPLOADS / "voiceover", UPLOADS / "parts"):
+            if folder.is_dir():
+                hosted.sweep(folder, 24 * 3600, keep=used | {str(UPLOADS / "voiceover"), str(UPLOADS / "parts")})
+    except Exception as e:  # noqa: BLE001 -- housekeeping never stops the app
+        print(f"sweep: {e!r}", file=sys.stderr)
+
+
+def _paths_in(value, out: set[str] | None = None) -> set[str]:
+    """Every string in a project's record that is a file under the upload folder."""
+    out = set() if out is None else out
+    if isinstance(value, dict):
+        for v in value.values():
+            _paths_in(v, out)
+    elif isinstance(value, (list, tuple)):
+        for v in value:
+            _paths_in(v, out)
+    elif isinstance(value, str) and value.startswith(str(UPLOADS)):
+        out.add(value)
+    elif hasattr(value, "__dict__") and not isinstance(value, type):
+        _paths_in(vars(value), out)
+    return out
 
 
 def _make_proposals(direction: dict) -> dict:
@@ -1011,6 +1073,9 @@ class LocateReq(BaseModel):
 
 @app.post("/api/locate")
 def api_locate(req: LocateReq) -> dict:
+    if hosted.on():
+        # nothing on the server's disk is ever matched to a file in someone's browser: every clip is uploaded
+        return {"resolved": {}, "missing": [f["relpath"] for f in req.files]}
     return locate.resolve(req.files, known=[c["path"] for c in CLIPS.values()])
 
 
@@ -1054,17 +1119,93 @@ async def api_upload(request: Request) -> dict:
     """Raw-body upload of one file the locator couldn't find on disk."""
     rel = unquote(request.headers.get("x-relpath", ""))
     batch = request.headers.get("x-batch", "default")
-    name = Path(rel).name
+    name = hosted.safe_name(Path(rel).name) if hosted.on() else Path(rel).name
     if Path(name).suffix.lower() not in indexer.MEDIA_EXT:
         raise HTTPException(400, "only videos (.mp4 / .mov) and photos (.jpg / .heic / .png)")
-    d = UPLOADS / "".join(ch for ch in batch if ch.isalnum())[:32]
+    declared = request.headers.get("content-length")
+    hosted.room_for_upload(UPLOADS, int(declared) if declared and declared.isdigit() else None)
+    d = UPLOADS / ("".join(ch for ch in batch if ch.isalnum())[:32] or "default")
     d.mkdir(parents=True, exist_ok=True)
     dest = d / uuid.uuid4().hex[:8] / name  # keep the creator's file name
     dest.parent.mkdir()
-    with open(dest, "wb") as fh:
-        async for chunk in request.stream():
-            fh.write(chunk)
+    await _to_disk(request, dest, hosted.upload_bytes() if hosted.on() else None)
+    hosted.check_file(dest)      # hosted: it must be the kind of file its name says, before ffmpeg opens it
     return {"path": str(dest)}
+
+
+async def _to_disk(request: Request, dest: Path, cap: int | None, mode: str = "wb") -> int:
+    """A request's body, streamed to `dest` as it arrives: never held in memory. Past
+    `cap` bytes the file is removed and the upload refused. -> bytes written."""
+    n = 0
+    try:
+        with open(dest, mode) as fh:
+            async for chunk in request.stream():
+                n += len(chunk)
+                if cap is not None and n > cap:
+                    raise hosted.Refused(f"That file is larger than the {round(cap / 1024 / 1024)} MB a clip can be "
+                                         "in the beta.", 413)
+                fh.write(chunk)
+    except hosted.Refused:
+        dest.unlink(missing_ok=True)
+        raise
+    return n
+
+
+PART_ID = set("0123456789abcdef")
+
+
+@app.post("/api/upload/chunk")
+async def api_upload_chunk(request: Request) -> dict:
+    """One piece of a clip (the hosted page sends a file in pieces, so no single
+    request is large and a dropped connection costs one piece, not the file).
+    Headers: x-upload (an id the page made up, hex), x-offset (where this
+    piece starts), x-total (the file's size), x-relpath, x-batch. Pieces come
+    in order; the last one finishes the file and answers as /api/upload does."""
+    up = request.headers.get("x-upload", "")
+    if not 8 <= len(up) <= 40 or set(up) - PART_ID:
+        raise HTTPException(400, "bad upload id")
+    try:
+        offset, total = int(request.headers.get("x-offset", "")), int(request.headers.get("x-total", ""))
+    except ValueError:
+        raise HTTPException(400, "x-offset and x-total are numbers") from None
+    name = hosted.safe_name(Path(unquote(request.headers.get("x-relpath", ""))).name)
+    if Path(name).suffix.lower() not in indexer.MEDIA_EXT:
+        raise HTTPException(400, "only videos (.mp4 / .mov) and photos (.jpg / .heic / .png)")
+    cap = hosted.upload_bytes() if hosted.on() else None
+    if cap is not None and total > cap:
+        raise hosted.Refused(f"That file is larger than the {hosted.limits_public()['upload_mb']} MB a clip can be "
+                             "in the beta.", 413)
+    if total <= 0 or offset < 0 or offset >= total:
+        raise HTTPException(400, "bad offset")
+    parts = UPLOADS / "parts"
+    parts.mkdir(parents=True, exist_ok=True)
+    part = parts / f"{up}.part"
+    have = part.stat().st_size if part.exists() else 0
+    if offset == 0:
+        hosted.room_for_upload(UPLOADS, total)
+        have = 0
+    elif offset != have:
+        # a piece sent twice or out of order: say where the file stands, so the page carries on from there
+        return JSONResponse({"detail": "out of order", "have": have}, status_code=409)
+    wrote = await _to_disk(request, part, None if cap is None else max(0, min(cap, total) - offset),
+                           "wb" if offset == 0 else "ab")
+    if offset == 0:
+        try:
+            with open(part, "rb") as fh:
+                head = fh.read(64)
+        except OSError:
+            head = b""
+        if not hosted.kind_ok(name, head):
+            part.unlink(missing_ok=True)
+            raise hosted.Refused("That file isn't the kind its name says, so it wasn't kept.", 400)
+    if offset + wrote < total:
+        return {"have": offset + wrote}
+    batch = request.headers.get("x-batch", "default")
+    d = UPLOADS / ("".join(ch for ch in batch if ch.isalnum())[:32] or "default") / uuid.uuid4().hex[:8]
+    d.mkdir(parents=True, exist_ok=True)
+    dest = d / name
+    os.replace(part, dest)
+    return {"path": str(dest), "have": total}
 
 
 class ImportReq(BaseModel):
@@ -1075,6 +1216,11 @@ class ImportReq(BaseModel):
 @app.post("/api/import")
 def api_import(req: ImportReq) -> dict:
     paths = list(req.paths)
+    if hosted.on():
+        # only what this person uploaded: never a path or a folder of the server's own disk
+        if req.folder:
+            raise hosted.Refused("Adding a folder by its path " + hosted.HOSTED_ONLY_LOCAL)
+        paths = [hosted.own(p, "That clip") for p in paths]
     if req.folder:
         if not os.path.isdir(req.folder):
             raise HTTPException(400, f"not a folder: {req.folder}")
@@ -1222,6 +1368,26 @@ def api_project_create(req: ProjectReq) -> dict:
     pr = pj.create(req.name)
     _open_project(pr.id)
     return {"project": _meta(), "session": _session()}
+
+
+@app.post("/api/sample")
+def api_sample_project() -> dict:
+    """A made-up shoot to try the app with (sample.py): a new video, and seven
+    generated clips copied into this person's own uploads for it to read.
+    Offered on the hosted beta's Home, never started by itself. -> the video
+    and the clips' paths, which the page imports like any others."""
+    from . import sample
+    if not hosted.on():
+        raise HTTPException(404, "The sample clips are for the hosted beta.")
+    hosted.room_for_upload(UPLOADS, None)
+    try:
+        paths = sample.copy_into(UPLOADS)
+    except sample.SampleError as e:
+        raise HTTPException(503, str(e)) from e
+    _save()
+    pr = pj.create("Sample video")
+    _open_project(pr.id)
+    return {"project": _meta(), "paths": paths}
 
 
 @app.post("/api/projects/{pid}/open")
@@ -1447,7 +1613,9 @@ def _chat_spent(out: dict, where: str) -> float | None:
     if PROJECT["p"] is not None:
         PROJECT["p"].events.append({"kind": "chat", "at": time.time(), "where": where, "model": u.get("model"),
                                     "cost": u["cost"], "tokens_in": u.get("prompt_tokens"),
-                                    "tokens_out": u.get("completion_tokens")})
+                                    "tokens_out": u.get("completion_tokens"),
+                                    # which server answered, and whether it was the real model (oai.url)
+                                    "live": u.get("live"), "endpoint": u.get("endpoint")})
     return u["cost"]
 
 
@@ -2745,6 +2913,12 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
     one pipeline runs as a job and lands as one undoable turn. Returns the
     job; poll /api/make/{id}; the session has the video when it's done."""
     api_brief_auto(req)
+    if hosted.on() and req and req.ai_ok is not None and not oai.enabled():
+        # asked for with its price shown, but AI can't answer (switched off, or the allowance is
+        # used up): said now, so the person chooses "without AI" rather than getting it unasked
+        raise HTTPException(409, "AI can't plan this edit right now: "
+                                 + ("it is switched off for the beta." if not oai.has_key() else "the AI switch is off.")
+                                 + " Make it without AI, or turn AI on and try again.")
     with LOCK:
         if not CLIPS:
             raise HTTPException(409, "Add clips first.")
@@ -2812,6 +2986,11 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
 
     def on_done(job: make.Job) -> None:
         with LOCK:
+            if job.ai_failed and PROJECT["p"] is not None:
+                # the AI was asked and failed: nothing lands, and what the try cost stays on the record
+                PROJECT["p"].events.append({"kind": "make", "at": time.time(), "failed": True, "ai": job.ai_failed,
+                                            "elapsed": round(time.time() - job.started, 1)})
+                _save()
             if MAKE["job"] is not job or job.stage != "done" or not job.result:
                 return
             mx = job.result["music"]
@@ -2973,6 +3152,8 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
                      want_music=want_music, register=register, vibe=vibe_fp, taste=taste,
                      bias=h_bias, found=found, phrasing=phrasing, told=told,
                      use_ai=use_ai, check=check_made if use_ai else None,
+                     # hosted: an AI plan that fails is a failed Make with a retry, never the rules' cut unasked
+                     strict_ai=hosted.on(),
                      # transition sounds only when she turned them on (2026-12-11: whooshes are
                      # a reel's, no pro vlog in taste/ has them; the Music panel's switch adds them)
                      want_sfx=remembered.get("sfx") == "on" and not (mine and mine["sfx"] is False),
@@ -3114,7 +3295,13 @@ class AIReq(BaseModel):
 
 
 def _ai_public() -> dict:
-    return {"available": oai.has_key(), "on": oai.enabled(), "model": oai.model()}
+    out = {"available": oai.has_key(), "on": oai.enabled(), "model": oai.model()}
+    if hosted.on():
+        # what this person's AI allowance has left (budget.py); the shared total is the owner's to see
+        b = budget.state()
+        out["budget"] = {"cap": b.get("user_cap"), "spent": b.get("user_spent", 0.0), "left": b.get("user_left", 0.0),
+                         "paused": b.get("total_left", 1.0) <= 0.0, "allowed": bool(b.get("allowed"))}
+    return out
 
 
 @app.get("/api/ai")
@@ -3127,9 +3314,31 @@ def api_ai() -> dict:
 @app.post("/api/ai")
 def api_ai_set(req: AIReq) -> dict:
     if req.on and not oai.has_key():
-        raise HTTPException(409, "There's no AI key in web/.env on this Mac, so AI can't be turned on.")
+        raise HTTPException(409, "AI isn't switched on for the hosted beta, so it can't be turned on here."
+                            if hosted.on() else "There's no AI key in web/.env on this Mac, so AI can't be turned on.")
     oai.switch(req.on)
     return _ai_public()
+
+
+@app.get("/api/ai/log")
+def api_ai_log() -> dict:
+    """Every time AI was asked on this video, from the project's own record:
+    what for, which model answered, what it cost, whether it failed, and
+    whether the answer came from the real model or a stand-in (`live`).
+    Nothing here is an estimate: each row is read from a reply's usage."""
+    pr = PROJECT["p"]
+    rows = []
+    for e in (pr.events if pr is not None else []):
+        if e.get("kind") not in ("chat", "make", "check", "director"):
+            continue
+        ai = e.get("ai") if e.get("kind") == "make" else e
+        if not ai:
+            continue        # a Make the rules cut: no model was asked
+        rows.append({"kind": e["kind"], "where": e.get("where"), "at": e.get("at"), "model": ai.get("model"),
+                     "cost": float(ai.get("cost") or 0.0), "tokens_in": ai.get("tokens_in"),
+                     "tokens_out": ai.get("tokens_out"), "live": ai.get("live"), "endpoint": ai.get("endpoint"),
+                     "error": ai.get("error") or None, "failed": bool(e.get("failed") or ai.get("error"))})
+    return {"calls": rows, "spent": _ai_spent(), "ai": _ai_public()}
 
 
 @app.get("/api/make/estimate")
@@ -3161,7 +3370,7 @@ class VibeReq(BaseModel):
 @app.post("/api/vibes")
 def api_vibe_start(req: VibeReq) -> dict:
     """Learn a vibe from reels (links or files on this Mac), as a job."""
-    srcs = [x.strip() for x in req.links if x.strip()]
+    srcs = [hosted.source(x, "That reel") for x in req.links if x.strip()]
     if len(srcs) < vibes.MIN_REELS:
         raise HTTPException(400, f"A vibe needs at least {vibes.MIN_REELS} reels.")
     if not req.niche.strip():
@@ -3444,7 +3653,7 @@ def _check_cost(res: dict, pr, where: str) -> float | None:
         pr.events.append({"kind": "check", "at": time.time(), "where": where, "model": u.get("model"),
                           "cost": u["cost"], "tokens_in": u.get("prompt_tokens"),
                           "tokens_out": u.get("completion_tokens"), "fixes": len(res.get("ops") or []),
-                          "error": res.get("error")})
+                          "error": res.get("error"), "live": u.get("live"), "endpoint": u.get("endpoint")})
     return u["cost"]
 
 
@@ -3812,12 +4021,14 @@ async def api_voiceover_upload(request: Request) -> dict:
     name = Path(unquote(request.headers.get("x-relpath", ""))).name or "voiceover"
     if Path(name).suffix.lower() not in voiceover.AUDIO_EXT:
         raise HTTPException(400, "a recording: .m4a, .mp3, .wav, .aiff, .caf, .mp4 or .mov")
+    if hosted.on():
+        name = hosted.safe_name(name, "voiceover")
+        hosted.room_for_upload(UPLOADS, None)
     d = UPLOADS / "voiceover" / uuid.uuid4().hex[:8]
     d.mkdir(parents=True, exist_ok=True)
     dest = d / name
-    with open(dest, "wb") as fh:
-        async for chunk in request.stream():
-            fh.write(chunk)
+    await _to_disk(request, dest, hosted.body_bytes() if hosted.on() else None)
+    hosted.check_file(dest)
     dur = voiceover.duration_of(str(dest))
     if dur <= 0:
         dest.unlink(missing_ok=True)
@@ -3949,6 +4160,7 @@ def api_voiceover(req: VoiceoverReq) -> dict:
     if WORKFLOW.state not in ("story", "styling"):
         raise HTTPException(409, "Look over what was cut first — approve it, then we’ll build the story.")
     if req.path:
+        hosted.own(req.path, "That recording")
         loc = req.locale or subtitles.locale_for((_direction() or {}).get("text", ""))
         if loc not in speech.LOCALES:
             raise HTTPException(422, "the language is en-US or zh-CN")
@@ -5562,7 +5774,7 @@ def api_remix_start(req: RemixReq) -> dict:
     with LOCK:
         if not CLIPS:
             raise HTTPException(409, "Drop your clips in first — the remix is made from them.")
-        refs = [r.strip() for r in req.refs if r.strip()]
+        refs = [hosted.source(r, "That reel") for r in req.refs if r.strip()]
         if not refs:
             raise HTTPException(400, "Paste at least one reference link.")
         clips = dict(CLIPS)
@@ -5649,7 +5861,7 @@ class TemplateLearnReq(BaseModel):
 
 @app.post("/api/templates/learn")
 def api_template_learn(req: TemplateLearnReq) -> dict:
-    src = os.path.expanduser(req.source.strip())
+    src = hosted.own(os.path.expanduser(req.source.strip()), "That video")
     if not os.path.isfile(src):
         raise HTTPException(400, "Can't find that video on this Mac.")
     if not req.name.strip():

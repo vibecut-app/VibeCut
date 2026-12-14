@@ -681,6 +681,35 @@ not postable, with the words), costs (model calls, render seconds, seconds
 spent hunting music) and how much was undone. Nothing is sent anywhere; it
 is a file on this Mac.
 
+## Hosted beta: several people, one server (`VIBECUT_HOSTED=1`)
+
+Everything above is one creator on their own Mac. With `VIBECUT_HOSTED=1`
+the same command starts a small front door instead (`gateway.py`):
+
+    VIBECUT_HOSTED=1 VIBECUT_SECRET=<32 random chars> \
+      VIBECUT_INVITE_CODES=sam:river-otter-4821 python -m web.backend     # 0.0.0.0:$PORT, else 8080
+
+An invite code gets a person a signed session, and each person gets **their
+own copy of the app as a process** with its own storage folder, so nothing
+of the one-person app's state is shared and another person's project, clip,
+export or job simply isn't there. A hosted copy takes clips by upload only
+(in pieces, checked for what they really are), lets no request name a file
+on the server, refuses the desktop-only actions (music folder, Show in
+Finder, Save to Photos, YouTube sign-in) with a sentence saying why, bounds
+every ffmpeg run, deletes people's data 14 days after they were last seen,
+and offers made-up sample clips on Home. Keys come from the environment
+only. **AI is off** unless `VIBECUT_HOSTED_AI=1` is set as well, and then
+runs under two hard caps held before each call (`budget.py`: $0.50 a
+person, $5 in all by default); a failed AI step is a failed step with a
+retry, never the rules' edit in its place. On Linux the macOS-only readings
+(Vision, the sound classifier, speech, place names) are missing and say so.
+
+The audit, the design, every setting, what isn't solved and the Replit
+steps: `design/specs/hosted-beta-audit.md`. Deployment files: `.replit`,
+`replit.nix`, `Dockerfile`. Tests: `tests/test_hosted.py` (path safety,
+limits, caps), `tests/test_hosted_gateway.py` (two people through the real
+server, upload to download, OpenAI played by a stand-in).
+
 ## Out of scope
 
 Auth, database, collaboration, automatic style learning (edits are only

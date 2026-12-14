@@ -2576,6 +2576,43 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   in; the rough cut's look-alike check is what folds them. Not tried on her
   photos or in the app.
 
+- **Hosted beta** (barbie's ask, 2026-12-14; `web/backend/hosted.py`,
+  `gateway.py`, `budget.py`, `sample.py`; `.replit`, `replit.nix`,
+  `Dockerfile`; audit, design, settings and what isn't solved in
+  `design/specs/hosted-beta-audit.md`). One switch, `VIBECUT_HOSTED=1`; off,
+  nothing changes. The app keeps one open project and a lot of state in the
+  process, so a hosted copy doesn't thread an owner through it: a gateway
+  takes an invite code (`VIBECUT_INVITE_CODES`, a signed cookie, no
+  sign-up) and runs **the app itself as one process per person**
+  (`python -m web.backend --worker`, own `VIBECUT_CACHE` / `VIBECUT_EXPORTS`
+  / `TMPDIR` under `<VIBECUT_DATA>/users/<id>/`, a private Unix socket), so
+  another person's project, clip, export or job id doesn't exist where the
+  request is answered. A worker's `hosted.Firewall` refuses any request
+  that names a server file outside the person's folders (anywhere in the
+  JSON or query), the desktop-only endpoints, and links unless
+  `VIBECUT_LINKS=1` (never a private address); every handler that takes a
+  path checks again (`hosted.own`), `board.add_audio` included. Uploads:
+  streamed, in 8 MB pieces (`/api/upload/chunk`), sniffed by their first
+  bytes before ffmpeg opens them (a playlist named .mp4 would make it read
+  other files), capped by size, count and a quota. Every ffmpeg child is
+  killed past `VIBECUT_FFMPEG_TIMEOUT_S` (`hosted.watch_children` wraps
+  Popen once). Keys from the environment only; a worker gets the OpenAI key
+  only with `VIBECUT_HOSTED_AI=1` (the owner's switch: the team rule is AI
+  off on hosted copies), never Claude's. `oai.ask_json` holds the most a
+  call could cost against a per-person and a shared ledger **before** it
+  posts (`budget.hold` / `settle`; $0.50 / $5 by default). Hosted, a failed
+  AI plan fails the Make (`make.AIPlanFailed`, `job.ai_failed`; nothing
+  lands, "Try again, or make it without AI") instead of falling back to the
+  rules, and every AI usage carries `live` / `endpoint` (`GET /api/ai/log`),
+  so a stand-in can't pass for the model. `OPENAI_BASE_URL` points the calls
+  elsewhere for tests. Sample clips (`sample.py`, `POST /api/sample`) are
+  drawn by ffmpeg with hard-edged shapes: a plain field of colour reads as
+  blurred and the rough cut drops it. `tests/test_hosted.py`,
+  `tests/test_hosted_gateway.py` (the real server, two people, a stand-in
+  OpenAI server). **Not deployed.** Open: Replit's published disk isn't
+  durable, all workers are one OS user, Linux has none of the Mac's
+  readings (Vision, sound, speech, places), no queue across people.
+
 ## The rule that matters most
 
 **Do not build the fixer until the thresholds are calibrated against real

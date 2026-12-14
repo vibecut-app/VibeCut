@@ -19,6 +19,7 @@ from pathlib import Path
 
 from . import board as bd
 from . import effects as fx
+from . import hosted
 from . import oai
 from . import overlays as ov
 from . import storyboard as sb
@@ -28,8 +29,8 @@ ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
 
 
 def _load_env() -> None:
-    if os.environ.get("ANTHROPIC_API_KEY") or not ENV_FILE.exists():
-        return
+    if os.environ.get("ANTHROPIC_API_KEY") or not hosted.env_files_ok() or not ENV_FILE.exists():
+        return      # a hosted copy takes keys from the environment only (hosted.py)
     for line in ENV_FILE.read_text().splitlines():
         k, _, v = line.strip().partition("=")
         if k and v and not k.startswith("#"):
@@ -856,6 +857,7 @@ def interpret_offline(message: str, cat: bd.Catalog, session: bd.Session, rules:
                 "direction": {"themes": d.themes, "labels": sorted(d.labels), "keywords": True}}
     why = ("Editing by chat needs AI: turn AI on in the top bar. Each message shows what it costs before "
            "it's sent." if oai.has_key() else
+           "Editing by chat needs AI, which is switched off for the hosted beta." if hosted.on() else
            "Editing by chat needs AI, and there's no AI key on this Mac (OPENAI_API_KEY in web/.env).")
     return {"reply": "", "question": None, "choices": [], "direction": None, "ops": [],
             "error": why + " Timeline edits and Undo still work."}

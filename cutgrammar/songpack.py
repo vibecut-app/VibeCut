@@ -409,7 +409,9 @@ def _room(x: np.ndarray) -> np.ndarray:
 # --------------------------------------------------------------------------
 
 def cache_dir() -> Path:
-    root = Path(os.environ.get("VIBECUT_CACHE", str(Path.home() / ".cache" / "vibecut")))
+    # a hosted copy keeps the free catalogues' downloads once for everyone (VIBECUT_SHARED_CACHE):
+    # they are openly licensed songs, not anyone's own files
+    root = Path(os.environ.get("VIBECUT_SHARED_CACHE") or os.environ.get("VIBECUT_CACHE", str(Path.home() / ".cache" / "vibecut")))
     return root / "music" / "pack" / f"v{VERSION}"
 
 

@@ -613,6 +613,10 @@ def _sound_op(b: dict, op: dict, kind: str, new_id) -> None:
         path = str(op.get("path") or "")
         if not path or not os.path.isfile(path):
             raise OpError("the recording isn't on this Mac any more")
+        from . import hosted
+        if hosted.on() and not hosted.owned(path):
+            # on a hosted copy a strip may only be the person's own file, whoever wrote the op
+            raise OpError("that recording isn't one of your files")
         dur = float(op.get("dur") or 0.0)
         if dur <= 0:
             raise OpError("that recording has no sound in it")
