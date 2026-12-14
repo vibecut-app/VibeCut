@@ -780,7 +780,7 @@ def say(plan: sel.Plan, fp: dict, mx: dict | None, source: str, judged: bool, ai
              + (f", cut like {like}" if like else ", in the style of your references" if fp.get("refs_used") else "") + "."]
     if ai and ai.get("editor"):
         from . import editorial
-        parts.append(f"{ai['model']} cut it as {ai['chapters']} sequences (cost ${ai['cost']:.3f}). "
+        parts.append(f"{ai['model']} cut it as {ai['chapters']} sequence{'s' * (ai['chapters'] != 1)} (cost ${ai['cost']:.3f}). "
                      + editorial.say(ai["editor"]))
     elif ai and ai.get("chapters"):
         parts.append(f"{ai['model']} planned it as {ai['chapters']} chapters (cost ${ai['cost']:.3f}).")

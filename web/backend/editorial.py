@@ -89,7 +89,7 @@ Everything below was measured from the creator's own files on their computer. No
 - "said" lines are the words heard in the clip with the seconds they start and end. They come from speech recognition and can be wrong. Where a clip has a voice but no "said" line, the words were not read: do not assume what was said.
 - Frames are stills from the clip, each labelled with its clip and second. Between two frames you have only the readings.
 - "rough cut keeps" is what an automatic trim would use. It is a hint, never a limit: the moment you want may be outside it.
-- "looks like C4" means the two clips show nearly the same picture.
+- "looks like C4" means the two clips show nearly the same picture. The creator's rule is that the same picture is never shown twice, so of clips that look alike only one can be in the cut: choose it.
 
 Readings are one a second and frames are about that far apart. You may cut to a tenth of a second, but be honest with yourself about what you can actually see and hear at that point.
 
@@ -117,7 +117,7 @@ The whole video should land near the target length and must not pass the limit.
 
 WHAT IS CHECKED AFTER YOU
 
-Every clip number, every in and out and every quoted word is checked against the files. A shot naming a clip you were not given, seconds that were not filmed, or seconds already used is taken out; a caption quoting words that were not said is taken off; and the creator is told each time.
+Every clip number, every in and out and every quoted word is checked against the files. A shot naming a clip you were not given, seconds that were not filmed, seconds already used, or a picture already in the cut is taken out; a caption quoting words that were not said is taken off; and the creator is told each time.
 
 """
 
@@ -173,7 +173,7 @@ class Offered:
     shots: list[sb.Shot]                      # as filmed, whole: the rough cut's window is only a hint
     stop: int = 0
     kept: list[tuple[float, float]] = field(default_factory=list)
-    like: int | None = None
+    like: list[int] = field(default_factory=list)    # the other clips that show nearly the same picture
     said: list[dict] | None = None            # speech.transcribe's lines; None = the words were not read
     frames: list[tuple[float, bytes]] = field(default_factory=list)
     want_frames: int = 1
@@ -214,7 +214,10 @@ def offered(clips: dict[str, dict], cut) -> tuple[list[Offered], int]:
             w = windows.get(s.id)
             if w and (w[0] > s.start + 0.05 or w[1] < s.end - 0.05):
                 o.kept.append((float(w[0]), float(w[1])))
-        o.like = next((p.n for p in out if sel.same_view(p.shots[0], ss[0])), None)
+        for p in out:
+            if sel.same_view(p.shots[0], ss[0]):      # said on both, so whichever it reads first it knows
+                o.like.append(p.n)
+                p.like.append(o.n)
         out.append(o)
     spread_frames(out)
     return out, hidden
@@ -389,7 +392,7 @@ def describe(o: Offered) -> str:
     if o.kept:
         lines.append("rough cut keeps " + ", ".join(f"{a:.1f}-{b:.1f} s" for a, b in o.kept))
     if o.like:
-        lines.append(f"looks like C{o.like}")
+        lines.append("looks like " + ", ".join(f"C{n}" for n in sorted(o.like)))
     pic, snd = picture_line(o.rec), sound_line(o.rec)
     lines.append("picture: " + (pic or "not read"))
     lines.append("sound: " + (snd or "not read on this computer"))

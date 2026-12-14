@@ -1021,7 +1021,13 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   the catalogues; the self-check (selfcheck.py) may still shorten or drop
   its shots afterwards; a cut that runs past the frame's limit is said,
   not shortened. Every number is a prior. `tests/test_editorial.py`
-  (stand-in replies; each check a pair differing in one respect). **Not
+  (stand-in replies; each check a pair differing in one respect). Walked
+  through in the app against the stand-in (`design/eval/
+  director_ai_standin.py` now plays the editor too;
+  `design/eval/2026-12-14-ai-editor-{price,made}.jpg`): on six synthetic
+  clips, all one ball on one colour, the look-alike check took five of
+  its seven shots out and said so; the two moments left were from one
+  take and played. **Not
   run against a live model**: what a real model does with this prompt on
   real footage is unjudged, and the shell's key has no credit.
 - **AI Edit on the course key** (sarah, 2026-10-18: "Build it" on putting the
