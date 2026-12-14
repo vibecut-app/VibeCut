@@ -2921,7 +2921,10 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
                               if job.result.get("deck") and len(pick_.get("specs") or []) > 1 and not kept_names else None)
             if job.result.get("check"):
                 _check_landed(job.result["check"], PROJECT["p"], "make")     # its fixes undo on their own
-            if style.get("format", "tall") != "short" and not job.result["fp"].get("refs_used") and SESSION.board:
+            if (style.get("format", "tall") != "short" and not job.result["fp"].get("refs_used") and SESSION.board
+                    # not after the AI editor's cut (editorial.py): the nudge moves a window up to 2 s
+                    # onto movement, and there the seconds are the decision
+                    and not (job.result.get("ai") or {}).get("editor")):
                 # a vlog's cuts sit on movement (vlog.py step 5): the smoother's nudge, as its
                 # own turn so one undo takes it back and an undo is heard (preferences.py)
                 try:
@@ -3177,12 +3180,22 @@ def api_make_estimate() -> dict:
     out = _ai_public()
     if not out["on"]:
         return {**out, "moments": 0, "dollars": 0.0}
-    n = len(story.candidates(clips, cut_now))
+    from . import editorial
+    frames = 0
+    if editorial.on():
+        # the AI editor reads every clip whole (editorial.py): the price is worked out from the sheet
+        # it would be sent, and what leaves the computer is said with it
+        items, _hidden = editorial.offered(clips, cut_now)
+        n, frames = len(items), sum(o.want_frames for o in items)
+        plan_usd = editorial.estimate(items)
+    else:
+        n = len(story.candidates(clips, cut_now))
+        plan_usd = story.estimate(n)
     # planning it, then one look at the finished cut (selfcheck.py); the plan
     # keeps at most CHECK_SHOTS of the moments [prior], so this never comes out low
-    plan_usd, check_usd = story.estimate(n), selfcheck.estimate(min(n, CHECK_SHOTS))
-    return {**out, "moments": n, "dollars": round(plan_usd + check_usd, 3),
-            "plan": round(plan_usd, 3), "check": round(check_usd, 3)}
+    check_usd = selfcheck.estimate(min(n, CHECK_SHOTS))
+    return {**out, "moments": n, "frames": frames, "reads": "clips" if frames else "moments",
+            "dollars": round(plan_usd + check_usd, 3), "plan": round(plan_usd, 3), "check": round(check_usd, 3)}
 
 
 class VibeReq(BaseModel):

@@ -25,6 +25,12 @@ word the footage doesn't support.
 One call per video. No answer, a bad answer, no key, or no yes to spending
 it (oai.enabled): the rules' edit, exactly as before, and the reply says why.
 Every number below is a prior.
+
+Since 2026-12-14 the AI editor (editorial.py) plans the edit by default: it
+reads every clip whole, on its real seconds, and its instructions are the
+creator's own text. `plan()` hands over to it; `VIBECUT_EDITOR=chapters`
+keeps this chapter planner. The words (VOICE, line_of) and the titles and
+captions on the board (heading_ops, fit_captions) are shared by both.
 """
 
 from __future__ import annotations
@@ -322,14 +328,18 @@ def heading_ops(plan: sel.Plan, chapters: list[dict]) -> list[dict]:
     seen: set[str] = set()
     for i, (picks, ch) in enumerate(zip(plan.sessions, chapters), 1):
         span = sum(p.duration for p in picks)
-        head = round(max(0.8, min(HEADING_S, span - 0.1)), 2)
-        out.append({"op": "add_overlay", "kind": "heading", "text": ch["title"], "sub": ch["subtitle"],
-                    "look": ch.get("look") or HEADING_LOOK, "beat": f"r{i}", "at": 0.0, "dur": head})
+        head = 0.0
+        if ch.get("title"):
+            head = round(max(0.8, min(HEADING_S, span - 0.1)), 2)
+            out.append({"op": "add_overlay", "kind": "heading", "text": ch["title"], "sub": ch["subtitle"],
+                        "look": ch.get("look") or HEADING_LOOK, "beat": f"r{i}", "at": 0.0, "dur": head})
+        # a sequence with no title on screen (editorial.py: "avoid generic title sequences") has
+        # nothing to wait for: its captions may come a beat after their own cut
         starts, t = {}, 0.0
         for p in picks:
             starts.setdefault(p.shot.id, (t, p.duration))
             t += p.duration
-        free, n = head + GAP_S, 0
+        free, n = (head + GAP_S if head else 0.0), 0
         for c in ch.get("captions") or []:
             if n >= CAPTIONS_PER_CHAPTER or c["shot"] not in starts or c["text"].lower() in seen:
                 continue
@@ -392,8 +402,14 @@ def plan(clips: dict[str, dict], cut, fmt: str, seconds: float, about: str, post
          taste: str = "", phrasing: list[str] | None = None):
     """-> (plan, chapters, video title, usage). Raises StoryError / oai.OAIError.
     `taste`: the creator in their own words and their confirmed rules
-    (make.taste_text); `phrasing`: lines they typed on earlier videos."""
-    from . import brief, tempo
+    (make.taste_text); `phrasing`: lines they typed on earlier videos.
+
+    The decisions are the AI editor's (editorial.py: her instructions, the
+    clips' real seconds, picture and sound) unless `VIBECUT_EDITOR=chapters`
+    asks for the chapter planner below."""
+    from . import brief, editorial, tempo
+    if editorial.on():
+        return editorial.plan(clips, cut, fmt, seconds, about, post=post, taste=taste, phrasing=phrasing)
     cands = candidates(clips, cut)
     if len(cands) < 3:
         raise StoryError("too few moments to plan a story")
