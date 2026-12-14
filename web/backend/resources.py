@@ -236,6 +236,13 @@ def capture(kind: str, board: dict | None, shot: str | None = None, after: str |
         for k in ("sticker", "place", "size"):
             if g.get(k):
                 v[k] = g[k]
+        if g["piece"] == "asset":
+            # which asset and how it is dressed; its words and what it points
+            # at belong to this video, so the next one fills its own
+            from . import creative
+            kept = {q["key"] for q in creative.get(g["asset"])["params"] if q["type"] in ("choice", "bool", "number")}
+            v["asset"], v["params"] = g["asset"], {k: x for k, x in (g.get("params") or {}).items() if k in kept}
+            v.pop("place", None)
         return v
     raise ResourceError(f"can't keep a {kind!r}")
 
@@ -277,7 +284,7 @@ def default_name(kind: str, v: dict) -> str:
         return v.get("title") or "A song"
     if kind == "graphic":
         from . import graphics
-        return " · ".join(x for x in (graphics.label(v.get("piece", "")), (v.get("sticker") or "").capitalize()) if x)
+        return " · ".join(x for x in (graphics.label(v.get("piece", ""), v.get("asset")), (v.get("sticker") or "").capitalize()) if x)
     return "Saved"
 
 

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { drawGraphics, ensureGraphicFonts, FRAMEWIDE, HAS_WORDS, PIECE_ORDER, PIECES, STICKER_NAMES, tilePiece } from '../graphicDraw'
+import { ASSET_IDS, COLLECTION_NAMES, LIFE, NAMES, WORDS as ASSET_WORDS, drawAsset } from '../creative/assetDraw'
+import type { AssetId } from '../creative/assetDraw'
+import { drawGraphics, ensureGraphicFonts, HAS_WORDS, isFramewide, PIECE_ORDER, pieceLife, pieceName, PIECES, STICKER_NAMES, tilePiece } from '../graphicDraw'
 import { useLoop } from '../styleNames'
 import type { Graphic, GraphicPiece, Graphics as GraphicsData, StickerKind } from '../types'
 import { cx } from '../ui'
@@ -26,7 +28,8 @@ const WORDS: Partial<Record<GraphicPiece, [string, string?]>> = {
 const COLOURS: [string, string][] = [['#ffffff', 'White'], ['#f6ead7', 'Cream'], ['#ffe08a', 'Butter'], ['#e8b4b8', 'Blush'],
   ['#c97b84', 'Dusty rose'], ['#c96f58', 'Terracotta'], ['#a8c3a0', 'Sage'], ['#a9c8e0', 'Sky blue'], ['#b9a8d6', 'Lavender'], ['#141414', 'Black']]
 const STICKERS = Object.keys(STICKER_NAMES) as StickerKind[]
-export type GraphicPatch = Partial<Pick<Graphic, 'text' | 'sub' | 'tint' | 'sticker' | 'size' | 'dur' | 'place'>>
+export type GraphicPatch = Partial<Pick<Graphic, 'text' | 'sub' | 'tint' | 'sticker' | 'size' | 'dur' | 'place' | 'params'>>
+const COLLECTION_IDS = Object.keys(COLLECTION_NAMES) as (keyof typeof COLLECTION_NAMES)[]
 
 export function GraphicAnimations({ data, selected, thumb, onAdd, onSelect, onEdit, onDelete, onWatch, saveReady, onSave }: {
   data: GraphicsData | null
@@ -34,7 +37,7 @@ export function GraphicAnimations({ data, selected, thumb, onAdd, onSelect, onEd
   selected: Graphic | null
   /** a frame of the video, for the tiles to play on */
   thumb: string | null
-  onAdd: (piece: GraphicPiece) => void
+  onAdd: (piece: GraphicPiece, asset?: string) => void
   onSelect: (id: string | null) => void
   onEdit: (patch: GraphicPatch, label: string) => void
   onDelete: () => void
@@ -62,7 +65,7 @@ export function GraphicAnimations({ data, selected, thumb, onAdd, onSelect, onEd
                 <button type="button" onClick={() => onSelect(g.id)}
                         className="flex w-full items-center gap-3 rounded-xl border border-line bg-panel px-2 py-1.5 text-left hover:bg-raised">
                   <Still g={g} size={40} />
-                  <span className="min-w-0 flex-1 truncate text-[14px] text-zinc-100">{PIECES[g.piece].name}{g.text ? ` · ${g.text}` : ''}</span>
+                  <span className="min-w-0 flex-1 truncate text-[14px] text-zinc-100">{pieceName(g)}{g.text ? ` · ${g.text}` : ''}</span>
                   <span className="shrink-0 text-[13px] tabular-nums text-zinc-300">{clock(g.start)}</span>
                 </button>
               </li>
@@ -90,6 +93,23 @@ export function GraphicAnimations({ data, selected, thumb, onAdd, onSelect, onEd
           ? <p role="status" className="rounded-lg bg-raised px-3 py-2 text-[13px] leading-snug text-zinc-100">{PIECES[why].name}: {can[why]}.</p>
           : <p className="text-[13px] leading-snug text-zinc-300">Drag one on the picture to move it, or a corner to size it.</p>}
       </section>
+      {/* the creative assets (creative/assetDraw.ts): five collections, each one palette, one pair of faces, one way of moving */}
+      {COLLECTION_IDS.map((c) => (
+        <section key={c} className="space-y-3">
+          <h3 className="text-[15px] font-medium text-zinc-100">{COLLECTION_NAMES[c]}</h3>
+          <div className={GRID}>
+            {ASSET_IDS.filter((id) => id.startsWith(c + '.')).map((id) => (
+              <div key={id} className={cx(!can && 'opacity-45')} title={NAMES[id]}>
+                <Tile on={false} label={NAMES[id]} onClick={() => { setWhy(null); onAdd('asset', id) }}>
+                  <span className="absolute inset-0" style={bg} />
+                  <span className="absolute inset-0 bg-black/15" />
+                  <AssetSample id={id} t={secs % (LIFE[id] + 0.7)} />
+                </Tile>
+              </div>
+            ))}
+          </div>
+        </section>
+      ))}
     </>
   )
 }
@@ -107,8 +127,22 @@ function Sample({ piece, t, sticker, tint }: { piece: GraphicPiece; t: number; s
   return <canvas ref={ref} width={TILE_W * 2} height={TILE_H * 2} className="absolute inset-0 size-full" />
 }
 
+/** A creative asset on a tile, with its sample words, at `t` seconds into it. */
+function AssetSample({ id, t }: { id: AssetId; t: number }) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const c = ref.current
+    const ctx = c?.getContext('2d')
+    if (!c || !ctx) return
+    ctx.clearRect(0, 0, c.width, c.height)
+    drawAsset(ctx, c.width, c.height, id, null, t)
+  }, [id, t])
+  // drawn larger than the tile shows it, so thin type survives the small size
+  return <canvas ref={ref} width={TILE_W * 3} height={TILE_H * 3} className="absolute inset-0 size-full" />
+}
+
 /** A graphic held still once it's in, for lists. */
-function Still({ g, size }: { g: Pick<Graphic, 'piece' | 'tint' | 'sticker'> & Partial<Pick<Graphic, 'text' | 'sub'>>; size: number }) {
+function Still({ g, size }: { g: Pick<Graphic, 'piece' | 'tint' | 'sticker'> & Partial<Pick<Graphic, 'text' | 'sub' | 'asset' | 'params'>>; size: number }) {
   const ref = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     let alive = true
@@ -119,13 +153,15 @@ function Still({ g, size }: { g: Pick<Graphic, 'piece' | 'tint' | 'sticker'> & P
       ctx.clearRect(0, 0, c.width, c.height)
       // a square: a little bigger again than on a wide tile
       // its own words where it has them
-      const shown = { ...tilePiece(g.piece, 1.35, g.tint, g.sticker), ...(g.text ? { text: g.text, sub: g.sub ?? '' } : {}) }
-      drawGraphics(ctx, c.width, c.height, [shown], PIECES[g.piece].life * 0.55)
+      const life = pieceLife(g)
+      const shown = { ...tilePiece(g.piece, 1.35, g.tint, g.sticker), ...(g.text ? { text: g.text, sub: g.sub ?? '' } : {}),
+        ...(g.piece === 'asset' ? { asset: g.asset, params: g.params, end: life, shown_end: life } : {}) }
+      drawGraphics(ctx, c.width, c.height, [shown], life * (g.piece === 'asset' ? 0.7 : 0.55))
     }
     draw()
     ensureGraphicFonts().then(draw)
     return () => { alive = false }
-  }, [g.piece, g.tint, g.sticker, g.text, g.sub])
+  }, [g.piece, g.tint, g.sticker, g.text, g.sub, g.asset, g.params])
   return <canvas ref={ref} width={size * 2} height={size * 2} className="shrink-0 rounded-lg bg-[#3a3f47]" style={{ width: size, height: size }} />
 }
 
@@ -135,10 +171,11 @@ function Picked({ g, onEdit, onDelete, onWatch, onDone, saveReady, onSave }: {
   g: Graphic; onEdit: (patch: GraphicPatch, label: string) => void
   onDelete: () => void; onWatch: () => void; onDone: () => void; saveReady: boolean; onSave: () => void
 }) {
-  const name = PIECES[g.piece].name
+  const name = pieceName(g)
+  const asset = g.piece === 'asset' ? (g.asset as AssetId) : null
   const lower = name.toLowerCase()
   const words = HAS_WORDS[g.piece] ? WORDS[g.piece] : undefined
-  const wide = FRAMEWIDE.includes(g.piece)
+  const wide = isFramewide(g)
   const row = !g.place ? 'usual' : g.place.y < 0.35 ? 'top' : g.place.y > 0.65 ? 'bottom' : 'middle'
   const size = g.size ?? 1
   return (
@@ -155,6 +192,15 @@ function Picked({ g, onEdit, onDelete, onWatch, onDone, saveReady, onSave }: {
           </Row>
         )
       })}
+      {asset && ASSET_WORDS[asset]?.map(([key, label]) => {
+        const value = String(g.params?.[key] ?? '')
+        return (
+          <Row key={key} label={label}>
+            <WordsLine key={value} value={value} label={label}
+                       onCommit={(v) => onEdit({ params: { [key]: v } }, `You changed the words of the ${lower}`)} />
+          </Row>
+        )
+      })}
       {g.piece === 'stickers' && (
         <div className="grid grid-cols-4 gap-2">
           {STICKERS.map((k) => (
@@ -167,10 +213,12 @@ function Picked({ g, onEdit, onDelete, onWatch, onDone, saveReady, onSave }: {
           ))}
         </div>
       )}
-      <Row label="Colour">
-        <Colours value={g.tint} onPick={(c) => onEdit({ tint: c }, `You changed the colour of the ${lower}`)} />
-      </Row>
-      {!wide && (
+      {!asset && (
+        <Row label="Colour">
+          <Colours value={g.tint} onPick={(c) => onEdit({ tint: c }, `You changed the colour of the ${lower}`)} />
+        </Row>
+      )}
+      {!wide && !asset && (
         <Slider label="Size" value={Math.round(size * 100)} min={40} max={300} step={10} unit="%"
                 onCommit={(v) => onEdit({ size: v / 100 }, `You made the ${lower} ${v > size * 100 ? 'bigger' : 'smaller'}`)} />
       )}

@@ -47,7 +47,7 @@ import { Inspector, Slider, type InspectorTab, type JoinPick } from './component
 import { PreviewBar, type FrameChoice } from './components/PreviewBar'
 import { Handle, useLayout } from './components/Split'
 import { GraphicAnimations, type GraphicPatch } from './components/Graphics'
-import { PIECES } from './graphicDraw'
+import { pieceName } from './graphicDraw'
 import type { Graphic, GraphicPiece, CaptionsMode } from './types'
 import { Icon, type IconName } from './components/icons'
 import { lineName } from './overlayDraw'
@@ -1429,7 +1429,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
   // ---- graphic animations (graphics.py) ---------------------------------------
   const isArt = (id: string | null) => !!id && art.some((g) => g.id === id)
   const artSel = selOverlay ? art.find((g) => g.id === selOverlay) ?? null : null
-  const artName = (g: Graphic) => PIECES[g.piece].name.toLowerCase()
+  const artName = (g: Graphic) => pieceName(g).toLowerCase()
   const editArt = (g: Graphic, patch: GraphicPatch & { start?: number }, label: string) =>
     run([{ op: 'edit_graphic', graphic: g.id, ...patch }], label)
   const dropArt = (g: Graphic) => {
@@ -1458,9 +1458,9 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
       if (!playing || phStore.get() >= until) { off(); if (playing) transport.stop() }
     })
   }
-  const addArt = async (piece: GraphicPiece) => {
+  const addArt = async (piece: GraphicPiece, asset?: string) => {
     try {
-      const s = await api.addGraphic(piece, phStore.get())
+      const s = await api.addGraphic(piece, phStore.get(), asset ? { asset } : {})
       setSession(s)
       offerUndo(s)
       setSelOverlay(s.added)

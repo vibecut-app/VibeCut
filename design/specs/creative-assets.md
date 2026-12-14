@@ -114,15 +114,50 @@ creative.place("genz.arrow", {"text": "this one!!", "point": {"x": 0.4, "y": 0.5
   `drawAsset(ctx, W, H, placement.asset, placement.params, t - placement.start, placement.dur)`.
 - Command line: `python -m web.backend.creative list | select <moment> [--collection id] [--have …] | check <id> '<json>' | prompt [collection]`.
 
+## In a video (wired 2026-12-14)
+
+An asset is one more piece of the editor's Graphic animations layer, so it
+lives on the board, in the turn log, like every other graphic:
+
+- **Board** (`web/backend/graphics.py`): piece `"asset"`, carrying `asset`
+  (the id) and `params`. `add_graphic {piece: "asset", asset, params, start,
+  dur?}`, `edit_graphic {graphic, params: {…}}` (only the keys given change),
+  `drop_graphic`. Parameters are held to the registry by `creative.check` on
+  the way in. It hangs off the shot under it, moves and goes with that shot,
+  is undone like any turn, and a locked scene holds it as its graphics.
+- **No words of its own.** The registry's defaults are the gallery's sample
+  words. On the board a line nobody supplied is empty (`asset_params`); only
+  the film border's edge print, which is decoration, keeps its default.
+- **By hand**: the Graphics tab lists the five collections under the existing
+  pieces; a tile puts that asset on at the playhead, filled from what the edit
+  knows (`graphics.asset_words`: the video's name and days, the part's name
+  and number, the place, the time filmed). Its words are retyped in the tab;
+  one that points at something is dragged on the picture, which moves its
+  point.
+- **By an agent**: `POST /api/graphics {piece: "asset", asset, t, params?,
+  dur?}` (one undoable turn; an unknown asset is a 409), or the same
+  `add_graphic` op inside any turn of ops. `creative.place(...)` gives
+  `asset`, `params`, `start`, `dur` in exactly those names.
+- **Drawing**: `graphicDraw.drawGraphics` calls `drawAsset` for the seconds
+  the asset has been on, so the preview and the export are the same code;
+  `graphicsKey` uses `assetKey`, so an export draws a held title once and a
+  marker line eight times a second, not every frame.
+- **My resources** keeps which asset and how it is dressed (colour, corner,
+  kind), never its words or its point.
+
+Tests: `tests/test_creative_board.py`, and the last three in
+`creativeAssets.test.ts` (the editor draws a placed asset exactly as the
+asset draws itself; dragging moves the point; export cost).
+
 ## What is not done
 
-- **A placement is not yet part of a video.** Nothing in the editor's board,
-  preview or export calls `drawAsset`. The seam is small and deliberate: one
-  new piece in the Graphic animations layer (`graphics.py`, `graphicDraw.ts`)
-  carrying `{asset, params}`, drawn through `drawAsset` and keyed through
-  `assetKey`. It was left out because `claude/hyperframes-graphics` is adding
-  its own piece to the same two files right now, and because the brief said
-  not to change the creative director.
+- **Nothing selects for a video by itself yet.** An asset reaches a video
+  only when someone puts it there (the Graphics tab, or the endpoint below).
+  The creative director was left alone, as asked: wiring `creative.select`
+  into Make is the next step and its owner's call.
+- `select`'s `on_screen` knows assets, not captions. In the walk-through the
+  masthead title shared the opening with Make's own title and the first stop
+  line; whoever places one must pass over a moment that already has words.
 - The gallery is a dev-server page; it is not in the production build.
 - Not built: match-cut transitions, contact sheets and scrapbook pages (they
   need the creator's own stills laid out), kinetic word-by-word type, keyframed

@@ -190,3 +190,62 @@ test('the registry says what the drawing code does', () => {
   const share = (cls: string) => reg.assets.filter((a) => a.cost.class === cls).map((a) => a.cost.pictures / (a.life_s * 30))
   assert.ok(share('every_frame').every((x) => x >= 0.99) && share('held').every((x) => x < 0.9))
 })
+
+// ---- in the editor's graphics layer (graphicDraw.ts piece 'asset') ----------
+import { drawGraphics, graphicsKey, isFramewide, pieceName } from './graphicDraw.ts'
+import { NAMES, WORDS } from './creative/assetDraw.ts'
+import type { Graphic } from './types'
+
+const onBoard = (asset: string, start: number, dur: number, more: Partial<Graphic> = {}): Graphic => ({
+  id: 'g1', piece: 'asset', asset, text: '', sub: '', tint: '#ffffff', dur, anchor: { to: 'edit' }, at: start,
+  start, end: start + dur, shown_end: start + dur, place: null, ...more,
+})
+function drawn(items: Graphic[], t: number, W = 1080, H = 1920) {
+  const r = recorder()
+  const boxes: { id: string; x: number; y: number; w: number; h: number }[] = []
+  drawGraphics(r.ctx, W, H, items, t, boxes)
+  return { calls: r.calls, boxes }
+}
+
+test('a placed asset is drawn by the editor exactly as the asset draws itself, for the seconds it has been on', () => {
+  for (const id of ASSET_IDS) {
+    const params = { ...DEFAULTS[id] }
+    const g = onBoard(id, 12, LIFE[id], { params: params as Graphic['params'] })
+    // moments a 64th of a second apart add to the start exactly, so the two sides see the same instant
+    for (const el of [0.2, LIFE[id] * 0.5, LIFE[id] * 0.93].map((x) => Math.round(x * 64) / 64)) {
+      assert.equal(flat(drawn([g], 12 + el).calls), flat(draw(id, 1080, 1920, el, params, g.shown_end - g.start)), `${id} at ${el.toFixed(2)} s`)
+    }
+    assert.equal(drawn([g], 11.9).calls.length, 0, `${id} drew before its start`)
+    assert.equal(drawn([g], 12 + LIFE[id]).calls.length, 0, `${id} drew after its end`)
+  }
+  // an asset the editor doesn't know draws nothing rather than throwing
+  assert.equal(drawn([onBoard('nyc.billboard', 0, 3)], 1).calls.length, 0)
+})
+
+test('dragging a pointed asset moves its point; one with nothing to point at cannot be dragged', () => {
+  const g = onBoard('genz.scribble', 0, 2.2, { params: { ...DEFAULTS['genz.scribble'], point: { x: 0.2, y: 0.2 } } as Graphic['params'] })
+  const moved = { ...g, place: { x: 0.7, y: 0.6, scale: 1 } }
+  assert.equal(flat(drawn([moved], 1.4).calls), flat(draw('genz.scribble', 1080, 1920, 1.4, { ...DEFAULTS['genz.scribble'], point: { x: 0.7, y: 0.6 } })))
+  assert.notEqual(flat(drawn([moved], 1.4).calls), flat(drawn([g], 1.4).calls))
+  const box = drawn([moved], 1.4).boxes[0]
+  assert.ok(box && Math.abs(box.x + box.w / 2 - 0.7 * 1080) < 1 && Math.abs(box.y + box.h / 2 - 0.6 * 1920) < 1, 'its box is not on the point')
+  for (const id of ['nyc.masthead', 'kr.subtitle', 'film.border', 'film.freeze', 'diary.timestamp']) {
+    const fixed = onBoard(id, 0, 3, { params: DEFAULTS[id as AssetId] as Graphic['params'] })
+    assert.ok(isFramewide(fixed) && drawn([fixed], 1.5).boxes.length === 0, `${id} offered a box to drag`)
+  }
+})
+
+test('the editor exports a placed asset at its own cost, and names it by its own name', () => {
+  for (const id of ASSET_IDS) {
+    const g = onBoard(id, 4, LIFE[id], { params: DEFAULTS[id] as Graphic['params'] })
+    const keys = new Set<string>()
+    for (let f = 0; f < Math.round(LIFE[id] * 30); f++) keys.add(graphicsKey([g], 4 + f / 30))
+    // a frame on the edge of the entrance can fall either side once the start is added
+    assert.ok(Math.abs(keys.size - picturesFor(id, DEFAULTS[id], LIFE[id])) <= 2, `${id}: ${keys.size} pictures in an export`)
+    assert.ok(id === 'diary.viewfinder' || keys.size < LIFE[id] * 30 * 0.9, `${id}: redrawn every frame`)
+    assert.equal(pieceName(g), NAMES[id])
+    const a = reg.assets.find((x) => x.id === id)! as unknown as { name: string; params: { key: string; type: string }[] }
+    assert.equal(NAMES[id], a.name, `${id}: name`)
+    for (const [key] of WORDS[id]) assert.ok(a.params.some((q) => q.key === key && (q.type === 'text' || q.type === 'digits')), `${id}.${key} is not a line of words in the registry`)
+  }
+})

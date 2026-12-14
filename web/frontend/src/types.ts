@@ -248,7 +248,7 @@ export type Overlays = { items: Overlay[]; style: OverlayStyle; findings: Overla
 // drawn over the footage, anchored like captions. What a piece shows is read
 // from the edit per request: the beat, the camcorder's clock as filmed, the
 // clock's time, the route's stops.
-export type GraphicPiece = 'title' | 'chapter' | 'route' | 'pin' | 'camcorder' | 'clock' | 'stickers' | 'sparkles' | 'circle' | 'progress'
+export type GraphicPiece = 'title' | 'chapter' | 'route' | 'pin' | 'camcorder' | 'clock' | 'stickers' | 'sparkles' | 'circle' | 'progress' | 'asset'
 export type StickerKind = 'heart' | 'star' | 'smile' | 'sun' | 'flower' | 'bolt' | 'note' | 'sparkle'
 export type Graphic = {
   id: string; piece: GraphicPiece; text: string; sub: string; tint: string
@@ -266,6 +266,9 @@ export type Graphic = {
   clock?: number | null
   /** route: the day's stops on a little map (0..1), the one it's at, the map's width / height */
   stops?: { x: number; y: number; name: string | null }[]; here?: number; aspect?: number
+  /** piece 'asset': which creative asset (creative/registry.json) and what it says / where it points */
+  asset?: string
+  params?: Record<string, string | number | boolean | { x: number; y: number } | null>
 }
 export type Graphics = { items: Graphic[]; can: Record<GraphicPiece, string | null> }
 export type MusicTrack = {

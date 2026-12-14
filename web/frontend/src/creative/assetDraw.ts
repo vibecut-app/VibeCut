@@ -75,6 +75,30 @@ export const LIFE: Record<AssetId, number> = {
   'diary.viewfinder': 4.0, 'film.border': 5.0, 'film.freeze': 2.6, 'genz.arrow': 2.4, 'genz.scribble': 2.2,
 }
 export const ASSET_IDS = Object.keys(DEFAULTS) as AssetId[]
+/** What each is called, and its collection, in the editor's words (registry.json says the same; a test holds them together). */
+export const NAMES: Record<AssetId, string> = {
+  'nyc.masthead': 'Masthead title', 'nyc.location': 'Contents-page location', 'kr.subtitle': 'Soft subtitle', 'kr.note': 'Leader-line note',
+  'diary.timestamp': 'Camera date stamp', 'diary.viewfinder': 'Viewfinder', 'film.border': '35 mm border',
+  'film.freeze': 'Freeze-frame introduction', 'genz.arrow': 'Marker arrow', 'genz.scribble': 'Marker mark',
+}
+export const COLLECTION_NAMES: Record<keyof typeof COLLECTIONS, string> = {
+  nyc: 'NYC Editorial', kr: 'Korean Minimal', diary: 'Digital Diary', film: 'Indie Film', genz: 'Playful Gen Z',
+}
+/** Points at something in the picture: dragging it on the preview moves the point. */
+export const POINTED: AssetId[] = ['nyc.location', 'kr.note', 'diary.viewfinder', 'genz.arrow', 'genz.scribble']
+/** The words of each the creator can retype in the editor: [parameter, what it is called]. */
+export const WORDS: Record<AssetId, [string, string][]> = {
+  'nyc.masthead': [['title', 'Title'], ['kicker', 'Line above']],
+  'nyc.location': [['place', 'Place'], ['number', 'Number'], ['line', 'Line under']],
+  'kr.subtitle': [['text', 'Words'], ['sub', 'Second line']],
+  'kr.note': [['text', 'Label'], ['sub', 'Aside']],
+  'diary.timestamp': [['date', 'Date'], ['time', 'Time']],
+  'diary.viewfinder': [['label', 'Label']],
+  'film.border': [['stock', 'Edge print'], ['frame', 'Frame number']],
+  'film.freeze': [['text', 'Words'], ['sub', 'Line under']],
+  'genz.arrow': [['text', 'Words']],
+  'genz.scribble': [['text', 'Words']],
+}
 /** Covers the whole frame: placed nowhere, dragged nowhere. */
 export const FRAMEWIDE: AssetId[] = ['diary.viewfinder', 'film.border', 'film.freeze']
 const BOIL_FPS = 8          // hand-drawn lines are redrawn this often, as an animator on twos-and-threes would

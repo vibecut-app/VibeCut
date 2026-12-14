@@ -11,6 +11,8 @@
 // Everything is drawn over the creator's own frames; nothing is generated.
 
 import { safe } from './overlayDraw.ts'
+import { ASSET_IDS, FRAMEWIDE as ASSET_WIDE, LIFE, NAMES, POINTED, assetKey, drawAsset, ensureAssetFonts } from './creative/assetDraw.ts'
+import type { AssetId } from './creative/assetDraw.ts'
 import type { Graphic, GraphicPiece, StickerKind } from './types'
 
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
@@ -28,6 +30,26 @@ export const PIECES: Record<GraphicPiece, { name: string; line: string; life: nu
   sparkles: { name: 'Sparkles', line: 'Little stars twinkling over a spot', life: 3 },
   circle: { name: 'Circle it', line: 'A marker circle draws itself around something', life: 3 },
   progress: { name: 'Progress bar', line: 'A thin bar along the top fills as the video plays', life: 4 },
+  // one of the creative assets (creative/assetDraw.ts): its own name is pieceName(g)
+  asset: { name: 'Creative asset', line: 'A drawn title, note, frame or mark from one of the collections', life: 3 },
+}
+const assetOf = (g: Pick<Graphic, 'piece' | 'asset'>): AssetId | null =>
+  g.piece === 'asset' && ASSET_IDS.includes(g.asset as AssetId) ? (g.asset as AssetId) : null
+/** What a graphic is called: a creative asset by its own name. */
+export function pieceName(g: Pick<Graphic, 'piece' | 'asset'>): string {
+  const a = assetOf(g)
+  return a ? NAMES[a] : PIECES[g.piece].name
+}
+/** How long one play of it is, for tiles and lists. */
+export function pieceLife(g: Pick<Graphic, 'piece' | 'asset'>): number {
+  const a = assetOf(g)
+  return a ? LIFE[a] : PIECES[g.piece].life
+}
+/** Can't be picked or dragged on the picture, only on the timeline and in the tab. */
+export function isFramewide(g: Pick<Graphic, 'piece' | 'asset' | 'params' | 'place'>): boolean {
+  const a = assetOf(g)
+  if (g.piece !== 'asset') return FRAMEWIDE.includes(g.piece)
+  return !a || !POINTED.includes(a) || ASSET_WIDE.includes(a) || !(g.place || g.params?.point)
 }
 export const PIECE_ORDER: GraphicPiece[] = ['title', 'chapter', 'route', 'pin', 'camcorder', 'clock', 'stickers', 'sparkles', 'circle', 'progress']
 export const STICKER_NAMES: Record<StickerKind, string> = {
@@ -36,7 +58,7 @@ export const STICKER_NAMES: Record<StickerKind, string> = {
 /** Which pieces carry words the creator can change in the tab. */
 export const HAS_WORDS: Record<GraphicPiece, 'two' | 'one' | null> = {
   title: 'two', chapter: 'two', route: null, pin: 'one', camcorder: 'one', clock: 'one',
-  stickers: null, sparkles: null, circle: 'one', progress: null,
+  stickers: null, sparkles: null, circle: 'one', progress: null, asset: null,
 }
 /** Frame-wide pieces aren't picked or dragged on the picture, only on the timeline. */
 export const FRAMEWIDE: GraphicPiece[] = ['camcorder', 'progress']
@@ -72,7 +94,7 @@ const FONTS = [`700 40px ${SERIF}`, `italic 400 40px ${SERIF}`, `400 40px ${SANS
 export async function ensureGraphicFonts(): Promise<void> {
   if (typeof document === 'undefined' || !document.fonts) return
   addLight()
-  await Promise.all(FONTS.map((f) => document.fonts.load(f).catch(() => [])))
+  await Promise.all([ensureAssetFonts(), ...FONTS.map((f) => document.fonts.load(f).catch(() => []))])
 }
 
 // ---- timing -----------------------------------------------------------------
@@ -1146,7 +1168,20 @@ const progress: Draw = (ctx, W, H, g, t) => {
   return null
 }
 
-const DRAW: Record<GraphicPiece, Draw> = { title, chapter, route, pin, camcorder, clock, stickers, sparkles, circle, progress }
+// A creative asset: drawn by its own function for the seconds it has been on.
+// One that points at something follows where it was dragged (`place`), and
+// its box for picking sits on the point.
+const asset: Draw = (ctx, W, H, g, t) => {
+  const id = assetOf(g)
+  if (!id) return null
+  const point = g.place && POINTED.includes(id) ? { x: g.place.x, y: g.place.y } : g.params?.point
+  drawAsset(ctx, W, H, id, point === undefined ? g.params ?? null : { ...g.params, point }, t - g.start, Math.max(0.01, g.shown_end - g.start))
+  if (!point || typeof point !== 'object' || isFramewide(g)) return null
+  const r = 0.11 * Math.min(W, H)
+  return { id: g.id, x: point.x * W - r, y: point.y * H - r, w: 2 * r, h: 2 * r }
+}
+
+const DRAW: Record<GraphicPiece, Draw> = { title, chapter, route, pin, camcorder, clock, stickers, sparkles, circle, progress, asset }
 
 /** Every graphic on screen at t, drawn over what's already on the canvas
  *  (it doesn't clear). Where each landed goes into `boxes`, for picking and
@@ -1158,7 +1193,7 @@ export function drawGraphics(ctx: Ctx, W: number, H: number, items: Graphic[], t
     const box = DRAW[g.piece]?.(ctx, W, H, g, t)
     ctx.restore()
     track(ctx, 0)
-    if (box && boxes && !FRAMEWIDE.includes(g.piece)) boxes.push(box)
+    if (box && boxes && !isFramewide(g)) boxes.push(box)
   }
 }
 
@@ -1175,6 +1210,10 @@ export function graphicsKey(items: Graphic[], t: number, fps = 30): string {
       out.push(`${g.id}:${sec == null ? Math.floor(el) : Math.floor(sec)}:${el % 1 < 0.62 ? 1 : 0}`)
     } else if (g.piece === 'progress' && el > 0.35 && g.shown_end - t > 0.2) {
       out.push(`${g.id}:p${Math.round((el / Math.max(0.01, g.shown_end - g.start)) * 900)}`)
+    } else if (g.piece === 'asset') {
+      // an asset knows when its own picture changes: a title holds, a marker line is redrawn eight times a second
+      const id = assetOf(g)
+      if (id) out.push(`${g.id}:${assetKey(id, g.params ?? null, el, Math.max(0.01, g.shown_end - g.start), fps)}`)
     } else {
       out.push(`${g.id}:${Math.round(el * fps)}`)
     }
@@ -1218,9 +1257,9 @@ const TILE_SIZE: Partial<Record<GraphicPiece, number>> = {
 }
 export function tilePiece(piece: GraphicPiece, k = 1, tint?: string, sticker?: StickerKind): Graphic {
   const g = samplePiece(piece, tint, sticker)
-  return FRAMEWIDE.includes(piece) ? g : { ...g, place: { x: 0.5, y: 0.5, scale: 1 }, size: (TILE_SIZE[piece] ?? 1) * k }
+  return FRAMEWIDE.includes(piece) || piece === 'asset' ? g : { ...g, place: { x: 0.5, y: 0.5, scale: 1 }, size: (TILE_SIZE[piece] ?? 1) * k }
 }
 export const DEFAULT_TINT: Record<GraphicPiece, string> = {
   title: '#ffffff', chapter: '#f6ead7', route: '#c97b84', pin: '#c97b84', camcorder: '#ffffff',
-  clock: '#c97b84', stickers: '#e8b4b8', sparkles: '#ffe08a', circle: '#c96f58', progress: '#ffffff',
+  clock: '#c97b84', stickers: '#e8b4b8', sparkles: '#ffe08a', circle: '#c96f58', progress: '#ffffff', asset: '#ffffff',
 }

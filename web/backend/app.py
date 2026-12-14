@@ -362,10 +362,10 @@ def api_resources_use(rid: str, req: ResourceUseReq, request: Request) -> dict:
 def _graphic_op(piece: str, t: float, **picked) -> dict:
     b = SESSION.board
     gps = [c.get("gps") for c in CLIPS.values()]
-    found = places.lookup(gps) if piece in ("route", "pin", "title") else None   # the Mac's geocoder, cached
+    found = places.lookup(gps) if piece in ("route", "pin", "title", "asset") else None   # the Mac's geocoder, cached
     name = PROJECT["p"].name if PROJECT["p"] else ""
     return graphics.op_for(piece, b or {}, CATALOG["cat"], t, name, found,
-                           **{k: picked.get(k) for k in ("tint", "sticker", "place", "size")})
+                           **{k: picked.get(k) for k in ("tint", "sticker", "place", "size", "asset", "params", "dur")})
 
 
 class GraphicReq(BaseModel):
@@ -373,6 +373,11 @@ class GraphicReq(BaseModel):
     t: float = 0.0
     tint: str | None = None
     sticker: str | None = None
+    # a creative asset (piece "asset"): which one, and what it says / where it
+    # points; what is left out is filled from what the edit knows
+    asset: str | None = None
+    params: dict | None = None
+    dur: float | None = None
 
 
 @app.post("/api/graphics")
@@ -382,7 +387,8 @@ def api_graphics_add(req: GraphicReq) -> dict:
         if not SESSION.board:
             raise HTTPException(409, "Make your video first.")
         try:
-            op = _graphic_op(req.piece, req.t, tint=req.tint, sticker=req.sticker)
+            op = _graphic_op(req.piece, req.t, tint=req.tint, sticker=req.sticker,
+                             asset=req.asset, params=req.params, dur=req.dur)
         except graphics.GraphicError as e:
             raise HTTPException(409, str(e)) from e
         op["id"] = "g" + uuid.uuid4().hex[:8]
@@ -390,7 +396,7 @@ def api_graphics_add(req: GraphicReq) -> dict:
             bd.apply(SESSION.board, copy.deepcopy(op), CATALOG["cat"], SESSION.proposals, new_id=lambda: "x")
         except bd.OpError as e:
             raise HTTPException(409, str(e)) from e
-        what = graphics.label(req.piece).lower()
+        what = graphics.label(req.piece, req.asset).lower()
         SESSION.add({"kind": "direct", "text": f"You added the {what}", "ops": [op],
                      "reply": f"Added the {what}. Undo takes it away."}, CATALOG["cat"], _make_proposals)
         return {**_session(), "added": op["id"]}

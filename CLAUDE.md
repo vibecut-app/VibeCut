@@ -2643,10 +2643,17 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   moments, use / not when, never-with, needs, rendering cost, frame shapes);
   `creative.select / check / place / for_model` is the way in. Gallery:
   `/creative-gallery.html` on the dev server (stand-in scenes, no footage);
-  stills in `design/creative-assets/previews/`. **Not wired into the board,
-  preview or export yet**: a placement is a record nothing draws in a video.
-  Judged on drawn scenes only. Priors. `tests/test_creative.py`,
-  `creativeAssets.test.ts`.
+  stills in `design/creative-assets/previews/`. **In a video since the same
+  day**: one more piece of the Graphic animations layer (`graphics.py` piece
+  `asset`, with `asset` + `params`; `add_graphic` / `edit_graphic {params}`;
+  `POST /api/graphics {piece: "asset", asset, t, params}`), drawn by
+  `graphicDraw` through `drawAsset` for preview and export, keyed by
+  `assetKey`. On the board an asset has no words of its own: a line nobody
+  gave is empty, and one added from the Graphics tab is filled from what the
+  edit knows (`graphics.asset_words`). Nothing selects for a video by itself:
+  the creative director is untouched. `select` doesn't know about captions
+  already on screen. Judged on drawn scenes and synthetic clips only. Priors.
+  `tests/test_creative.py`, `test_creative_board.py`, `creativeAssets.test.ts`.
 - **Photos** (`web/backend/photos.py`, 2026-12-11, sarah: "Yes, add
   photos"). .jpg / .jpeg / .heic / .heif / .png are taken wherever clips are
   (drop, pickers, folder, `/api/upload`, `/api/import`; `indexer.MEDIA_EXT`).
