@@ -959,6 +959,77 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   `Project.events`. Any failure → the rules' edit, and the reply says so.
   urllib only (no SDK on her Mac). `tests/test_story.py` (stand-in replies).
   Not yet run against the live model.
+- **The AI editor** (`web/backend/editorial.py`, `web/backend/prompts/editor.md`;
+  barbie, 2026-12-14: "the system prompt for the model that really makes the
+  cutting decisions each time footage is uploaded; it has to be wired to
+  real timestamps and the video and audio analysis"). On the AI path of Make
+  (same gate as the story editor: `OPENAI_API_KEY`, the AI switch on, this
+  edit's price agreed) this now plans the edit instead of the chapter
+  planner; `VIBECUT_EDITOR=chapters` puts that back (story.py is untouched
+  and `tests/test_story.py` pins it). **Her prompt is a file**, sent word
+  for word as the start of the system prompt: the editor is changed by
+  changing that text, never by code. After it come `editorial.CONTRACT`
+  (only paperwork: what the sheet is, what an answer means, what is
+  checked), `story.VOICE` (sarah's rule for every line on screen) and the
+  creator's taste and talk. **The sheet** is built only from what this
+  computer measured, per *clip*, whole, not per rough-cut moment
+  (`offered`: the rough cut's window is a hint; a dark or soft clip stays
+  and is marked; screenshots and clips left out by hand don't go; over
+  `MAX_CLIPS` 60 the strongest by worth, and it says how many it left off):
+  the time filmed, the stop, the length, labels, which clips look alike;
+  `picture_line` (per stretch: still / moving / busy with the reading, who
+  is in frame, whether they look into the lens: signals + faces.json),
+  `sound_line` (a voice, laughter, singing, music playing: sound.json), the
+  words said with their seconds where a voice is heard (`hear`: the speech
+  cache, else heard now on this Mac for up to `HEAR_MAX` 24 clips), and
+  frames from the index's own samples labelled "C3 @ 4.0 s" (about one every
+  2 s, ≤ 6 a clip, ≤ `MAX_FRAMES` 150). All times are seconds in the clip's
+  own file. **The answer** is sequences of shots as (clip, in, out) in those
+  seconds with a `why`, `sound` (up / under / mute), `join` (auto / hard /
+  lead / trail), a caption and whether it quotes speech; a sequence's title
+  on screen is optional; the video's music feel, and why it opens and ends
+  where it does. **Its timing is the edit** (`sel.Pick.fixed`): `remix.
+  quantise`, `vlog.phrase` and `hold_ending` no longer re-cut such a window
+  to the busiest second or stretch it onto a phrase; `editorial.nudge`
+  moves an out point onto the half-beat only when it is within
+  `BEAT_NUDGE_S` 0.12 s; no ramp, push or flash is added, and the vlog's
+  "Smoother cuts" turn doesn't run after it. A second moment from one take
+  is the same shot again under its own key (`{id}~e{n}`, `remix.board_of`).
+  **Nothing it says is trusted** (`plan_from`, counted in the report and
+  said in the Make reply): a clip it wasn't given, seconds that were never
+  filmed, a window running past the file (held to it), the same seconds
+  twice, the same picture twice (`sel.same_view`: sarah's "no identical
+  shots" outranks the prompt's "unless repetition is deliberate"), a cut
+  inside a word (moved to the word's edge, ≤ `WORD_SNAP_S` 0.35 s), a
+  caption marked as a quote whose words aren't in that clip's speech at
+  those seconds (taken off; so is a quote on a clip whose words were never
+  read), a sound led or trailed between two different stops (refused: one
+  place's sound under another's picture). `sound: up` shots count as
+  talking for the music's ducks; `mute` and the joins land as `set_shot` /
+  `set_join` on the Make turn (`extra_ops`). The report (what was read,
+  each shot's seconds and reason, every correction) is on the `make` event
+  (`ai.editor`). **What leaves the computer changed**: before, one frame a
+  moment and labels; now several frames a clip, the readings and the words
+  heard. The two-picks dialog says so with the price (`/api/make/estimate`:
+  `frames`, worked out from the sheet itself, `editorial.estimate`; about
+  8¢ to plan 8 short clips against 5¢ before, by each one's own estimate). Not built or not true yet: the
+  readings are one a second and frames ~1 s apart, so "a half-second
+  glance" is cut on evidence coarser than the cut; clips the rough cut
+  rejected by its own rules are not offered (only its trims are lifted);
+  the hook, the teaser and a title card are no longer added for it (the
+  first shot is the opening); the music feel only sets the pace asked of
+  the catalogues; the self-check (selfcheck.py) may still shorten or drop
+  its shots afterwards; a cut that runs past the frame's limit is said,
+  not shortened. Every number is a prior. `tests/test_editorial.py`
+  (stand-in replies; each check a pair differing in one respect). Walked
+  through in the app against the stand-in (`design/eval/
+  director_ai_standin.py` now plays the editor too;
+  `design/eval/2026-12-14-ai-editor-{price,made}.jpg`): on six synthetic
+  clips, all one ball on one colour, the look-alike check took five of
+  its seven shots out and said so; the two moments left were from one
+  take and played. **Not
+  run against a live model**: what a real model does with this prompt on
+  real footage is unjudged, and the shell's key has no credit.
 - **AI Edit on the course key** (sarah, 2026-10-18: "Build it" on putting the
   chat on the course key so it shows when AI is on). `llm.chat_provider()`:
   OpenAI (`oai.enabled()`: key + AI switch) else Claude (its key) else
