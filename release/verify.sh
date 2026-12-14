@@ -21,7 +21,7 @@ PY="${VIBECUT_PY:-}"
 [ -z "$PY" ] && PY=python3
 JOBS="${VERIFY_JOBS:-4}"
 TEST_TIMEOUT="${VERIFY_TEST_TIMEOUT:-600}"
-PORT="${VERIFY_PORT:-8791}"
+PORT="${VERIFY_PORT:-$(python3 -c "import socket; s=socket.socket(); s.bind((\"127.0.0.1\",0)); print(s.getsockname()[1])")}"   # a free port: other sessions run servers too
 OUT=$(mktemp -d /tmp/vibecut-verify.XXXXXX)
 REPORT="$ROOT/release/last-verify.md"
 
