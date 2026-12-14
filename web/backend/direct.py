@@ -56,7 +56,7 @@ STYLES: dict[str, dict] = {
         "name": "Personality vlog", "line": "What you say and the laughs lead; the music steps out under you.",
         "w": {"talk": 1.0, "laugh": 1.25, "action": 0.35, "hold": 0.25, "whole": 0.3}, "overheard": 0.55,
         "broll": (1.2, 2.4), "talk_max": 9.0, "talk_share": 0.65, "per_clip_talk": 3,
-        "open": "talk", "end": "talk", "music_gain": 0.4, "music_from": "after_open",
+        "open": "talk", "end": "talk", "music_gain": 0.4, "music_from": "after_open", "glimpses": 5,
         "words": "said", "words_per_scene": 2, "burst": False, "fade_gap_h": None, "ambience": False,
         "punch_jump": 0.12, "freeze_laugh": 0.0, "long_s": 150.0},
     "cinematic": {
@@ -93,6 +93,8 @@ SAID_WORDS = (2, 7)          # a spoken line short enough to stand on screen as 
 OPEN_TALK_S = (1.0, 5.5)     # a cold open on a line: long enough to land, short enough to hook
 MIN_BROLL_S = 0.5
 AMBIENT_DB = -38.0           # a quiet shot with this much sound of its own is worth hearing
+GLIMPSE_S = 0.55             # one glimpse in an opening run (the founder's references: 8-10 shots in the first 5 s)
+GLIMPSE_STOPS = 3            # ...which needs this many stops to glimpse, or it is just the first scene twice
 BURST_MIN = 3                # a run of quick shots needs this many moving moments at one stop
 HELD_AFTER_BURST = 1.7       # ...and is answered by one shot held this many b-roll lengths
 SCENES_MAX = 7
@@ -401,6 +403,22 @@ def write(clips: dict[str, dict], cut=None, fmt: str = "tall", seconds: float = 
     if not scenes and op is None:
         raise cutplan.PlanError("nothing in the footage fits this direction")
 
+    # ---- a run of glimpses before her line (what two of the founder's three references open on:
+    # quick shots of what's coming with the song, then the music steps out and she talks). Only
+    # when the day has stops enough to glimpse, from seconds the video does not show again.
+    glimpses: list[dict] = []
+    if st.get("glimpses") and op is not None and op["kind"] in ("talk", "laugh") and len(stops) >= GLIMPSE_STOPS:
+        for g in stops:
+            spare = [c for c in g if c["kind"] in ("action", "hold", "whole") and c["len"] >= GLIMPSE_S + 0.1
+                     and not _overlaps(c, taken + glimpses)
+                     and not any(sel.same_view(c["shot"], t["shot"]) for t in glimpses)]
+            if spare:
+                c = dict(max(spare, key=lambda c: c["score"] + c["motion"] / 120.0))
+                c["b"] = c["a"] + GLIMPSE_S
+                c["len"] = GLIMPSE_S
+                glimpses.append(c)
+        glimpses = glimpses[:st["glimpses"]] if len(glimpses) >= GLIMPSE_STOPS else []
+
     # ---- rhythm from the footage: where a stop has the movement for it, a run of quick shots
     # answered by one held; never at an interval
     if st["burst"]:
@@ -465,10 +483,20 @@ def write(clips: dict[str, dict], cut=None, fmt: str = "tall", seconds: float = 
                          "hold": "opens on the place, in its own sound", "action": "opens on movement already under way"}[st["open"]])
         if st["open"] == "hold":
             s["sound"] = "keep"           # the place is heard before the music arrives
+        rows = []
+        for c in glimpses:
+            gs = shot_of(c, "a glimpse of what's coming")
+            gs["sound"] = "mute"
+            n += 1
+            rows.append(gs)
+            shots_flat.append((gs, c))
         n += 1
         shots_flat.append((s, op))
+        if glimpses:
+            s["purpose"] = "then her line, with the music out of the way"
         out_scenes.append({"name": "Cold open" if st["open"] in ("talk", "punchline") else "Opening",
-                           "purpose": "a reason to keep watching, from this day", "shots": [s]})
+                           "purpose": ("glimpses of the day with the song, then a line of hers" if glimpses
+                                       else "a reason to keep watching, from this day"), "shots": rows + [s]})
     for sc in scenes:
         name, named = _scene_name(sc["group"])
         rows = []
@@ -483,8 +511,8 @@ def write(clips: dict[str, dict], cut=None, fmt: str = "tall", seconds: float = 
     for sc in out_scenes:
         sc.pop("_named", None)
 
-    first_scene_shot = 2 if op is not None and len(shots_flat) > 1 else 1
-    late = st["music_from"] == "after_open" and op is not None and len(shots_flat) > 1
+    first_scene_shot = (len(glimpses) + 2) if op is not None and len(shots_flat) > len(glimpses) + 1 else 1
+    late = st["music_from"] == "after_open" and op is not None and len(shots_flat) > 1 and not glimpses
     out_for = [k for k, (s, c) in enumerate(shots_flat, 1) if st.get("music_out_on_talk") and s["sound"] == "keep" and k >= first_scene_shot
                and (c["laugh"] or s["hold"])]      # the song drops out for the punchline, not for every sentence
     alt = {"personality": "cinematic", "cinematic": "minimal", "dayreel": "personality", "chaotic": "dayreel", "minimal": "cinematic"}[style]
@@ -501,7 +529,8 @@ def write(clips: dict[str, dict], cut=None, fmt: str = "tall", seconds: float = 
         "music": {"feel": {"personality": "light, out of the way", "cinematic": "slow, spacious", "dayreel": "upbeat, on the beat",
                            "chaotic": "loud, stop-start", "minimal": "barely there"}[style],
                   "starts_at_shot": first_scene_shot if late else 1, "out_for_shots": out_for,
-                  "drop_at_shot": first_scene_shot if len(shots_flat) > 1 else 0, "gain": st["music_gain"]},
+                  # with glimpses the song opens the video; otherwise its drop lands where the day starts
+                  "drop_at_shot": (0 if glimpses else first_scene_shot) if len(shots_flat) > 1 else 0, "gain": st["music_gain"]},
     }
 
 

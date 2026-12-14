@@ -51,6 +51,7 @@ KIND = {"personality_vlog": "personality", "cinematic_diary": "cinematic", "day_
         "chaotic_genz": "chaotic", "minimal_lifestyle": "minimal"}
 TEXT_KEYS = ("narrative_strategies", "patterns", "anti_patterns")
 MAX_ITEMS, MAX_CHARS = 8, 240
+MEASURED_MIN = 2             # the built-in record speaks for a kind only from this many whole videos
 
 _provider = None
 
@@ -142,18 +143,26 @@ def _from_file(direction: str) -> dict:
 
 
 def _measured(direction: str) -> dict:
-    """Pacing from the founder's reference videos, where one of that kind was measured."""
+    """Pacing from the founder's reference videos: only for a kind with at
+    least MEASURED_MIN videos that were read whole (an opening is not a
+    video: the 2026-12-14 record read four long vlogs on their first minute
+    only, and their teaser's half-second shots are not how they are cut)."""
     try:
         f = sorted(REFS.glob("*-creator-references.json"))[-1]
-        by = json.loads(f.read_text()).get("by_kind") or {}
+        doc = json.loads(f.read_text())
     except (IndexError, OSError, ValueError):
         return {}
-    for k, v in by.items():
-        if KIND.get(k) == direction:
-            sh = (v or {}).get("shots") or {}
-            if isinstance(sh.get("p25_s"), (int, float)) and isinstance(sh.get("p75_s"), (int, float)):
-                return {"source": f"{f.name} ({(v or {}).get('n', '?')} video(s) of this kind)",
-                        "pacing": {"broll_s": [sh["p25_s"], sh["p75_s"]]}}
+    for k, v in (doc.get("by_kind") or {}).items():
+        if KIND.get(k) != direction or not isinstance(v, dict):
+            continue
+        if int(v.get("n_whole") or 0) < MEASURED_MIN or int(v.get("n_whole") or 0) != int(v.get("n") or 0):
+            return {}
+        rows = [x.get("shots") or {} for x in doc.get("videos") or [] if x.get("id") in (v.get("ids") or [])]
+        lo = sorted(float(r["p25_s"]) for r in rows if isinstance(r.get("p25_s"), (int, float)))
+        hi = sorted(float(r["p75_s"]) for r in rows if isinstance(r.get("p75_s"), (int, float)))
+        if lo and hi:
+            return {"source": f"{f.name} ({len(rows)} videos of this kind, read whole)",
+                    "pacing": {"broll_s": [max(0.5, lo[len(lo) // 2]), max(0.8, hi[len(hi) // 2])]}}
     return {}
 
 

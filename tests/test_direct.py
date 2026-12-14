@@ -149,7 +149,11 @@ held = [s for s in flat(plans["chaotic"]) if s["hold"]]
 check("chaotic holds the laugh", len(held) >= 1 and all(s["clip"] == "t2" for s in held), [(s["clip"], s["hold"]) for s in held])
 dry = direct.write(shoot(laugh=False), None, "tall", 60.0, "chaotic")
 check("no laugh, no held frame (control)", not any(s["hold"] for s in flat(dry)))
-check("chaotic takes the music out under talk", len(plans["chaotic"]["music"]["out_for_shots"]) >= 1)
+m_ = plans["chaotic"]["music"]
+check("chaotic plays the punchline without music: the song comes in after it, or drops out for it",
+      m_["starts_at_shot"] >= 2 or len(m_["out_for_shots"]) >= 1, m_)
+g = [s for s in flat(plans["personality"]) if "glimpse" in s["purpose"]]
+check("this shoot has two stops: personality opens on her line, no run of glimpses (control for the glimpses)", not g, len(g))
 
 print("a fade only where the day jumps")
 fades = [s for s in flat(plans["cinematic"]) if s["join"] == "fade"]

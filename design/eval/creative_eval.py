@@ -174,6 +174,7 @@ def main() -> int:
     ap.add_argument("--styles", default="old,auto," + ",".join(direct.STYLES))
     ap.add_argument("--out")
     ap.add_argument("--render")
+    ap.add_argument("--render-only", default="", help="styles to render (default: all that ran)")
     a = ap.parse_args()
     clips, plan = shoot()
     feel = tempo.read(list(clips.values()), cut.for_story(plan))
@@ -192,7 +193,7 @@ def main() -> int:
                 m["ai_cost"] = (res.get("ai") or {}).get("cost", 0.0) if res.get("ai") else 0.0
                 if res.get("explain"):
                     m["explain"] = res["explain"]
-                if a.render:
+                if a.render and (not a.render_only or style in a.render_only.split(",")):
                     m["render"] = render(board, clips, res.get("music"), fmt, Path(a.render), name.replace("/", "-"))
             except Exception as e:  # noqa: BLE001 -- a failed run is a result
                 m = {"failed": f"{type(e).__name__}: {e}"}
