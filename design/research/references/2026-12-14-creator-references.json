@@ -1,0 +1,855 @@
+{
+ "date": "2026-12-14",
+ "method": "Each video was fetched with yt-dlp at 360p (640 high for a vertical short) into a temp folder outside the repo, read, and deleted. Readers are the repo's own: cutgrammar.media.load (every frame at 48x27 + mono sound), taste.describe.from_video (shots and joins from style.transitions + shots.jump_cuts; per-shot motion, faces, voice / music / laughter from the on-device Vision and sound classifier), cutgrammar.style opening / ending / text_style (words on screen from Vision OCR at 2 fps, 540p; the fast reader, except the accurate reader for the one video with Chinese subtitles), web.backend.techniques.read. A small scratch script (design/research/references/measure_refs.py) only adds arithmetic on top: shot-length percentiles, runs of shots under 1 s, shares of seconds from the classifier's per-second arrays (voice >= 0.45, music >= 0.5, laughter >= 0.3), talk shot = voice >= 0.5 and face >= 0.15 of a shot (techniques._is_talk), everything else b-roll. A shot cut off by the end of what was read is left out of the shot numbers. Thresholds are the repo's priors, uncalibrated. IMPORTANT: YouTube refused every long video (HTTP 403 after the first 3-4 MB; yt-dlp here is 2026.06.09 with no PO token); four long videos are measured only on the opening 45-72 s that did arrive, marked partial: true. Only the two shorts were read whole. No frame, sound, title, transcript or on-screen word is stored: numbers and technique names only.",
+ "videos": [
+  {
+   "id": "edUaLEaKk8s",
+   "url": "https://www.youtube.com/watch?v=edUaLEaKk8s",
+   "kind": "personality_vlog",
+   "founder": true,
+   "accessible": true,
+   "partial": true,
+   "duration_s": 983.0,
+   "seconds_analysed": 55.2,
+   "frame": "wide",
+   "read_at": "640x360",
+   "readings": [
+    "faces",
+    "labels",
+    "motion",
+    "music",
+    "sound",
+    "words"
+   ],
+   "shots": {
+    "n": 32,
+    "median_s": 0.57,
+    "p10_s": 0.44,
+    "p25_s": 0.5,
+    "p75_s": 0.83,
+    "p90_s": 1.96,
+    "max_s": 23.33,
+    "cv": 2.5,
+    "share_under_1s": 0.781,
+    "share_over_5s": 0.031,
+    "by_third_median_s": null,
+    "longest_run_of_quick_shots": 14,
+    "bursts": 3
+   },
+   "opening": {
+    "first_cut_s": 0.83,
+    "shots_in_first_5s": 8,
+    "voice_in_first_3s": false,
+    "music_in_first_3s": true,
+    "text_in_first_3s": true,
+    "motion_first_2s_vs_rest": 0.99
+   },
+   "sound": {
+    "voice_share": 0.464,
+    "music_share": 0.536,
+    "music_under_voice_share": 0.115,
+    "voice_without_music_share": 0.411,
+    "laughter_s": 0,
+    "music_enters_s": 0,
+    "music_gaps": 2,
+    "silence_share": 0.054,
+    "singing_share": 0.018
+   },
+   "talk": {
+    "median_talk_shot_s": 23.33,
+    "median_broll_shot_s": 0.57,
+    "talk_shots": 1,
+    "broll_shots": 31,
+    "face_on_screen_share": 0.888,
+    "jump_cuts": 0
+   },
+   "text": {
+    "share": 0.155,
+    "band": "middle",
+    "hold_s": 0.5,
+    "caps": false,
+    "upper_share": 0.58,
+    "size": 0.152,
+    "reader": "fast (Latin script only)",
+    "first_s": 1.5,
+    "cards": 11,
+    "words_per_card": 1.0,
+    "bands": {
+     "bottom": 0.0,
+     "middle": 0.82,
+     "top": 0.18
+    }
+   },
+   "transitions": {
+    "n": 32,
+    "cut_share": 1.0,
+    "dissolve_share": 0.0,
+    "other": {}
+   },
+   "motion": {
+    "punch_ins": null,
+    "mean_motion": 6.54
+   },
+   "music": {
+    "bpm": null,
+    "cuts_on_beat": null
+   },
+   "lufs": -23.4,
+   "ending": {
+    "last_shot_s": null,
+    "fade_out": null,
+    "voice_in_last_5s": null
+   },
+   "techniques": [
+    {
+     "id": "straight_cuts",
+     "n": 1,
+     "confidence": "likely",
+     "agree": 0.74
+    },
+    {
+     "id": "music_drop_out",
+     "n": 1,
+     "confidence": "sure",
+     "agree": 0.84
+    }
+   ],
+   "not_measured": {
+    "ending": "the end of the video is outside what was read",
+    "motion.punch_ins": "techniques.py's punch-in rule agreed with editors 51% of the time (TRIED), so it isn't used",
+    "rest_of_video": "YouTube refused the download (HTTP 403) after the first few MB; only the opening 55 s that arrived was read, so every share is of the opening only",
+    "shots.by_third_median_s": "thirds of a 45-72 s opening are not thirds of the video"
+   },
+   "kind_basis": "opens on a burst of sub-second shots with words, then one 23 s talk to camera; a face on screen 89% of the time"
+  },
+  {
+   "id": "_dLebr6lcoA",
+   "url": "https://www.youtube.com/watch?v=_dLebr6lcoA",
+   "kind": "personality_vlog",
+   "founder": true,
+   "accessible": true,
+   "partial": true,
+   "duration_s": 388.0,
+   "seconds_analysed": 71.8,
+   "frame": "wide",
+   "read_at": "640x360",
+   "readings": [
+    "faces",
+    "labels",
+    "motion",
+    "music",
+    "sound",
+    "words"
+   ],
+   "shots": {
+    "n": 21,
+    "median_s": 2.29,
+    "p10_s": 1.21,
+    "p25_s": 1.55,
+    "p75_s": 3.77,
+    "p90_s": 5.96,
+    "max_s": 8.85,
+    "cv": 0.72,
+    "share_under_1s": 0.095,
+    "share_over_5s": 0.143,
+    "by_third_median_s": null,
+    "longest_run_of_quick_shots": 1,
+    "bursts": 0
+   },
+   "opening": {
+    "first_cut_s": 0.07,
+    "shots_in_first_5s": 4,
+    "voice_in_first_3s": false,
+    "music_in_first_3s": true,
+    "text_in_first_3s": true,
+    "motion_first_2s_vs_rest": 2.65
+   },
+   "sound": {
+    "voice_share": 0.75,
+    "music_share": 0.861,
+    "music_under_voice_share": 0.833,
+    "voice_without_music_share": 0.125,
+    "laughter_s": 0,
+    "music_enters_s": 1,
+    "music_gaps": 1,
+    "silence_share": 0.014,
+    "singing_share": 0.0
+   },
+   "talk": {
+    "median_talk_shot_s": 3.94,
+    "median_broll_shot_s": 1.55,
+    "talk_shots": 10,
+    "broll_shots": 11,
+    "face_on_screen_share": 0.956,
+    "jump_cuts": 11
+   },
+   "text": {
+    "share": 0.979,
+    "band": "bottom",
+    "hold_s": null,
+    "caps": false,
+    "upper_share": 0.17,
+    "size": 0.052,
+    "reader": "accurate (reads CJK)",
+    "first_s": 0.5,
+    "cards": 2,
+    "words_per_card": 3.0,
+    "bands": {
+     "bottom": 0.85,
+     "middle": 0.04,
+     "top": 0.12
+    }
+   },
+   "transitions": {
+    "n": 21,
+    "cut_share": 0.952,
+    "dissolve_share": 0.0,
+    "other": {
+     "dip_black": 0.048
+    }
+   },
+   "motion": {
+    "punch_ins": null,
+    "mean_motion": 2.95
+   },
+   "music": {
+    "bpm": 78.0,
+    "cuts_on_beat": 0.381
+   },
+   "lufs": -20.6,
+   "ending": {
+    "last_shot_s": null,
+    "fade_out": null,
+    "voice_in_last_5s": null
+   },
+   "techniques": [
+    {
+     "id": "straight_cuts",
+     "n": 1,
+     "confidence": "likely",
+     "agree": 0.74
+    },
+    {
+     "id": "jump_cuts",
+     "n": 11,
+     "confidence": "sure",
+     "agree": 0.9
+    },
+    {
+     "id": "teaser_open",
+     "n": 1,
+     "confidence": "likely",
+     "agree": 0.7
+    }
+   ],
+   "not_measured": {
+    "ending": "the end of the video is outside what was read",
+    "motion.punch_ins": "techniques.py's punch-in rule agreed with editors 51% of the time (TRIED), so it isn't used",
+    "rest_of_video": "YouTube refused the download (HTTP 403) after the first few MB; only the opening 72 s that arrived was read, so every share is of the opening only",
+    "shots.by_third_median_s": "thirds of a 45-72 s opening are not thirds of the video",
+    "text.hold_s": "subtitles are on screen 98% of the time, so the reader sees one unbroken run (35 s); how long each line holds was not separated"
+   },
+   "kind_basis": "talk to camera with jump cuts, a face on screen 96% of the time, music under most of the talk, running subtitles"
+  },
+  {
+   "id": "n7-R7cCDbg8",
+   "url": "https://www.youtube.com/shorts/n7-R7cCDbg8",
+   "kind": "day_reel",
+   "founder": true,
+   "accessible": true,
+   "partial": false,
+   "duration_s": 56.0,
+   "seconds_analysed": 55.7,
+   "frame": "tall",
+   "read_at": "360x640",
+   "readings": [
+    "faces",
+    "labels",
+    "motion",
+    "music",
+    "sound",
+    "words"
+   ],
+   "shots": {
+    "n": 61,
+    "median_s": 0.63,
+    "p10_s": 0.47,
+    "p25_s": 0.53,
+    "p75_s": 1.0,
+    "p90_s": 1.33,
+    "max_s": 5.87,
+    "cv": 0.91,
+    "share_under_1s": 0.705,
+    "share_over_5s": 0.016,
+    "by_third_median_s": [
+     0.6,
+     0.85,
+     0.73
+    ],
+    "longest_run_of_quick_shots": 12,
+    "bursts": 5
+   },
+   "opening": {
+    "first_cut_s": 0.33,
+    "shots_in_first_5s": 8,
+    "voice_in_first_3s": true,
+    "music_in_first_3s": false,
+    "text_in_first_3s": true,
+    "motion_first_2s_vs_rest": 1.88
+   },
+   "sound": {
+    "voice_share": 1.0,
+    "music_share": 0.161,
+    "music_under_voice_share": 0.161,
+    "voice_without_music_share": 0.839,
+    "laughter_s": 0,
+    "music_enters_s": 8,
+    "music_gaps": 6,
+    "silence_share": 0.0,
+    "singing_share": 0.0
+   },
+   "talk": {
+    "median_talk_shot_s": 0.77,
+    "median_broll_shot_s": 0.6,
+    "talk_shots": 27,
+    "broll_shots": 34,
+    "face_on_screen_share": 0.402,
+    "jump_cuts": 25
+   },
+   "text": {
+    "share": 0.09,
+    "band": "bottom",
+    "hold_s": 0.5,
+    "caps": false,
+    "upper_share": 0.19,
+    "size": 0.038,
+    "reader": "fast (Latin script only)",
+    "first_s": 0.0,
+    "cards": 8,
+    "words_per_card": 1.0,
+    "bands": {
+     "bottom": 0.5,
+     "middle": 0.4,
+     "top": 0.1
+    }
+   },
+   "transitions": {
+    "n": 60,
+    "cut_share": 0.983,
+    "dissolve_share": 0.017,
+    "other": {}
+   },
+   "motion": {
+    "punch_ins": null,
+    "mean_motion": 2.72
+   },
+   "music": {
+    "bpm": null,
+    "cuts_on_beat": null
+   },
+   "lufs": -16.0,
+   "ending": {
+    "last_shot_s": 0.41,
+    "fade_out": false,
+    "voice_in_last_5s": true,
+    "motion_last_2s_vs_rest": 0.85
+   },
+   "techniques": [
+    {
+     "id": "straight_cuts",
+     "n": 1,
+     "confidence": "likely",
+     "agree": 0.74
+    },
+    {
+     "id": "jump_cuts",
+     "n": 25,
+     "confidence": "sure",
+     "agree": 0.9
+    },
+    {
+     "id": "talk_then_show",
+     "n": 4,
+     "confidence": "likely",
+     "agree": 0.66
+    },
+    {
+     "id": "sound_across_cut",
+     "n": 21,
+     "confidence": "sure",
+     "agree": 0.83
+    },
+    {
+     "id": "music_drop_out",
+     "n": 4,
+     "confidence": "sure",
+     "agree": 0.84
+    }
+   ],
+   "not_measured": {
+    "motion.punch_ins": "techniques.py's punch-in rule agreed with editors 51% of the time (TRIED), so it isn't used"
+   },
+   "kind_basis": "a 56 s vertical short: a voice all the way through over sub-second shots, mostly with nobody talking in the picture"
+  },
+  {
+   "id": "xntz2BlTA7Y",
+   "url": "https://www.youtube.com/watch?v=xntz2BlTA7Y",
+   "kind": "personality_vlog",
+   "founder": false,
+   "accessible": true,
+   "partial": true,
+   "duration_s": 858.0,
+   "seconds_analysed": 52.6,
+   "frame": "wide",
+   "read_at": "640x360",
+   "readings": [
+    "faces",
+    "labels",
+    "motion",
+    "music",
+    "sound",
+    "words"
+   ],
+   "shots": {
+    "n": 29,
+    "median_s": 0.67,
+    "p10_s": 0.43,
+    "p25_s": 0.47,
+    "p75_s": 2.0,
+    "p90_s": 5.03,
+    "max_s": 9.87,
+    "cv": 1.28,
+    "share_under_1s": 0.655,
+    "share_over_5s": 0.103,
+    "by_third_median_s": null,
+    "longest_run_of_quick_shots": 10,
+    "bursts": 2
+   },
+   "opening": {
+    "first_cut_s": 0.33,
+    "shots_in_first_5s": 10,
+    "voice_in_first_3s": false,
+    "music_in_first_3s": true,
+    "text_in_first_3s": true,
+    "motion_first_2s_vs_rest": 3.49
+   },
+   "sound": {
+    "voice_share": 0.83,
+    "music_share": 0.358,
+    "music_under_voice_share": 0.25,
+    "voice_without_music_share": 0.623,
+    "laughter_s": 0,
+    "music_enters_s": 0,
+    "music_gaps": 7,
+    "silence_share": 0.019,
+    "singing_share": 0.057
+   },
+   "talk": {
+    "median_talk_shot_s": 2.6,
+    "median_broll_shot_s": 0.48,
+    "talk_shots": 13,
+    "broll_shots": 16,
+    "face_on_screen_share": 0.947,
+    "jump_cuts": 14
+   },
+   "text": {
+    "share": 0.286,
+    "band": "middle",
+    "hold_s": 1.0,
+    "caps": false,
+    "upper_share": 0.1,
+    "size": 0.052,
+    "reader": "fast (Latin script only)",
+    "first_s": 1.0,
+    "cards": 10,
+    "words_per_card": 1.0,
+    "bands": {
+     "bottom": 0.13,
+     "middle": 0.59,
+     "top": 0.28
+    }
+   },
+   "transitions": {
+    "n": 29,
+    "cut_share": 1.0,
+    "dissolve_share": 0.0,
+    "other": {}
+   },
+   "motion": {
+    "punch_ins": null,
+    "mean_motion": 2.94
+   },
+   "music": {
+    "bpm": null,
+    "cuts_on_beat": null
+   },
+   "lufs": -22.5,
+   "ending": {
+    "last_shot_s": null,
+    "fade_out": null,
+    "voice_in_last_5s": null
+   },
+   "techniques": [
+    {
+     "id": "straight_cuts",
+     "n": 1,
+     "confidence": "likely",
+     "agree": 0.74
+    },
+    {
+     "id": "jump_cuts",
+     "n": 14,
+     "confidence": "sure",
+     "agree": 0.9
+    },
+    {
+     "id": "teaser_open",
+     "n": 1,
+     "confidence": "likely",
+     "agree": 0.7
+    },
+    {
+     "id": "music_drop_out",
+     "n": 1,
+     "confidence": "sure",
+     "agree": 0.84
+    }
+   ],
+   "not_measured": {
+    "ending": "the end of the video is outside what was read",
+    "motion.punch_ins": "techniques.py's punch-in rule agreed with editors 51% of the time (TRIED), so it isn't used",
+    "rest_of_video": "YouTube refused the download (HTTP 403) after the first few MB; only the opening 53 s that arrived was read, so every share is of the opening only",
+    "shots.by_third_median_s": "thirds of a 45-72 s opening are not thirds of the video"
+   },
+   "kind_basis": "searched as a college week vlog: quick teaser, then talk with jump cuts"
+  },
+  {
+   "id": "faC4p0SH7I4",
+   "url": "https://www.youtube.com/watch?v=faC4p0SH7I4",
+   "kind": "cinematic_diary",
+   "founder": false,
+   "accessible": true,
+   "partial": true,
+   "duration_s": 616.0,
+   "seconds_analysed": 45.4,
+   "frame": "wide",
+   "read_at": "640x360",
+   "readings": [
+    "faces",
+    "labels",
+    "motion",
+    "music",
+    "sound",
+    "words"
+   ],
+   "shots": {
+    "n": 7,
+    "median_s": 4.67,
+    "p10_s": 3.68,
+    "p25_s": 3.88,
+    "p75_s": 8.28,
+    "p90_s": 10.09,
+    "max_s": 11.26,
+    "cv": 0.45,
+    "share_under_1s": 0.0,
+    "share_over_5s": 0.429,
+    "by_third_median_s": null,
+    "longest_run_of_quick_shots": 0,
+    "bursts": 0
+   },
+   "opening": {
+    "first_cut_s": 4.67,
+    "shots_in_first_5s": 2,
+    "voice_in_first_3s": true,
+    "music_in_first_3s": true,
+    "text_in_first_3s": true,
+    "motion_first_2s_vs_rest": 0.02
+   },
+   "sound": {
+    "voice_share": 0.109,
+    "music_share": 0.717,
+    "music_under_voice_share": 0.0,
+    "voice_without_music_share": 0.109,
+    "laughter_s": 0,
+    "music_enters_s": 0,
+    "music_gaps": 3,
+    "silence_share": 0.174,
+    "singing_share": 0.0
+   },
+   "talk": {
+    "median_talk_shot_s": null,
+    "median_broll_shot_s": 4.67,
+    "talk_shots": 0,
+    "broll_shots": 7,
+    "face_on_screen_share": 0.0,
+    "jump_cuts": 1
+   },
+   "text": {
+    "share": 0.077,
+    "band": "middle",
+    "hold_s": 1.75,
+    "caps": true,
+    "upper_share": 0.97,
+    "size": 0.056,
+    "reader": "fast (Latin script only)",
+    "first_s": 1.5,
+    "cards": 2,
+    "words_per_card": 2.0,
+    "bands": {
+     "bottom": 0.14,
+     "middle": 0.86,
+     "top": 0.0
+    }
+   },
+   "transitions": {
+    "n": 7,
+    "cut_share": 1.0,
+    "dissolve_share": 0.0,
+    "other": {}
+   },
+   "motion": {
+    "punch_ins": null,
+    "mean_motion": 1.15
+   },
+   "music": {
+    "bpm": null,
+    "cuts_on_beat": null
+   },
+   "lufs": -13.8,
+   "ending": {
+    "last_shot_s": null,
+    "fade_out": null,
+    "voice_in_last_5s": null
+   },
+   "techniques": [
+    {
+     "id": "straight_cuts",
+     "n": 1,
+     "confidence": "likely",
+     "agree": 0.74
+    }
+   ],
+   "not_measured": {
+    "ending": "the end of the video is outside what was read",
+    "motion.punch_ins": "techniques.py's punch-in rule agreed with editors 51% of the time (TRIED), so it isn't used",
+    "rest_of_video": "YouTube refused the download (HTTP 403) after the first few MB; only the opening 45 s that arrived was read, so every share is of the opening only",
+    "shots.by_third_median_s": "thirds of a 45-72 s opening are not thirds of the video",
+    "talk.median_talk_shot_s": "no shot with a voice and a face in what was read"
+   },
+   "kind_basis": "searched as a cinematic travel film: long shots, music, no face, almost no voice"
+  },
+  {
+   "id": "nD-xgKCM0P0",
+   "url": "https://www.youtube.com/shorts/nD-xgKCM0P0",
+   "kind": "day_reel",
+   "founder": false,
+   "accessible": true,
+   "partial": false,
+   "duration_s": 13.0,
+   "seconds_analysed": 12.2,
+   "frame": "wide",
+   "read_at": "852x480",
+   "readings": [
+    "faces",
+    "labels",
+    "motion",
+    "music",
+    "sound",
+    "words"
+   ],
+   "shots": {
+    "n": 16,
+    "median_s": 0.45,
+    "p10_s": 0.19,
+    "p25_s": 0.29,
+    "p75_s": 1.44,
+    "p90_s": 1.77,
+    "max_s": 1.93,
+    "cv": 0.84,
+    "share_under_1s": 0.688,
+    "share_over_5s": 0.0,
+    "by_third_median_s": [
+     0.35,
+     1.63,
+     1.73
+    ],
+    "longest_run_of_quick_shots": 11,
+    "bursts": 1
+   },
+   "opening": {
+    "first_cut_s": 0.27,
+    "shots_in_first_5s": 12,
+    "voice_in_first_3s": false,
+    "music_in_first_3s": true,
+    "text_in_first_3s": true,
+    "motion_first_2s_vs_rest": 1.33
+   },
+   "sound": {
+    "voice_share": 0.077,
+    "music_share": 0.923,
+    "music_under_voice_share": 1.0,
+    "voice_without_music_share": 0.0,
+    "laughter_s": 0,
+    "music_enters_s": 0,
+    "music_gaps": 0,
+    "silence_share": 0.077,
+    "singing_share": 1.0
+   },
+   "talk": {
+    "median_talk_shot_s": null,
+    "median_broll_shot_s": 0.45,
+    "talk_shots": 0,
+    "broll_shots": 16,
+    "face_on_screen_share": 0.283,
+    "jump_cuts": 0
+   },
+   "text": {
+    "share": 0.167,
+    "band": "bottom",
+    "hold_s": 1.0,
+    "caps": false,
+    "upper_share": 0.5,
+    "size": 0.17,
+    "reader": "fast (Latin script only)",
+    "first_s": 0.5,
+    "cards": 2,
+    "words_per_card": 1.0,
+    "bands": {
+     "bottom": 0.67,
+     "middle": 0.33,
+     "top": 0.0
+    }
+   },
+   "transitions": {
+    "n": 15,
+    "cut_share": 0.733,
+    "dissolve_share": 0.0,
+    "other": {
+     "flash": 0.267
+    }
+   },
+   "motion": {
+    "punch_ins": null,
+    "mean_motion": 10.03
+   },
+   "music": {
+    "bpm": 132.7,
+    "cuts_on_beat": 0.6
+   },
+   "lufs": -13.8,
+   "ending": {
+    "last_shot_s": 1.9,
+    "fade_out": false,
+    "voice_in_last_5s": false,
+    "motion_last_2s_vs_rest": 0.52
+   },
+   "techniques": [],
+   "not_measured": {
+    "motion.punch_ins": "techniques.py's punch-in rule agreed with editors 51% of the time (TRIED), so it isn't used",
+    "frame": "published as a Short but the file that arrived is wider than tall, so it reads as wide",
+    "talk.median_talk_shot_s": "nobody talks: the classifier hears singing (the song) on every second"
+   },
+   "kind_basis": "searched as a fashion transition short (closest label): 12 s, music only, flashes at the joins"
+  }
+ ],
+ "unavailable": [
+  {
+   "url": "https://www.youtube.com/watch?v=-6AKL_oUY34",
+   "kind_sought": "minimal_lifestyle",
+   "why": "HTTP 403 Forbidden on the video data; no bytes arrived"
+  },
+  {
+   "url": "https://www.youtube.com/watch?v=dOrcuO9SQmU",
+   "kind_sought": "chaotic_genz",
+   "why": "HTTP 403 Forbidden on the video data; no bytes arrived"
+  }
+ ],
+ "by_kind": {
+  "cinematic_diary": {
+   "n": 1,
+   "n_whole": 0,
+   "ids": [
+    "faC4p0SH7I4"
+   ],
+   "shots.median_s": 4.67,
+   "shots.p90_s": 10.09,
+   "shots.cv": 0.45,
+   "shots.share_under_1s": 0.0,
+   "shots.share_over_5s": 0.429,
+   "shots.bursts": 0,
+   "opening.first_cut_s": 4.67,
+   "opening.shots_in_first_5s": 2,
+   "sound.voice_share": 0.109,
+   "sound.music_share": 0.717,
+   "sound.music_under_voice_share": 0.0,
+   "sound.silence_share": 0.174,
+   "talk.median_talk_shot_s": null,
+   "talk.median_broll_shot_s": 4.67,
+   "talk.jump_cuts": 1,
+   "talk.face_on_screen_share": 0.0,
+   "text.share": 0.077,
+   "transitions.cut_share": 1.0
+  },
+  "day_reel": {
+   "n": 2,
+   "n_whole": 2,
+   "ids": [
+    "n7-R7cCDbg8",
+    "nD-xgKCM0P0"
+   ],
+   "shots.median_s": 0.54,
+   "shots.p90_s": 1.55,
+   "shots.cv": 0.875,
+   "shots.share_under_1s": 0.696,
+   "shots.share_over_5s": 0.008,
+   "shots.bursts": 3.0,
+   "opening.first_cut_s": 0.3,
+   "opening.shots_in_first_5s": 10.0,
+   "sound.voice_share": 0.538,
+   "sound.music_share": 0.542,
+   "sound.music_under_voice_share": 0.581,
+   "sound.silence_share": 0.038,
+   "talk.median_talk_shot_s": 0.77,
+   "talk.median_broll_shot_s": 0.525,
+   "talk.jump_cuts": 12.5,
+   "talk.face_on_screen_share": 0.343,
+   "text.share": 0.129,
+   "transitions.cut_share": 0.858
+  },
+  "personality_vlog": {
+   "n": 3,
+   "n_whole": 0,
+   "ids": [
+    "edUaLEaKk8s",
+    "_dLebr6lcoA",
+    "xntz2BlTA7Y"
+   ],
+   "shots.median_s": 0.67,
+   "shots.p90_s": 5.03,
+   "shots.cv": 1.28,
+   "shots.share_under_1s": 0.655,
+   "shots.share_over_5s": 0.103,
+   "shots.bursts": 2,
+   "opening.first_cut_s": 0.33,
+   "opening.shots_in_first_5s": 8,
+   "sound.voice_share": 0.75,
+   "sound.music_share": 0.536,
+   "sound.music_under_voice_share": 0.25,
+   "sound.silence_share": 0.019,
+   "talk.median_talk_shot_s": 3.94,
+   "talk.median_broll_shot_s": 0.57,
+   "talk.jump_cuts": 11,
+   "talk.face_on_screen_share": 0.947,
+   "text.share": 0.286,
+   "transitions.cut_share": 1.0
+  },
+  "chaotic_genz": {
+   "n": 0,
+   "note": "no video of this kind could be downloaded"
+  },
+  "minimal_lifestyle": {
+   "n": 0,
+   "note": "no video of this kind could be downloaded"
+  }
+ }
+}

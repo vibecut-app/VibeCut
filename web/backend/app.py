@@ -38,6 +38,7 @@ from cutgrammar import music as mu
 
 from . import board as bd
 from . import chrono
+from . import direct
 from . import projects as pj
 from . import shipcheck
 from . import techniques
@@ -1795,7 +1796,9 @@ def api_brief_setup() -> dict:
                 # "In your style" (dna.py): a named style, or everything said yes to so far
                 "styles": mine, "style": remembered.get("dna") if any(s["id"] == remembered.get("dna") for s in mine) else None,
                 "looks": looks.public(), "about": about, "direction": _direction_words(about, remembered),
-                "trends": trendy.names(), "trend": remembered.get("trend") if remembered.get("trend") in trendy.VIBES else "classic"}
+                # the creative directions (direct.py) sit in the same list as the trendy vibes: one pick, "How should it be cut?"
+                "trends": direct.names() + trendy.names(),
+                "trend": remembered.get("trend") if (remembered.get("trend") in trendy.VIBES or direct.style_of(remembered.get("trend"))) else "classic"}
 
 
 class PostToReq(BaseModel):
@@ -1828,6 +1831,12 @@ class BriefAutoReq(BaseModel):
     trend: str | None = None        # "Vibe" (trendy.py): montage / digicam / cinematic / photodump; "classic" = the vlog
     dna: str | None = None          # "In your style": a named style (style:<id>) or "current" (dna.py)
     ai_ok: float | None = None      # Make only: the AI estimate the creator saw and went ahead with
+    cut: dict | None = None         # Make only: a cut plan written for this footage (cutplan.py), carried out as written
+
+
+def _trend_of(v):
+    """The picked way to cut it: a trendy vibe's id, a creative direction (`dir:…`), else None (the classic vlog)."""
+    return v if (v in trendy.VIBES or direct.style_of(v)) else None
 
 
 @app.post("/api/brief/auto")
@@ -1861,8 +1870,7 @@ def api_brief_auto(req: BriefAutoReq | None = None) -> dict:
         style = {"seconds": brief.length_for(fmt, marks, _vlog_reach()), "captions": said_words, "pace": feel["pace"],
                  "format": fmt, "look": req.look or "cozy", "vibe": req.vibe or None, "dna": req.dna or None,
                  # the Vibe: this time's pick, else last time's (None = as last time, "classic" = the vlog)
-                 "trend": (req.trend if req.trend is not None else defaults.get().get("trend")) if
-                          (req.trend if req.trend is not None else defaults.get().get("trend")) in trendy.VIBES else None}
+                 "trend": _trend_of(req.trend if req.trend is not None else defaults.get().get("trend"))}
         pr.brief = {"message": about, "style": brief.clean_style(style) or {}, "tempo": feel["why"],
                     "said": f"{brief.FORMATS[fmt].split(' ·')[0]} · about {brief.say_length(style['seconds'])} · "
                             f"{tempo.NAMES[feel['pace']].lower()} · {looks.get(style['look'])['name']} · "
@@ -2786,8 +2794,10 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
         found = places.with_venues(found, CATALOG["cat"].shots.values())
         # the creator's own picks follow them to the next video (defaults.py, layer 1)
         vibe_id = style.get("trend") if style.get("trend") in trendy.VIBES else None
+        direction = direct.style_of(style.get("trend"))       # a creative direction (direct.py), not a trendy vibe
         defaults.note(format=style.get("format"), look=style.get("look"), music="on" if want_music else "off",
-                      vibe=style.get("vibe") or None, dna=style.get("dna") or None, trend=vibe_id or "classic")
+                      vibe=style.get("vibe") or None, dna=style.get("dna") or None,
+                      trend=vibe_id or (direct.PREFIX + direction if direction else "classic"))
         # a trendy vibe (trendy.py) sets the cut itself, over "Cut it like"
         vibe_fp = (trendy.fingerprint(vibe_id, style.get("format", "tall"), float(style.get("seconds") or 60.0))
                    if vibe_id else vibes.fingerprint_for(style.get("vibe")))
@@ -2821,7 +2831,8 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
                     musiclib.STATE["tracks"].append(t)
                 musiclib.use(t.id)
             ops_ = list(job.result["ops"])
-            if not (job.result.get("ai") or {}).get("chapters") and ops_ and isinstance(ops_[0].get("snapshot"), dict):
+            directed_ = bool(job.result.get("directed"))     # a cut plan names its own scenes and is not re-cut below
+            if not directed_ and not (job.result.get("ai") or {}).get("chapters") and ops_ and isinstance(ops_[0].get("snapshot"), dict):
                 # parts go by the names the Director gave their scenes (AI chapters name their own)
                 ops_[0] = {**ops_[0], "snapshot": copy.deepcopy(ops_[0]["snapshot"])}
                 scenes.name_parts(ops_[0]["snapshot"], d_scenes)
@@ -2893,10 +2904,11 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
                               if job.result.get("deck") and len(pick_.get("specs") or []) > 1 and not kept_names else None)
             if job.result.get("check"):
                 _check_landed(job.result["check"], PROJECT["p"], "make")     # its fixes undo on their own
+            after_ = len(SESSION.turns)
             if (style.get("format", "tall") != "short" and not job.result["fp"].get("refs_used") and SESSION.board
-                    # not after the AI editor's cut (editorial.py): the nudge moves a window up to 2 s
-                    # onto movement, and there the seconds are the decision
-                    and not (job.result.get("ai") or {}).get("editor")):
+                    # not after the AI editor's cut (editorial.py) or a cut plan (cutplan.py): the nudge moves
+                    # a window up to 2 s onto movement, and there the seconds are the decision
+                    and not (job.result.get("ai") or {}).get("editor") and not directed_):
                 # a vlog's cuts sit on movement (vlog.py step 5): the smoother's nudge, as its
                 # own turn so one undo takes it back and an undo is heard (preferences.py)
                 try:
@@ -2906,7 +2918,7 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
                                     CATALOG["cat"], _make_proposals)
                 except Exception as e:  # noqa: BLE001 -- a nudge that fails leaves the cut as made
                     job.result.setdefault("notes", []).append(f"no nudge: {e}")
-            if not mine:                    # a chosen style already says how the video starts
+            if not mine and not directed_:  # a chosen style already says how the video starts; so does a cut plan
                 _from_profile(True, about)      # its own Undo, like the check
             if vibe_id:
                 TREND["period"] = (mx or {}).get("period") if isinstance(mx, dict) else None
@@ -2944,6 +2956,23 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
                                                          "lines": len(set(told["lines"].values())), "voices": len(told["voices"]),
                                                          "order": told.get("order")},
                                             "elapsed": round(time.time() - job.started, 1)})
+                try:
+                    # what actually ran, beside the project (GET /api/make/trace): the job's own steps, then
+                    # what the app put on top once it landed and the timeline as it now stands
+                    tl_ = [it for it in timeline.layout(SESSION.board) if it.get("kind") == "shot"] if SESSION.board else []
+                    job.note("after landing", turns_added=[t.text for t in SESSION.turns[after_:]],
+                             skipped=(["Smoother cuts (it moves windows up to 2 s)", "From your profile (it restyles every cut)"]
+                                      if directed_ else []),
+                             shots=len(tl_), seconds=round(tl_[-1]["seq_end"], 2) if tl_ else 0.0,
+                             timeline=[{"at": round(it["seq_start"], 2), "clip": (clips.get(it["clip_id"]) or {}).get("name"),
+                                        "in": round(it["src_start"], 2), "out": round(it["src_end"], 2)} for it in tl_])
+                    tf = pj.folder(PROJECT["p"].id) / "make-trace.json"
+                    tf.parent.mkdir(parents=True, exist_ok=True)
+                    tf.write_text(json.dumps({"at": time.time(), "job": job.id, "trace": job.trace,
+                                              "explain": job.result.get("explain"), "cut": job.result.get("directed")},
+                                             default=str, indent=1))
+                except OSError:
+                    pass
         _save()
 
     def register(job: make.Job) -> None:
@@ -2979,7 +3008,7 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
                      # transition sounds only when she turned them on (2026-12-11: whooshes are
                      # a reel's, no pro vlog in taste/ has them; the Music panel's switch adds them)
                      want_sfx=remembered.get("sfx") == "on" and not (mine and mine["sfx"] is False),
-                     shape=dna.shape_for(mine))
+                     shape=dna.shape_for(mine), directed=(req.cut if req else None), direction=direction)
     return job.public()
 
 
@@ -3275,6 +3304,110 @@ def _view_of(b: dict, prev: dict | None, frame: dict, real_mix: dict | None, tur
         "seams": [],
         "last": {"turn": turn, "diff": bd.diff(prev, b) if prev is not None else None, "ghosts": [], "review": []},
     }
+
+
+@app.get("/api/make/package")
+def api_make_package() -> dict:
+    """What a director of this video gets (cutplan.package), written beside the project: every
+    clip as timestamped frames and timestamped events, and the instructions and the shape of the
+    answer. Whoever reads it (a model, or a person) answers with a cut plan for POST /api/make
+    {cut: …}. Free: nothing is sent anywhere; speech is heard on this Mac."""
+    from . import cutplan
+    with LOCK:
+        pr = PROJECT["p"]
+        if pr is None or not CLIPS:
+            raise HTTPException(409, "Open a video with clips first.")
+        clips = dict(CLIPS)
+        cut_now = cut.for_story(PLAN["plan"]) if PLAN["plan"] else None
+        style = (pr.brief or {}).get("style") or {}
+        about = (pr.brief or {}).get("message") or ""
+    pkg = cutplan.package(clips, cut_now, style.get("format", "tall"), float(style.get("seconds") or 60.0), about)
+    saved = cutplan.save_package(pkg, pj.folder(pr.id) / "cutplan")
+    return {**saved, "clips": len(pkg["clips"]), "instructions": cutplan.SYSTEM, "schema": cutplan.SCHEMA,
+            "dollars_if_a_model_reads_it": round(cutplan.estimate(clips, cut_now), 3)}
+
+
+@app.post("/api/screen")
+def api_screen() -> dict:
+    """Watch this video's newest export as an editor would (screening.py): frames of the file
+    itself on timestamped sheets, its sound second by second, held against the timeline. Notes
+    only; nothing is changed, nothing leaves the Mac."""
+    from . import screening
+    with LOCK:
+        pr = PROJECT["p"]
+        if pr is None or SESSION.board is None:
+            raise HTTPException(409, "Open a video that has an edit first.")
+        rec = next((e for e in reversed(pr.exports or []) if e.get("path") and os.path.isfile(e["path"])), None)
+        if rec is None:
+            raise HTTPException(409, "Export the video first: the screening watches the file, not the plan.")
+        board_, clips = copy.deepcopy(SESSION.board), dict(CLIPS)
+        stale = rec.get("rev") != _version().get("rev")
+        folder = pj.folder(pr.id) / "screening"
+    rep = screening.screen(rec["path"], board_, clips)
+    folder.mkdir(parents=True, exist_ok=True)
+    files = []
+    for i, jpg in enumerate(screening.sheets(rec["path"], marks=rep["cuts"], cols=14)):
+        f = folder / f"sheet{i}.jpg"
+        f.write_bytes(jpg)
+        files.append(str(f))
+    (folder / "report.json").write_text(json.dumps(rep, indent=1))
+    return {"file": rec["path"], "edit_changed_since_export": stale, "sheets": files,
+            **{k: rep[k] for k in ("seconds", "stats", "notes", "not_checked")}}
+
+
+class ScreenReviseReq(BaseModel):
+    again: bool = False      # never set by the app: a second round on the same export is refused
+
+
+@app.post("/api/screen/revise")
+def api_screen_revise(req: ScreenReviseReq | None = None) -> dict:
+    """One bounded revision from the screening of the newest export (screening.revise): the notes
+    a timeline operation can answer (a repeated picture, a long shot where nothing happens, a
+    sentence cut off, an ending that just stops) become one undoable turn, "Screening fixes".
+    One round per export (screening.ROUNDS): asked again for the same file it changes nothing and
+    says so, so it can never loop. Free; nothing leaves the Mac. The notes it can't answer come
+    back for whoever directs the next version."""
+    from . import screening
+    with LOCK:
+        pr = PROJECT["p"]
+        if pr is None or SESSION.board is None:
+            raise HTTPException(409, "Open a video that has an edit first.")
+        rec = next((e for e in reversed(pr.exports or []) if e.get("path") and os.path.isfile(e["path"])), None)
+        if rec is None:
+            raise HTTPException(409, "Export the video first: the screening watches the file, not the plan.")
+        if rec.get("rev") != _version().get("rev"):
+            raise HTTPException(409, "The edit has changed since that export. Export it again, then screen it.")
+        done = sum(1 for e in pr.events if e.get("kind") == "screen_revise" and e.get("export") == rec["path"])
+        if done >= screening.ROUNDS:
+            return {"changed": 0, "said": [], "why": "This export was already revised once; export the new cut to screen it again.",
+                    **_session()}
+        board_, clips = copy.deepcopy(SESSION.board), dict(CLIPS)
+    rep = screening.screen(rec["path"], board_, clips)
+    ops, said, left = screening.revise(rep, board_, clips)
+    with LOCK:
+        if PROJECT["p"] is not pr or rec.get("rev") != _version().get("rev"):
+            raise HTTPException(409, "The edit changed while it was being screened; nothing was changed.")
+        if ops:
+            SESSION.add({"kind": "direct", "text": "Screening fixes", "ops": ops, "reply": " ".join(said)},
+                        CATALOG["cat"], _make_proposals)
+        pr.events.append({"kind": "screen_revise", "at": time.time(), "export": rec["path"], "fixes": len(said),
+                          "notes": [{"t": n["t"], "kind": n["kind"], "value": n.get("value")} for n in rep["notes"]],
+                          "left": [n["kind"] for n in left]})
+        _save()
+        return {"changed": len(said), "said": said, "left": left, "not_checked": rep["not_checked"], **_session()}
+
+
+@app.get("/api/make/trace")
+def api_make_trace() -> dict:
+    """What the last Make of this video actually ran, step by step (make.Job.trace): which planner
+    chose the moments and why another didn't, each window as picked and as the beat left it."""
+    pr = PROJECT["p"]
+    if pr is None:
+        raise HTTPException(409, "Open a video first.")
+    tf = pj.folder(pr.id) / "make-trace.json"
+    if not tf.exists():
+        raise HTTPException(404, "No Make has been traced for this video yet.")
+    return json.loads(tf.read_text())
 
 
 @app.get("/api/make/{jid}")
