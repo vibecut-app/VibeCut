@@ -3342,6 +3342,48 @@ def api_screen() -> dict:
             **{k: rep[k] for k in ("seconds", "stats", "notes", "not_checked")}}
 
 
+class ScreenReviseReq(BaseModel):
+    again: bool = False      # never set by the app: a second round on the same export is refused
+
+
+@app.post("/api/screen/revise")
+def api_screen_revise(req: ScreenReviseReq | None = None) -> dict:
+    """One bounded revision from the screening of the newest export (screening.revise): the notes
+    a timeline operation can answer (a repeated picture, a long shot where nothing happens, a
+    sentence cut off, an ending that just stops) become one undoable turn, "Screening fixes".
+    One round per export (screening.ROUNDS): asked again for the same file it changes nothing and
+    says so, so it can never loop. Free; nothing leaves the Mac. The notes it can't answer come
+    back for whoever directs the next version."""
+    from . import screening
+    with LOCK:
+        pr = PROJECT["p"]
+        if pr is None or SESSION.board is None:
+            raise HTTPException(409, "Open a video that has an edit first.")
+        rec = next((e for e in reversed(pr.exports or []) if e.get("path") and os.path.isfile(e["path"])), None)
+        if rec is None:
+            raise HTTPException(409, "Export the video first: the screening watches the file, not the plan.")
+        if rec.get("rev") != _version().get("rev"):
+            raise HTTPException(409, "The edit has changed since that export. Export it again, then screen it.")
+        done = sum(1 for e in pr.events if e.get("kind") == "screen_revise" and e.get("export") == rec["path"])
+        if done >= screening.ROUNDS:
+            return {"changed": 0, "said": [], "why": "This export was already revised once; export the new cut to screen it again.",
+                    **_session()}
+        board_, clips = copy.deepcopy(SESSION.board), dict(CLIPS)
+    rep = screening.screen(rec["path"], board_, clips)
+    ops, said, left = screening.revise(rep, board_, clips)
+    with LOCK:
+        if PROJECT["p"] is not pr or rec.get("rev") != _version().get("rev"):
+            raise HTTPException(409, "The edit changed while it was being screened; nothing was changed.")
+        if ops:
+            SESSION.add({"kind": "direct", "text": "Screening fixes", "ops": ops, "reply": " ".join(said)},
+                        CATALOG["cat"], _make_proposals)
+        pr.events.append({"kind": "screen_revise", "at": time.time(), "export": rec["path"], "fixes": len(said),
+                          "notes": [{"t": n["t"], "kind": n["kind"], "value": n.get("value")} for n in rep["notes"]],
+                          "left": [n["kind"] for n in left]})
+        _save()
+        return {"changed": len(said), "said": said, "left": left, "not_checked": rep["not_checked"], **_session()}
+
+
 @app.get("/api/make/trace")
 def api_make_trace() -> dict:
     """What the last Make of this video actually ran, step by step (make.Job.trace): which planner
