@@ -97,25 +97,35 @@ def _classify(binary: Path, path: str) -> list[dict] | None:
     return None
 
 
+def listen(r: dict) -> None:
+    """One clip's sound read and kept as sound.json (nothing when it is there
+    already, the file is gone or the classifier isn't here). On its own so an
+    import can listen to each clip as soon as it is indexed, while the others
+    are still being read, instead of to all of them afterwards (indexer.start)."""
+    from .indexer import clip_dir
+    out = clip_dir(r["id"]) / "sound.json"
+    binary = ensure_built()
+    if binary is None or out.exists() or not r.get("path") or not os.path.isfile(r["path"]):
+        return
+    ws = _classify(binary, r["path"])
+    if ws is None:
+        return
+    n = len(r["signals"]["quality"])
+    s = {k: per_second(ws, n, k) for k in ("voice", "music", "singing", "laughter")} if ws else {}
+    tmp = out.with_suffix(".tmp")
+    tmp.write_text(json.dumps({"backend": "soundanalysis", **s}))
+    os.replace(tmp, out)       # whole or not there: another reader never sees half of it
+
+
 def add_sound(recs: list[dict]) -> str:
     """Attach per-second voice / music / singing / laughter to each clip and
     gate its speech signal by the voice. Cached; returns the backend used."""
     from .indexer import clip_dir
     need = [r for r in recs if not (clip_dir(r["id"]) / "sound.json").exists() and r.get("path")]
     if need:
-        binary = ensure_built()
-        if binary is not None:
-            def one(r: dict) -> None:
-                if not os.path.isfile(r["path"]):
-                    return
-                ws = _classify(binary, r["path"])
-                if ws is None:
-                    return
-                n = len(r["signals"]["quality"])
-                s = {k: per_second(ws, n, k) for k in ("voice", "music", "singing", "laughter")} if ws else {}
-                (clip_dir(r["id"]) / "sound.json").write_text(json.dumps({"backend": "soundanalysis", **s}))
+        if ensure_built() is not None:
             with ThreadPoolExecutor(max_workers=WORKERS) as ex:
-                list(ex.map(one, need))
+                list(ex.map(listen, need))
     used = "levels"
     for r in recs:
         if attach(r):

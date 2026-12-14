@@ -37,6 +37,7 @@ from cutgrammar import grade
 from cutgrammar import music as mu
 
 from . import board as bd
+from . import perf
 from . import chrono
 from . import projects as pj
 from . import shipcheck
@@ -588,11 +589,43 @@ async def project_scope(request: Request, call_next):
     return response
 
 
+_PROPOSALS = perf.Memo("proposals", 8)
+_BEFORE = perf.Memo("board before a turn", 8)
+
+
+def _footage_key() -> tuple[tuple, tuple]:
+    """(a name for the footage as it stands, what to hold on to so the name
+    stays true): the catalogue and each clip's record with its readings,
+    which are replaced, not edited, when a clip is read again (perf.py)."""
+    recs = list(CLIPS.values())
+    held = [CATALOG["cat"], *recs, *(r.get(k) for r in recs for k in ("shots", "sound", "faces", "signals"))]
+    return perf.ident(*held), tuple(held)
+
+
+def _session_stamp() -> tuple[tuple, tuple]:
+    """What a replay of the log reads besides the log: the footage and the rough cut."""
+    name, held = _footage_key()
+    return (name, perf.digest(cut.for_story(PLAN["plan"]), VISION_USED["value"])), held
+
+
+bd.STAMP = _session_stamp      # a new turn and the latest undo no longer replay every earlier turn (board.Session)
+
+
 def _make_proposals(direction: dict) -> dict:
+    """The stories the shoot could be, for one direction. The same footage,
+    rough cut and direction give the same stories, so they are built once
+    (a session read and every replay of the log ask again)."""
     lean = None if direction.get("keywords") else (direction.get("themes", []), direction.get("labels", []))
-    return storyboard.build(list(CLIPS.values()), direction.get("text", ""),
-                            vision=VISION_USED["value"], lean=lean, cut=cut.for_story(PLAN["plan"]),
-                            voiceover=direction.get("voiceover"), style=direction.get("style"))
+    story_cut = cut.for_story(PLAN["plan"])
+
+    def build() -> dict:
+        return storyboard.build(list(CLIPS.values()), direction.get("text", ""),
+                                vision=VISION_USED["value"], lean=lean, cut=story_cut,
+                                voiceover=direction.get("voiceover"), style=direction.get("style"))
+    if not perf.on():
+        return build()
+    name, held = _footage_key()
+    return _PROPOSALS.get((name, perf.digest(direction, story_cut, VISION_USED["value"])), build, pin=held)
 
 
 def _direction() -> dict | None:
@@ -638,6 +671,11 @@ def _session() -> dict:
     """Everything the UI renders: the board (enriched for display), the log, proposals."""
     cat = CATALOG["cat"]
     b = SESSION.board
+    if perf.on() and b is not None:
+        # the board as it stands is "the board before" whatever turn comes next: kept under the
+        # log's name now, so the read after the next edit doesn't replay the log to find it
+        name, held = _footage_key()
+        _BEFORE.get((name, _log_name(SESSION.turns)), lambda: b, pin=held)
     board = _board_public(b)
     tl = timeline.build(b, CLIPS, _track())
     tl["frame"] = export.frame_size(tl["items"], CLIPS, _want())
@@ -936,10 +974,26 @@ def _voiceover_public() -> dict | None:
 
 def _board_before(turn: bd.Turn) -> dict | None:
     """Replay up to (not including) `turn` -- cheap, the log is short."""
-    sub = bd.Session()
-    sub.turns = [t for t in SESSION.turns if t.id < turn.id]
-    sub.replay(CATALOG["cat"], _make_proposals)
-    return sub.board
+    def replay() -> dict | None:
+        sub = bd.Session()
+        sub.turns = earlier
+        sub.replay(CATALOG["cat"], _make_proposals)
+        return sub.board
+    earlier = [t for t in SESSION.turns if t.id < turn.id]
+    if not perf.on():
+        return replay()
+    # the same log over the same footage and rough cut replays to the same board: every
+    # session read asked for it again (it is only read, to show what the last turn changed)
+    name, held = _footage_key()
+    return _BEFORE.get((name, _log_name(earlier)), replay, pin=held)
+
+
+def _log_name(turns: list) -> str:
+    """A name for a stretch of the turn log over the rough cut as it stands. Turns that are
+    undone leave no mark on a board, so they are left out: the log before a turn that was
+    just redone names the same board as before it was undone."""
+    return perf.digest([(t.id, t.kind, t.ops, t.direction) for t in turns if not t.undone],
+                       cut.for_story(PLAN["plan"]), VISION_USED["value"])
 
 
 def _structure_note(b: dict | None) -> str | None:

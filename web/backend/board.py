@@ -27,6 +27,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from . import overlays as ov
+from . import perf
 from . import restyle
 from . import storyboard as sb
 
@@ -1717,65 +1718,116 @@ class Turn:
     lines: list[dict] = field(default_factory=list)
 
 
+# Set once by the app: () -> (a name for the footage and rough cut as they stand, what to hold
+# so the name stays true). None = every change replays the whole log.
+STAMP = None
+
+
 class Session:
     def __init__(self) -> None:
         self.turns: list[Turn] = []
         self.board: dict | None = None
         self.proposals: dict | None = None
         self._next = 1
+        # Incremental updates (perf.py). `stamp` is set by whoever owns the session: a function
+        # naming everything a replay reads besides the log (the footage, the rough cut). While
+        # that name is what it was at the last full replay, a new turn is played onto the board
+        # as it stands and the latest turn is undone by going back to the board before it --
+        # the same boards a full replay gives, without redoing every earlier turn. No stamp
+        # (a scratch session, the memos off): every change replays the whole log, as before.
+        self.stamp = None           # this session's own, else the module's STAMP
+        self._stamp = None
+        self._held: tuple = ()
+        self._with: tuple = (None, None)
+        self._before: dict[int, tuple] = {}
+
+    def _now(self) -> tuple:
+        fn = self.stamp or STAMP
+        if fn is None or not perf.on():
+            return None, ()
+        return fn()
+
+    def _play(self, t: Turn, board: dict | None, proposals: dict | None, cat: Catalog, make_proposals) -> tuple:
+        """One turn onto a board: each op is applied or skipped, never guessed."""
+        t.skipped, t.diff, t.lines = [], None, []
+        if t.direction is not None:
+            proposals = make_proposals(t.direction)
+        before = board
+        recorded = []
+        refused = made = False
+        met: set[str] = set()
+        for k, op in enumerate(t.ops):
+            if refused:
+                recorded.append(op)     # the music, look and words of a video that wasn't made
+                continue
+            try:
+                # an AI's turn may not re-dress the whole video over a locked scene; her own hand
+                # may, and so may the rest of a turn that made a new video
+                board, rec = apply(board, op, cat, proposals, new_id=lambda k=k, t=t: f"n{t.id}{chr(97 + k)}",
+                                   whole_ok=made or t.kind not in ("chat", "check"))
+                recorded.append(rec)
+                made = made or op.get("op") == "choose_option"
+            except LockError as e:
+                # one line per locked scene, however many ops met it ("Skipped: that scene is locked")
+                if e.scene not in met:
+                    met.add(e.scene)
+                    t.skipped.append(str(e))
+                recorded.append(op)
+                # a whole new video refused for a locked scene: nothing of that turn lands
+                refused = op.get("op") == "choose_option"
+            except OpError as e:
+                t.skipped.append(str(e))
+                recorded.append(op)
+        t.ops = recorded
+        if t.ops:
+            t.diff = diff(before, board)
+            t.lines = describe(t.diff, before, board, t.ops)
+        return board, proposals
 
     def replay(self, cat: Catalog, make_proposals) -> None:
-        """Rebuild the board from the log. Each op is applied or skipped, never guessed."""
+        """Rebuild the board from the log."""
+        self._stamp, self._held = self._now()
+        self._with = (cat, make_proposals)
         board, proposals = None, None
+        self._before = {}
         for t in self.turns:
             if t.undone:
                 continue  # keeps its last diff, so the UI can show what Redo would bring back
-            t.skipped, t.diff, t.lines = [], None, []
-            if t.direction is not None:
-                proposals = make_proposals(t.direction)
-            before = board
-            recorded = []
-            refused = made = False
-            met: set[str] = set()
-            for k, op in enumerate(t.ops):
-                if refused:
-                    recorded.append(op)     # the music, look and words of a video that wasn't made
-                    continue
-                try:
-                    # an AI's turn may not re-dress the whole video over a locked scene; her own hand
-                    # may, and so may the rest of a turn that made a new video
-                    board, rec = apply(board, op, cat, proposals, new_id=lambda k=k, t=t: f"n{t.id}{chr(97 + k)}",
-                                       whole_ok=made or t.kind not in ("chat", "check"))
-                    recorded.append(rec)
-                    made = made or op.get("op") == "choose_option"
-                except LockError as e:
-                    # one line per locked scene, however many ops met it ("Skipped: that scene is locked")
-                    if e.scene not in met:
-                        met.add(e.scene)
-                        t.skipped.append(str(e))
-                    recorded.append(op)
-                    # a whole new video refused for a locked scene: nothing of that turn lands
-                    refused = op.get("op") == "choose_option"
-                except OpError as e:
-                    t.skipped.append(str(e))
-                    recorded.append(op)
-            t.ops = recorded
-            if t.ops:
-                t.diff = diff(before, board)
-                t.lines = describe(t.diff, before, board, t.ops)
+            self._before[t.id] = (board, proposals)     # never edited: apply copies a board before changing it
+            board, proposals = self._play(t, board, proposals, cat, make_proposals)
         self.board, self.proposals = board, proposals
+
+    def _same(self, cat: Catalog, make_proposals) -> bool:
+        """Nothing a replay reads besides the log has changed since the last full one."""
+        name, _ = self._now()
+        return name is not None and name == self._stamp and self._with[0] is cat and self._with[1] is make_proposals
 
     def add(self, turn_kwargs: dict, cat: Catalog, make_proposals) -> Turn:
         t = Turn(id=self._next, **turn_kwargs)
         self._next += 1
         self.turns.append(t)
-        self.replay(cat, make_proposals)
+        if self._same(cat, make_proposals):
+            self._before[t.id] = (self.board, self.proposals)
+            self.board, self.proposals = self._play(t, self.board, self.proposals, cat, make_proposals)
+        else:
+            self.replay(cat, make_proposals)
         return t
 
     def toggle(self, tid: int, cat: Catalog, make_proposals) -> None:
-        for t in self.turns:
-            if t.id == tid:
-                t.undone = not t.undone
+        hit = [i for i, t in enumerate(self.turns) if t.id == tid]
+        for i in hit:
+            self.turns[i].undone = not self.turns[i].undone
+        # the latest live turn undone, or a turn brought back with nothing live after it: the
+        # boards on either side of it are already here
+        if len(hit) == 1 and self._same(cat, make_proposals) and not any(not t.undone for t in self.turns[hit[0] + 1:]):
+            t = self.turns[hit[0]]
+            if t.undone and tid in self._before:
+                self.board, self.proposals = self._before.pop(tid)
+                return
+            if not t.undone:
+                self._before[tid] = (self.board, self.proposals)
+                self.board, self.proposals = self._play(t, self.board, self.proposals, cat, make_proposals)
+                return
         self.replay(cat, make_proposals)
 
     def last_active(self) -> Turn | None:
