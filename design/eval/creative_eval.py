@@ -141,6 +141,33 @@ def measure(res: dict, clips: dict, cat) -> dict:
             "reply": res.get("reply")}, board
 
 
+def render(board, clips, mx, fmt, folder: Path, name: str) -> dict:
+    """The edit exported as the app would (no captions: the browser draws those), then screened."""
+    from web.backend import audiomix, export, looks, screening
+    folder.mkdir(parents=True, exist_ok=True)
+    track = mx["track"] if mx else None
+    tl = timeline.build(board, clips, track)
+    t0 = time.time()
+    job = export.create(looks.camera(tl["items"], board), dict(clips), name, track.path if track else None, None,
+                        mix=board.get("music"), joins=board.get("joins"), want=fmt, sound=audiomix.strips_of(board))
+    export.start(job, [])
+    while job.stage not in ("done", "error"):
+        time.sleep(0.5)
+    if job.stage != "done":
+        return {"failed": job.error}
+    out = folder / f"{name}.mp4"
+    os.replace(job.path, out)
+    rep = screening.screen(str(out), board, clips)
+    for i, jpg in enumerate(screening.sheets(str(out), marks=rep["cuts"], cols=14)):
+        (folder / f"{name}-sheet{i}.jpg").write_bytes(jpg)
+    kinds: dict[str, int] = {}
+    for n in rep["notes"]:
+        kinds[n["kind"]] = kinds.get(n["kind"], 0) + 1
+    return {"file": str(out), "render_s": round(time.time() - t0, 1), "file_seconds": rep["seconds"], "stats": rep["stats"],
+            "notes_by_kind": kinds, "notes": [{k: n[k] for k in ("at", "kind", "text")} for n in rep["notes"]],
+            "not_checked": rep["not_checked"], "export_notes": list(getattr(job, "notes", []) or [])}
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--frames", default="tall,short")
@@ -166,7 +193,7 @@ def main() -> int:
                 if res.get("explain"):
                     m["explain"] = res["explain"]
                 if a.render:
-                    from web.backend import creative_render  # noqa: F401 -- optional helper, see --render
+                    m["render"] = render(board, clips, res.get("music"), fmt, Path(a.render), name.replace("/", "-"))
             except Exception as e:  # noqa: BLE001 -- a failed run is a result
                 m = {"failed": f"{type(e).__name__}: {e}"}
             rep["runs"][name] = m

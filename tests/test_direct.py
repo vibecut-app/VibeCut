@@ -199,5 +199,52 @@ check("the reply names the direction", "Personality vlog" in (j.result or {}).ge
 j0 = run(None)
 check("no direction: made as before (control)", not j0.error and not (j0.result or {}).get("directed"), j0.error or "")
 
+print("a reference bends the direction instead of replacing it")
+ref = {"refs_used": True, "median_s": 0.8, "text": {"share": 0.0}}
+bent = direct.write(clips, None, "tall", 60.0, "personality", fp=ref)
+b0 = sorted(s["out"] - s["in"] for s in flat(plans["personality"]) if not s["clip"].startswith("t"))
+b1 = sorted(s["out"] - s["in"] for s in flat(bent) if not s["clip"].startswith("t"))
+check("a quick reel shortens the cutaways", b1[len(b1) // 2] < b0[len(b0) // 2] - 0.2, (b0[len(b0) // 2], b1[len(b1) // 2]))
+check("a wordless reel takes the words off", any(s["text"] for s in flat(plans["personality"])) and not any(s["text"] for s in flat(bent)))
+check("...and it is still a personality cut: opens on her line, keeps her talk", flat(bent)[0]["clip"].startswith("t")
+      and sum(1 for s in flat(bent) if s["sound"] == "keep") >= 3)
+
+print("AI and references together; an AI that fails hands over, and says so")
+from web.backend import oai  # noqa: E402
+
+seen = {}
+real_ask, real_enabled = cp.ask, oai.enabled
+oai.enabled = lambda: True
+
+
+def run_ai(ask, direction="personality", shape=None):
+    cp.ask = ask
+    done = threading.Event()
+    job = make.start(clips, None, "tall", "steady", "cozy", "A day", 60.0, [], None, None, lambda j: done.set(),
+                     want_music=False, direction=direction, use_ai=True, shape=shape)
+    done.wait(120)
+    return job
+
+
+def good(clips_, cut_, fmt_, seconds_, about_, taste="", told="", refs="", post=None):
+    seen["refs"] = refs
+    return direct.write(clips_, cut_, fmt_, seconds_, "minimal"), {"model": "stand-in", "cost": 0.04}
+
+
+def broken(*a, **k):
+    raise oai.OAIError("the model is unreachable")
+
+
+j = run_ai(good, shape=ref)
+who = next((n for n in j.trace if n["step"] == "director"), {})
+check("with AI agreed, the model directs even though a reference was given", "model" in str(who.get("by")) and not j.error, who.get("by"))
+check("...and is briefed with the reference's principles and the direction together",
+      "Pace:" in seen.get("refs", "") and "Direction: Personality vlog" in seen.get("refs", ""), seen.get("refs", "")[:120])
+j = run_ai(broken)
+check("a model that fails: the rules direct the cut", not j.error and bool((j.result or {}).get("directed")), j.error or "")
+check("...the reply says so", "couldn't plan" in (j.result or {}).get("reply", ""), (j.result or {}).get("reply", "")[-110:])
+check("...and the trace keeps the failure", any(n["step"] == "director" and n.get("failed") for n in j.trace))
+cp.ask, oai.enabled = real_ask, real_enabled
+
 print("\nALL PASS" if not failures else f"\nFAILED: {failures}")
 sys.exit(1 if failures else 0)
