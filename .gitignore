@@ -35,3 +35,6 @@ design/mockups/assets/
 
 # replays drawn from the tutorial records stay on the Mac with them (taste/replay.py)
 taste/tutorials/*.html
+
+# the sample sets: which files, from where, under what licence (sample.py); never the footage
+!samples/*.json

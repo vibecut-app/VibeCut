@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { api } from '../api'
+import { api, type SampleInfo } from '../api'
+import { track } from '../analytics'
 import { fromDataTransfer, fromInput, handOff, handOffRefs, mergePicked, type Picked } from '../drop'
 import { bytes, dur } from '../format'
 import { loadProfile } from '../profile'
@@ -48,6 +49,25 @@ export function Projects() {
   const [signedIn, setSignedIn] = useState<boolean | null>(null)
   useEffect(() => { api.resources().then((f) => setSignedIn(f.signed_in), () => setSignedIn(false)) }, [])
 
+  // Try with sample footage (backend sample.py): offered only when this copy has a prepared set,
+  // so the button never leads nowhere. It opens a project of the visitor's own, already cut.
+  const [sample, setSample] = useState<SampleInfo | null>(null)
+  const [opening, setOpening] = useState(false)
+  useEffect(() => { api.sample().then(setSample, () => setSample({ ready: false, name: null, line: '', clips: 0, credits: [] })) }, [])
+  const trySample = async () => {
+    if (opening) return
+    setOpening(true)
+    track('start_chosen', { way: 'sample' })
+    try { const r = await api.sampleOpen(); go({ kind: 'project', id: r.project.id, view: 'story' }) }
+    catch (e) { setError((e as Error).message); setOpening(false); track('action_failed', { what: 'sample_open', status: (e as { status?: number }).status ?? 0 }) }
+  }
+  const seen = useRef(false)
+  useEffect(() => {
+    if (seen.current || list === null || signedIn === null || sample === null) return
+    seen.current = true
+    track('home_viewed', { films: signedIn ? list.length : 0, sample_ready: sample.ready, signed_in: signedIn })
+  }, [list, signedIn, sample])
+
   const open = async (p: ProjectMeta) => {
     try { await api.openProject(p.id); go({ kind: 'project', id: p.id, view: 'story' }) }
     catch (e) { setError((e as Error).message) }
@@ -83,6 +103,7 @@ export function Projects() {
       if (!isFiles(e)) return
       e.preventDefault(); depth = 0; setDragging(false)
       const more = await fromDataTransfer(e.dataTransfer!)
+      if (more.length) track('start_chosen', { way: 'drop' })
       setPicked((p) => mergePicked(p, more))
     }
     window.addEventListener('dragenter', enter); window.addEventListener('dragleave', leave)
@@ -97,7 +118,7 @@ export function Projects() {
   const empty = list !== null && fams.length === 0
   // the newest film that has footage in it; an empty one waits in the list
   const latest = (fams.find((f) => f.main.clips > 0) ?? fams[0])?.main ?? null
-  const newFilm = () => files.current?.click()
+  const newFilm = () => { track('start_chosen', { way: 'clips' }); files.current?.click() }
   return (
     <div className="relative flex h-full flex-col overflow-hidden bg-ink text-zinc-100">
       {/* A browser's picker takes clips or a folder, never both, so two buttons. */}
@@ -118,7 +139,9 @@ export function Projects() {
 
         {/* signed out, the top says nothing of the owner: no name, no film, a general line */}
         <Studio hello={greeting(signedIn ? hello : '')} latest={signedIn ? latest : null} loading={list === null || signedIn === null} signedIn={signedIn}
-                onOpen={signedIn && latest ? () => open(latest) : undefined} onNew={newFilm} onFolder={() => folder.current?.click()} />
+                onOpen={signedIn && latest ? () => open(latest) : undefined} onNew={newFilm}
+                onFolder={() => { track('start_chosen', { way: 'folder' }); folder.current?.click() }}
+                sample={sample?.ready ? sample : null} opening={opening} onSample={trySample} />
 
         <div className="mx-auto max-w-[1360px] px-6 pb-16 lg:px-10">
           {error && <Notice tone="bad" className="mt-6">{error} <button type="button" className="underline" onClick={load}>Try again</button></Notice>}
@@ -188,9 +211,10 @@ const STAGE_LINE: Record<ProjectMeta['stage'], (n: string) => string> = {
 // The top of the studio: who it belongs to, the latest film shown large on
 // a field of its own picture (blurred, dimmed: the footage lights the page),
 // held in viewfinder brackets, and the two ways on: back into it, or a new one.
-function Studio({ hello, latest, loading, signedIn, onOpen, onNew, onFolder }: {
+function Studio({ hello, latest, loading, signedIn, onOpen, onNew, onFolder, sample, opening, onSample }: {
   hello: string; latest: ProjectMeta | null; loading: boolean; signedIn: boolean | null
   onOpen?: () => void; onNew: () => void; onFolder: () => void
+  sample: SampleInfo | null; opening: boolean; onSample: () => void
 }) {
   const v = latest?.video ?? null
   const pics = latest ? [v?.chosen ? v.poster : null, latest.picture, v?.poster, latest.poster, latest.cover].filter((x): x is string => !!x) : []
@@ -226,9 +250,17 @@ function Studio({ hello, latest, loading, signedIn, onOpen, onNew, onFolder }: {
           )}
           <div className="mt-8 flex flex-wrap gap-3">
             {latest && onOpen && <Button variant="primary" size="lg" onClick={onOpen}>{latest.stage === 'exported' ? `Open ${latest.name}` : 'Continue editing'}</Button>}
-            <Button variant={latest ? 'secondary' : 'primary'} size="lg" onClick={onNew}><Plus />New film</Button>
+            {/* the two ways to start: your own clips, or a sample day that is already cut and yours to change */}
+            <Button variant={latest ? 'secondary' : 'primary'} size="lg" onClick={onNew}><Plus />Start with my clips</Button>
+            {sample && <Button variant="secondary" size="lg" onClick={onSample} disabled={opening}>{opening ? 'Opening the sample…' : 'Try with sample footage'}</Button>}
             <Button variant="ghost" size="lg" onClick={onFolder}>Add a folder</Button>
           </div>
+          {sample && (
+            <p className="mt-4 max-w-[560px] text-[14px] leading-relaxed text-zinc-300">
+              No clips to hand? The sample{sample.name ? `, “${sample.name}”,` : ''} opens already cut: change it, make it again, export it.
+              {sample.credits.length ? <span className="text-zinc-400"> Footage: {sample.credits.join(' · ')}</span> : null}
+            </p>
+          )}
         </div>
         {signedIn === null ? <div className="hidden h-[480px] w-[460px] shrink-0 md:block" /> : guest ? (
           <LittleFrames className="hidden h-[480px] w-[460px] shrink-0 md:block lg:mr-6" />
