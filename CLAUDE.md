@@ -313,6 +313,32 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   `style` slot, a borrowed grade included (as it does after Borrow a
   feeling); approving a reel's "hard cuts only" makes the whole style plain;
   the thresholds are priors; not tried on real footage or real learnt reels.
+- **Sample footage** (2026-12-14; `samples/manifest.json`, `samples/footage.py`,
+  `samples/README.md`, `tests/test_sample_footage.py`; the runtime is
+  `web/backend/sample.py`, the activation branch's). What "Try with sample
+  footage" opens is real video from Wikimedia Commons, CC0 and CC BY 2.0 / 3.0 /
+  4.0 only, each clip in the manifest with its page, creator, licence, the
+  sha256 of the original and whether its Commons licence review passed. No
+  footage is in the repo: `python samples/footage.py build` downloads each
+  original, refuses one whose hash differs, cuts it to its seconds and writes
+  .mp4 (Commons serves WebM / Ogg, which VibeCut doesn't read) stamped with a
+  time of day (`filmed`, ours, not the creators'), then writes a manifest
+  beside the files with the built files' hashes, which `sample.py` reads
+  first; `python -m web.backend.sample prepare` then indexes and makes the
+  first cut. Two sets: `day-in-my-life` ("A day out", 17 clips, 154 s) and
+  `nyc-weekend` (11 clips, 111 s; Home offers only the first unless
+  `VIBECUT_SAMPLE_SET`). Excluded on purpose: share-alike, anything whose
+  review is pending, and Pexels / Pixabay / Mixkit direct (their licences
+  don't allow handing out the clips themselves). **Honest gaps**: set one is
+  a day out from several people and places, not one student's day (no
+  getting ready, classroom or friends; 5 of 17 upright); set two is mostly
+  subway; "before the show" found six clips with third-party music and named
+  performers and is not shipped. Team-filmed footage (`Team-owned`) is the
+  fix. On this Mac, 2026-12-14, rules only: Make gave a 51 s wide vlog of 17
+  moments in 4 parts with an Openverse song; the sample opened to a playing
+  editor in 0.5–0.7 s the first time, "Too slow" landed in 0.14 s (51 → 37 s),
+  Undo, export (39 s) and a fresh copy on reopening all worked; `prepare`
+  itself took 12 minutes, most of it the first music fetch.
 - Chat editing rule: a turn applies operations to the working storyboard
   (`web/backend/board.py`), never regenerates it. The LLM only emits ops;
   the diff is computed, not reported by the model. Keep it that way.

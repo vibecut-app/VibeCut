@@ -94,6 +94,13 @@ def the_manifest() -> None:
             from web.backend import sample
             got = sample.problems(s)
             check(f"{s.get('id')}: sample.problems() agrees", got == [], "; ".join(got[:3]))
+            short, full = sample.credits(s), sample.full_credits(s)
+            names = {f["creator"] for f in s["files"]}
+            check(f"{s.get('id')}: Home's credit names every creator once, briefly",
+                  names <= set(short) and len(" · ".join(short)) < 320, str(len(" · ".join(short))))
+            check(f"{s.get('id')}: the full credits give every CC BY clip its title, licence and page",
+                  all(any(f["credit"] in line and f["licence"] in line and f["source"] in line for line in full)
+                      for f in s["files"] if f["attribution_required"]))
         except ImportError:
             pass
 
