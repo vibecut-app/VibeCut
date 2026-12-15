@@ -21,6 +21,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 TMP = Path(tempfile.mkdtemp(prefix="vibecut-perf-"))
@@ -186,6 +187,53 @@ def main() -> int:
     check("control: the clip does have twice the frames, and they differ", len(whole) == 120 and whole[:60] != frames("setpts=PTS-STARTPTS," + export._fit(size), 60))
     check("shots are rendered a few at a time, one after another when told to",
           1 <= export.shot_workers() <= 4 and (os.environ.__setitem__("VIBECUT_EXPORT_WORKERS", "1"), export.shot_workers())[1] == 1)
+    os.environ.pop("VIBECUT_EXPORT_WORKERS", None)
+
+    print("an export with its shots rendered a few at a time")
+    longer = TMP / "long.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=8", "-f", "lavfi", "-i", "sine=f=330:d=8",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(longer)], check=True)
+    (TMP / "not-a-video.mp4").write_bytes(b"this is not a video" * 200)
+    cl = {"a": {"id": "a", "path": str(longer), "width": 640, "height": 360},
+          "gone": {"id": "gone", "path": str(TMP / "not-a-video.mp4"), "width": 640, "height": 360}}
+
+    def shots(n: int, bad: int | None = None) -> list[dict]:
+        return [{"key": f"a:{k}", "kind": "shot", "clip_id": "gone" if k == bad else "a", "src_start": 0.5 + 0.5 * k,
+                 "src_end": 1.5 + 0.5 * k, "seq_start": float(k), "seq_end": float(k + 1), "n": k + 1} for k in range(n)]
+
+    def run(items: list[dict], workers: str, stop_at: int | None = None) -> export.Job:
+        os.environ["VIBECUT_EXPORT_WORKERS"] = workers
+        job = export.create(items, cl, f"perf {workers}", None)
+        export.start(job, [])
+        t0 = time.time()
+        while job.stage not in ("done", "error", "cancelled") and time.time() - t0 < 300:
+            if stop_at is not None and job.done >= stop_at:
+                job.cancel = True
+            time.sleep(0.02)
+        return job
+
+    def picture(path: str) -> list[str]:
+        out = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-an", "-vf", "scale=32:18", "-f", "framemd5", "-"],
+                             capture_output=True, text=True).stdout
+        return [l for l in out.splitlines() if l and not l.startswith("#")]
+    one, many = run(shots(6), "1"), run(shots(6), "3")
+    check("both ways finish", one.stage == "done" and many.stage == "done", f"{one.stage} / {many.stage} {many.error}")
+    a_, b_ = picture(one.path), picture(many.path)
+    check("the same number of frames, in the same order", len(a_) == len(b_) == 180 and many.done == 6, f"{len(a_)} / {len(b_)}")
+    import numpy as np
+
+    def small(path: str):
+        raw = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-vf", "scale=32:18", "-f", "rawvideo", "-pix_fmt", "gray", "-"],
+                             capture_output=True).stdout
+        return np.frombuffer(raw, np.uint8).reshape(-1, 18, 32).astype(np.float32)
+    x_, y_ = small(one.path), small(many.path)
+    worst = float(np.abs(x_ - y_).mean(axis=(1, 2)).max()) if x_.shape == y_.shape else 999.0
+    swapped = float(np.abs(x_[:30] - x_[30:60]).mean())
+    check("every frame shows what it showed rendered one at a time", worst < 1.0 < swapped, f"worst frame {worst:.2f} apart; two different shots {swapped:.2f}")
+    broken = run(shots(6, bad=2), "3")
+    check("a shot that can't be rendered is the export's error, said once", broken.stage == "error" and bool(broken.error), f"{broken.stage}: {(broken.error or '')[:60]}")
+    stopped = run(shots(12), "3", stop_at=1)
+    check("stopped part-way: cancelled, no file", stopped.stage == "cancelled" and not stopped.path, f"{stopped.stage} after {stopped.done} of 12")
     os.environ.pop("VIBECUT_EXPORT_WORKERS", None)
 
     shutil.rmtree(TMP, ignore_errors=True)

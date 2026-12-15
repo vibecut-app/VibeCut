@@ -493,7 +493,7 @@ def main() -> int:
                              "load_before": [round(x, 1) for x in load]},
                  "input": {"id": input_id(man), "clips": len(man), "mb": round(sum(m["bytes"] for m in man) / 1e6, 1),
                            "files": [[m["name"], m["bytes"], m["head"]] for m in man]},
-                 "format": a.format, "tree": str(ROOT), "perf_env": os.environ.get("VIBECUT_PERF")}
+                 "format": a.format, "tree": ROOT.name, "perf_env": os.environ.get("VIBECUT_PERF")}
     print(f"{len(man)} clips, {res['input']['mb']:.0f} MB, input {res['input']['id']}, load {load[0]:.0f}")
 
     # the Swift helpers are compiled once per machine, not per video: bring the built ones along
