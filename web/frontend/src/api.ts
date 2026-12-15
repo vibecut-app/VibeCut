@@ -121,7 +121,8 @@ export type ProjectList = { projects: ProjectMeta[]; open: string | null; capabi
 export type Opened = { project: ProjectMeta; session: Session }
 
 export type AIState = { available: boolean; on: boolean; model: string }
-export type AIEstimate = AIState & { moments: number; dollars: number; plan?: number; check?: number }
+// frames > 0: the AI editor reads every clip whole (backend editorial.py); else the chapter planner's moments
+export type AIEstimate = AIState & { moments: number; frames?: number; dollars: number; plan?: number; check?: number }
 // One look at the whole cut by the AI (selfcheck.py), priced before it's asked.
 export type CheckEstimate = { on: boolean; available: boolean; model: string; shots: number; dollars: number; spent: number }
 // A saved recipe (backend recipes.py): an edit the creator liked, offered under "Cut it like"

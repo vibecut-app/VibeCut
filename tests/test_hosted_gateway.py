@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -85,6 +86,28 @@ def _plan(n: int) -> dict:
     return {"video_title": "A day out", "hook": hook, "chapters": chapters}
 
 
+def _cut(sheet: list[str]) -> dict:
+    """The AI editor's answer (editorial.py), read off the sheet it was sent: real clip
+    numbers, and seconds that are inside each clip."""
+    durs = {int(m.group(1)): float(m.group(2)) for t in sheet
+            for m in [re.match(r"CLIP C(\d+) · .*? · ([\d.]+) s long", t)] if m}
+    n = sorted(durs)
+
+    def shot(c: int, caption: str = "") -> dict:
+        return {"clip": c, "in": 1.0, "out": round(min(3.4, durs[c] - 0.2), 2), "why": "the middle of it",
+                "sound": "under", "join": "auto", "caption": caption, "said": False}
+    half = max(1, len(n) // 2)
+    return {"video_title": "A day out", "music": "calm", "opening": "it opens on the first light",
+            "ending": "it stops on the last place", "removed": "nothing",
+            "sequences": [{"name": "Morning", "idea": "getting going", "title": "", "subtitle": "", "clock": False,
+                           "shots": [shot(c) for c in n[:half]]},
+                          {"name": "Evening", "idea": "the rest of the day", "title": "Evening", "subtitle": "winding down",
+                           "clock": False, "shots": [shot(c, "what a day" if c == n[-1] else "") for c in n[half:]]}]}
+
+
+PLANS = ("editor_cut", "story_plan")      # the AI editor plans by default; VIBECUT_EDITOR=chapters asks the other
+
+
 class StandIn(BaseHTTPRequestHandler):
     def log_message(self, *a):   # quiet
         pass
@@ -96,7 +119,10 @@ class StandIn(BaseHTTPRequestHandler):
         if STAND["fail"] > 0:
             STAND["fail"] -= 1
             return self._send(500, {"error": {"message": "the stand-in was told to fail"}})
-        if name == "story_plan":
+        if name == "editor_cut":
+            sheet = [p["text"] for p in body["messages"][-1]["content"] if p.get("type") == "text"]
+            ans, usage = _cut(sheet), {"prompt_tokens": 9000, "completion_tokens": 2500}
+        elif name == "story_plan":
             n = sum(1 for p in body["messages"][-1]["content"] if p.get("type") == "text" and p["text"].startswith("#"))
             ans, usage = _plan(n), {"prompt_tokens": 9000, "completion_tokens": 2500}
         elif name == "edit_check":
@@ -343,7 +369,7 @@ def run(root: Path, data: Path, server: subprocess.Popen, log: Path) -> int:
         check("the model fails: the Make fails, and says so with a way on", bad.get("stage") == "error"
               and bool(bad.get("ai_failed")) and "Try again" in (bad.get("error") or "")
               and "without AI" in (bad.get("error") or ""), json.dumps(bad)[:300])
-        check("the model really was asked (once)", [c["name"] for c in STAND["calls"]] == ["story_plan"]
+        check("the model really was asked (once)", len(STAND["calls"]) == 1 and STAND["calls"][0]["name"] in PLANS
               and STAND["calls"][0]["auth"], json.dumps(STAND["calls"]))
         check("nothing landed: no edit by the rules under the AI's name", sess.get("board") is None,
               "a board landed" if sess.get("board") else "")

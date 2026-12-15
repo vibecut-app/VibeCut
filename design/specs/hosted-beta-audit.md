@@ -60,8 +60,11 @@ numpy readings (exposure, motion, sharpness, sound level, cut grammar,
 recording time). What needs Vision degrades the way it already did off a
 Mac: no labels, so no label-based caption phrases, venue names or
 "detail / wide" shot reading; no faces, so crops fall back to detail, then
-the middle, and "talk to the lens" isn't told from overheard talk. The
-story planner (with AI on) still sees each moment's index frame.
+the middle, and "talk to the lens" isn't told from overheard talk. With AI
+on, the AI editor (`editorial.py`, on main since 2026-12-14) still sees
+frames of every clip and each clip's picture line; its sound line reads
+"not read on this computer" and no words are heard for it, so it cuts
+from the picture alone.
 
 ### 1.3 Local paths and filesystem assumptions
 
@@ -215,6 +218,15 @@ browser ── https ──► gateway (Starlette, 0.0.0.0:$PORT)
   hold is replaced by what the reply's usage says it cost, also when the
   answer failed. The app's own rule stays on top: the AI switch, and every
   edit and message shows its price first.
+- **What one AI edit can hold.** The AI editor's call may write up to
+  16,000 tokens, so at the listed price it sets aside about $0.18–0.25
+  before it is sent (and settles to what it really cost, a few cents to
+  about $0.10), and the look at the finished cut about $0.13 more. With
+  the default $0.50 a person that is roughly three AI edits and some chat
+  messages each; an edit whose hold doesn't fit what the person has left
+  is refused before the model is asked. With AI on, frames of the person's
+  clips (up to 150, small) go to OpenAI; the price line says so before
+  Make.
 - **No silent substitute.** On the creator's Mac a failed AI plan falls
   back to the rules' edit and says so. On a hosted copy the person asked
   for the AI's edit at a price they saw, so a failed plan **fails the
@@ -293,7 +305,8 @@ detects it and otherwise steadies in numpy. `replit.nix` asks for
   and the test prints that no real model was invoked. It makes the model
   fail and asserts the Make and the message fail, with a retry, and that
   nothing lands. `--live --spend-ok` asks the real model instead (about
-  $0.10, at most the $0.50 cap): **the owner's yes first**.
+  $0.15 for the edit, its check and one chat message on the seven sample
+  clips; never more than the $0.50 cap): **the owner's yes first**.
 
 Run on 2026-12-14: both pass on the Mac, and both pass **on Linux** inside
 the image the Dockerfile builds (Debian, aarch64, Python 3.12, ffmpeg 7.1:

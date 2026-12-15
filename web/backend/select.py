@@ -74,6 +74,8 @@ class Pick:
     short: bool = False             # filmed shorter than the pace asked for
     room: tuple[float, float] | None = None   # a teaser glimpse: the source seconds it may use (make.teaser)
     job: str | None = None          # its job in the story (beats.py): setup | step | detail | talk | payoff | signoff | hook
+    fixed: bool = False             # the window is the AI editor's own decision, on real seconds (editorial.py):
+                                    # the beat fit may nudge its out point a few frames, never re-cut it
 
     @property
     def duration(self) -> float:
