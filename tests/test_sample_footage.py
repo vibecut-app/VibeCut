@@ -22,6 +22,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "samples"))
 sys.path.insert(0, str(REPO))
+os.environ.setdefault("VIBECUT_CACHE", tempfile.mkdtemp(prefix="vc-footage-test-"))   # before the backend is imported
 
 import footage  # noqa: E402
 
@@ -86,13 +87,20 @@ def the_manifest() -> None:
         times = [f.get("filmed") for f in s.get("files") or []]
         check(f"{s.get('id')}: clips carry their time of day, in order", all(times) and times == sorted(times))
         # what the app's own loader (sample.py, the activation branch) asks of a set
-        ok = all(f.get("source") and f.get("licence") in ("CC0-1.0", "Public domain", "CC-BY-4.0", "CC-BY-3.0", "Team-owned")
+        ok = all(f.get("source") and f.get("licence") in ("CC0-1.0", "Public domain", "CC-BY-4.0", "CC-BY-3.0", "CC-BY-2.0", "Team-owned")
                  and (f.get("credit") or not f["licence"].startswith("CC-BY")) for f in s.get("files") or [])
         check(f"{s.get('id')}: readable by sample.py's rules", ok)
         try:
             from web.backend import sample
             got = sample.problems(s)
             check(f"{s.get('id')}: sample.problems() agrees", got == [], "; ".join(got[:3]))
+            short, full = sample.credits(s), sample.full_credits(s)
+            names = {f["creator"] for f in s["files"]}
+            check(f"{s.get('id')}: Home's credit names every creator once, briefly",
+                  names <= set(short) and len(" · ".join(short)) < 320, str(len(" · ".join(short))))
+            check(f"{s.get('id')}: the full credits give every CC BY clip its title, licence and page",
+                  all(any(f["credit"] in line and f["licence"] in line and f["source"] in line for line in full)
+                      for f in s["files"] if f["attribution_required"]))
         except ImportError:
             pass
 

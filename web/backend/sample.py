@@ -48,8 +48,8 @@ from . import projects as pj
 
 MANIFEST = Path(__file__).resolve().parent.parent.parent / "samples" / "manifest.json"
 # licences a file may be shown under; anything else is refused until a person adds it here
-OPEN = ("CC0-1.0", "Public domain", "CC-BY-4.0", "CC-BY-3.0", "CC-BY-SA-4.0", "Team-owned")
-NEEDS_CREDIT = ("CC-BY-4.0", "CC-BY-3.0", "CC-BY-SA-4.0")
+OPEN = ("CC0-1.0", "Public domain", "CC-BY-4.0", "CC-BY-3.0", "CC-BY-2.0", "CC-BY-SA-4.0", "Team-owned")
+NEEDS_CREDIT = ("CC-BY-4.0", "CC-BY-3.0", "CC-BY-2.0", "CC-BY-SA-4.0")
 TEMPLATE = "template.json"
 EVENT = "sample"
 
@@ -131,11 +131,23 @@ def verify(s: dict) -> list[str]:
 
 
 def credits(s: dict) -> list[str]:
-    """One line per author and licence, as the licences ask."""
+    """Who filmed it, each name once, then the licences: short enough for Home.
+    The full lines (title, creator, licence, link) are `full_credits`, and in NOTICE."""
+    names: list[str] = []
+    for f in s["files"]:
+        who = f.get("author") or f.get("creator") or f.get("credit")
+        if who and who not in names:
+            names.append(who)
+    lics = sorted({f["licence"] for f in s["files"]})
+    return names + [" / ".join(lics) + ", full credits in NOTICE"] if names else []
+
+
+def full_credits(s: dict) -> list[str]:
+    """One line per clip, as the licences ask: what it is, who made it, its licence, where it is from."""
     out: list[str] = []
     for f in s["files"]:
         who = f.get("credit") or f.get("author")
-        line = f"{who}, {f['licence']}" if who else None
+        line = f"{who}, {f['licence']}, {f.get('source', '')}".rstrip(", ") if who else None
         if line and line not in out:
             out.append(line)
     return out
@@ -345,7 +357,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"sample: {st['state']}" + (f" · {st['name']} · {st['clips']} clips" if st.get("name") else f" · {st.get('why')}"))
         if st.get("missing"):
             print("  not here yet: " + ", ".join(st["missing"]) + f"\n  folder: {folder(the_set())}")
-        for c in st.get("credits") or []:
+        for c in (full_credits(the_set()) if the_set() else []):
             print("  credit: " + c)
         return 0
     except SampleError as e:
