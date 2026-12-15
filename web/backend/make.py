@@ -967,7 +967,7 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
 
         def go() -> None:
             try:
-                box["got"] = music(clips, work, fp_now["fp"], fp_now.get("pace", pace), own, progress, fmt=fmt, talking=fp_now["talking"], look=look)
+                box["got"] = music(clips, work, fp_now["fp"], fp_now["pace"], own, progress, fmt=fmt, talking=fp_now["talking"], look=look)
             except Exception as e:  # noqa: BLE001 -- raised again below, in the job's own thread
                 box["err"] = e
         t = threading.Thread(target=go, daemon=True)
