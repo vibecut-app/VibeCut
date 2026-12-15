@@ -22,6 +22,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "samples"))
 sys.path.insert(0, str(REPO))
+os.environ.setdefault("VIBECUT_CACHE", tempfile.mkdtemp(prefix="vc-footage-test-"))   # before the backend is imported
 
 import footage  # noqa: E402
 
@@ -86,7 +87,7 @@ def the_manifest() -> None:
         times = [f.get("filmed") for f in s.get("files") or []]
         check(f"{s.get('id')}: clips carry their time of day, in order", all(times) and times == sorted(times))
         # what the app's own loader (sample.py, the activation branch) asks of a set
-        ok = all(f.get("source") and f.get("licence") in ("CC0-1.0", "Public domain", "CC-BY-4.0", "CC-BY-3.0", "Team-owned")
+        ok = all(f.get("source") and f.get("licence") in ("CC0-1.0", "Public domain", "CC-BY-4.0", "CC-BY-3.0", "CC-BY-2.0", "Team-owned")
                  and (f.get("credit") or not f["licence"].startswith("CC-BY")) for f in s.get("files") or [])
         check(f"{s.get('id')}: readable by sample.py's rules", ok)
         try:

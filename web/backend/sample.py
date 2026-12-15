@@ -48,8 +48,8 @@ from . import projects as pj
 
 MANIFEST = Path(__file__).resolve().parent.parent.parent / "samples" / "manifest.json"
 # licences a file may be shown under; anything else is refused until a person adds it here
-OPEN = ("CC0-1.0", "Public domain", "CC-BY-4.0", "CC-BY-3.0", "CC-BY-SA-4.0", "Team-owned")
-NEEDS_CREDIT = ("CC-BY-4.0", "CC-BY-3.0", "CC-BY-SA-4.0")
+OPEN = ("CC0-1.0", "Public domain", "CC-BY-4.0", "CC-BY-3.0", "CC-BY-2.0", "CC-BY-SA-4.0", "Team-owned")
+NEEDS_CREDIT = ("CC-BY-4.0", "CC-BY-3.0", "CC-BY-2.0", "CC-BY-SA-4.0")
 TEMPLATE = "template.json"
 EVENT = "sample"
 
