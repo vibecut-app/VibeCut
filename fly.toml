@@ -3,14 +3,14 @@
 #
 # Once, on a computer with flyctl signed in (the app name must be free on Fly):
 #   fly launch --no-deploy --copy-config --name vibecut-beta
-#   fly volumes create vibecut_data --size 20 --region ewr
+#   fly volumes create vibecut_data --size 20 --region iad
 #   fly secrets set VIBECUT_SECRET=<32 random characters> VIBECUT_INVITE_CODES=prof:<code>,<name>:<code>
 #   fly secrets set OPENAI_API_KEY=...      (the owner, from her own machine; AI runs capped below)
 #   fly deploy
 # Open to anyone with the link (VIBECUT_OPEN); AI capped at $0.30 a person and $1.00 in all.
 
 app = "vibecut-beta"
-primary_region = "ewr"
+primary_region = "iad"
 
 [build]
   dockerfile = "Dockerfile"
