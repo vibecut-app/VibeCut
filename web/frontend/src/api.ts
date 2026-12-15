@@ -162,7 +162,24 @@ export type TemplateJob = { id: string; template: string; stage: 'filling' | 're
   error: string | null; elapsed: number
   result: { path: string; seconds: number; shots: number; song: boolean; framed: number; template: string } | null }
 
-export type MakeJob = { id: string; stage: string; line: string; done: number; total: number; error: string | null; elapsed: number }
+export type MakeJob = { id: string; stage: string; line: string; done: number; total: number; error: string | null; elapsed: number
+  failed_at?: string | null      // the step it was on when it failed (make.Job.failed_at)
+  // what each finished step really found (make.Job.found): moments picked, from how many clips, the song, the captions
+  found?: { moments?: number; clips?: number; song?: string; captions?: number }
+  // hosted: the AI was asked to plan this edit and couldn't; nothing landed (try again, or make it without AI)
+  ai_failed?: { error: string; cost: number } | null
+  // who planned it: a model ("ai", with what it cost and whether it was a real one) or the rules
+  planner?: 'ai' | 'rules' | null
+  ai?: { model?: string; cost?: number; chapters?: number; live?: boolean; error?: string } | null }
+// Try with sample footage (backend sample.py): is there a prepared set on this copy, and whose footage it is
+export type SampleInfo = { ready: boolean; name: string | null; line: string; clips: number; credits: string[] }
+// One tap on what's wrong with the video (backend quick.py): what it did, in words; `ask` is what the chat could
+// try when the rules had nothing to change; `wait` = it is looking (a song search)
+export type QuickAction = 'too_slow' | 'too_chaotic' | 'slideshow' | 'personality' | 'talking' | 'less_text' | 'music' | 'direction'
+export type QuickSaid = { action: QuickAction; label: string; changed: boolean; said: string; wait: boolean; ask: string | null }
+export type PostAnswer = 'yes' | 'changes' | 'no'
+// "What are we making?" (backend brief.MAKING); 'skipped' = asked and passed over
+export type Making = 'day' | 'travel' | 'cinematic' | 'talking' | 'reel' | 'surprise' | 'skipped'
 
 export type RemixJob = {
   id: string
@@ -182,10 +199,50 @@ async function j<T>(res: Promise<Response>): Promise<T> {
   const r = await res
   if (!r.ok) {
     let detail = r.statusText
-    try { detail = (await r.json()).detail ?? detail } catch { /* not json */ }
+    let out = false
+    try { const body = await r.json(); detail = body.detail ?? detail; out = !!body.signed_out } catch { /* not json */ }
+    // the hosted beta's session ran out: the page asks for the invite code again
+    if (r.status === 401 && out) window.location.reload()
     throw Object.assign(new Error(detail), { status: r.status })
   }
   return r.json()
+}
+
+// A copy on a server (capabilities.hosted): set from the first answer that carries capabilities.
+let hostedCopy = false
+const seen = <T extends { capabilities?: Capabilities }>(x: T): T => { if (x.capabilities) hostedCopy = !!x.capabilities.hosted; return x }
+export const isHosted = () => hostedCopy
+
+// A clip sent in pieces (hosted): no request is large, and a dropped connection costs one
+// piece, not the file. The server says where the file stands, so a retry carries on from there.
+const PIECE = 8 * 1024 * 1024
+async function uploadInPieces(file: File, relpath: string, batch: string): Promise<{ path: string }> {
+  const id = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('')
+  let offset = 0
+  let tries = 0
+  for (;;) {
+    let r: Response
+    try {
+      r = await fetch('/api/upload/chunk', {
+        method: 'POST', body: file.slice(offset, offset + PIECE),
+        headers: { 'x-upload': id, 'x-offset': String(offset), 'x-total': String(file.size),
+                   'x-relpath': encodeURIComponent(relpath), 'x-batch': batch },
+      })
+    } catch (e) {
+      if (++tries > 4) throw e
+      await new Promise((ok) => window.setTimeout(ok, 800 * tries))
+      continue
+    }
+    if (r.status === 409) {
+      const have = (await r.json().catch(() => ({}))).have
+      if (typeof have === 'number' && ++tries <= 6) { offset = have; continue }
+    }
+    if (r.status >= 500 && ++tries <= 4) { await new Promise((ok) => window.setTimeout(ok, 800 * tries)); continue }
+    const got = await j<{ path?: string; have: number }>(Promise.resolve(r))
+    if (got.path) return { path: got.path }
+    offset = got.have
+    tries = 0
+  }
 }
 
 // Every change is a POST, and the server saves the project after each one:
@@ -217,7 +274,10 @@ const sendAs = (method: string, url: string, body?: unknown) => {
 
 export const api = {
   // projects: the dashboard's list, and which one is open
-  projects: () => j<ProjectList>(fetch('/api/projects')),
+  projects: () => j<ProjectList>(fetch('/api/projects')).then(seen),
+  // hosted beta: a made-up shoot to try the app with (backend sample.py), and leaving
+  sampleClips: () => j<{ project: ProjectMeta; paths: string[] }>(post('/api/sample', {})),
+  signOut: () => fetch('/auth/leave', { method: 'POST' }).then(() => window.location.reload()),
   createProject: (name: string) => j<Opened>(post('/api/projects', { name })),
   openProject: (id: string) => j<Opened>(post(`/api/projects/${id}/open`, {})),
   // its exported video, ready for the Share box (opens the project)
@@ -247,13 +307,13 @@ export const api = {
   locate: (files: { name: string; size: number; mtime: number; relpath: string }[]) =>
     j<{ resolved: Record<string, string>; missing: string[] }>(post('/api/locate', { files })),
   upload: (file: File, relpath: string, batch: string) =>
-    j<{ path: string }>(fetch('/api/upload', {
+    hostedCopy ? uploadInPieces(file, relpath, batch) : j<{ path: string }>(fetch('/api/upload', {
       method: 'POST', body: file,
       headers: { 'x-relpath': encodeURIComponent(relpath), 'x-batch': batch },
     })),
   import: (paths: string[]) => j<Job>(post('/api/import', { paths })),
   job: (id: string) => j<Job>(fetch(`/api/jobs/${id}`)),
-  session: () => j<Session>(fetch('/api/session')),
+  session: () => j<Session>(fetch('/api/session')).then(seen),
   cut: () => j<CutData>(fetch('/api/cut')),
   override: (target: string, action: string, range?: [number, number]) =>
     j<CutData>(post('/api/cut/override', { target, action, start: range?.[0] ?? null, end: range?.[1] ?? null })),
@@ -320,7 +380,12 @@ export const api = {
   deleteRecipe: (id: string) => j<{ recipes: Recipe[] }>(fetch(`/api/recipes/${encodeURIComponent(id)}`, { method: 'DELETE' })),
   profileGet: () => j<{ profile: Record<string, unknown> | null; at: number | null; cloud: { on: boolean } }>(fetch('/api/profile')),
   profilePut: (profile: Record<string, unknown>) => j<{ profile: Record<string, unknown>; at: number }>(post('/api/profile', { profile })),
-  make: (picks: { format: string; look: string; music?: boolean; vibe?: string | null; dna?: string | null; ai_ok?: number | null; trend?: string }) => j<MakeJob>(post('/api/make', picks)),
+  make: (picks: { format?: string; look?: string; music?: boolean; vibe?: string | null; dna?: string | null; ai_ok?: number | null; trend?: string; making?: Making }) => j<MakeJob>(post('/api/make', picks)),
+  // the beta's first run (sample.py, quick.py, analytics.py)
+  sample: () => j<SampleInfo>(fetch('/api/sample')),
+  sampleOpen: () => j<Opened & { fresh: boolean }>(post('/api/sample/open', {})),
+  quick: (action: QuickAction) => j<Session & { quick: QuickSaid }>(post('/api/quick', { action })),
+  postVerdict: (answer: PostAnswer, note: string) => j<Session>(post('/api/verdict', { answer, note })),
   // Your style (dna.py)
   style: () => j<StylePage>(fetch('/api/dna')),
   styleTrait: (body: { id: string; verdict?: 'approved' | 'rejected' | 'clear'; scope?: 'always' | 'video'; strength?: number }) =>
@@ -337,6 +402,8 @@ export const api = {
   checkEstimate: () => j<CheckEstimate>(fetch('/api/check/estimate')),
   check: (ai_ok: number, rid: string) => j<ChatResult>(post('/api/check', { ai_ok, rid })),
   makeStatus: (id: string) => j<MakeJob>(fetch(`/api/make/${id}`)),
+  // the song search is taking a while: make the video now, with no song (make.Job.skip_music)
+  makeSkipMusic: (id: string) => j<MakeJob>(post(`/api/make/${id}/skip-music`, {})),
   // Watch it edit (backend show.py): the moves the last Make made, one at a time
   makeShow: () => j<MakeShow>(fetch('/api/make/show')),
   format: (format: string) => j<Session>(post('/api/format', { format })),
@@ -438,7 +505,7 @@ export const api = {
   prefer: () => j<{ card: import('./types').PreferCard | null; frame: { w: number; h: number } | null }>(fetch('/api/prefer')),
   preferPick: (card: number, pick: number | null) =>
     j<Session & { prefer_said: string; prefer_landed: boolean }>(post(`/api/prefer/${card}`, { pick })),
-  exportVerdict: (n: number, wouldPost: boolean, note: string) => j<Session>(post(`/api/exports/${n}/verdict`, { post: wouldPost, note })),
+  exportVerdict: (n: number, answer: PostAnswer, note: string) => j<Session>(post(`/api/exports/${n}/verdict`, { answer, note })),
   // Remix: reference reels + the shelf -> one finished short, then the board
   remixStart: (req: { refs: string[]; title?: string; sub?: string; length?: number }) =>
     j<RemixJob>(post('/api/remix', req)),

@@ -54,8 +54,9 @@ _pending: dict[tuple[str, str], dict] = {}   # (kind, key) -> row, retried on th
 
 
 def _load_env() -> None:
-    if not ENV_FILE.exists():
-        return
+    from . import hosted
+    if not hosted.env_files_ok() or not ENV_FILE.exists():
+        return      # a hosted copy never reads a key file
     for line in ENV_FILE.read_text().splitlines():
         k, _, v = line.strip().partition("=")
         if k and v and not k.startswith("#") and k.strip().startswith("SUPABASE_"):
@@ -66,6 +67,11 @@ _load_env()
 
 
 def config() -> tuple[str, str] | None:
+    from . import hosted
+    if hosted.on():
+        # the mirror is one table keyed by a device id, built for one creator's own Macs:
+        # a hosted copy keeps each person's preferences in their own storage instead
+        return None
     url, key = os.environ.get("SUPABASE_URL", "").rstrip("/"), os.environ.get("SUPABASE_ANON_KEY", "")
     return (url, key) if url and key else None
 

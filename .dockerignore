@@ -1,0 +1,14 @@
+.git
+.venv
+venv
+**/node_modules
+web/frontend/dist
+**/__pycache__
+.data
+web/.env
+.env
+*.mp4
+*.mov
+*.wav
+*.m4a
+design/mockups/assets

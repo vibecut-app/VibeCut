@@ -19,12 +19,15 @@ ratios (4.5 normal text, 3 large), used as priors for moving footage.
 from __future__ import annotations
 
 import colorsys
+import hashlib
 import os
 import subprocess
 import threading
 from pathlib import Path
 
 import numpy as np
+
+from . import perf
 
 GRID_W, GRID_H = 32, 18
 READABLE = 4.5        # WCAG AA for body text [prior for video]
@@ -177,6 +180,17 @@ def pick(own: str, cells: np.ndarray, pal: list[str]) -> tuple[str | None, str |
     return (light[0][2] if light else "#faf7f2"), HALO
 
 
+_PALETTES = perf.Memo("footage palettes", 8)
+_PICKS = perf.Memo("ink picks", 512)
+
+
+def _picked(color: str, cells: np.ndarray, pal: list[str]):
+    """`pick`, once per colour over the same pixels: an edit elsewhere on the
+    timeline leaves most captions over exactly what they were over."""
+    key = (color, tuple(pal), cells.shape, hashlib.sha1(np.ascontiguousarray(cells).tobytes()).digest())
+    return _PICKS.get(key, lambda: pick(color, cells, pal))
+
+
 def inks(items: list[dict], style: dict, layout: list[dict], tones: dict[str, np.ndarray],
          times: dict[str, list[float]]) -> list[dict]:
     """Each overlay gets `ink` / `ink2` (main / accent colour) where the
@@ -186,7 +200,9 @@ def inks(items: list[dict], style: dict, layout: list[dict], tones: dict[str, np
     every = [g.reshape(-1, 3) for g in tones.values() if g is not None and len(g)]
     if not every:
         return items
-    pal = palette(np.concatenate(every))
+    # the footage's own colours: the same clips give the same palette whatever the words are
+    grids = tuple(tones.values())
+    pal = _PALETTES.get(perf.ident(*grids), lambda: palette(np.concatenate(every)), pin=grids)
     out = []
     for o in items:
         cells = behind(o, style, layout, tones, times) if o["kind"] != "chapters" else np.zeros((0, 3))
@@ -201,11 +217,11 @@ def inks(items: list[dict], style: dict, layout: list[dict], tones: dict[str, np
                 o["halo"] = HALO_LIGHT if float(luminance(hex_rgb(mine))) < 0.35 else HALO
             out.append(o)
             continue
-        ink, halo = pick(style["color"], cells, pal)
+        ink, halo = _picked(style["color"], cells, pal)
         if ink:
             o["ink"] = ink
         if o.get("sub"):
-            ink2, halo2 = pick(style["accent"], cells, pal)
+            ink2, halo2 = _picked(style["accent"], cells, pal)
             # under a halo both lines are light: a dark place name would vanish into it
             if halo and ink2 and float(luminance(hex_rgb(ink2))) < 0.35:
                 ink2 = None
@@ -288,8 +304,19 @@ def fill(recs: list[dict]) -> threading.Thread:
     return t
 
 
+_INKS = perf.Memo("caption colours", 8)
+
+
 def for_board(items: list[dict], style: dict, layout: list[dict], clips: dict[str, dict]) -> list[dict]:
     used = {it["clip_id"] for it in layout if it["kind"] == "shot"}
     tones = {cid: g for cid in used if cid in clips for g in [tones_for(clips[cid])] if g is not None}
     times = {cid: (clips[cid].get("samples") or {}).get("times", []) for cid in tones}
-    return inks(items, style, layout, tones, times)
+    if not perf.on():
+        return inks(items, style, layout, tones, times)
+    # The same words over the same shots read the same: a clip's tones never change once
+    # written, so the words, their style and the timeline name the answer. Each session read
+    # asked again (0.26 s on 14 clips). A fresh dict per caption comes back, as inks gives.
+    grids = list(tones.values())
+    key = (perf.digest(items, style, layout, list(tones), times), perf.ident(*grids))
+    got = _INKS.get(key, lambda: inks(items, style, layout, tones, times), pin=tuple(grids))
+    return [dict(o) for o in got]
