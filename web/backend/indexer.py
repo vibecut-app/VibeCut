@@ -435,6 +435,21 @@ def _reading(path: str):
         return f
 
 
+def plain_error(e: Exception, path: str) -> str:
+    """Why a file couldn't be read, for the person who picked it. The raw
+    ffprobe line named the server's folders and a memory address; a first-time
+    user saw three lines of it for three bad files (beta QA, 2026-12-14)."""
+    raw = str(e)
+    try:
+        if Path(path).stat().st_size == 0:
+            return "this file is empty"
+    except OSError:
+        return "the file is no longer there"
+    if "ffprobe" in raw or "Invalid data" in raw or "moov atom" in raw:
+        return "not a video VibeCut can open (the file may be damaged or unfinished)"
+    return raw.replace(str(Path(path).parent) + "/", "")[:300]
+
+
 def start(paths: list[str], on_done, known: int = 0) -> Job:
     job = Job(id=uuid.uuid4().hex[:8], paths=paths, known=known)
     JOBS[job.id] = job
@@ -456,7 +471,7 @@ def start(paths: list[str], on_done, known: int = 0) -> Job:
                     if ears is not None:
                         heard.append(ears.submit(sound.listen, rec))
                 except Exception as e:  # noqa: BLE001
-                    job.errors.append({"path": futs[f], "error": str(e)[:300]})
+                    job.errors.append({"path": futs[f], "error": plain_error(e, futs[f])})
                 job.done += 1
             job.stage = "looking"
             job.vision = add_vision(job.clips)

@@ -87,6 +87,8 @@ def run(case: Case, pw) -> None:
     page = ctx.new_page()
     page.on("console", lambda m: case.console.append(f"[{m.type}] {m.text[:300]}") if m.type == "error" else None)
     page.on("pageerror", lambda e: case.console.append(f"[pageerror] {str(e)[:300]}"))
+    page.on("requestfailed", lambda r: case.console.append(f"[failed] {r.url[:120]} {r.failure}")
+            if "ERR_ABORTED" not in str(r.failure) else None)
     page.on("response", lambda r: case.console.append(f"[http {r.status}] {r.request.method} {r.url[-80:]}")
             if r.status >= 500 else None)
 
@@ -152,7 +154,9 @@ def run(case: Case, pw) -> None:
             if page.get_by_role("button", name="Edit video").count():
                 made = True
                 break
-            if re.search(r"couldn.t|went wrong|failed", body(page), re.I) and not re.search(r"Choosing|Finding|Writing", body(page)):
+            # the "3 couldn't be read" note about bad files is not a failed Make
+            seen = re.sub(r"couldn.t be read", "", body(page))
+            if re.search(r"couldn.t|went wrong|failed", seen, re.I) and not re.search(r"Choosing|Finding|Writing|Done \d", seen):
                 break
             page.wait_for_timeout(1000)
         case.timing["first_cut_s"] = round(time.time() - t1, 1)
@@ -229,7 +233,12 @@ def run(case: Case, pw) -> None:
         except Exception:  # noqa: BLE001
             pass
     finally:
-        bad = [c for c in case.console if "favicon" not in c]
+        seen = [c for c in case.console if "favicon" not in c and "Failed to load resource" not in c]
+        # a blob: URL the page itself let go of (a picked file's own preview) is not a fault of the app
+        gone = [c for c in seen if "blob:" in c]
+        bad = [c for c in seen if "blob:" not in c]
+        if gone:
+            case.step("picked-file previews let go while loading", None, f"{len(gone)} blob: requests")
         case.step("no page errors or 5xx", not bad, "; ".join(bad[:6]))
         if not A.keep:
             try:
