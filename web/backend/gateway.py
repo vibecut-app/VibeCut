@@ -588,6 +588,22 @@ async def auth_me(request: Request) -> Response:
                         headers={"Cache-Control": "no-store"})
 
 
+async def spend_status(_: Request) -> Response:
+    """Everyone's AI spend so far against the shared cap: totals only, nobody's data,
+    so the owner's spend report can read it without a key."""
+    path = (POOL.data if POOL else data_root()) / "spend.json"
+    try:
+        d = json.loads(path.read_text())
+    except (OSError, ValueError):
+        d = {}
+    spent = float(d.get("spent") or 0.0)
+    held = float(d.get("held") or 0.0)
+    return JSONResponse({"ai_spent_usd": round(spent, 4), "ai_held_usd": round(held, 4),
+                         "ai_cap_usd": budget.total_cap(),
+                         "ai_on": budget.ai_allowed() and bool(os.environ.get("OPENAI_API_KEY"))},
+                        headers={"Cache-Control": "no-store"})
+
+
 async def healthz(_: Request) -> Response:
     return PlainTextResponse("ok")
 
@@ -736,6 +752,7 @@ async def lifespan(_: Starlette):
 METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]
 app = Starlette(lifespan=lifespan, routes=[
     Route("/healthz", healthz),
+    Route("/status/spend", spend_status),
     Route("/auth/enter", auth_enter, methods=["POST"]),
     Route("/auth/leave", auth_leave, methods=["POST"]),
     Route("/auth/me", auth_me),
