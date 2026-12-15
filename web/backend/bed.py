@@ -113,23 +113,31 @@ ONLINE = "the free catalogues (Openverse and ccMixter, credited)"
 PACK = "VibeCut's own songs"
 # how long a Make or the Music switch waits for the online catalogues before the pack [prior]
 ONLINE_WAIT_S = float(os.environ.get("VIBECUT_MUSIC_WAIT", "90"))
+ONLINE_GRACE_S = 6.0      # how much longer the second catalogue gets once the first has songs (a prior)
 
 
-def online(pace: str, progress=None, into: list | None = None) -> list[mu.Track]:
+def online(pace: str, progress=None, found: list | None = None) -> list[mu.Track]:
     """Every free track fetched for this pace's moods, both catalogues; a
-    catalogue that fails (offline, blocked) just contributes nothing. `into`
-    is filled as each catalogue answers, so a caller that stops waiting keeps
-    what had arrived."""
+    catalogue that fails (offline, blocked) just contributes nothing.
+    `found` is filled as each catalogue answers, for a caller that won't wait
+    for both (candidates)."""
     moods = MOODS.get(pace if pace in MOODS else "balanced")
-    pool: list[mu.Track] = [] if into is None else into
+    pool: list[mu.Track] = []
     for src in (ov.OpenverseSource(moods, per_query=PER_MOOD, progress=progress),
                 ccm.CcmixterSource(moods, per_query=PER_MOOD, progress=progress)):
         try:
-            pool += src.list()
+            got = src.list()
         except Exception:  # noqa: BLE001 -- a failed search is what the pack is for
-            pass
-    seen: set[str] = set()
-    return [t for t in pool if not (t.id in seen or seen.add(t.id))]
+            continue
+        pool += got
+        if found is not None:
+            found.extend(got)
+    return _once(pool)
+
+
+def _once(pool: list) -> list:
+    seen: set = set()
+    return [t for t in pool if not ((k := getattr(t, "id", t)) in seen or seen.add(k))]
 
 
 def candidates(pace: str, own: list[mu.Track] | None, progress=None) -> tuple[list[mu.Track], str]:
@@ -141,7 +149,7 @@ def candidates(pace: str, own: list[mu.Track] | None, progress=None) -> tuple[li
     # download held "Finding music and its drop…" for 28 minutes with no way
     # out. Past the wait the fetch carries on in the background for next time
     # and this video takes the built-in songs.
-    got: list[mu.Track] = []      # filled catalogue by catalogue: one that stalls doesn't lose the other's songs
+    box: dict = {}
     live = threading.Event()
     live.set()
 
@@ -149,18 +157,27 @@ def candidates(pace: str, own: list[mu.Track] | None, progress=None) -> tuple[li
         if progress and live.is_set():
             progress(done, total)
 
+    found: list = []
+
     def run() -> None:
         try:
-            online(pace, tell, into=got)
+            box["pool"] = online(pace, tell, found)
         except Exception:  # noqa: BLE001 -- offline is what the pack is for
-            pass
+            box["pool"] = []
 
     th = threading.Thread(target=run, name=f"bed-online-{pace}", daemon=True)
     th.start()
-    th.join(ONLINE_WAIT_S)
+    # once one catalogue has answered with songs, the other gets only a little longer:
+    # songs in hand beat the built-in ones, and nobody should wait the whole time for the slower one
+    end = time.time() + ONLINE_WAIT_S
+    while th.is_alive() and time.time() < end:
+        th.join(0.2)
+        if found:
+            end = min(end, time.time() + ONLINE_GRACE_S)
+            if end <= time.time():
+                break
     live.clear()
-    seen: set[str] = set()
-    pool = [t for t in list(got) if not (t.id in seen or seen.add(t.id))]
+    pool = box.get("pool") or _once(list(found))
     if pool:
         return pool, ONLINE
     return fallback(pace, progress), PACK

@@ -138,11 +138,20 @@ def run(case: Case, pw) -> None:
         if ex["clips"] == 0 or not ex.get("make", True):
             return
         footage_s = sum(c.get("duration", 0) for c in api("/api/project").get("clips", [])) if False else None
-        page.get_by_role("button", name="Continue to Story").click()
-        page.get_by_role("button", name="Create first cut").wait_for(timeout=30000)
-        shot("story")
-        t1 = time.time()
-        page.get_by_role("button", name="Create first cut").click()
+        # Two first runs exist: main's (Continue to Story -> Create first cut) and the
+        # private beta's (Make my video -> "What are we making?" -> Skip, just make it).
+        if page.get_by_role("button", name="Make my video").count():
+            page.get_by_role("button", name="Make my video").click()
+            page.get_by_role("button", name="Skip, just make it").wait_for(timeout=30000)
+            shot("story")
+            t1 = time.time()
+            page.get_by_role("button", name="Skip, just make it").click()
+        else:
+            page.get_by_role("button", name="Continue to Story").click()
+            page.get_by_role("button", name="Create first cut").wait_for(timeout=30000)
+            shot("story")
+            t1 = time.time()
+            page.get_by_role("button", name="Create first cut").click()
         made = False
         deadline = time.time() + ex.get("make_s", 600)
         while time.time() < deadline:
@@ -191,7 +200,7 @@ def run(case: Case, pw) -> None:
         # export
         t2 = time.time()
         page.get_by_role("button", name="Export", exact=True).first.click()
-        page.get_by_role("button", name="Export video").click()
+        page.get_by_role("button", name="Export video").last.click()   # the dialog's own (the beta's Watch page has one too)
         ready = False
         deadline = time.time() + ex.get("export_s", 900)
         dtext = ""

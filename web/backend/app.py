@@ -3002,11 +3002,14 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
     with LOCK:
         if not CLIPS:
             raise HTTPException(409, "Add clips first.")
-        if MAKE["job"] and MAKE["job"].stage not in ("done", "error"):
+        # a Make still running is handed back only to the film it was started for (beta QA,
+        # 2026-12-14: started on one film, it landed on whichever film was open when it finished)
+        if MAKE["job"] and MAKE["job"].stage not in ("done", "error") and MAKE.get("pid") == getattr(PROJECT["p"], "id", None):
             return MAKE["job"].public()
         if WORKFLOW.state == GATE:
             WORKFLOW.approve("user", "made from the two picks")
         pr = PROJECT["p"]
+        made_for = getattr(pr, "id", None)
         style = (pr.brief or {}).get("style") or {}
         about = (pr.brief or {}).get("message") or "My video"
         # the direction turn: the other stories (Other stories…) are built from it
@@ -3087,6 +3090,8 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
                 _said("make_failed", stage=job.failed_at or "start", elapsed=time.time() - job.started)
             if MAKE["job"] is not job or job.stage != "done" or not job.result:
                 return
+            if getattr(PROJECT["p"], "id", None) != made_for:
+                return      # the creator left for another film: this cut is not that film's
             mx = job.result["music"]
             if mx:
                 t = mx["track"]
@@ -3245,6 +3250,7 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
 
     def register(job: make.Job) -> None:
         MAKE["job"] = job     # before the thread runs: a fast job must not land as "not mine"
+        MAKE["pid"] = made_for
 
     # the AI plans this edit only when it is switched on and the creator went
     # ahead having seen what it would cost (/api/make/estimate); a chosen vibe
