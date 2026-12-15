@@ -44,7 +44,7 @@ CORE="
 tests/test_board.py tests/test_make.py tests/test_vlog.py tests/test_beats.py tests/test_export.py
 tests/test_audiomix.py tests/test_overlays.py tests/test_story.py tests/test_editorial.py
 tests/test_brief.py tests/test_format.py tests/test_projects.py tests/test_share.py tests/test_launchlog.py
-tests/test_reading.py tests/test_cutplan.py tests/test_screening.py tests/test_direct.py tests/test_knowledge.py
+tests/test_reading.py tests/test_cutplan.py tests/test_screening.py tests/test_direct.py tests/test_knowledge.py tests/test_direct_api.py tests/test_hosted_gateway.py tests/test_upload_safety.py
 tests/test_sample_footage.py tests/test_beta.py tests/test_hosted.py tests/test_perf.py
 "
 
