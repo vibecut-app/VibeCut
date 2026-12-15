@@ -39,8 +39,7 @@ from web.backend import llm, oai  # noqa: E402
 PORT = int(os.environ.get("MOCK_AI_PORT", 8791))
 STATE = {"mode": "ok", "calls": 0, "last": ""}
 OP_FIELDS = llm.SCHEMA["properties"]["ops"]["items"]["required"]
-KEEP = {"speed": 0, "volume": -1, "sound": "keep", "effect": "keep", "strength": 0, "colour": "keep", "brightness": 0,
-        "contrast": 0, "saturation": 0, "reverse": "keep", "remove": False, "caption": ""}
+KEEP = dict(llm.STRETCH_KEEP)
 
 
 def op(**kw) -> dict:
@@ -58,7 +57,7 @@ def scripted(text: str) -> dict:
     shots = [i for i in items if i.get("kind") == "shot"]
     ovs = A._session()["overlays"]["items"]
     ops, stretch, reply = [], dict(KEEP), ""
-    ranged = "these seconds" in text.lower() or re.search(r"STRETCH|stretch of", text) is not None
+    ranged = "SELECTED STRETCH" in text
     m = re.search(r"(?:remove|delete|drop|cut) shot (\d+)", msg)
     if m and 0 < int(m.group(1)) <= len(shots):
         s = shots[int(m.group(1)) - 1]
