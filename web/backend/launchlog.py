@@ -33,7 +33,10 @@ def summary(records: list[dict] | None = None) -> dict:
            "exports": 0, "undone_turns": 0, "turns": 0,
            "failures": {"unreadable_files": 0, "bed_nothing": 0, "bed_error": 0, "not_postable": 0},
            "costs": {"model_calls": 0, "render_seconds": 0.0, "music_hunt_seconds": 0.0},
-           "scenes": {"keep": 0, "cut": 0, "longer": 0}, "shared": 0, "shares": {}, "posted": 0, "feedback": [], "per_project": []}
+           "scenes": {"keep": 0, "cut": 0, "longer": 0}, "shared": 0, "shares": {}, "posted": 0, "feedback": [], "per_project": [],
+           # "would you actually post this?", after watching and after an export: yes, right now /
+           # with a few changes / probably not (a yes / no from before the three counts as yes / no)
+           "answers": {"yes": 0, "changes": 0, "no": 0}, "quick": {}, "make_failed": 0, "sample_projects": 0}
     for r in recs:
         exps = r.get("exports") or []
         events = r.get("events") or []
@@ -61,8 +64,21 @@ def summary(records: list[dict] | None = None) -> dict:
         out["costs"]["music_hunt_seconds"] += sum(float(e.get("elapsed") or 0) for e in events if e.get("kind") == "bed")
         for e in exps:
             v = e.get("verdict")
+            if v:
+                out["answers"][_answer(v)] += 1
             if v and v.get("note"):
-                out["feedback"].append({"project": r.get("name"), "post": v["post"], "note": v["note"]})
+                out["feedback"].append({"project": r.get("name"), "post": v["post"], "answer": _answer(v), "note": v["note"]})
+        for e in events:
+            if e.get("kind") == "verdict" and e.get("where") == "preview":
+                out["answers"][_answer(e)] += 1
+                if e.get("note"):
+                    out["feedback"].append({"project": r.get("name"), "post": e.get("post"), "answer": _answer(e), "note": e["note"]})
+            if e.get("kind") == "quick":
+                q = out["quick"].setdefault(e.get("action") or "?", {"asked": 0, "changed": 0})
+                q["asked"] += 1
+                q["changed"] += bool(e.get("changed"))
+        out["make_failed"] += sum(1 for e in events if e.get("kind") == "make_failed")
+        out["sample_projects"] += any(e.get("kind") == "sample" for e in events)
         shares = [e for e in events if e.get("kind") == "share"]
         out["shared"] += 1 if shares else 0
         out["posted"] += sum(1 for e in shares if e.get("how") == "youtube_post")
@@ -79,6 +95,10 @@ def summary(records: list[dict] | None = None) -> dict:
     return out
 
 
+def _answer(v: dict) -> str:
+    return v["answer"] if v.get("answer") in ("yes", "changes", "no") else "yes" if v.get("post") else "no"
+
+
 def page(s: dict) -> str:
     f, c = s["failures"], s["costs"]
     lines = [f"Projects {s['projects']} · with clips {s['with_clips']} · completions (exported from the default path) {s['completions']}"
@@ -87,9 +107,12 @@ def page(s: dict) -> str:
              f"Failures: unreadable files {f['unreadable_files']}, music found nothing {f['bed_nothing']}, music errors {f['bed_error']}, "
              f"exports judged not postable {f['not_postable']}",
              f"Shared {s['shared']} · posted from VibeCut {s['posted']} · " + (", ".join(f"{k} {v}" for k, v in sorted(s["shares"].items())) or "no shares yet"),
-             f"Costs: model calls {c['model_calls']}, render {c['render_seconds']:.0f} s, music hunts {c['music_hunt_seconds']:.0f} s"]
+             f"Costs: model calls {c['model_calls']}, render {c['render_seconds']:.0f} s, music hunts {c['music_hunt_seconds']:.0f} s",
+             f"Would you post this? yes {s['answers']['yes']} · with a few changes {s['answers']['changes']} · probably not {s['answers']['no']}"
+             f" · sample projects {s['sample_projects']} · makes that failed {s['make_failed']}",
+             "Quick edits: " + (", ".join(f"{k} {v['changed']}/{v['asked']}" for k, v in sorted(s["quick"].items())) or "none yet")]
     if s["feedback"]:
-        lines += ["Feedback:"] + [f"  - [{p['project']}] {'yes' if p['post'] else 'no' if p['post'] is False else '—'}: {p['note']}" for p in s["feedback"]]
+        lines += ["Feedback:"] + [f"  - [{p['project']}] {p.get('answer') or ('yes' if p['post'] else 'no' if p['post'] is False else '—')}: {p['note']}" for p in s["feedback"]]
     return "\n".join(lines)
 
 

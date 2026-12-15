@@ -1,4 +1,5 @@
 import { Spinner, cx } from '../ui'
+import { foundLine, type Found } from '../firstRun'
 
 /** The steps a Make really goes through, in the order make.py runs them.
  *  Only what the server reports is shown: no timer pretends to know more. */
@@ -10,7 +11,8 @@ const STEPS: [string, string][] = [
   ['landing', 'Putting it on your timeline'],
 ]
 
-export function MakeStages({ job }: { job: { stage: string; line?: string; done: number; total: number; elapsed: number } }) {
+
+export function MakeStages({ job }: { job: { stage: string; line?: string; done: number; total: number; elapsed: number; found?: Found } }) {
   const at = STEPS.findIndex(([k]) => k === job.stage)
   const now = at < 0 ? 0 : at
   // the AI's own check only happens on an AI-planned Make: list it once it is reached
@@ -30,6 +32,7 @@ export function MakeStages({ job }: { job: { stage: string; line?: string; done:
             <span className={cx(state === 'now' ? 'font-medium text-zinc-100' : state === 'done' ? 'text-zinc-300' : 'text-zinc-400')}>
               {label}
               {state === 'now' && job.total > 0 && <span className="ml-1.5 tabular-nums text-zinc-400">{job.done} of {job.total}</span>}
+              {state === 'done' && foundLine(k, job.found) && <span className="ml-1.5 text-zinc-100">· {foundLine(k, job.found)}</span>}
             </span>
           </li>
         )

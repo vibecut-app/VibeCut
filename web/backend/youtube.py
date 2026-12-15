@@ -69,8 +69,9 @@ CATEGORY = "22"              # People & Blogs: where vlogs live
 
 
 def _load_env() -> None:
-    if not ENV_FILE.exists():
-        return
+    from . import hosted
+    if not hosted.env_files_ok() or not ENV_FILE.exists():
+        return      # a hosted copy never reads a key file
     for line in ENV_FILE.read_text().splitlines():
         k, _, v = line.strip().partition("=")
         if k and v and not k.startswith("#") and k.strip().startswith("YOUTUBE_"):
@@ -96,7 +97,10 @@ def client() -> tuple[str, str | None] | None:
 
 
 def configured() -> bool:
-    return client() is not None
+    from . import hosted
+    # sign-in is a listener on this computer's own 127.0.0.1 and the token lives in its Keychain:
+    # neither exists for a person reaching a hosted copy (hosted.py refuses the endpoints too)
+    return not hosted.on() and client() is not None
 
 
 # --------------------------------------------------------------------------

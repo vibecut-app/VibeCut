@@ -13,9 +13,16 @@ they meet through plain JSON (design/specs/research-provider.md):
 A provider is any callable `request dict -> response dict`. It is found in
 this order: one set by `use(fn)`; a JSON file named by
 `$VIBECUT_RESEARCH_FILE` (a response written ahead of time: lets the two
-sides be tried together before either is finished); the engine's own
-`creative_research.retrieve_editing_patterns`, when that package can be
-imported. None of them -> no guidance, and the director plans as before.
+sides be tried together before either is finished). Neither -> no
+guidance, and the director plans as before.
+
+The engine itself is on main now (`creative_research`), but its
+`retrieve_editing_patterns(user_intent, footage_analysis, …)` does not
+take this module's request dict or answer in its shape: handed over as
+it is, every call failed and the estimate still charged for it. So it is
+not picked up by itself here. The rules' director reaches it through
+knowledge.py, which speaks its arguments; giving the model's package the
+same guidance means writing that adapter for this shape (not done).
 
 What holds whatever the provider does:
 
@@ -89,11 +96,8 @@ def provider():
     path = os.environ.get("VIBECUT_RESEARCH_FILE")
     if path:
         return _from_file(path), "a saved response (VIBECUT_RESEARCH_FILE)"
-    try:
-        from creative_research import retrieve_editing_patterns     # the engine, once its branch is merged
-        return retrieve_editing_patterns, "the creative research engine"
-    except Exception:  # noqa: BLE001 -- not installed, half-built, or broken on import: all mean "not there"
-        return None, "no research provider is installed"
+    # not `creative_research.retrieve_editing_patterns` as it is: it takes other arguments (see the top)
+    return None, "no research provider is set"
 
 
 def available() -> bool:

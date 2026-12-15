@@ -269,3 +269,96 @@ def screen(path: str, board: dict, clips: dict[str, dict], listen: bool = True) 
     return {"seconds": round(info["seconds"], 2), "stats": stats, "notes": notes, "not_checked": not_checked,
             "cuts": [round(it["seq_start"], 2) for it in items[1:]],
             "sound": {"heard": snd["heard"], "voice": snd["voice"], "music": snd["music"], "laughter": snd["laughter"]}}
+
+
+# --------------------------------------------------------------------------
+# a bounded revision: the notes that a timeline operation can answer
+# --------------------------------------------------------------------------
+
+MAX_FIXES = 6              # one revision changes at most this many shots
+MAX_DROP_SHARE = 0.25      # ...and takes out at most this share of them
+NOTHING_TO_S = 3.5         # a long shot where nothing happens is brought down to this
+FINISH_S = 1.6             # a sentence cut off by no more than this is let finish
+END_TO_S = 2.0             # a last shot that just stops is held this long, where it was filmed
+ROUNDS = 1                 # one revision per export: never a loop
+
+
+def revise(report: dict, board: dict, clips: dict[str, dict], listen: bool = True) -> tuple[list[dict], list[str], list[dict]]:
+    """The screening's notes answered with the board's own operations, once:
+    -> (ops, what each does in plain words, the notes left for a person).
+
+    - the same picture again -> the later of the two is taken out (never a
+      shot someone talks in, never the first or last);
+    - a long shot where nothing happens -> trimmed to NOTHING_TO_S around
+      its middle;
+    - a sentence cut off by at most FINISH_S -> the shot runs until it ends
+      (only where that footage exists and isn't shown next);
+    - a last shot that just stops -> held to END_TO_S where it was filmed.
+
+    Everything else (a weak opening, music at one level, mechanical pacing,
+    a voice lost in the mix) is a judgment about the whole cut: it is left
+    as a note for whoever directs the next version. At most MAX_FIXES
+    changes and MAX_DROP_SHARE of the shots dropped."""
+    items = [it for it in timeline.layout(board) if it.get("kind") == "shot"]
+    ops: list[dict] = []
+    said: list[str] = []
+    left: list[dict] = []
+    touched: set[str] = set()
+    drops = 0
+
+    def at(t: float, end: bool = False):
+        for k, it in enumerate(items):
+            edge = it["seq_end"] if end else it["seq_start"]
+            if abs(edge - t) < 0.06:
+                return k, it
+        return None, None
+
+    for n in report.get("notes") or []:
+        if len(said) >= MAX_FIXES:
+            left.append(n)
+            continue
+        kind = n["kind"]
+        if kind == "same picture again":
+            k, it = at(n["t"])
+            rec = clips.get(it["clip_id"]) if it else None
+            talks = bool(rec) and any(e["kind"] in ("says", "laughs") and e["t0"] < it["src_end"] and e["t1"] > it["src_start"]
+                                      for e in reading.events(rec, listen=listen))
+            if it and 0 < k < len(items) - 1 and not talks and it["key"] not in touched and not it.get("freeze") \
+                    and drops + 1 <= MAX_DROP_SHARE * len(items):
+                ops.append({"op": "drop_shot", "shot": it["key"]})
+                said.append(f"Took out the shot at {n['at']}: it showed the same picture as the one before it.")
+                touched.add(it["key"])
+                drops += 1
+                continue
+        elif kind == "nothing happens":
+            k, it = at(n["t"])
+            if it and it["key"] not in touched and not it.get("freeze") and k < len(items) - 1:
+                mid = (it["src_start"] + it["src_end"]) / 2
+                ops.append({"op": "trim", "shot": it["key"], "edge": "in", "to": round(mid - NOTHING_TO_S / 2, 3)})
+                ops.append({"op": "trim", "shot": it["key"], "edge": "out", "to": round(mid + NOTHING_TO_S / 2, 3)})
+                said.append(f"Shortened the shot at {n['at']} from {it['seq_end'] - it['seq_start']:.1f} s to {NOTHING_TO_S:.1f} s: nothing happens in it.")
+                touched.add(it["key"])
+                continue
+        elif kind == "interrupted dialogue" and "cut off" in n["text"]:
+            k, it = at(n["t"], end=True)
+            more = float(n.get("value") or 0.0)
+            rec = clips.get(it["clip_id"]) if it else None
+            nxt = items[k + 1] if it and k + 1 < len(items) else None
+            free = rec and it["src_end"] + more + 0.2 <= float(rec.get("duration") or 0.0) and not (
+                nxt and nxt["clip_id"] == it["clip_id"] and nxt["src_start"] < it["src_end"] + more + 0.2 and nxt["src_end"] > it["src_end"])
+            if it and 0 < more <= FINISH_S and free and it["key"] not in touched and float(it.get("speed") or 1.0) == 1.0:
+                ops.append({"op": "trim", "shot": it["key"], "edge": "out", "to": round(it["src_end"] + more + 0.2, 3)})
+                said.append(f"Let the sentence at {n['at']} finish ({more:.1f} s more).")
+                touched.add(it["key"])
+                continue
+        elif kind == "weak ending" and items:
+            it = items[-1]
+            rec = clips.get(it["clip_id"]) or {}
+            room = float(rec.get("duration") or 0.0) - it["src_start"]
+            if room >= END_TO_S and it["key"] not in touched and not it.get("freeze") and float(it.get("speed") or 1.0) == 1.0:
+                ops.append({"op": "trim", "shot": it["key"], "edge": "out", "to": round(it["src_start"] + END_TO_S, 3)})
+                said.append(f"Held the last shot {END_TO_S:.1f} s instead of {it['seq_end'] - it['seq_start']:.1f}: the video ended abruptly.")
+                touched.add(it["key"])
+                continue
+        left.append(n)
+    return ops, said, left

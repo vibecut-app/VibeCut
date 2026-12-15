@@ -38,7 +38,7 @@ import uuid
 
 from cutgrammar import music as mu
 
-from . import audiomix, beats, bed, chrono, cutplan, research, trendy, habits, house, oai, overlays, places, remix, select as sel, sfx, story, storyboard as sb, tempo, timeline, vlog
+from . import audiomix, beats, bed, chrono, cutplan, direct, research, trendy, habits, house, oai, overlays, places, remix, select as sel, sfx, story, storyboard as sb, tempo, timeline, vlog
 
 # Shot length and hook by frame and pace: since 2026-10-24 the house style
 # (house.py: what the good vlogs measured) sets them; PRIOR keeps only each
@@ -812,6 +812,8 @@ def say(plan: sel.Plan, fp: dict, mx: dict | None, source: str, judged: bool, ai
     elif mx:
         parts.append(f"Music: {mx['track'].title} ({mx['bpm']:.0f} BPM, from {source}); every cut sits on its beat, "
                      "the hook speeds into the drop, the picture pushes in on it and on every bar.")
+    elif source == SKIPPED:
+        parts.append("No music: you asked for the video without waiting for a song. Music in the rail puts one under it.")
     elif source.startswith("off"):
         parts.append("No music, as you had it last time; Music in the rail puts one under it.")
     else:
@@ -826,6 +828,10 @@ def say(plan: sel.Plan, fp: dict, mx: dict | None, source: str, judged: bool, ai
 # the job
 # --------------------------------------------------------------------------
 
+class AIPlanFailed(Exception):
+    """strict_ai: the model was asked to plan the edit and couldn't."""
+
+
 class Job:
     def __init__(self) -> None:
         self.id = uuid.uuid4().hex[:10]
@@ -839,6 +845,18 @@ class Job:
         # told "done": the app reads the edit the moment it hears it, and must find the new video
         # there, not the one before (2026-11-30: the job said done a moment before its turn landed).
         self.landed = False
+        self.failed_at: str | None = None    # the stage a failed Make stopped in, so the page can say where
+        # what each finished step really found, for the page to show as it goes (never a guess):
+        # moments picked and the clips they come from, the song (or none), the captions put on it
+        self.found: dict = {}
+        # "Make it without music": finding a song can take minutes on a cold cache or a slow line;
+        # the creator may say not to wait (run() then leaves the search and goes on with no song)
+        self.skip_music = False
+        # the AI was asked to plan this edit and couldn't (strict_ai): {"error", "cost"}. The job is an
+        # error, nothing lands, and the app offers "Try again" and "Make it without AI".
+        self.ai_failed: dict | None = None
+        # who planned it, once known: "ai" (a model's answer, with its usage) or "rules"
+        self.planner: str | None = None
         # what actually ran, step by step (2026-12-14: "do not assume a feature works because its
         # implementation exists"): which planner chose the moments and why another didn't, each
         # window as picked and as the beat left it, where the music and the words came from.
@@ -851,11 +869,14 @@ class Job:
     def public(self) -> dict:
         stage = self.stage if self.stage != "done" or self.landed else "landing"
         return {"id": self.id, "stage": stage, "line": (self.line if stage == self.stage else "") or STAGES.get(stage, ""),
-                "done": self.done, "total": self.total, "error": self.error,
+                "done": self.done, "total": self.total, "error": self.error, "failed_at": self.failed_at, "found": dict(self.found),
+                "ai_failed": self.ai_failed, "planner": self.planner,
+                "ai": (self.result or {}).get("ai") if self.stage == "done" else None,
                 "elapsed": round(time.time() - self.started, 1)}
 
 
 JOBS: dict[str, Job] = {}
+SKIPPED = "skipped"      # where the music came from when the creator said not to wait for it
 
 
 def _rows(plan: sel.Plan, clips: dict[str, dict]) -> list[dict]:
@@ -907,7 +928,9 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
           register=None, vibe: dict | None = None, taste: str = "", words_ask=None,
           bias: dict | None = None, found: dict | None = None, phrasing: list[str] | None = None,
           use_ai: bool = False, check=None, want_sfx: bool = True, told: dict | None = None,
-          shape: dict | None = None, directed: dict | None = None, director_ok: bool = False) -> Job:
+          shape: dict | None = None, directed: dict | None = None, director_ok: bool = False,
+          direction: str | None = None,
+          strict_ai: bool = False) -> Job:
     """Run the pipeline in a thread; `on_done(job)` puts the ops on the session.
     Everything the thread needs is copied in now, so later edits can't move it.
     `register(job)` is called before the thread starts: a fast job (no music,
@@ -919,13 +942,20 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
     boost, the clips to leave out, her lines, a quiet ending, and her words
     for the story planner. The talk outranks the measurements. `shape`: the
     creator's own style (dna.py) laid over the fingerprint, group by group --
-    the pace from one source, the words from another; `plain` in it means no
+    the pace from one source, the words from another; `strict_ai`: a hosted
+    copy's rule -- when the AI was asked to plan the edit and fails, the job
+    fails and says so (`job.ai_failed`), instead of the rules cutting it
+    unasked; `plain` in it means no
     motion is added (no ramp, push, flash or transition sound). `told`'s
     `order` "time": she asked for the order it was filmed (chrono.py) -- no
     teaser, no hook lifted out of its stop, no strongest-last, and no taste
     model trying other orders. `directed`: a cut plan someone wrote for this
     footage (cutplan.py): it is checked against the clips and carried out as
-    written -- no picker, no beat grid, no taste pick."""
+    written -- no picker, no beat grid, no taste pick. `direction`: one of
+    direct.STYLES (or "auto"): the cut plan is written for it -- by the
+    model when AI was agreed for this edit (briefed with the direction and
+    any reference's principles together), else by the rules (direct.py),
+    free; a model that fails hands over to the rules, and the reply says so."""
     told = told or {}
     in_order = told.get("order") == "time"
     if told.get("skip"):
@@ -942,7 +972,31 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
         register(job)
 
     def progress(done: int, total: int) -> None:
-        job.done, job.total = done, total
+        if job.stage == "music" and not job.skip_music:   # a search that was left behind no longer counts
+            job.done, job.total = done, total
+
+    def find_music(plan):
+        """The music step with a way out (Job.skip_music). The search works on a copy of the plan
+        (it re-cuts the plan to the song's beat), so one that is left running can't touch the video
+        being made; what it fetched stays in the cache for next time."""
+        work, box = _copy_plan(plan), {}
+
+        def go() -> None:
+            try:
+                box["got"] = music(clips, work, fp_now["fp"], fp_now["pace"], own, progress, fmt=fmt, talking=fp_now["talking"], look=look)
+            except Exception as e:  # noqa: BLE001 -- raised again below, in the job's own thread
+                box["err"] = e
+        t = threading.Thread(target=go, daemon=True)
+        t.start()
+        while t.is_alive():
+            if job.skip_music:
+                return None, SKIPPED, plan
+            t.join(0.2)
+        if "err" in box:
+            raise box["err"]
+        return (*box["got"], work)
+
+    fp_now: dict = {}
 
     def run() -> None:
         nonlocal use_ai
@@ -960,24 +1014,51 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
             pace_now = pace
             # ---- a directed cut (cutplan.py): one document decides the edit, the code checks and executes it
             cp, cp_notes, cp_by, cp_usage = None, [], None, None
-            # (a model is the director only when that was agreed with its own price: `director_ok`)
-            if cutplan.enabled() and (directed is not None or (director_ok and oai.enabled())):
+            ai_failed = None
+            # Three ways into a directed cut, kept side by side (which AI planner is the default is the owners' call):
+            # a plan posted to Make; a creative direction picked (direct.py: written by the model when AI was
+            # agreed for this edit, else by the rules, free); or a model as the director with no direction,
+            # only when that was agreed with its own price (`director_ok`, cutplan.by_model). AI with none of
+            # these stays the AI editor (editorial.py, #82), so the app's "AI" switch does what it did on main.
+            if cutplan.enabled() and (directed is not None or direction or (director_ok and oai.enabled())):
                 refs_text = cutplan.principles(fp, styles)
+                want_style = direction if direction in direct.STYLES else None
+                brief_text = "\n\n".join(x for x in (refs_text, direct.brief_for(want_style, fp, {"format": fmt, "seconds": seconds}) if want_style else "") if x)
+                ask_model = directed is None and oai.enabled() and bool(use_ai if direction else director_ok)
                 # what editors of videos like this tend to do, when a research provider is there
-                # (research.py): recommendations on the model's package; a posted plan was
-                # written by someone else, so nothing is asked for it
-                know, know_facts = (None, {"used": False, "why": "a posted cut plan is carried out as written"}) if directed is not None \
-                    else research.consult(research.query(clips, fmt, fp["duration"], pace, about, look, bool(refs_text),
-                                                         cut[0] if cut else None))
+                # (research.py): recommendations on the model's package only. A posted plan was written by
+                # someone else and the rules direct from the footage itself, so nothing is asked for those.
+                if ask_model:
+                    know, know_facts = research.consult(research.query(clips, fmt, fp["duration"], pace, about, look, bool(refs_text),
+                                                                       cut[0] if cut else None))
+                else:
+                    know, know_facts = None, {"used": False, "why": "a posted cut plan is carried out as written" if directed is not None
+                                              else "the rules direct this cut; research is asked only for a model's plan"}
                 job.note("research", **know_facts)
                 try:
+                    answer = None
                     if directed is not None:
                         answer, cp_by = directed, "a cut plan posted to Make"
-                    else:
+                    elif ask_model:
                         job.line = "Reading every clip and planning the cut…"
-                        answer, cp_usage = cutplan.ask(clips, cut, fmt, fp["duration"], about, taste=taste, refs=refs_text,
+                        try:
+                            answer, cp_usage = cutplan.ask(clips, cut, fmt, fp["duration"], about, taste=taste, refs=brief_text,
                                                              research=research.text(know))
-                        cp_by = f"the model ({cp_usage.get('model')})"
+                            cp_by = f"the model ({cp_usage.get('model')})"
+                            cutplan.check(answer, {k: v for k, v in clips.items() if k not in (cut[0] if cut else set())})
+                        except Exception as e:  # noqa: BLE001 -- said in the reply; the rules direct it instead
+                            if not direction:
+                                raise
+                            ai_failed = {"error": f"{type(e).__name__}: {str(e)[:160]}",
+                                         "cost": (getattr(e, "usage", None) or cp_usage or {}).get("cost", 0.0)}
+                            job.note("director", ran=True, by="the model", failed=ai_failed["error"], cost=ai_failed["cost"],
+                                     then="the rules direct this cut instead")
+                            answer, cp_usage = None, None
+                    if answer is None:
+                        job.line = "Reading every clip for its moments…"
+                        answer = direct.write(clips, cut, fmt, seconds if fp.get("duration") is None else fp["duration"],
+                                              direction or direct.AUTO, fp, about, told)
+                        cp_by = "the rules (direct.py), free, on this Mac"
                     cp, cp_notes = cutplan.check(answer, {k: v for k, v in clips.items() if k not in (cut[0] if cut else set())})
                     job.note("director", ran=True, by=cp_by, sees="every clip as timestamped frames and timestamped events "
                              "(speech, laughs, movement, looks, sounds), every second of it on offer",
@@ -990,13 +1071,14 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
                     job.note("director", ran=True, by=cp_by, failed=f"{type(e).__name__}: {str(e)[:200]}", cost=paid,
                              then="the plan was not used; the edit is made the way it was before")
                     cp, ai = None, {"error": str(e)[:160], "cost": paid}
-                    if directed is None:
+                    if directed is None and not direction:
                         use_ai = False      # the price agreed was the director's: nothing more is spent on this edit
                 job.line = ""
             elif not cutplan.enabled():
                 job.note("director", ran=False, why="switched off (VIBECUT_DIRECTOR=0)")
             else:
-                job.note("director", ran=False, why="no cut plan was given and no AI price was agreed for this edit")
+                job.note("director", ran=False, why="no cut plan was posted, no creative direction was picked and no AI price "
+                                                    "was agreed for a model to direct this edit")
             if cp is not None:
                 asked = cutplan.copy_of(cp)
                 plan = cutplan.to_plan(cp, clips)
@@ -1040,9 +1122,13 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
                                                    " No music." if not want_music else " No music turned up; the video keeps its own sound.")
                 if cp_usage and cp_usage.get("cost"):
                     reply += f" AI planned this cut: ${cp_usage['cost']:.2f}."
+                if ai_failed:
+                    reply += (" The AI couldn't plan this one, so the cut was directed by rules on this Mac"
+                              + (f" (${ai_failed['cost']:.2f} was spent)." if ai_failed["cost"] else "."))
                 job.result = {"ops": made, "music": mx, "fp": fp, "plan": plan, "taste": bool(taste), "written": bool(cp_usage),
                               "trace": job.trace, "directed": cp, "explain": cutplan.explain(cp),
-                              "remake": None, "ai": ({"director": True, **{k: cp_usage.get(k) for k in ("cost", "model")}} if cp_usage else None),
+                              "remake": None, "ai": ({"director": True, **{k: cp_usage.get(k) for k in ("cost", "model")}} if cp_usage
+                                                     else ai_failed),
                               "taste_pick": None, "deck": None, "reply": reply}
                 job.stage = "done"      # the `finally` below puts the turn on the edit
                 return
@@ -1062,18 +1148,29 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
                     ai = {"model": usage.get("model"), "cost": usage.get("cost", 0.0), "chapters": len(chapters),
                           "tokens_in": usage.get("prompt_tokens"), "tokens_out": usage.get("completion_tokens"),
                           # the AI editor's report (editorial.py): what it read, what was checked and corrected
-                          "editor": usage.get("editor")}
+                          "editor": usage.get("editor"),
+                          # a real model's answer, or a stand-in's (tests): never left to be guessed
+                          "live": bool(usage.get("live")), "endpoint": usage.get("endpoint")}
                     job.note("ai planner", ran=True,
                              **({"sees": "every clip whole, in its own seconds, with labelled frames (editorial.py)",
                                  "chooses": "the shots as clip, in and out, their sound, joins and captions"} if ai["editor"]
                                 else {"sees": "one still per rough-cut shot, with its labels, faces, talking and worth",
                                       "chooses": "which shots, their order, a job and a length each; never the seconds inside a clip"}),
                              **{k: v for k, v in ai.items() if k != "editor"})
+                    job.planner = "ai"
                 except Exception as e:  # noqa: BLE001 -- the rules make the edit instead, and say so
                     paid = (getattr(e, "usage", None) or {}).get("cost", 0.0)
                     plan, chapters, ai = None, None, {"error": str(e)[:160], "cost": paid}
+                    if strict_ai:
+                        # hosted: the person asked for the AI's edit and saw its price. It failed, so
+                        # this Make failed; they choose to try again or to make it without AI.
+                        job.ai_failed = ai
+                        raise AIPlanFailed("The AI couldn't plan this edit (" + ai["error"] + "). Nothing was changed."
+                                           + (f" That try cost ${paid:.3f}." if paid else "")
+                                           + " Try again, or make it without AI.") from e
                     job.note("ai planner", ran=True, failed=str(e)[:160], cost=paid, then="the rules made the edit instead")
                 job.line = ""
+            job.planner = job.planner or "rules"
             pool, _ = sb.usable(sb.shots_from_clips(list(clips.values()), cut))
             talking = tempo.talking(list(clips.values()), pool)
             cut_by = (ai or {}).get("editor")
@@ -1114,10 +1211,14 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
                            and not (told.get("boost") or told.get("quiet_end") or in_order) else None)
                 except Exception as e:  # noqa: BLE001 -- no model to ask: today's edit, as before
                     print(f"tastepick: {e!r}; today's edit stands", file=sys.stderr)
+            job.found.update(moments=len(plan.picks), clips=len({p.shot.id.split(":")[0] for p in plan.picks}))
             job.stage = "music"
             remake = {"raw": _copy_plan(plan), "fp": fp, "fmt": fmt, "look": look, "about": about, "talking": talking}
-            mx, source = (music(clips, plan, fp, pace_now, own, progress, fmt=fmt, talking=talking, look=look) if want_music
-                          else (None, "off, as last time"))
+            fp_now.update(fp=fp, talking=talking, pace=pace_now)
+            mx, source = None, "off, as last time"
+            if want_music:
+                mx, source, plan = find_music(plan)
+            job.done = job.total = 0      # the song count was the music step's
             fitted_rows = _rows(plan, clips)
             job.note("music", source=source, track=(mx["track"].title if mx else None), bpm=(round(mx["bpm"], 1) if mx else None),
                      in_point_s=(mx.get("in") if mx else None), others=len((mx or {}).get("others") or []),
@@ -1129,6 +1230,8 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
                 from . import director
                 period = mx["period"] if mx else 1.0
                 hold_ending(clips, plan, period, max(1, round(director.QUIET_END_S / period)), asked=True)
+            if want_music:
+                job.found["song"] = mx["track"].title if mx else ""
             job.stage = "words"
             judged = any(n.startswith("Claude judged") for n in plan.notes)
             # chapters carry their own words (a designed title over a line), else a line per stop
@@ -1147,6 +1250,7 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
             if cut_by:
                 from . import editorial
                 made = made + editorial.extra_ops(cut_by)     # a shot it silenced, the sound across the cuts it named
+            job.found["captions"] = sum(1 for o in made if o.get("op") == "add_overlay")
             picked = deck = None
             if raw is not None:
                 job.line = "Weighing a few cuts…"
@@ -1189,6 +1293,7 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
                 job.result["check"] = check(job.result["ops"], mx["period"] if mx else None)
             job.stage = "done"
         except Exception as e:  # noqa: BLE001 -- the dialog shows it; nothing was changed
+            job.failed_at = job.stage
             job.stage, job.error = "error", str(e)[:300]
         finally:
             try:

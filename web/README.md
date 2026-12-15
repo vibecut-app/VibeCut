@@ -678,8 +678,92 @@ every project record into the numbers the launch checklist asks for:
 completions (an export made without a typed chat edit), successes (a yes),
 failures (unreadable files, a music hunt that found nothing, exports judged
 not postable, with the words), costs (model calls, render seconds, seconds
-spent hunting music) and how much was undone. Nothing is sent anywhere; it
-is a file on this Mac.
+spent hunting music) and how much was undone. The launch log itself is
+never sent anywhere; it is a file on this Mac.
+
+## The beta's first run
+
+**Two ways to start.** Home has *Start with my clips* and, when this copy
+has a prepared sample, *Try with sample footage*. The sample is a project of
+the visitor's own (`web/backend/sample.py`, `/api/sample`,
+`/api/sample/open`): its clips already read and a video already made by the
+real pipeline, so everything works on it as on their own clips — quick
+edits, the chat, Make it again, undo, export. An untouched copy is handed
+back; once it has been changed, trying the sample again gives a fresh one.
+A set is listed in `manifest.json` (the repo's `samples/manifest.json`, or
+one beside the files in `$VIBECUT_SAMPLE_DIR`, default
+`$VIBECUT_CACHE/samples`); every file needs its source and an open or
+team-owned licence written down, and one that isn't the file the manifest
+recorded (sha256) is refused. No footage is in the repo. Once per serving
+machine:
+
+    python -m web.backend.sample status     # what is listed, what is missing
+    python -m web.backend.sample prepare    # read the clips and make the video once
+
+Until that has run, Home shows only *Start with my clips*.
+
+**One question.** Once the clips are read: *What are we making?* — A day in
+my life, Travel diary, Cinematic recap, Talking vlog, Instagram Reel,
+Surprise me — or *Skip, just make it*. An answer is only picks that already
+exist (`brief.MAKING`: frame, look, vibe, pace), sent as `making` on
+`/api/make`; the talk and the picks dialog are one click away. The dialog
+then shows the steps the server reports and what each one found (moments,
+the song, the captions); if the song search runs long it offers *Make it
+without music* (`POST /api/make/{jid}/skip-music`); and if making fails it
+says which step, that the clips are untouched, and offers the same again.
+
+**Quick edits.** Under a made video: Too slow, Too chaotic, Feels like a
+slideshow, More personality, More talking, Less text, Change the music, Try
+another direction (`web/backend/quick.py`, `POST /api/quick`). Each is the
+app's own rules reading the edit and landing ops as one turn, so one Undo
+takes it back; no model is asked. When a rule has nothing to change it says
+so, and where AI Edit is on the same wish can be put in its box as a
+sentence (never sent by itself).
+
+**Would you actually post this?** After enough of the video has played:
+Yes, right now / With a few changes / Probably not, with an optional why
+(`POST /api/verdict`); the Export dialog asks the same three when it wasn't
+answered. The words stay on the project's record; the launch log counts
+the answers, quick edits and failed makes.
+
+**Analytics.** One adapter, `web/backend/analytics.py`, posts to PostHog's
+capture endpoint over urllib (no SDK; the page reports its few events to
+`/api/analytics`, never to PostHog). Off unless `POSTHOG_KEY` is set in the
+environment or `web/.env` (`POSTHOG_HOST` for an EU or self-hosted
+instance; `VIBECUT_ANALYTICS=0` switches it off). Every event is in one
+table with the properties it may carry: numbers, yes / no and short codes.
+File names, paths, captions, transcripts, prompts, notes and media are
+never sent; there is no session replay and nothing is captured by itself.
+`python -m web.backend.analytics` prints the table. `tests/test_beta.py`.
+
+## Hosted beta: several people, one server (`VIBECUT_HOSTED=1`)
+
+Everything above is one creator on their own Mac. With `VIBECUT_HOSTED=1`
+the same command starts a small front door instead (`gateway.py`):
+
+    VIBECUT_HOSTED=1 VIBECUT_SECRET=<32 random chars> \
+      VIBECUT_INVITE_CODES=sam:river-otter-4821 python -m web.backend     # 0.0.0.0:$PORT, else 8080
+
+An invite code gets a person a signed session, and each person gets **their
+own copy of the app as a process** with its own storage folder, so nothing
+of the one-person app's state is shared and another person's project, clip,
+export or job simply isn't there. A hosted copy takes clips by upload only
+(in pieces, checked for what they really are), lets no request name a file
+on the server, refuses the desktop-only actions (music folder, Show in
+Finder, Save to Photos, YouTube sign-in) with a sentence saying why, bounds
+every ffmpeg run, deletes people's data 14 days after they were last seen,
+and offers made-up sample clips on Home. Keys come from the environment
+only. **AI is off** unless `VIBECUT_HOSTED_AI=1` is set as well, and then
+runs under two hard caps held before each call (`budget.py`: $0.50 a
+person, $5 in all by default); a failed AI step is a failed step with a
+retry, never the rules' edit in its place. On Linux the macOS-only readings
+(Vision, the sound classifier, speech, place names) are missing and say so.
+
+The audit, the design, every setting, what isn't solved and the Replit
+steps: `design/specs/hosted-beta-audit.md`. Deployment files: `.replit`,
+`replit.nix`, `Dockerfile`. Tests: `tests/test_hosted.py` (path safety,
+limits, caps), `tests/test_hosted_gateway.py` (two people through the real
+server, upload to download, OpenAI played by a stand-in).
 
 ## Out of scope
 

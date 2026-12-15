@@ -187,6 +187,53 @@ check("one frame a second of the file, in order", len(ts) == 16 and ts == sorted
 pages = sc.sheets(f_var, 1.0, marks=r_var["cuts"])
 check("and they draw to a JPEG sheet", len(pages) == 1 and pages[0][:2] == b"\xff\xd8", f"{len(pages)} pages")
 
+print("one bounded revision from the notes")
+from web.backend import board as bd, timeline as tl  # noqa: E402
+
+CAT = bd.Catalog.from_clips(list(CLIPS.values()))
+
+
+def after(b, ops):
+    out, refused = copy.deepcopy(b), []
+    for k, o in enumerate(ops):
+        try:
+            out, _ = bd.apply(out, o, CAT, None, new_id=lambda k=k: f"x{k}")
+        except Exception as e:  # noqa: BLE001
+            refused.append(str(e))
+    return out, refused
+
+
+def shots_of(b):
+    return [(it["clip_id"], round(it["seq_end"] - it["seq_start"], 2)) for it in tl.layout(b) if it["kind"] == "shot"]
+
+
+b_twice = board([("c0", 1, 3), ("c1", 1, 4), ("c2", 1, 2.5), ("c3", 1, 3.5)])
+ops, said, left = sc.revise(r_twice, b_twice, CLIPS, listen=False)
+b2, refused = after(b_twice, ops)
+check("the repeated picture's second shot is taken out, and only it", [c for c, _ in shots_of(b2)] == ["c0", "c1", "c3"] and not refused,
+      f"{shots_of(b2)} {refused} {said}")
+ops0, said0, _ = sc.revise(r_var, b_var, CLIPS, listen=False)
+check("a file with nothing to fix gets no ops (control)", not [o for o in ops0 if o["op"] == "drop_shot"], str(said0))
+b_short = board([("c0", 1, 3), ("c1", 1, 4), ("c2", 1, 1.8)])
+ops, said, _ = sc.revise(r_short, b_short, CLIPS, listen=False)
+b2, refused = after(b_short, ops)
+check("an ending of 0.8 s is held 2.0 s", shots_of(b2)[-1][1] == sc.END_TO_S and not refused, f"{shots_of(b2)} {refused}")
+ops, said, _ = sc.revise(r_held, board([("c0", 1, 3), ("c1", 1, 4), ("c2", 1, 4.0)]), CLIPS, listen=False)
+check("an ending held 3 s is left alone (control)", not ops, str(said))
+b_in = board([("talk", 1.0, 3.3), ("c1", 1, 4)])
+ops, said, left = sc.revise(r_in, b_in, CLIPS, listen=False)
+b2, refused = after(b_in, ops)
+check("a sentence cut off by 0.5 s is let finish", abs(shots_of(b2)[0][1] - (2.3 + 0.5 + 0.2)) < 0.05 and not refused, f"{shots_of(b2)} {said} {refused}")
+many = {"notes": [{"t": float(k), "at": "0:00", "kind": "weak opening", "text": "", "value": None} for k in range(3)]}
+ops, said, left = sc.revise(many, b_even, CLIPS, listen=False)
+check("a judgment about the whole cut is left for a person, not 'fixed'", not ops and len(left) == 3)
+flood = {"notes": [{"t": it["seq_start"], "at": "x", "kind": "same picture again", "text": "", "value": 0.9}
+                   for it in tl.layout(b_even) if it["kind"] == "shot"]}
+ops, said, left = sc.revise(flood, b_even, CLIPS, listen=False)
+n_shots = len(shots_of(b_even))
+check("however many notes, at most a quarter of the shots go", 0 < len([o for o in ops if o["op"] == "drop_shot"]) <= n_shots * sc.MAX_DROP_SHARE,
+      f"{len(ops)} of {n_shots}")
+
 print()
 print("ALL PASS" if not failures else f"{len(failures)} FAILED: " + "; ".join(failures))
 sys.exit(1 if failures else 0)

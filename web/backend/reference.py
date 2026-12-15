@@ -68,6 +68,9 @@ def is_url(s: str) -> bool:
 
 
 def ytdlp() -> str | None:
+    from . import hosted
+    if not hosted.links_ok():
+        return None     # a hosted copy fetches no links unless its owner switched them on
     return shutil.which("yt-dlp")
 
 
@@ -119,7 +122,8 @@ JOBS: dict[str, Job] = {}
 
 
 def start(source: str) -> Job:
-    source = source.strip()
+    from . import hosted
+    source = hosted.source(source, "That video")     # hosted: the person's own upload, or a link by the link rule
     if is_url(source):
         if not ytdlp():
             raise ValueError("Links need yt-dlp (brew install yt-dlp). Or save the video and drop the file.")
