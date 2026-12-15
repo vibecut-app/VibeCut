@@ -525,6 +525,29 @@ def _same_origin(request: Request) -> bool:
     return request.headers.get("sec-fetch-site", "same-origin") in ("same-origin", "none")
 
 
+def open_to_all() -> bool:
+    """VIBECUT_OPEN=1: no invite code; anyone with the link gets their own editor.
+    The AI caps, upload limits and worker limit still hold."""
+    return os.environ.get("VIBECUT_OPEN", "") == "1"
+
+
+GUESTS_PER_HOUR = 20
+_guests: dict[str, list[float]] = {}
+
+
+def _guest(request: Request) -> str | None:
+    """A new person for this browser, or None when one address makes too many."""
+    ip = _client(request)
+    now = time.time()
+    made = [t for t in _guests.get(ip, []) if now - t < 3600]
+    if len(made) >= int(hosted._num("VIBECUT_GUESTS_PER_HOUR", GUESTS_PER_HOUR)):
+        _guests[ip] = made
+        return None
+    made.append(now)
+    _guests[ip] = made
+    return "g" + secrets.token_hex(10)
+
+
 def _who(request: Request) -> str | None:
     return read_cookie(request.cookies.get(COOKIE))
 
@@ -623,14 +646,26 @@ async def everything(request: Request) -> Response:
     if ".." in path.split("/") or "\\" in path or "\x00" in path:
         return JSONResponse({"detail": "Bad address."}, status_code=400)
     uid = _who(request)
+    fresh = None
+    if uid is None and not path.startswith("/api/") and open_to_all():
+        # open beta: whoever has the link is a new person in this browser, no code asked
+        fresh = _guest(request)
+        if fresh is None:
+            return HTMLResponse("Too many new visitors from your network just now. Try again in a while.",
+                                status_code=429, headers={"Retry-After": "600"})
+        uid = fresh
     if not path.startswith("/api/"):
         if uid is None:
             open_ = bool(_codes("VIBECUT_INVITE_CODES") or _codes("VIBECUT_SHARED_CODES"))
             return _login_page("" if open_ else "The beta isn't open yet: no invite codes have been set.")
         if _ui is None:
             return PlainTextResponse("The app hasn't been built (cd web/frontend && npm run build).", status_code=503)
-        return await _ui.get_response(path.lstrip("/") or "index.html", request.scope) \
+        r = await _ui.get_response(path.lstrip("/") or "index.html", request.scope) \
             if (DIST / path.lstrip("/")).is_file() else await _ui.get_response("index.html", request.scope)
+        if fresh:
+            r.set_cookie(COOKIE, make_cookie(fresh), max_age=int(session_seconds()), httponly=True,
+                         samesite="lax", secure=_secure(request), path="/")
+        return r
     if uid is None:
         return JSONResponse({"detail": "Enter your invite code first.", "signed_out": True}, status_code=401)
     if path.startswith("/api/_worker"):
