@@ -221,11 +221,14 @@ real_ask, real_enabled = cp.ask, oai.enabled
 oai.enabled = lambda: True
 
 
-def run_ai(ask, direction="personality", shape=None):
+PRICE = round(cp.estimate(clips, None), 3)       # what the popup shows once a direction is picked
+
+
+def run_ai(ask, direction="personality", shape=None, ok=PRICE):
     cp.ask = ask
     done = threading.Event()
     job = make.start(clips, None, "tall", "steady", "cozy", "A day", 60.0, [], None, None, lambda j: done.set(),
-                     want_music=False, direction=direction, use_ai=True, shape=shape)
+                     want_music=False, direction=direction, use_ai=True, shape=shape, director_ok=ok)
     done.wait(120)
     return job
 
@@ -244,6 +247,24 @@ who = next((n for n in j.trace if n["step"] == "director"), {})
 check("with AI agreed, the model directs even though a reference was given", "model" in str(who.get("by")) and not j.error, who.get("by"))
 check("...and is briefed with the reference's principles and the direction together",
       "Pace:" in seen.get("refs", "") and "Direction: Personality vlog" in seen.get("refs", ""), seen.get("refs", "")[:120])
+asked = []
+
+
+def counted(*a, **k):
+    asked.append(1)
+    return good(*a, **k)
+
+
+j = run_ai(counted, ok=PRICE - 0.01)
+who = next((n for n in j.trace if n["step"] == "director"), {})
+check("a Make that agreed to less than the director's own price never asks the model", not asked and not j.error, str(asked))
+check("...the rules direct it, and the trace and the reply say why", "rules" in str(who.get("by")) and who.get("costs") == PRICE
+      and "wasn't asked" in (j.result or {}).get("reply", "") and not ((j.result or {}).get("ai") or {}).get("cost"),
+      f"{who.get('by')} {(j.result or {}).get('reply', '')[-120:]}")
+j = run_ai(counted, ok=None)
+check("...nor one that agreed to no price at all", not asked and bool((j.result or {}).get("directed")), str(asked))
+j = run_ai(counted)
+check("one that agreed to exactly that price asks it once (control)", asked == [1], str(asked))
 j = run_ai(broken)
 check("a model that fails: the rules direct the cut", not j.error and bool((j.result or {}).get("directed")), j.error or "")
 check("...the reply says so", "couldn't plan" in (j.result or {}).get("reply", ""), (j.result or {}).get("reply", "")[-110:])

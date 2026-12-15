@@ -52,10 +52,12 @@ PIECES: dict[str, dict] = {
     # graphic's `asset`, what it says and where it points its `params`; its
     # length is the asset's own unless one is given
     "asset":     {"label": "Creative asset", "hang": "shot",  "dur": 3.0,  "tint": "#ffffff", "words": False},
+    # a motion design (motion.py): its own hang and length come from the design
+    "motion":    {"label": "Motion design",  "hang": "shot",  "dur": 3.0,  "tint": "#f3efe6", "words": True},
 }
 STICKERS = ("heart", "star", "smile", "sun", "flower", "bolt", "note", "sparkle")
 OPS = ("add_graphic", "edit_graphic", "drop_graphic")
-EDITABLE = ("text", "sub", "tint", "place", "dur", "sticker", "size", "params")
+EDITABLE = ("text", "sub", "tint", "place", "dur", "sticker", "size", "params", "off")
 TEXT_MAX = 80
 SAME_PLACE_M = 150.0    # one stop of the route, as brief.SAME_PLACE_M
 MAX_STOPS = 8
@@ -75,8 +77,13 @@ def label(piece: str, asset: str | None = None) -> str:
     return PIECES.get(piece, {}).get("label", "graphic")
 
 
-def _name(g: dict) -> str:
-    return label(g["piece"], g.get("asset")).lower()
+def name_of(g: dict) -> str:
+    """What one graphic is called: a motion design by its design's name, a
+    creative asset by its own."""
+    if g.get("piece") == "motion":
+        from . import motion
+        return motion.label(g.get("design"))
+    return label(g.get("piece", ""), g.get("asset"))
 
 
 def asset_params(asset: str | None, given: dict | None, had: dict | None = None) -> dict:
@@ -105,9 +112,9 @@ def asset_params(asset: str | None, given: dict | None, had: dict | None = None)
 
 def _clean(patch: dict, piece: str, asset: str | None = None, had: dict | None = None) -> dict:
     out = {}
-    if "params" in patch:
+    if "params" in patch and piece != "motion":   # a design's are motion.py's to check (dress, edit)
         if piece != "asset":
-            raise GraphicError("only a creative asset has parameters")
+            raise GraphicError("only a creative asset or a motion design has parameters")
         out["params"] = asset_params(asset, patch["params"], had)
     for k in ("text", "sub"):
         if k in patch:
@@ -135,6 +142,9 @@ def _clean(patch: dict, piece: str, asset: str | None = None, had: dict | None =
         # the same {x, y, scale} as a caption dragged on the picture; how big
         # it is lives in `size`, so it can change without moving it
         out.update(ov.clean_fields({"place": patch["place"]}, "graphic"))
+    if "off" in patch:
+        # switched off: kept on the board with all it is, drawn nowhere
+        out["off"] = bool(patch["off"])
     if "size" in patch:
         try:
             out["size"] = round(min(ov.SCALE_MAX, max(ov.SCALE_MIN, float(patch["size"]))), 3)
@@ -148,12 +158,22 @@ def add(b: dict, op: dict, new_id) -> None:
     if piece not in PIECES:
         raise GraphicError(f"unknown graphic {piece!r}")
     d = PIECES[piece]
+    if piece == "motion":
+        from . import motion
+        if op.get("design") not in motion.DESIGNS:
+            raise GraphicError(f"unknown design {op.get('design')!r}")
+        md = motion.DESIGNS[op["design"]]
+        d = {**d, "hang": md["hang"], "dur": md["dur"]}
     if "anchor" not in op:
         # First application: where it was asked for becomes an anchor.
         t = float(op.pop("start", 0.0))
         hang = d["hang"]
         if hang == "edit":
             op["anchor"], op["at"] = {"to": "edit"}, 0.0 if piece == "progress" else max(0.0, t)
+        elif hang == "end":   # a sign-off ends with the video, however it is cut
+            op["anchor"], op["at"] = {"to": "end"}, float(op.get("dur") or d["dur"])
+        elif hang == "part" and piece == "motion":   # hangs off its part, where it was put
+            op["anchor"], op["at"] = ov.anchor_at(b, t, prefer={"to": "beat"})
         elif hang == "part":   # a chapter opener opens its part
             a, _ = ov.anchor_at(b, t, prefer={"to": "beat"})
             op["anchor"], op["at"] = a, 0.0
@@ -179,6 +199,12 @@ def add(b: dict, op: dict, new_id) -> None:
             g["dur"] = float(creative.get(op["asset"])["life_s"])
     if piece == "stickers":
         g.setdefault("sticker", "heart")
+    if piece == "motion":
+        from . import motion
+        try:
+            motion.dress(g, op["design"], op.get("params") or {}, g["id"])
+        except motion.MotionError as e:
+            raise GraphicError(str(e)) from e
     b.setdefault("graphics", []).append(g)
 
 
@@ -199,8 +225,20 @@ def edit(b: dict, op: dict) -> None:
             raise GraphicError("that graphic's new place is no longer in the edit")
         g["anchor"], g["at"] = dict(op["anchor"]), round(max(0.0, float(op.get("at", 0.0))), 3)
     fields = _clean({k: op[k] for k in EDITABLE if k in op}, g["piece"], g.get("asset"), g.get("params"))
-    if not fields and "anchor" not in op:
+    redesigned = False
+    if g["piece"] == "motion":
+        from . import motion
+        try:
+            redesigned = motion.edit(g, op)
+        except motion.MotionError as e:
+            raise GraphicError(str(e)) from e
+    elif "design" in op:
+        raise GraphicError("only a motion design has a design")
+    if not fields and "anchor" not in op and not redesigned:
         raise GraphicError("nothing to change")
+    if fields.get("off") is False:
+        fields.pop("off")
+        g.pop("off", None)
     g.update(fields)
 
 
@@ -233,11 +271,11 @@ def describe(a: dict | None, b: dict | None) -> list[dict]:
     lines = []
     for k, g in B.items():
         if k not in A:
-            lines.append({"kind": "added", "text": f"Added the {_name(g)}"})
+            lines.append({"kind": "added", "text": f"Added the {name_of(g).lower()}"})
     for k, g in A.items():
         if k not in B:
             gone = b is not None and not ov.exists(b, g["anchor"])
-            lines.append({"kind": "removed", "text": f"Removed the {_name(g)}"
+            lines.append({"kind": "removed", "text": f"Removed the {name_of(g).lower()}"
                           + (" with what it was on" if gone else "")})
     for k, g in B.items():
         old = A.get(k)
@@ -246,7 +284,7 @@ def describe(a: dict | None, b: dict | None) -> list[dict]:
         what = []
         if (old["text"], old["sub"]) != (g["text"], g["sub"]):
             what.append("words")
-        if old.get("params") != g.get("params"):
+        if g["piece"] == "asset" and old.get("params") != g.get("params"):
             what.append("settings")
         if old["anchor"] != g["anchor"] or abs(old["at"] - g["at"]) > 0.005:
             what.append("timing")
@@ -260,8 +298,16 @@ def describe(a: dict | None, b: dict | None) -> list[dict]:
             what.append("colour")
         if old.get("sticker") != g.get("sticker"):
             what.append("sticker")
+        if g["piece"] == "motion":
+            from . import motion
+            if old.get("design") != g.get("design"):
+                lines.append({"kind": "retitled", "text": f"Made the {name_of(old).lower()} a {name_of(g).lower()}"})
+            else:
+                what += motion.changed(old, g)
+        if bool(old.get("off")) != bool(g.get("off")):
+            lines.append({"kind": "retitled", "text": f"Switched the {name_of(g).lower()} {'off' if g.get('off') else 'back on'}"})
         if what:
-            lines.append({"kind": "retitled", "text": f"Changed the {ov.what_list(what)} of the {_name(g)}"})
+            lines.append({"kind": "retitled", "text": f"Changed the {ov.what_list(what)} of the {name_of(g).lower()}"})
     return lines
 
 
@@ -451,6 +497,10 @@ def public(board: dict | None, cat, grid: dict | None = None, found: dict | None
     out = []
     for g in items:
         g = {**g, "tint": g.get("tint") or PIECES[g["piece"]]["tint"]}
+        if g["piece"] == "motion":
+            from . import motion
+            g["name"] = motion.label(g.get("design"))
+            g["comp"] = motion.with_sources(g["comp"], motion.still_url)
         if g["piece"] == "stickers":
             g["beat"] = grid   # the music's beat in edit time; None = a steady pulse
         elif g["piece"] == "camcorder":

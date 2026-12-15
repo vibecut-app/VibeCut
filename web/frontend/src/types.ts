@@ -252,7 +252,31 @@ export type Overlays = { items: Overlay[]; style: OverlayStyle; findings: Overla
 // drawn over the footage, anchored like captions. What a piece shows is read
 // from the edit per request: the beat, the camcorder's clock as filmed, the
 // clock's time, the route's stops.
-export type GraphicPiece = 'title' | 'chapter' | 'route' | 'pin' | 'camcorder' | 'clock' | 'stickers' | 'sparkles' | 'circle' | 'progress' | 'asset'
+export type GraphicPiece = 'title' | 'chapter' | 'route' | 'pin' | 'camcorder' | 'clock' | 'stickers' | 'sparkles' | 'circle' | 'progress' | 'asset' | 'motion'
+// A motion design's composition (backend motion.py): data, never code. Layers
+// in units of the frame's short side, from an anchor point on the frame.
+export type MotionLayer = {
+  t: 'text' | 'line' | 'stroke' | 'dot' | 'rect' | 'photo'
+  in?: { move: 'fade' | 'rise' | 'wipe' | 'type' | 'stamp' | 'draw' | 'drop' | 'none'; at: number; dur: number }
+  ink?: string; x?: number; y?: number
+  text?: string; face?: string; size?: number; track?: number; case?: 'upper' | 'lower'; align?: 'left' | 'center' | 'right'
+  rotate?: number; shade?: boolean
+  x1?: number; y1?: number; x2?: number; y2?: number; w?: number; h?: number
+  pts?: [number, number][]; head?: boolean; r?: number
+  fill?: string; stroke?: string; sw?: number; op?: number; tex?: 'tape' | 'paper'
+  still?: { clip: string; t: number }; src?: string; border?: number; foot?: number; paper?: string
+}
+export type MotionComp = { v: number; design: string; at: { x: number; y: number }; align: 'left' | 'center' | 'right' | 'point'; out: number; layers: MotionLayer[] }
+export type MotionParam = { key: string; kind: 'text' | 'colour' | 'choice' | 'point' | 'stills'; label: string; default: unknown; options?: string[]; fresh?: boolean; max?: number }
+export type MotionDesign = { id: string; label: string; line: string; cap: string; cap_label: string; dur: number; hang: string; params: MotionParam[]; sample: MotionComp | null }
+export type MotionCatalogue = {
+  designs: MotionDesign[]; can: Record<string, string | null>; inks: Record<string, string>
+  faces: Record<string, { family: string; weight: number; style: string; label: string }>
+  engine: { ready: boolean; why: string | null }
+  ai: { on: boolean; most?: number; model?: string }
+}
+export type MotionPick = { design: string; start: number; dur: number; why: string; params: Record<string, unknown> }
+export type MotionSuggest = { picks: MotionPick[]; held: MotionPick[]; why: string; budget?: number; ai: { on: boolean; most?: number } }
 export type StickerKind = 'heart' | 'star' | 'smile' | 'sun' | 'flower' | 'bolt' | 'note' | 'sparkle'
 export type Graphic = {
   id: string; piece: GraphicPiece; text: string; sub: string; tint: string
@@ -270,9 +294,14 @@ export type Graphic = {
   clock?: number | null
   /** route: the day's stops on a little map (0..1), the one it's at, the map's width / height */
   stops?: { x: number; y: number; name: string | null }[]; here?: number; aspect?: number
-  /** piece 'asset': which creative asset (creative/registry.json) and what it says / where it points */
+  /** switched off: kept with all it is, drawn nowhere */
+  off?: boolean
+  /** piece 'asset': which creative asset (creative/registry.json) */
   asset?: string
-  params?: Record<string, string | number | boolean | { x: number; y: number } | null>
+  /** an asset's words and the point it aims at, or a motion design's editable parameters */
+  params?: Record<string, unknown>
+  /** a motion design (motion.py): which, its composition, its name */
+  design?: string; comp?: MotionComp; name?: string
 }
 export type Graphics = { items: Graphic[]; can: Record<GraphicPiece, string | null> }
 export type MusicTrack = {
