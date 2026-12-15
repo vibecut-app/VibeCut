@@ -2303,16 +2303,35 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   price; never a call with AI off. **Saved designs** go to My resources
   with versions (same name + design = a new version, `VERSIONS_MAX` 20,
   `revert`; MotionGit's idea, none of its code). **HyperFrames**
-  (Apache 2.0, NOT installed, never fetched): `compile_html` writes the
-  same composition as a sandboxed HTML page (CSP `default-src 'none'`, no
-  script, CSS keyframes, local fonts and stills) and `render` calls a
-  `hyperframes` binary only if the creator installed one, for a
+  (Apache 2.0, never fetched by VibeCut): `compile_html` writes the same
+  composition as a sandboxed HTML page (CSP `default-src 'none'`, no
+  network, no other origin; no script of its own and every word escaped;
+  inline scripts allowed only because HyperFrames puts its player into the
+  page that way, without which nothing renders; fonts and images from the
+  folder or as `data:`, which is how HyperFrames hands them back; CSS
+  keyframes, local fonts with their unicode ranges, local stills) and `render` calls a
+  `hyperframes` binary only if one is installed (`VIBECUT_HYPERFRAMES`,
+  PATH or web/frontend's node_modules), with `--refuse-outside-files`, no
+  keys and its usage reports and update check off (`QUIET`), for a
   transparent PNG sequence, cached by hash; the export does not use those
-  frames. Tried on the 42-clip shoot's 39 s Short (scratch copy, AI off):
+  frames. On barbie's yes (2026-12-14) HyperFrames 0.10.44 was installed
+  on this Mac outside the repo (`~/.vibecut-tools`, 125 MB, and its
+  headless Chrome under `~/.cache/hyperframes`, 217 MB): a 4.2 s design at
+  1080 × 1920 rendered as 126 RGBA frames in about 16 s, a scrapbook page
+  with three of her stills (scratch copy) 138 in 31 s. The first real
+  renders found three faults the stand-in couldn't: `script-src 'none'`
+  kept the player out; `font-src 'self'` refused the fonts it inlines, so
+  every word came out in a system font; and a face split into latin /
+  latin-ext files without ranges would have lost its letters to the
+  second file.
+  `VIBECUT_HYPERFRAMES_LIVE=1` renders one design for real, with the page
+  minus its fonts as the control. Tried on the 42-clip shoot's 39 s Short (scratch copy, AI off):
   the director put on one chapter mark ("02 · Afternoon", 3 h later) and
   held a scrapbook page and a Barnard College callout for the budget; a
-  scrapbook added by hand at 0:28 moved below the faces. Not tried: a real
-  HyperFrames render (its CLI flags are from its docs), the AI path beyond
+  scrapbook added by hand at 0:28 moved below the faces. Not tried: every
+  design rendered by HyperFrames beside motionDraw's drawing of it (two
+  were looked at by eye), a HyperFrames render through the app's endpoint,
+  the AI path beyond
   stand-in replies, a wide video. Known: a design's colour isn't checked
   against the picture behind it (ink.py reads captions only): in that
   export the chapter mark sat over a bright projector screen and read

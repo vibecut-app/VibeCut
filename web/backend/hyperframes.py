@@ -18,10 +18,10 @@ own interpreter (motionDraw.ts) draws the same layers for the live preview
 and the export; a HyperFrames render, where it exists, is an alternative
 final picture of the same composition, cached by the composition's hash.
 
-Not tried: an actual HyperFrames render (it isn't installed on the dev
-Mac). The CLI's flags are from its docs (render --format png-sequence
---output DIR --fps N); `tests/test_motion.py` drives the plumbing with a
-stand-in binary.
+Tried with HyperFrames 0.10.44 on the dev Mac (2026-12-14): a 4.2 s design
+at 1080 x 1920 came out as 126 RGBA PNGs in about 16 s (Chrome's GPU, 4
+workers). `tests/test_motion.py` drives the plumbing with a stand-in binary;
+`VIBECUT_HYPERFRAMES_LIVE=1` also renders one design through the real one.
 """
 
 from __future__ import annotations
@@ -30,6 +30,7 @@ import html
 import json
 import math
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -40,8 +41,20 @@ from .indexer import CACHE
 ROOT = CACHE / "motion" / "hyperframes"
 FONTS = Path(__file__).resolve().parents[1] / "frontend" / "public" / "fonts"
 TIMEOUT_S = 600
-CSP = ("default-src 'none'; img-src 'self'; font-src 'self'; style-src 'unsafe-inline'; "
-       "script-src 'none'; connect-src 'none'; media-src 'none'; frame-src 'none'")
+# The page has no script of its own (compile_html writes none, and every word
+# in it is escaped; tests/test_motion.py checks both). HyperFrames adds its
+# player to the page as an inline script, which seeks the CSS animations frame
+# by frame, so inline scripts must be allowed or nothing renders ("__hf not
+# ready", the first real render). Everything a script could reach out with
+# stays shut: no network, no other origin, no file beyond the folder.
+# HyperFrames also hands the page's own fonts and stills back as data: URLs,
+# so 'self' alone drew every word in a system font (a render with the policy
+# against one without it); data: is the folder's own bytes, nothing fetched.
+CSP = ("default-src 'none'; img-src 'self' data:; font-src 'self' data:; style-src 'unsafe-inline'; "
+       "script-src 'unsafe-inline'; connect-src 'none'; media-src 'none'; frame-src 'none'; "
+       "object-src 'none'; base-uri 'none'; form-action 'none'")
+PAGE = 3      # what compile_html writes; a change makes every cached folder new
+QUIET = {"HYPERFRAMES_NO_TELEMETRY": "1", "DO_NOT_TRACK": "1", "HYPERFRAMES_NO_UPDATE_CHECK": "1"}
 
 
 def binary() -> str | None:
@@ -69,12 +82,46 @@ def _css_num(x: float) -> str:
     return f"{x:.4f}".rstrip("0").rstrip(".") or "0"
 
 
+# Fontsource's latin / latin-ext ranges, for the faces graphicDraw.ts adds
+# itself (fonts.css doesn't list them); the same strings as its LATIN / LATIN_EXT.
+LATIN = ("U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,"
+         "U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD")
+LATIN_EXT = ("U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,"
+             "U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF")
+
+
+def _range_of(name: str, ranges: dict[str, str]) -> str | None:
+    if name in ranges:
+        return ranges[name]
+    return LATIN_EXT if "-latin-ext-" in name else LATIN if "-latin-" in name else None
+
+
+def _ranges() -> dict[str, str]:
+    """Each bundled font file's unicode-range, as the app's fonts.css gives it.
+    A face split into latin and latin-ext files needs them: without a range
+    the later file wins for every letter and, having no basic latin, hands
+    the words to a system font (the first real render showed it)."""
+    css = FONTS / "fonts.css"
+    out: dict[str, str] = {}
+    if not css.exists():
+        return out
+    for block in css.read_text().split("@font-face")[1:]:
+        url = re.search(r"url\(([^)]+)\)", block)
+        rng = re.search(r"unicode-range:\s*([^;]+);", block)
+        if url and rng:
+            out[Path(url.group(1).strip("'\"")).name] = rng.group(1).strip()
+    return out
+
+
 def _font_faces() -> str:
-    out = []
+    out, ranges = [], _ranges()
     for f in motion.FACES.values():
         for file in f["files"]:
+            name = Path(file).name
+            r = _range_of(name, ranges)
+            rng = f"unicode-range:{r};" if r else ""
             out.append(f"@font-face{{font-family:'{f['family']}';font-weight:{f['weight']};font-style:{f['style']};"
-                       f"src:url('fonts/{Path(file).name}') format('woff2');}}")
+                       f"src:url('fonts/{name}') format('woff2');{rng}}}")
     return "\n".join(out)
 
 
@@ -170,7 +217,7 @@ svg{{position:absolute;left:0;top:0}}
 def prepare(comp: dict, w: int, h: int, dur: float, fps: int, still_file) -> Path:
     """A render folder: the page, its fonts, her frames. `still_file(clip, t)`
     -> a local JPEG path. Cached by what it will draw."""
-    key = motion.comp_hash({"c": comp, "w": w, "h": h, "d": round(dur, 3), "f": fps})
+    key = motion.comp_hash({"c": comp, "w": w, "h": h, "d": round(dur, 3), "f": fps, "page": PAGE})
     d = ROOT / key
     page = d / "index.html"
     if page.exists():
@@ -201,8 +248,10 @@ def render(folder: Path, fps: int = 30, run=subprocess.run) -> list[Path]:
     b = binary()
     if not b:
         raise RuntimeError(status()["why"])
-    env = {k: v for k, v in os.environ.items() if not k.endswith("_API_KEY")}
-    p = run([b, "render", "--format", "png-sequence", "--output", str(out), "--fps", str(fps)],
+    # no keys in its environment, no usage reports, no update check
+    env = {k: v for k, v in os.environ.items() if not k.endswith("_API_KEY")} | QUIET
+    p = run([b, "render", "--format", "png-sequence", "--output", str(out), "--fps", str(fps),
+             "--refuse-outside-files", "--quiet"],
             cwd=str(folder), env=env, capture_output=True, timeout=TIMEOUT_S)
     if p.returncode != 0:
         raise RuntimeError("HyperFrames couldn't render it: " + (p.stderr.decode(errors="ignore").strip()[-200:] or "unknown error"))

@@ -34,9 +34,12 @@ import copy
 import json
 import os
 import re
+import shutil
+import subprocess
 import stat
 import sys
 import tempfile
+from pathlib import Path
 
 if __name__ == "__main__":
     os.environ["VIBECUT_CACHE"] = tempfile.mkdtemp(prefix="vibecut-motion-")
@@ -443,13 +446,25 @@ def hyperframes() -> None:
           and not re.search(r"(https?:)?//[a-z]", page.replace("http-equiv", "")) and "default-src 'none'" in page, "")
     check("transparent where nothing is drawn", "background:transparent" in page)
     check("declares its size, length and rate", 'data-width="1080"' in page and 'data-duration="4.600"' in page and 'data-fps="30"' in page)
+    evil = motion.build("issue", motion.clean_params("issue", {
+        "title": "</style><script>fetch('//x')</script>", "kicker": "<img src=x onerror=alert(1)>"}), "e")
+    bad = hf.compile_html(evil, 1080, 1920, 4.2)
+    check("words that look like code stay words: no script, no handler", "<script" not in bad.lower()
+          and not re.search(r"<[^>]*\son[a-z]+\s*=", bad.lower()) and "&lt;/style&gt;" in bad.lower(), "")
+    faces = re.findall(r"@font-face\{[^}]*\}", page)
+    ranged = [f for f in faces if "unicode-range:" in f]
+    latin = [f for f in faces if "cormorant-garamond-latin-500" in f]
+    check("each font file carries its letters' range (latin and latin-ext apart)",
+          len(ranged) == len(faces) and latin and "U+0000-00FF" in latin[0]
+          and all("U+0000-00FF" not in f for f in faces if "latin-ext" in f), f"{len(ranged)}/{len(faces)}")
     check("not installed: said, never fetched", hf.binary() is None and "isn't installed" in hf.status()["why"])
     tmp = tempfile.mkdtemp(prefix="hf-standin-")
     still = os.path.join(tmp, "still.jpg")
     open(still, "wb").write(b"\xff\xd8\xff\xd9")
     fake = os.path.join(tmp, "hyperframes")
     with open(fake, "w") as f:   # a stand-in that writes two frames where it's told
-        f.write("#!/bin/sh\nwhile [ $# -gt 0 ]; do [ \"$1\" = --output ] && out=$2; shift; done\n"
+        f.write(f"#!/bin/sh\necho \"$@\" > {tmp}/args; env > {tmp}/env\n"
+                "while [ $# -gt 0 ]; do [ \"$1\" = --output ] && out=$2; shift; done\n"
                 "mkdir -p \"$out\" && printf x > \"$out/0001.png\" && printf x > \"$out/0002.png\"\n")
     os.chmod(fake, os.stat(fake).st_mode | stat.S_IEXEC)
     os.environ["VIBECUT_HYPERFRAMES"] = fake
@@ -457,13 +472,62 @@ def hyperframes() -> None:
         folder = hf.prepare(comp, 540, 960, 4.6, 30, lambda c, t: still)
         check("the folder holds the page, its fonts and her frames", (folder / "index.html").exists()
               and any((folder / "fonts").glob("*.woff2")) and (folder / "still0.jpg").exists())
+        os.environ["SOME_API_KEY"] = "not-a-key"
         frames = hf.render(folder)
+        os.environ.pop("SOME_API_KEY", None)
         check("a render's frames are listed", [p.name for p in frames] == ["0001.png", "0002.png"])
+        args, env = open(os.path.join(tmp, "args")).read(), open(os.path.join(tmp, "env")).read()
+        check("asked for transparent frames, nothing from outside its folder",
+              "--format png-sequence" in args and "--refuse-outside-files" in args, args.strip())
+        check("no keys, no usage reports, no update check in its environment",
+              "_API_KEY" not in env and "HYPERFRAMES_NO_TELEMETRY=1" in env and "DO_NOT_TRACK=1" in env
+              and "HYPERFRAMES_NO_UPDATE_CHECK=1" in env)
         os.environ["VIBECUT_HYPERFRAMES"] = os.path.join(tmp, "missing")
         check("cached: the same composition comes back without rendering again",
               [p.name for p in hf.render(folder)] == ["0001.png", "0002.png"])
     finally:
         os.environ.pop("VIBECUT_HYPERFRAMES", None)
+    if os.environ.get("VIBECUT_HYPERFRAMES_LIVE") == "1":
+        live()
+
+
+def _alpha(png) -> "np.ndarray":
+    import numpy as np
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(png), "-f", "rawvideo", "-pix_fmt", "rgba", "-"],
+                         capture_output=True, check=True).stdout
+    return np.frombuffer(raw, np.uint8).reshape(960, 540, 4)
+
+
+def live() -> None:
+    """The real HyperFrames (VIBECUT_HYPERFRAMES points at it): one design, and
+    the same page with its fonts taken away as the control, so the bundled
+    face is seen to be the one drawn."""
+    print("HyperFrames, the real one")
+    real = os.path.expanduser("~/.vibecut-tools/node_modules/.bin/hyperframes")
+    had = os.environ.get("VIBECUT_HYPERFRAMES")
+    os.environ["VIBECUT_HYPERFRAMES"] = had or real
+    try:
+        _live()
+    finally:   # the tests after this one expect no HyperFrames
+        if had is None:
+            os.environ.pop("VIBECUT_HYPERFRAMES", None)
+
+
+def _live() -> None:
+    import numpy as np
+    comp = motion.build("issue", motion.clean_params("issue", {"title": "a day at barnard", "kicker": "saturday"}), "live")
+    dur, fps = 2.0, 30
+    folder = hf.prepare(comp, 540, 960, dur, fps, lambda c, t: None)
+    frames = hf.render(folder, fps)
+    check("one transparent frame per 1/30 s", len(frames) == round(dur * fps), str(len(frames)))
+    first, mid = _alpha(frames[0]), _alpha(frames[len(frames) // 2])
+    check("nothing at the start, the design drawn by the middle",
+          (first[..., 3] > 8).mean() < 0.001 < (mid[..., 3] > 8).mean(), f"{(mid[..., 3] > 8).mean():.4f}")
+    bare = Path(tempfile.mkdtemp(prefix="hf-nofonts-"))
+    shutil.copyfile(folder / "index.html", bare / "index.html")
+    plain = hf.render(bare, fps)
+    diff = np.abs(_alpha(plain[len(plain) // 2])[..., 3].astype(int) - mid[..., 3].astype(int)).mean()
+    check("drawn in the bundled face (not the system's)", diff > 1.0, f"{diff:.2f}")
 
 
 def through_api() -> None:
