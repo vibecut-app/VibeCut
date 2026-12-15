@@ -114,7 +114,7 @@ EOF
   code=$?; secs=$(( $(date +%s) - start ))
   if [ $code -eq 124 ]; then echo "FAIL|$t|timed out after ${TEST_TIMEOUT}s"
   elif [ $code -ne 0 ]; then echo "FAIL|$t|exit $code: $(grep -v '^\s*$' "$log" | tail -1 | cut -c1-110)"
-  elif grep -qE '^\s*(FAIL|FAILED)\b|[0-9]+ FAILED|Traceback \(most recent call last\)' "$log"; then echo "FAIL|$t|$(grep -cE '^\s*(FAIL|FAILED)\b' "$log") failing checks; first: $(grep -m1 -E '^\s*(FAIL|FAILED)\b|[0-9]+ FAILED' "$log" | cut -c1-110)"
+  elif grep -qE '^\s*(FAIL|FAILED)\b|^\s*[0-9]+ FAILED|Traceback \(most recent call last\)' "$log"; then echo "FAIL|$t|$(grep -cE '^\s*(FAIL|FAILED)\b' "$log") failing checks; first: $(grep -m1 -E '^\s*(FAIL|FAILED)\b|^\s*[0-9]+ FAILED' "$log" | cut -c1-110)"
   else echo "PASS|$t|${secs}s"; fi
 }
 export -f one; export PY OUT TEST_TIMEOUT

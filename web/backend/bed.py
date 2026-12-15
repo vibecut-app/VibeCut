@@ -115,11 +115,13 @@ PACK = "VibeCut's own songs"
 ONLINE_WAIT_S = float(os.environ.get("VIBECUT_MUSIC_WAIT", "90"))
 
 
-def online(pace: str, progress=None) -> list[mu.Track]:
+def online(pace: str, progress=None, into: list | None = None) -> list[mu.Track]:
     """Every free track fetched for this pace's moods, both catalogues; a
-    catalogue that fails (offline, blocked) just contributes nothing."""
+    catalogue that fails (offline, blocked) just contributes nothing. `into`
+    is filled as each catalogue answers, so a caller that stops waiting keeps
+    what had arrived."""
     moods = MOODS.get(pace if pace in MOODS else "balanced")
-    pool: list[mu.Track] = []
+    pool: list[mu.Track] = [] if into is None else into
     for src in (ov.OpenverseSource(moods, per_query=PER_MOOD, progress=progress),
                 ccm.CcmixterSource(moods, per_query=PER_MOOD, progress=progress)):
         try:
@@ -139,7 +141,7 @@ def candidates(pace: str, own: list[mu.Track] | None, progress=None) -> tuple[li
     # download held "Finding music and its drop…" for 28 minutes with no way
     # out. Past the wait the fetch carries on in the background for next time
     # and this video takes the built-in songs.
-    box: dict = {}
+    got: list[mu.Track] = []      # filled catalogue by catalogue: one that stalls doesn't lose the other's songs
     live = threading.Event()
     live.set()
 
@@ -149,15 +151,16 @@ def candidates(pace: str, own: list[mu.Track] | None, progress=None) -> tuple[li
 
     def run() -> None:
         try:
-            box["pool"] = online(pace, tell)
+            online(pace, tell, into=got)
         except Exception:  # noqa: BLE001 -- offline is what the pack is for
-            box["pool"] = []
+            pass
 
     th = threading.Thread(target=run, name=f"bed-online-{pace}", daemon=True)
     th.start()
     th.join(ONLINE_WAIT_S)
     live.clear()
-    pool = box.get("pool") or []
+    seen: set[str] = set()
+    pool = [t for t in list(got) if not (t.id in seen or seen.add(t.id))]
     if pool:
         return pool, ONLINE
     return fallback(pace, progress), PACK
