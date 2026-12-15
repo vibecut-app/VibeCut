@@ -2796,6 +2796,51 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   durable, all workers are one OS user, Linux has none of the Mac's
   readings (Vision, sound, speech, places), no queue across people.
 
+- **Speed: work done once** (2026-12-14, barbie's brief for the beta: "minimize
+  time to first useful preview, generation latency, and cost per video";
+  `web/backend/perf.py`, `design/eval/perf_bench.py`, `perf_edits.py`,
+  `perf_export.py`; each writes its record to `design/eval/perf/`, on this Mac only: the repo ignores *.json). Profiled first on her
+  42-clip day (4K60 HLG, 3.9 GB), AI off, $0 spent, on a Mac that was busy
+  the whole time (load 40-180), so only same-process comparisons and CPU
+  seconds are trusted. **What was slow**: the export (491 s for a 79 s
+  video: one ffmpeg a shot, one after another, every one of 60 filmed
+  frames a second scaled and graded before half were dropped); reading the
+  session (every read and every edit rebuilt the stories, replayed the
+  whole turn log and re-picked each caption's colour: 71 ms of CPU, 0.4 s
+  under load); the same files uploaded again were read again (their id is
+  path + size + time). **What changed**, all behind `VIBECUT_PERF=0`
+  (= as it was): (1) `export._run` renders `export.shot_workers()` shots at
+  once (half the cores, at most 4 on a Mac and 2 elsewhere;
+  `VIBECUT_EXPORT_WORKERS`), reversed and steadied shots still one at a
+  time; `fps=30` sits before the per-frame filters (the same frames come
+  out: compared frame by frame in `tests/test_perf.py` and on a real clip);
+  a stopped export kills the ffmpeg it is in. Old and new in turn on one
+  edit (12 shots, 36 s): 205 s -> 85 s, ffmpeg CPU 269 -> 193 s, the same
+  1,070 frames. It holds more memory while it runs (peak 0.9 -> 2.4 GB on
+  the 27-shot export). (2) `perf.Memo` around `_make_proposals`,
+  `_board_before`, `ink.for_board` and `seams.check`, keyed by what they
+  read; `board.Session.add` plays only the new turn and the latest undo /
+  redo restores the board kept from before it, when `bd.STAMP` (the
+  footage and the rough cut, set by app.py) says nothing else moved; any
+  other change replays everything as before. Same session JSON both ways;
+  CPU per read 71 -> 9 ms, edit 100 -> 11, undo 98 -> 9. (3)
+  `indexer.content_key`: a file whose content was read before under
+  another path takes that reading over (`adopt`: thumbnails, samples,
+  Vision, faces, sound, speech; not moments.json): six files uploaded again
+  8.4 s -> 0.1 s. The key reads the head, two middle samples and the tail,
+  not the whole file. (4) the same path asked for by two imports at once
+  is read once (`indexer._reading`); (5) each clip is listened to
+  (`sound.listen`) as soon as it is indexed instead of after all of them.
+  **Not shown**: (5) and the cold read as a whole: four runs gave 63 / 148 s
+  off and 145 / 49 s on, the machine's noise, so no claim. **Still slow**:
+  the cold read (CPU 76 s for 42 clips: keyframe decode, the HDR tone map,
+  JPEGs, per-second signals); the export's per-shot software scale and LUT
+  at 4K (a GPU scale would change pixels: a decision, not done); Make's
+  ~10 s is mostly the place lookups. Not built: proxies for the player,
+  a progressive preview, fewer model tokens (AI stayed off; nothing
+  measured). `tests/test_perf.py`. `tests/test_prefer.py` has two failing
+  checks on main, before this work.
+
 ## The rule that matters most
 
 **Do not build the fixer until the thresholds are calibrated against real
