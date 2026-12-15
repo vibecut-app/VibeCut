@@ -50,5 +50,25 @@ check("the direction's entry lies over the one for all", st["broll"] == (0.6, 1.
 check("'*' alone reaches the others", direct.strategy("minimal")["music_gain"] == 0.3)
 os.unlink(f.name)
 
+print("the research engine's library, when its package is in the tree")
+os.environ["VIBECUT_KNOWLEDGE"] = "/nonexistent.json"
+import types
+check("not in the tree: nothing, and nothing raised", kn._from_research({"direction": "personality"}) == {})
+fake = types.ModuleType("creative_research")
+card = lambda i, kind, can: {"id": i, "kind": kind, "name": i.title(), "goal": "why", "trigger": "when it fits", "vibecut": {"capability": can}}
+fake.retrieve_editing_patterns = lambda intent, footage, plat, dur, top_k=5: {
+    "library_version": "v3", "patterns": [card("cold open", "scene_strategy", "can"), card("split screen", "technique", "cannot"), card("l cut", "audio_treatment", "can")],
+    "anti_patterns": [card("even lengths", "anti_pattern", "can")]}
+sys.modules["creative_research"] = fake
+g = kn.guidance({"direction": "personality", "format": "tall", "seconds": 90, "footage": {"talk_clips": 5}})
+check("its picks arrive as recommendations", [r["id"] for r in g.get("narrative_strategies", [])] == ["cold open"] and [r["id"] for r in g.get("patterns", [])] == ["l cut"], g)
+check("what the renderer can't do is not recommended", "split screen" not in str(g))
+check("the anti-patterns ride along, and the source is named", g.get("anti_patterns") and "v3" in g.get("source", ""), g.get("source"))
+fake.retrieve_editing_patterns = lambda *a, **k: {"library_version": None, "patterns": []}
+check("an empty library is no provider", kn._from_research({"direction": "personality"}) == {})
+fake.retrieve_editing_patterns = lambda *a, **k: 1 / 0
+check("a library that fails is no provider", kn.guidance({"direction": "minimal"}) == kn.clean(kn._measured("minimal")))
+del sys.modules["creative_research"]
+
 print("\nALL PASS" if not FAILS else f"\nFAILED: {FAILS}")
 sys.exit(1 if FAILS else 0)

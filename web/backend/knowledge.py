@@ -30,7 +30,10 @@ Three ways to provide it, first that answers wins:
   2. a JSON file named by `VIBECUT_KNOWLEDGE`, or `knowledge.json` in
      design/research/references/ : either one answer, or
      {"version": 1, "directions": {"<direction>" | "*": answer}};
-  3. what the founder's reference videos measured
+  3. the Creative Research Engine's library, when its package
+     (`creative_research`) is in the tree and has a library: its picks for
+     this footage, as text;
+  4. what the founder's reference videos measured
      (design/research/references/*-creator-references.json `by_kind`),
      as pacing only.
 
@@ -166,10 +169,56 @@ def _measured(direction: str) -> dict:
     return {}
 
 
+STORY_KINDS = ("scene_strategy", "narrative_strategy")
+INTENT = {"personality": "personality vlog, realistic, like me", "cinematic": "cinematic diary, calm, emotional",
+          "dayreel": "day in my life reel, fun, fast", "chaotic": "chaotic funny vlog, fast, energetic",
+          "minimal": "minimal lifestyle, calm, aesthetic"}
+
+
+def _from_research(query: dict) -> dict:
+    """The Creative Research Engine's library, when its package is in the
+    tree (branch feature/creative-research-engine): its picks for this
+    footage as text recommendations. Its patterns carry no numbers this
+    interface takes, so pacing still comes from elsewhere. Reads the
+    library on disk only: no network, nothing spent."""
+    try:
+        from creative_research import retrieve_editing_patterns
+    except Exception:  # noqa: BLE001 -- not merged yet, or broken: the director works without it
+        return {}
+    foot = query.get("footage") or {}
+    tags = [t for t, on in (("talk_to_camera", foot.get("talk_clips")), ("laughter", foot.get("laughs"))) if on]
+    fmt = str(query.get("format") or "")
+    got = retrieve_editing_patterns(INTENT.get(str(query.get("direction")), "vlog"), {"tags": tags + list(foot.get("tags") or [])},
+                                    "short" if fmt == "short" else "youtube", query.get("seconds"), top_k=5)
+    if not got.get("library_version"):
+        return {}
+
+    def row(c):
+        can = (c.get("vibecut") or {}).get("capability") if isinstance(c.get("vibecut"), dict) else None
+        if can in ("cannot", "unknown"):
+            return None          # never recommend what the renderer can't do
+        return {"id": c.get("id"), "text": f"{c.get('name')}: {c.get('goal')}", "when": c.get("trigger")}
+    rows = [(c.get("kind"), row(c)) for c in got.get("patterns") or []]
+    return {"version": VERSION, "source": f"creative_research library {got['library_version']}",
+            "narrative_strategies": [r for k, r in rows if r and k in STORY_KINDS],
+            "patterns": [r for k, r in rows if r and k not in STORY_KINDS],
+            "anti_patterns": [{"id": c.get("id"), "text": f"{c.get('name')}: {c.get('goal')}"} for c in got.get("anti_patterns") or []]}
+
+
+def _with_pacing(g: dict, direction: str) -> dict:
+    """The library's words with the measured pacing beside them."""
+    if g and not g.get("pacing"):
+        m = _measured(direction)
+        if m.get("pacing"):
+            g = {**g, "pacing": m["pacing"]}
+    return g
+
+
 def guidance(query: dict) -> dict:
     """What is known for this edit, cleaned; {} when nothing is. Never raises."""
     direction = str((query or {}).get("direction") or "")
-    for get in ((lambda: _provider(query) if _provider else None), lambda: _from_file(direction), lambda: _measured(direction)):
+    for get in ((lambda: _provider(query) if _provider else None), lambda: _from_file(direction), lambda: _with_pacing(_from_research(query or {}), direction),
+                lambda: _measured(direction)):
         try:
             got = clean(get())
         except Exception:  # noqa: BLE001 -- a provider that fails is a provider that isn't there

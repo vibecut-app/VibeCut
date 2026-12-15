@@ -96,8 +96,8 @@ Short, asked for 45 s: old Make 24 shots in 21 s, 0 sentences whole and 6
 cut into, music at one level; "Directed for you" picked Chaotic: 32 shots in
 40 s, 10 whole and 0 cut into, 7 music level changes, 3 held frames.
 
-Rendered and screened (`screening.py` on the exported file; these renders
-were made before the last two fixes, the table above is after them):
+Rendered and screened (`screening.py` on the exported file; the first
+four were made before the last two fixes; the last row is the cut as it is now):
 
 | File | Cuts inside a word | Sentences cut off | Voice lost under music | Other |
 | --- | --- | --- | --- | --- |
@@ -105,6 +105,7 @@ were made before the last two fixes, the table above is after them):
 | Directed, vertical vlog (72 s) | 0 | 2 (fixed since) | 1 | music out of the way 61 s of 72 |
 | Old, short (21 s) | 5 | 1 | 1 | music at one level; ending stops |
 | Directed, short (39 s) | 0 | 1 (fixed since) | 2 | ending stops (fixed since) |
+| **Directed, vertical vlog, final (74 s)** | 0 | 0 | 1 | music out of the way 63 s of 74; 4 of 6 sound carries became plain cuts (clip not filmed long enough past the cut) |
 
 No render failed. Render time is the export's own: about 7 minutes for a
 72 s video from 4K phone clips on this Mac (the old short took 28 minutes
