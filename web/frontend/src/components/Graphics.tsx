@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { drawGraphics, ensureGraphicFonts, FRAMEWIDE, HAS_WORDS, PIECE_ORDER, PIECES, STICKER_NAMES, tilePiece } from '../graphicDraw'
 import { useLoop } from '../styleNames'
-import type { Graphic, GraphicPiece, Graphics as GraphicsData, StickerKind } from '../types'
+import type { Graphic, GraphicPiece, Graphics as GraphicsData, MotionCatalogue, MotionSuggest, StickerKind } from '../types'
+import { MotionCanvas, MotionGallery, MotionPicked, type MotionPatch } from './MotionDesigns'
 import { cx } from '../ui'
 import { Icon } from './icons'
 import { Chip, SaveChip, Slider } from './Inspector'
@@ -28,7 +29,17 @@ const COLOURS: [string, string][] = [['#ffffff', 'White'], ['#f6ead7', 'Cream'],
 const STICKERS = Object.keys(STICKER_NAMES) as StickerKind[]
 export type GraphicPatch = Partial<Pick<Graphic, 'text' | 'sub' | 'tint' | 'sticker' | 'size' | 'dur' | 'place'>>
 
-export function GraphicAnimations({ data, selected, thumb, onAdd, onSelect, onEdit, onDelete, onWatch, saveReady, onSave }: {
+export type MotionHandlers = {
+  data: MotionCatalogue | null
+  busy: boolean
+  onAdd: (design: string) => void
+  onSuggest: () => Promise<MotionSuggest>
+  onDirect: (aiOk: number | null) => void
+  onEdit: (patch: MotionPatch, label: string) => void
+  onSay: (text: string, aiOk: number | null) => Promise<string | null>
+}
+
+export function GraphicAnimations({ data, selected, thumb, onAdd, onSelect, onEdit, onDelete, onWatch, saveReady, onSave, motion }: {
   data: GraphicsData | null
   /** the graphic clicked on the picture, the timeline or the list */
   selected: Graphic | null
@@ -41,6 +52,8 @@ export function GraphicAnimations({ data, selected, thumb, onAdd, onSelect, onEd
   onWatch: () => void
   saveReady: boolean
   onSave: () => void
+  /** motion designs (motion.py): the director, the gallery, a picked one's editor */
+  motion?: MotionHandlers
 }) {
   // one clock for every tile: each plays its piece round and round
   const secs = useLoop(240) * 240
@@ -51,7 +64,11 @@ export function GraphicAnimations({ data, selected, thumb, onAdd, onSelect, onEd
   useEffect(() => { ensureGraphicFonts() }, [])
   return (
     <>
-      {selected && <Picked key={selected.id} g={selected} onEdit={onEdit} onDelete={onDelete} onWatch={onWatch}
+      {selected && selected.piece === 'motion' && motion && (
+        <MotionPicked key={selected.id} g={selected} data={motion.data} onEdit={motion.onEdit} onSay={motion.onSay}
+                      onDelete={onDelete} onWatch={onWatch} onDone={() => onSelect(null)} saveReady={saveReady} onSave={onSave} />
+      )}
+      {selected && selected.piece !== 'motion' && <Picked key={selected.id} g={selected} onEdit={onEdit} onDelete={onDelete} onWatch={onWatch}
                            onDone={() => onSelect(null)} saveReady={saveReady} onSave={onSave} />}
       {!selected && items.length > 0 && (
         <section className="space-y-2">
@@ -61,8 +78,12 @@ export function GraphicAnimations({ data, selected, thumb, onAdd, onSelect, onEd
               <li key={g.id}>
                 <button type="button" onClick={() => onSelect(g.id)}
                         className="flex w-full items-center gap-3 rounded-xl border border-line bg-panel px-2 py-1.5 text-left hover:bg-raised">
-                  <Still g={g} size={40} />
-                  <span className="min-w-0 flex-1 truncate text-[14px] text-zinc-100">{PIECES[g.piece].name}{g.text ? ` · ${g.text}` : ''}</span>
+                  {g.piece === 'motion'
+                    ? <MotionCanvas g={g} w={40} h={40} className="shrink-0 rounded-lg bg-[#3a3f47]" />
+                    : <Still g={g} size={40} />}
+                  <span className={cx('min-w-0 flex-1 truncate text-[14px]', g.off ? 'text-zinc-300 line-through' : 'text-zinc-100')}>
+                    {g.piece === 'motion' ? g.name ?? 'Motion design' : PIECES[g.piece].name}{g.text ? ` · ${g.text}` : ''}{g.off ? ' · off' : ''}
+                  </span>
                   <span className="shrink-0 text-[13px] tabular-nums text-zinc-300">{clock(g.start)}</span>
                 </button>
               </li>
@@ -70,6 +91,8 @@ export function GraphicAnimations({ data, selected, thumb, onAdd, onSelect, onEd
           </ul>
         </section>
       )}
+      {!selected && motion && <MotionGallery data={motion.data} thumb={thumb} busy={motion.busy} onAdd={motion.onAdd}
+                                             onSuggest={motion.onSuggest} onDirect={motion.onDirect} />}
       <section className="space-y-3">
         <h3 className="text-[15px] font-medium text-zinc-100">{items.length ? 'Add another at the playhead' : 'Add one at the playhead'}</h3>
         <div className={GRID}>

@@ -1,0 +1,1680 @@
+[
+ {
+  "id": "intro",
+  "label": "Diary intro",
+  "line": "Your diary's name, the entry and the day, with crop marks at the corners",
+  "cap": "bookend",
+  "cap_label": "Intros and outros",
+  "dur": 4.2,
+  "hang": "edit",
+  "params": [
+   {
+    "key": "name",
+    "kind": "text",
+    "label": "Name",
+    "default": "my diary"
+   },
+   {
+    "key": "entry",
+    "kind": "text",
+    "label": "Entry",
+    "default": "",
+    "fresh": true
+   },
+   {
+    "key": "place",
+    "kind": "text",
+    "label": "Place",
+    "default": "",
+    "fresh": true
+   },
+   {
+    "key": "face",
+    "kind": "choice",
+    "label": "Typeface",
+    "default": "serif-italic",
+    "options": [
+     "serif-italic",
+     "serif",
+     "sans-light"
+    ]
+   },
+   {
+    "key": "ink",
+    "kind": "colour",
+    "label": "Colour",
+    "default": "#f3efe6"
+   },
+   {
+    "key": "pace",
+    "kind": "choice",
+    "label": "Pace",
+    "default": "as designed",
+    "options": [
+     "slow",
+     "as designed",
+     "quick"
+    ]
+   }
+  ],
+  "sample": {
+   "v": 1,
+   "design": "intro",
+   "at": {
+    "x": 0.5,
+    "y": 0.47
+   },
+   "align": "center",
+   "out": 0.5,
+   "layers": [
+    {
+     "t": "stroke",
+     "pts": [
+      [
+       -0.33,
+       -0.125
+      ],
+      [
+       -0.33,
+       -0.17
+      ],
+      [
+       -0.285,
+       -0.17
+      ]
+     ],
+     "w": 0.003,
+     "ink": "#f3efe6",
+     "head": false,
+     "in": {
+      "move": "draw",
+      "at": 0.05,
+      "dur": 0.5
+     }
+    },
+    {
+     "t": "stroke",
+     "pts": [
+      [
+       0.33,
+       -0.125
+      ],
+      [
+       0.33,
+       -0.17
+      ],
+      [
+       0.285,
+       -0.17
+      ]
+     ],
+     "w": 0.003,
+     "ink": "#f3efe6",
+     "head": false,
+     "in": {
+      "move": "draw",
+      "at": 0.11,
+      "dur": 0.5
+     }
+    },
+    {
+     "t": "stroke",
+     "pts": [
+      [
+       -0.33,
+       0.125
+      ],
+      [
+       -0.33,
+       0.17
+      ],
+      [
+       -0.285,
+       0.17
+      ]
+     ],
+     "w": 0.003,
+     "ink": "#f3efe6",
+     "head": false,
+     "in": {
+      "move": "draw",
+      "at": 0.17,
+      "dur": 0.5
+     }
+    },
+    {
+     "t": "stroke",
+     "pts": [
+      [
+       0.33,
+       0.125
+      ],
+      [
+       0.33,
+       0.17
+      ],
+      [
+       0.285,
+       0.17
+      ]
+     ],
+     "w": 0.003,
+     "ink": "#f3efe6",
+     "head": false,
+     "in": {
+      "move": "draw",
+      "at": 0.23,
+      "dur": 0.5
+     }
+    },
+    {
+     "t": "text",
+     "text": "OCT 19",
+     "face": "mono",
+     "size": 0.022,
+     "x": 0,
+     "y": -0.095,
+     "ink": "#f3efe6",
+     "in": {
+      "move": "type",
+      "at": 0.3,
+      "dur": 0.7
+     },
+     "align": "center",
+     "case": "upper"
+    },
+    {
+     "t": "text",
+     "text": "a slow week",
+     "face": "serif-italic",
+     "size": 0.1,
+     "x": 0,
+     "y": 0.0,
+     "ink": "#f3efe6",
+     "in": {
+      "move": "rise",
+      "at": 0.55,
+      "dur": 1.0
+     },
+     "align": "center"
+    },
+    {
+     "t": "line",
+     "x1": -0.06,
+     "y1": 0.05,
+     "x2": 0.06,
+     "y2": 0.05,
+     "w": 0.0028,
+     "ink": "#f3efe6",
+     "in": {
+      "move": "draw",
+      "at": 1.0,
+      "dur": 0.6
+     }
+    },
+    {
+     "t": "text",
+     "text": "Lisbon",
+     "face": "sans",
+     "size": 0.022,
+     "x": 0,
+     "y": 0.095,
+     "ink": "#f3efe6",
+     "in": {
+      "move": "fade",
+      "at": 1.25,
+      "dur": 0.7
+     },
+     "track": 0.4,
+     "case": "upper",
+     "align": "center"
+    }
+   ]
+  }
+ },
+ {
+  "id": "issue",
+  "label": "Issue cover",
+  "line": "Your video's name set like a magazine cover, the day in small capitals above a hairline",
+  "cap": "type",
+  "cap_label": "Titles and type",
+  "dur": 4.2,
+  "hang": "edit",
+  "params": [
+   {
+    "key": "title",
+    "kind": "text",
+    "label": "Title",
+    "default": "my day",
+    "fresh": true
+   },
+   {
+    "key": "kicker",
+    "kind": "text",
+    "label": "Line above",
+    "default": "",
+    "fresh": true
+   },
+   {
+    "key": "face",
+    "kind": "choice",
+    "label": "Typeface",
+    "default": "serif-italic",
+    "options": [
+     "serif-italic",
+     "serif",
+     "sans-light"
+    ]
+   },
+   {
+    "key": "ink",
+    "kind": "colour",
+    "label": "Colour",
+    "default": "#f3efe6"
+   },
+   {
+    "key": "pace",
+    "kind": "choice",
+    "label": "Pace",
+    "default": "as designed",
+    "options": [
+     "slow",
+     "as designed",
+     "quick"
+    ]
+   }
+  ],
+  "sample": {
+   "v": 1,
+   "design": "issue",
+   "at": {
+    "x": 0.08,
+    "y": 0.74
+   },
+   "align": "left",
+   "out": 0.5,
+   "layers": [
+    {
+     "t": "text",
+     "text": "Sunday \u00b7 October 19",
+     "face": "sans",
+     "size": 0.024,
+     "x": 0,
+     "y": -0.135,
+     "ink": "#f3efe6",
+     "in": {
+      "move": "fade",
+      "at": 0.15,
+      "dur": 0.7
+     },
+     "track": 0.38,
+     "case": "upper",
+     "align": "left"
+    },
+    {
+     "t": "line",
+     "x1": 0,
+     "y1": -0.108,
+     "x2": 0.52,
+     "y2": -0.108,
+     "w": 0.0032,
+     "ink": "#f3efe6",
+     "in": {
+      "move": "draw",
+      "at": 0.35,
+      "dur": 0.9
+     }
+    },
+    {
+     "t": "text",
+     "text": "sunday in soho",
+     "face": "serif-italic",
+     "size": 0.115,
+     "x": 0,
+     "y": 0.0,
+     "ink": "#f3efe6",
+     "in": {
+      "move": "wipe",
+      "at": 0.55,
+      "dur": 1.1
+     },
+     "align": "left",
+     "case": "lower"
+    }
+   ]
+  }
+ },
+ {
+  "id": "credits",
+  "label": "Film credit",
+  "line": "Thin spaced capitals in the middle of the frame, like a fashion film's credits",
+  "cap": "type",
+  "cap_label": "Titles and type",
+  "dur": 3.6,
+  "hang": "part",
+  "params": [
+   {
+    "key": "line1",
+    "kind": "text",
+    "label": "Words",
+    "default": "",
+    "fresh": true
+   },
+   {
+    "key": "line2",
+    "kind": "text",
+    "label": "Line under",
+    "default": "",
+    "fresh": true
+   },
+   {
+    "key": "ink",
+    "kind": "colour",
+    "label": "Colour",
+    "default": "#ffffff"
+   },
+   {
+    "key": "pace",
+    "kind": "choice",
+    "label": "Pace",
+    "default": "as designed",
+    "options": [
+     "slow",
+     "as designed",
+     "quick"
+    ]
+   }
+  ],
+  "sample": {
+   "v": 1,
+   "design": "credits",
+   "at": {
+    "x": 0.5,
+    "y": 0.5
+   },
+   "align": "center",
+   "out": 0.5,
+   "layers": [
+    {
+     "t": "text",
+     "text": "Morning light",
+     "face": "sans-light",
+     "size": 0.036,
+     "x": 0,
+     "y": -0.012,
+     "ink": "#ffffff",
+     "in": {
+      "move": "fade",
+      "at": 0.2,
+      "dur": 1.1
+     },
+     "track": 0.52,
+     "case": "upper",
+     "align": "center"
+    },
+    {
+     "t": "text",
+     "text": "the long way round",
+     "face": "serif-italic",
+     "size": 0.04,
+     "x": 0,
+     "y": 0.055,
+     "ink": "#ffffff",
+     "in": {
+      "move": "fade",
+      "at": 0.95,
+      "dur": 0.9
+     },
+     "align": "center"
+    }
+   ]
+  }
+ },
+ {
+  "id": "chapter",
+  "label": "Chapter mark",
+  "line": "A large italic number and the part's name in spaced capitals, opening a part",
+  "cap": "type",
+  "cap_label": "Titles and type",
+  "dur": 3.2,
+  "hang": "part",
+  "params": [
+   {
+    "key": "number",
+    "kind": "text",
+    "label": "Number",
+    "default": "01",
+    "fresh": true,
+    "max": 4
+   },
+   {
+    "key": "name",
+    "kind": "text",
+    "label": "Name",
+    "default": "",
+    "fresh": true
+   },
+   {
+    "key": "face",
+    "kind": "choice",
+    "label": "Typeface",
+    "default": "serif-italic",
+    "options": [
+     "serif-italic",
+     "serif"
+    ]
+   },
+   {
+    "key": "ink",
+    "kind": "colour",
+    "label": "Colour",
+    "default": "#f3efe6"
+   },
+   {
+    "key": "pace",
+    "kind": "choice",
+    "label": "Pace",
+    "default": "as designed",
+    "options": [
+     "slow",
+     "as designed",
+     "quick"
+    ]
+   }
+  ],
+  "sample": {
+   "v": 1,
+   "design": "chapter",
+   "at": {
+    "x": 0.08,
+    "y": 0.2
+   },
+   "align": "left",
+   "out": 0.5,
+   "layers": [
+    {
+     "t": "text",
+     "text": "02",
+     "face": "serif-italic",
+     "size": 0.17,
+     "x": 0,
+     "y": 0,
+     "ink": "#f3efe6",
+     "in": {
+      "move": "rise",
+      "at": 0.1,
+      "dur": 0.9
+     },
+     "align": "left"
+    },
+    {
+     "t": "line",
+     "x1": 0.2,
+     "y1": -0.055,
+     "x2": 0.2,
+     "y2": 0.04,
+     "w": 0.003,
+     "ink": "#f3efe6",
+     "in": {
+      "move": "draw",
+      "at": 0.45,
+      "dur": 0.55
+     }
+    },
+    {
+     "t": "text",
+     "text": "Coffee",
+     "face": "sans",
+     "size": 0.026,
+     "x": 0.23,
+     "y": -0.005,
+     "ink": "#f3efe6",
+     "in": {
+      "move": "wipe",
+      "at": 0.7,
+      "dur": 0.9
+     },
+     "track": 0.32,
+     "case": "upper",
+     "align": "left"
+    }
+   ]
+  }
+ },
+ {
+  "id": "arrow",
+  "label": "Arrow and a note",
+  "line": "A pencil arrow draws itself to a spot, with your words beside it",
+  "cap": "notes",
+  "cap_label": "Hand-drawn notes",
+  "dur": 3.2,
+  "hang": "shot",
+  "params": [
+   {
+    "key": "words",
+    "kind": "text",
+    "label": "Words",
+    "default": ""
+   },
+   {
+    "key": "point",
+    "kind": "point",
+    "label": "Points at",
+    "default": {
+     "x": 0.5,
+     "y": 0.45
+    }
+   },
+   {
+    "key": "face",
+    "kind": "choice",
+    "label": "Typeface",
+    "default": "hand",
+    "options": [
+     "hand",
+     "marker"
+    ]
+   },
+   {
+    "key": "ink",
+    "kind": "colour",
+    "label": "Colour",
+    "default": "#f3efe6"
+   },
+   {
+    "key": "pace",
+    "kind": "choice",
+    "label": "Pace",
+    "default": "as designed",
+    "options": [
+     "slow",
+     "as designed",
+     "quick"
+    ]
+   }
+  ],
+  "sample": {
+   "v": 1,
+   "design": "arrow",
+   "at": {
+    "x": 0.5,
+    "y": 0.45
+   },
+   "align": "point",
+   "out": 0.5,
+   "layers": [
+    {
+     "t": "stroke",
+     "pts": [
+      [
+       0.2611,
+       -0.2024
+      ],
+      [
+       0.2479,
+       -0.1765
+      ],
+      [
+       0.2379,
+       -0.1496
+      ],
+      [
+       0.2289,
+       -0.1287
+      ],
+      [
+       0.2195,
+       -0.1142
+      ],
+      [
+       0.2034,
+       -0.0976
+      ],
+      [
+       0.1866,
+       -0.0801
+      ],
+      [
+       0.172,
+       -0.0654
+      ],
+      [
+       0.1569,
+       -0.0571
+      ],
+      [
+       0.137,
+       -0.0454
+      ],
+      [
+       0.1202,
+       -0.038
+      ],
+      [
+       0.1038,
+       -0.0361
+      ],
+      [
+       0.0801,
+       -0.0308
+      ],
+      [
+       0.0594,
+       -0.0282
+      ],
+      [
+       0.0366,
+       -0.0285
+      ]
+     ],
+     "w": 0.0065,
+     "ink": "#f3efe6",
+     "head": true,
+     "in": {
+      "move": "draw",
+      "at": 0.15,
+      "dur": 0.75
+     }
+    },
+    {
+     "t": "text",
+     "text": "best seat",
+     "face": "hand",
+     "size": 0.066,
+     "x": 0.28,
+     "y": -0.25,
+     "ink": "#f3efe6",
+     "in": {
+      "move": "type",
+      "at": 0.8,
+      "dur": 0.7
+     },
+     "align": "left",
+     "rotate": -3
+    }
+   ]
+  }
+ },
+ {
+  "id": "doodle",
+  "label": "Doodle",
+  "line": "A hand-drawn underline, circle, stars, heart or shine around a spot",
+  "cap": "notes",
+  "cap_label": "Hand-drawn notes",
+  "dur": 3.0,
+  "hang": "shot",
+  "params": [
+   {
+    "key": "kind",
+    "kind": "choice",
+    "label": "Drawing",
+    "default": "circle",
+    "options": [
+     "circle",
+     "underline",
+     "stars",
+     "heart",
+     "shine",
+     "squiggle"
+    ]
+   },
+   {
+    "key": "point",
+    "kind": "point",
+    "label": "Around",
+    "default": {
+     "x": 0.5,
+     "y": 0.5
+    }
+   },
+   {
+    "key": "ink",
+    "kind": "colour",
+    "label": "Colour",
+    "default": "#f3efe6"
+   },
+   {
+    "key": "pace",
+    "kind": "choice",
+    "label": "Pace",
+    "default": "as designed",
+    "options": [
+     "slow",
+     "as designed",
+     "quick"
+    ]
+   }
+  ],
+  "sample": {
+   "v": 1,
+   "design": "doodle",
+   "at": {
+    "x": 0.5,
+    "y": 0.5
+   },
+   "align": "point",
+   "out": 0.5,
+   "layers": [
+    {
+     "t": "stroke",
+     "pts": [
+      [
+       -0.0637,
+       -0.1227
+      ],
+      [
+       -0.0237,
+       -0.1288
+      ],
+      [
+       0.0132,
+       -0.1317
+      ],
+      [
+       0.0578,
+       -0.1254
+      ],
+      [
+       0.0964,
+       -0.1154
+      ],
+      [
+       0.1291,
+       -0.0996
+      ],
+      [
+       0.1606,
+       -0.0818
+      ],
+      [
+       0.1805,
+       -0.0586
+      ],
+      [
+       0.197,
+       -0.0313
+      ],
+      [
+       0.2056,
+       -0.0046
+      ],
+      [
+       0.2021,
+       0.0213
+      ],
+      [
+       0.1907,
+       0.0478
+      ],
+      [
+       0.171,
+       0.0719
+      ],
+      [
+       0.1479,
+       0.0951
+      ],
+      [
+       0.1128,
+       0.1106
+      ],
+      [
+       0.0765,
+       0.1256
+      ],
+      [
+       0.0331,
+       0.1322
+      ],
+      [
+       -0.008,
+       0.1327
+      ],
+      [
+       -0.0523,
+       0.1329
+      ],
+      [
+       -0.094,
+       0.1225
+      ],
+      [
+       -0.1278,
+       0.1096
+      ],
+      [
+       -0.1605,
+       0.0904
+      ],
+      [
+       -0.1836,
+       0.0641
+      ],
+      [
+       -0.2009,
+       0.0394
+      ],
+      [
+       -0.2111,
+       0.0092
+      ],
+      [
+       -0.2114,
+       -0.0157
+      ],
+      [
+       -0.199,
+       -0.0451
+      ],
+      [
+       -0.181,
+       -0.0703
+      ],
+      [
+       -0.1548,
+       -0.0932
+      ],
+      [
+       -0.1231,
+       -0.1127
+      ],
+      [
+       -0.0839,
+       -0.1259
+      ],
+      [
+       -0.0436,
+       -0.1363
+      ],
+      [
+       -0.0003,
+       -0.14
+      ],
+      [
+       0.0461,
+       -0.1393
+      ],
+      [
+       0.0892,
+       -0.1277
+      ]
+     ],
+     "w": 0.0058,
+     "ink": "#f3efe6",
+     "head": false,
+     "in": {
+      "move": "draw",
+      "at": 0.1,
+      "dur": 0.8
+     }
+    }
+   ]
+  }
+ },
+ {
+  "id": "scrapbook",
+  "label": "Scrapbook page",
+  "line": "Two or three of your own frames taped down like prints, with a pencil note",
+  "cap": "scrapbook",
+  "cap_label": "Scrapbook and magazine",
+  "dur": 4.6,
+  "hang": "shot",
+  "params": [
+   {
+    "key": "stills",
+    "kind": "stills",
+    "label": "Photos",
+    "default": [],
+    "fresh": true
+   },
+   {
+    "key": "label",
+    "kind": "text",
+    "label": "Note",
+    "default": "",
+    "fresh": true
+   },
+   {
+    "key": "paper",
+    "kind": "choice",
+    "label": "Border",
+    "default": "white",
+    "options": [
+     "cream",
+     "white",
+     "kraft"
+    ]
+   },
+   {
+    "key": "ink",
+    "kind": "colour",
+    "label": "Colour",
+    "default": "#f3efe6"
+   },
+   {
+    "key": "pace",
+    "kind": "choice",
+    "label": "Pace",
+    "default": "as designed",
+    "options": [
+     "slow",
+     "as designed",
+     "quick"
+    ]
+   }
+  ],
+  "sample": {
+   "v": 1,
+   "design": "scrapbook",
+   "at": {
+    "x": 0.5,
+    "y": 0.47
+   },
+   "align": "center",
+   "out": 0.5,
+   "layers": [
+    {
+     "t": "photo",
+     "still": {
+      "clip": "sample01",
+      "t": 0.0
+     },
+     "x": -0.2,
+     "y": -0.04,
+     "w": 0.27,
+     "h": 0.36,
+     "rotate": -5.85,
+     "border": 0.012,
+     "foot": 0.035,
+     "paper": "#fbfaf7",
+     "in": {
+      "move": "drop",
+      "at": 0.15,
+      "dur": 0.65
+     }
+    },
+    {
+     "t": "rect",
+     "x": -0.2144,
+     "y": -0.226,
+     "w": 0.09,
+     "h": 0.026,
+     "rotate": -4.13,
+     "fill": "#efe6cf",
+     "op": 0.78,
+     "tex": "tape",
+     "in": {
+      "move": "fade",
+      "at": 0.45,
+      "dur": 0.3
+     }
+    },
+    {
+     "t": "photo",
+     "still": {
+      "clip": "sample02",
+      "t": 0.0
+     },
+     "x": 0.02,
+     "y": 0.06,
+     "w": 0.27,
+     "h": 0.203,
+     "rotate": 2.13,
+     "border": 0.012,
+     "foot": 0.035,
+     "paper": "#fbfaf7",
+     "in": {
+      "move": "drop",
+      "at": 0.5,
+      "dur": 0.65
+     }
+    },
+    {
+     "t": "rect",
+     "x": 0.013,
+     "y": -0.0475,
+     "w": 0.09,
+     "h": 0.026,
+     "rotate": 2.91,
+     "fill": "#efe6cf",
+     "op": 0.78,
+     "tex": "tape",
+     "in": {
+      "move": "fade",
+      "at": 0.8,
+      "dur": 0.3
+     }
+    },
+    {
+     "t": "photo",
+     "still": {
+      "clip": "sample03",
+      "t": 0.0
+     },
+     "x": 0.22,
+     "y": -0.03,
+     "w": 0.27,
+     "h": 0.36,
+     "rotate": 5.68,
+     "border": 0.012,
+     "foot": 0.035,
+     "paper": "#fbfaf7",
+     "in": {
+      "move": "drop",
+      "at": 0.85,
+      "dur": 0.65
+     }
+    },
+    {
+     "t": "rect",
+     "x": 0.2105,
+     "y": -0.216,
+     "w": 0.09,
+     "h": 0.026,
+     "rotate": 1.28,
+     "fill": "#efe6cf",
+     "op": 0.78,
+     "tex": "tape",
+     "in": {
+      "move": "fade",
+      "at": 1.15,
+      "dur": 0.3
+     }
+    },
+    {
+     "t": "text",
+     "text": "the market",
+     "face": "hand",
+     "size": 0.07,
+     "x": 0.02,
+     "y": 0.2565,
+     "ink": "#f3efe6",
+     "in": {
+      "move": "type",
+      "at": 1.45,
+      "dur": 0.8
+     },
+     "align": "center",
+     "rotate": -2
+    }
+   ]
+  }
+ },
+ {
+  "id": "contact",
+  "label": "Contact sheet",
+  "line": "A strip of your frames between hairlines, numbered like a contact sheet",
+  "cap": "scrapbook",
+  "cap_label": "Scrapbook and magazine",
+  "dur": 4.2,
+  "hang": "shot",
+  "params": [
+   {
+    "key": "stills",
+    "kind": "stills",
+    "label": "Photos",
+    "default": [],
+    "fresh": true
+   },
+   {
+    "key": "label",
+    "kind": "text",
+    "label": "Caption",
+    "default": "",
+    "fresh": true
+   },
+   {
+    "key": "ink",
+    "kind": "colour",
+    "label": "Colour",
+    "default": "#f3efe6"
+   },
+   {
+    "key": "pace",
+    "kind": "choice",
+    "label": "Pace",
+    "default": "as designed",
+    "options": [
+     "slow",
+     "as designed",
+     "quick"
+    ]
+   }
+  ],
+  "sample": {
+   "v": 1,
+   "design": "contact",
+   "at": {
+    "x": 0.5,
+    "y": 0.76
+   },
+   "align": "center",
+   "out": 0.5,
+   "layers": [
+    {
+     "t": "line",
+     "x1": -0.293,
+     "y1": -0.107,
+     "x2": 0.293,
+     "y2": -0.107,
+     "w": 0.0026,
+     "ink": "#f3efe6",
+     "in": {
+      "move": "draw",
+      "at": 0.05,
+      "dur": 0.7
+     }
+    },
+    {
+     "t": "photo",
+     "still": {
+      "clip": "sample01",
+      "t": 0.0
+     },
+     "x": -0.2093,
+     "y": 0,
+     "w": 0.1275,
+     "h": 0.17,
+     "rotate": 0,
+     "border": 0,
+     "in": {
+      "move": "wipe",
+      "at": 0.3,
+      "dur": 0.5
+     }
+    },
+    {
+     "t": "text",
+     "text": "01",
+     "face": "mono",
+     "size": 0.019,
+     "x": -0.269,
+     "y": 0.115,
+     "ink": "#f3efe6",
+     "in": {
+      "move": "fade",
+      "at": 0.45,
+      "dur": 0.4
+     },
+     "align": "left"
+    },
+    {
+     "t": "photo",
+     "still": {
+      "clip": "sample02",
+      "t": 0.0
+     },
+     "x": -0.0698,
+     "y": 0,
+     "w": 0.1275,
+     "h": 0.17,
+     "rotate": 0,
+     "border": 0,
+     "in": {
+      "move": "wipe",
+      "at": 0.52,
+      "dur": 0.5
+     }
+    },
+    {
+     "t": "text",
+     "text": "02",
+     "face": "mono",
+     "size": 0.019,
+     "x": -0.1295,
+     "y": 0.115,
+     "ink": "#f3efe6",
+     "in": {
+      "move": "fade",
+      "at": 0.67,
+      "dur": 0.4
+     },
+     "align": "left"
+    },
+    {
+     "t": "photo",
+     "still": {
+      "clip": "sample03",
+      "t": 0.0
+     },
+     "x": 0.0698,
+     "y": 0,
+     "w": 0.1275,
+     "h": 0.17,
+     "rotate": 0,
+     "border": 0,
+     "in": {
+      "move": "wipe",
+      "at": 0.74,
+      "dur": 0.5
+     }
+    },
+    {
+     "t": "text",
+     "text": "03",
+     "face": "mono",
+     "size": 0.019,
+     "x": 0.01,
+     "y": 0.115,
+     "ink": "#f3efe6",
+     "in": {
+      "move": "fade",
+      "at": 0.89,
+      "dur": 0.4
+     },
+     "align": "left"
+    },
+    {
+     "t": "photo",
+     "still": {
+      "clip": "sample04",
+      "t": 0.0
+     },
+     "x": 0.2093,
+     "y": 0,
+     "w": 0.1275,
+     "h": 0.17,
+     "rotate": 0,
+     "border": 0,
+     "in": {
+      "move": "wipe",
+      "at": 0.96,
+      "dur": 0.5
+     }
+    },
+    {
+     "t": "text",
+     "text": "04",
+     "face": "mono",
+     "size": 0.019,
+     "x": 0.1495,
+     "y": 0.115,
+     "ink": "#f3efe6",
+     "in": {
+      "move": "fade",
+      "at": 1.11,
+      "dur": 0.4
+     },
+     "align": "left"
+    },
+    {
+     "t": "line",
+     "x1": -0.293,
+     "y1": 0.143,
+     "x2": 0.293,
+     "y2": 0.143,
+     "w": 0.0026,
+     "ink": "#f3efe6",
+     "in": {
+      "move": "draw",
+      "at": 0.3,
+      "dur": 0.7
+     }
+    },
+    {
+     "t": "text",
+     "text": "fig. 2 \u2014 the market",
+     "face": "sans",
+     "size": 0.021,
+     "x": 0.293,
+     "y": 0.115,
+     "ink": "#f3efe6",
+     "in": {
+      "move": "fade",
+      "at": 0.9,
+      "dur": 0.6
+     },
+     "track": 0.3,
+     "case": "upper",
+     "align": "right"
+    }
+   ]
+  }
+ },
+ {
+  "id": "place",
+  "label": "Place callout",
+  "line": "A dot, a hairline, and where and when this was filmed",
+  "cap": "callout",
+  "cap_label": "Callouts",
+  "dur": 3.4,
+  "hang": "shot",
+  "params": [
+   {
+    "key": "place",
+    "kind": "text",
+    "label": "Place",
+    "default": "",
+    "fresh": true
+   },
+   {
+    "key": "when",
+    "kind": "text",
+    "label": "Time",
+    "default": "",
+    "fresh": true
+   },
+   {
+    "key": "point",
+    "kind": "point",
+    "label": "Dot at",
+    "default": {
+     "x": 0.32,
+     "y": 0.4
+    }
+   },
+   {
+    "key": "ink",
+    "kind": "colour",
+    "label": "Colour",
+    "default": "#f3efe6"
+   },
+   {
+    "key": "pace",
+    "kind": "choice",
+    "label": "Pace",
+    "default": "as designed",
+    "options": [
+     "slow",
+     "as designed",
+     "quick"
+    ]
+   }
+  ],
+  "sample": {
+   "v": 1,
+   "design": "place",
+   "at": {
+    "x": 0.32,
+    "y": 0.4
+   },
+   "align": "point",
+   "out": 0.5,
+   "layers": [
+    {
+     "t": "dot",
+     "x": 0,
+     "y": 0,
+     "r": 0.011,
+     "ink": "#f3efe6",
+     "in": {
+      "move": "stamp",
+      "at": 0.05,
+      "dur": 0.35
+     }
+    },
+    {
+     "t": "stroke",
+     "pts": [
+      [
+       0,
+       0
+      ],
+      [
+       0.09,
+       -0.09
+      ],
+      [
+       0.36,
+       -0.09
+      ]
+     ],
+     "w": 0.0028,
+     "ink": "#f3efe6",
+     "head": false,
+     "in": {
+      "move": "draw",
+      "at": 0.3,
+      "dur": 0.7
+     }
+    },
+    {
+     "t": "text",
+     "text": "Soho",
+     "face": "serif-italic",
+     "size": 0.056,
+     "x": 0.1,
+     "y": -0.115,
+     "ink": "#f3efe6",
+     "in": {
+      "move": "rise",
+      "at": 0.75,
+      "dur": 0.7
+     },
+     "align": "left"
+    },
+    {
+     "t": "text",
+     "text": "9:41 am",
+     "face": "mono",
+     "size": 0.022,
+     "x": 0.1,
+     "y": -0.06,
+     "ink": "#f3efe6",
+     "in": {
+      "move": "type",
+      "at": 1.0,
+      "dur": 0.6
+     },
+     "align": "left"
+    }
+   ]
+  }
+ },
+ {
+  "id": "margin",
+  "label": "Margin note",
+  "line": "A small figure number and a line in italic, like a magazine's picture caption",
+  "cap": "callout",
+  "cap_label": "Callouts",
+  "dur": 3.2,
+  "hang": "shot",
+  "params": [
+   {
+    "key": "label",
+    "kind": "text",
+    "label": "Number",
+    "default": "fig. 01",
+    "fresh": true,
+    "max": 12
+   },
+   {
+    "key": "words",
+    "kind": "text",
+    "label": "Words",
+    "default": ""
+   },
+   {
+    "key": "ink",
+    "kind": "colour",
+    "label": "Colour",
+    "default": "#f3efe6"
+   },
+   {
+    "key": "pace",
+    "kind": "choice",
+    "label": "Pace",
+    "default": "as designed",
+    "options": [
+     "slow",
+     "as designed",
+     "quick"
+    ]
+   }
+  ],
+  "sample": {
+   "v": 1,
+   "design": "margin",
+   "at": {
+    "x": 0.08,
+    "y": 0.84
+   },
+   "align": "left",
+   "out": 0.5,
+   "layers": [
+    {
+     "t": "text",
+     "text": "fig. 03",
+     "face": "mono",
+     "size": 0.02,
+     "x": 0,
+     "y": -0.045,
+     "ink": "#f3efe6",
+     "in": {
+      "move": "type",
+      "at": 0.1,
+      "dur": 0.5
+     },
+     "align": "left"
+    },
+    {
+     "t": "line",
+     "x1": 0,
+     "y1": -0.028,
+     "x2": 0.1,
+     "y2": -0.028,
+     "w": 0.0026,
+     "ink": "#f3efe6",
+     "in": {
+      "move": "draw",
+      "at": 0.3,
+      "dur": 0.5
+     }
+    },
+    {
+     "t": "text",
+     "text": "the bakery on the corner",
+     "face": "serif-italic",
+     "size": 0.046,
+     "x": 0,
+     "y": 0.012,
+     "ink": "#f3efe6",
+     "in": {
+      "move": "rise",
+      "at": 0.5,
+      "dur": 0.7
+     },
+     "align": "left"
+    }
+   ]
+  }
+ },
+ {
+  "id": "outro",
+  "label": "Sign-off",
+  "line": "Your sign-off in pencil, then a small 'fin.' and the day",
+  "cap": "bookend",
+  "cap_label": "Intros and outros",
+  "dur": 3.2,
+  "hang": "end",
+  "params": [
+   {
+    "key": "line",
+    "kind": "text",
+    "label": "Sign-off",
+    "default": ""
+   },
+   {
+    "key": "small",
+    "kind": "text",
+    "label": "Small line",
+    "default": "fin."
+   },
+   {
+    "key": "date",
+    "kind": "text",
+    "label": "Date",
+    "default": "",
+    "fresh": true
+   },
+   {
+    "key": "face",
+    "kind": "choice",
+    "label": "Typeface",
+    "default": "hand",
+    "options": [
+     "hand",
+     "marker",
+     "serif-italic"
+    ]
+   },
+   {
+    "key": "ink",
+    "kind": "colour",
+    "label": "Colour",
+    "default": "#f3efe6"
+   },
+   {
+    "key": "pace",
+    "kind": "choice",
+    "label": "Pace",
+    "default": "as designed",
+    "options": [
+     "slow",
+     "as designed",
+     "quick"
+    ]
+   }
+  ],
+  "sample": {
+   "v": 1,
+   "design": "outro",
+   "at": {
+    "x": 0.5,
+    "y": 0.64
+   },
+   "align": "center",
+   "out": 0.5,
+   "layers": [
+    {
+     "t": "text",
+     "text": "see you soon",
+     "face": "hand",
+     "size": 0.085,
+     "x": 0,
+     "y": 0,
+     "ink": "#f3efe6",
+     "in": {
+      "move": "type",
+      "at": 0.1,
+      "dur": 1.0
+     },
+     "align": "center",
+     "rotate": -2
+    },
+    {
+     "t": "text",
+     "text": "fin.",
+     "face": "serif-italic",
+     "size": 0.05,
+     "x": 0,
+     "y": 0.085,
+     "ink": "#f3efe6",
+     "in": {
+      "move": "fade",
+      "at": 0.9,
+      "dur": 0.7
+     },
+     "align": "center"
+    },
+    {
+     "t": "text",
+     "text": "Oct 19 2026",
+     "face": "mono",
+     "size": 0.019,
+     "x": 0,
+     "y": 0.14,
+     "ink": "#f3efe6",
+     "in": {
+      "move": "fade",
+      "at": 1.2,
+      "dur": 0.6
+     },
+     "align": "center",
+     "case": "upper",
+     "track": 0.2
+    }
+   ]
+  }
+ }
+]

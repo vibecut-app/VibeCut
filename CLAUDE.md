@@ -2293,6 +2293,77 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   redone below 7.5). Sizes, timings and colours are priors.
   `tests/test_graphics.py`, `graphicDraw.test.ts` (safe area, frame
   bounds, purity, export keys).
+- **Motion designs** (2026-12-14, a brief from the Story Director
+  session: HyperFrames as an optional engine for motion graphics;
+  `web/backend/motion.py`, `motion_api.py` `/api/motion…`,
+  `hyperframes.py`, `web/frontend/src/motionDraw.ts`, `MotionDesigns.tsx`
+  in the Graphics panel). A graphic piece `motion` with a `design`: eleven
+  in five kinds, editorial not SaaS (no glow, gradient or bounce): type
+  (Issue cover, Film credit, Chapter mark), notes (Arrow and a note,
+  Doodle), scrapbook (Scrapbook page, Contact sheet: prints of her own
+  frames), callouts (Place callout, Margin note), bookends (Diary intro,
+  Sign-off). A design is **data**: `build(design, params)` gives a
+  composition (layers of text, line, stroke, dot, rect, photo, each with
+  one entrance: fade, rise, wipe, type, stamp, draw, drop), kept on the
+  board with its parameters and a hash, so it is added, edited, switched
+  `off` and removed alone like any graphic, undone by turn. Faces are the
+  bundled OFL fonts only. One TS interpreter draws it for the preview and
+  the export (`graphicDraw` → `drawMotion`, the export's under-layer), kept
+  in the safe area; a still is a frame of her clip (`/api/motion/still`,
+  `recent.clip_still`; a slow one answers 503 and the page asks again).
+  **The director** (`suggest`, free): about one design per `PER_S` 18 s,
+  at most `MAX_PICKS` 5, none under `MIN_LEN_S` 12 s or in the first
+  `FIRST_S` 1.2 s, `GAP_S` 5 s apart, never over a caption: an intro when
+  the video has no title of its own, a sign-off unless the ending is quiet,
+  a chapter mark where a new name starts ≥ `CHAPTER_GAP_H` 1 h later or on
+  another day (numbered by name; a run of parts under one name is one
+  stretch), a scrapbook page from a part with ≥ 3 clips starting in its
+  stillest held shot and kept off faces (`spot_for`: its own spot, the top
+  or the bottom; faces everywhere = no page), a place callout where the day
+  arrives somewhere named unless a caption already says the name, an arrow
+  at one small person in a held shot. "Put these on" = one turn. With AI
+  agreed and priced first (`AI_IN` / `AI_OUT`), the model chooses among
+  those moments and may use only words it was given. **Plain words** on a
+  picked design (`say`): rules first (words, typeface, colour, slower,
+  bigger, top / bottom, another design, off), else the AI only with a
+  price; never a call with AI off. **Saved designs** go to My resources
+  with versions (same name + design = a new version, `VERSIONS_MAX` 20,
+  `revert`; MotionGit's idea, none of its code). **HyperFrames**
+  (Apache 2.0, never fetched by VibeCut): `compile_html` writes the same
+  composition as a sandboxed HTML page (CSP `default-src 'none'`, no
+  network, no other origin; no script of its own and every word escaped;
+  inline scripts allowed only because HyperFrames puts its player into the
+  page that way, without which nothing renders; fonts and images from the
+  folder or as `data:`, which is how HyperFrames hands them back; CSS
+  keyframes, local fonts with their unicode ranges, local stills) and `render` calls a
+  `hyperframes` binary only if one is installed (`VIBECUT_HYPERFRAMES`,
+  PATH or web/frontend's node_modules), with `--refuse-outside-files`, no
+  keys and its usage reports and update check off (`QUIET`), for a
+  transparent PNG sequence, cached by hash; the export does not use those
+  frames. On barbie's yes (2026-12-14) HyperFrames 0.10.44 was installed
+  on this Mac outside the repo (`~/.vibecut-tools`, 125 MB, and its
+  headless Chrome under `~/.cache/hyperframes`, 217 MB): a 4.2 s design at
+  1080 × 1920 rendered as 126 RGBA frames in about 16 s, a scrapbook page
+  with three of her stills (scratch copy) 138 in 31 s. The first real
+  renders found three faults the stand-in couldn't: `script-src 'none'`
+  kept the player out; `font-src 'self'` refused the fonts it inlines, so
+  every word came out in a system font; and a face split into latin /
+  latin-ext files without ranges would have lost its letters to the
+  second file.
+  `VIBECUT_HYPERFRAMES_LIVE=1` renders one design for real, with the page
+  minus its fonts as the control. Tried on the 42-clip shoot's 39 s Short (scratch copy, AI off):
+  the director put on one chapter mark ("02 · Afternoon", 3 h later) and
+  held a scrapbook page and a Barnard College callout for the budget; a
+  scrapbook added by hand at 0:28 moved below the faces. Not tried: every
+  design rendered by HyperFrames beside motionDraw's drawing of it (two
+  were looked at by eye), a HyperFrames render through the app's endpoint,
+  the AI path beyond
+  stand-in replies, a wide video. Known: a design's colour isn't checked
+  against the picture behind it (ink.py reads captions only): in that
+  export the chapter mark sat over a bright projector screen and read
+  faintly. Every number is a prior.
+  `tests/test_motion.py` (each director rule against a control),
+  `motionDraw.test.ts`.
 - **Every cut checked** (`cutgrammar/joins.py`, `web/backend/seams.py`;
   research 08 P2). Report only: per cut, brightness jump, colour change
   (best-frame proxy), same view again, energy step, loudness step, going

@@ -369,6 +369,20 @@ def api_resources_use(rid: str, req: ResourceUseReq, request: Request) -> dict:
 
 def _graphic_op(piece: str, t: float, **picked) -> dict:
     b = SESSION.board
+    if piece == "motion":
+        # a saved design: her own words and dress, this video's facts (motion.fill)
+        from . import motion
+        design = picked.get("design")
+        if design not in motion.DESIGNS:
+            raise graphics.GraphicError("that design isn't one VibeCut has any more")
+        gps = [c.get("gps") for c in CLIPS.values()]
+        params = motion.fill(design, b or {}, CATALOG["cat"], t, PROJECT["p"].name if PROJECT["p"] else "",
+                             places.lookup(gps), CLIPS, picked.get("params") or {})
+        op = {"op": "add_graphic", "piece": "motion", "design": design, "params": params, "start": round(max(0.0, t), 3)}
+        for k in ("place", "size"):
+            if picked.get(k) is not None:
+                op[k] = picked[k]
+        return op
     gps = [c.get("gps") for c in CLIPS.values()]
     found = places.lookup(gps) if piece in ("route", "pin", "title") else None   # the Mac's geocoder, cached
     name = PROJECT["p"].name if PROJECT["p"] else ""
@@ -1688,7 +1702,7 @@ def _ai_spent() -> float:
     if pr is None:
         return 0.0
     return round(sum(float(e.get("cost") or (e.get("ai") or {}).get("cost") or 0) for e in pr.events
-                     if e.get("kind") in ("chat", "make", "check", "director")), 4)     # a review note's answer is a "chat" event
+                     if e.get("kind") in ("chat", "make", "check", "director", "motion")), 4)     # a review note's answer is a "chat" event
 
 
 class QuestionsReq(BaseModel):
@@ -6524,6 +6538,11 @@ app.include_router(dna_api.router)
 from . import versions, versions_api  # noqa: E402
 
 app.include_router(versions_api.router)
+
+# motion designs over the footage: the director, plain-word changes, HyperFrames (motion.py, motion_api.py)
+from . import motion_api  # noqa: E402
+
+app.include_router(motion_api.router)
 
 
 # --------------------------------------------------------------------------

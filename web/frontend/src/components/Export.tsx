@@ -3,6 +3,7 @@ import { api } from '../api'
 import { bytes, dur } from '../format'
 import { renderSchedule, safe, type Part, type UnderLayer } from '../overlayDraw'
 import { drawGraphics, ensureGraphicFonts, graphicFrames, graphicsKey } from '../graphicDraw'
+import { ensureMotionPictures } from '../motionDraw'
 import type { BoardStyle, ExportJob, ExportRecord, Graphic, Overlays, TimelineData } from '../types'
 import { ago, Button } from '../ui'
 import { SharePanel } from './SharePanel'
@@ -68,10 +69,10 @@ export function Export({ tl, overlays, graphics = [], parts, music, credit, styl
       let moved = 0
       let boxes: Record<string, number[]> = {}
       const words = withWords ? overlays.items : []
-      const art = withArt ? graphics : []
+      const art = withArt ? graphics.filter((g) => !g.off) : []
       if (words.length || art.length) {
         setPhase({ kind: 'drawing', done: 0, of: 1 })
-        if (art.length) await ensureGraphicFonts()
+        if (art.length) await Promise.all([ensureGraphicFonts(), ensureMotionPictures(art)])
         const under: UnderLayer | undefined = art.length ? {
           frames: graphicFrames(art, tl.fps, job.total),
           key: (t) => graphicsKey(art, t, tl.fps),
