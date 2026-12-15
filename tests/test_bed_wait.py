@@ -35,7 +35,7 @@ def main() -> int:
         bed.ONLINE_WAIT_S = 0.5
         bed.fallback = lambda pace, progress=None: ["pack-song"]
 
-        def stalled(pace, progress=None):
+        def stalled(pace, progress=None, found=None):
             release.wait(20)          # a download that never comes back
             if progress:
                 progress(9, 9)        # ...and reports after the Make has moved on
@@ -51,15 +51,31 @@ def main() -> int:
         time.sleep(0.3)
         check("the late fetch no longer moves this Make's progress", (9, 9) not in seen, str(seen))
 
-        bed.online = lambda pace, progress=None: ["online-song"]
+        bed.online = lambda pace, progress=None, found=None: ["online-song"]
         pool, source = bed.candidates("calm", None)
         check("a quick catalogue is used as before", pool == ["online-song"] and source == bed.ONLINE, f"{pool} from {source}")
 
-        def broken(pace, progress=None):
+        def broken(pace, progress=None, found=None):
             raise OSError("offline")
         bed.online = broken
         pool, source = bed.candidates("calm", None)
         check("a catalogue that fails outright still gets the built-in songs", pool == ["pack-song"] and source == bed.PACK, f"{pool} from {source}")
+
+        # one catalogue has songs, the other never comes back: the songs in hand are used,
+        # after a short grace, not the built-in ones and not the whole wait
+        def half(pace, progress=None, found=None):
+            found.append("first-catalogue-song")
+            threading.Event().wait(8)     # the second catalogue never comes back in time
+            return ["first-catalogue-song", "second-catalogue-song"]
+
+        real_grace = bed.ONLINE_GRACE_S
+        bed.online, bed.ONLINE_WAIT_S, bed.ONLINE_GRACE_S = half, 10.0, 0.4
+        t = time.time()
+        pool, source = bed.candidates("calm", None)
+        took = time.time() - t
+        bed.ONLINE_WAIT_S, bed.ONLINE_GRACE_S = 0.5, real_grace
+        check("one catalogue's songs are used when the other stalls", pool == ["first-catalogue-song"] and source == bed.ONLINE, f"{pool} from {source}")
+        check("...after the short grace, not the whole wait", took < 3.0, f"{took:.1f} s")
 
         pool, source = bed.candidates("calm", ["mine"])
         check("the creator's own folder is never made to wait", pool == ["mine"] and source == "your music folder", source)
