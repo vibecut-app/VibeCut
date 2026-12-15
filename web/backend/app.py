@@ -696,6 +696,9 @@ def _session() -> dict:
         "exports": list(PROJECT["p"].exports) if PROJECT["p"] else [],
         "import_errors": list(PROJECT["p"].import_errors) if PROJECT["p"] else [],
         "capabilities": _capabilities(),
+        # the sample project (sample.py), and "would you post this?" answered about this cut
+        "sample": sample.is_sample(PROJECT["p"]),
+        "verdict": _post_verdict(),
     }
 
 
@@ -1104,6 +1107,10 @@ def api_import(req: ImportReq) -> dict:
                 # Files that couldn't be read stay listed (with a retry) until they can.
                 tried = {p for p in paths}
                 pr.import_errors = [e for e in pr.import_errors if e.get("path") not in tried] + list(job.errors)
+            _said("clips_added", clips=len(job.clips), photos=sum(1 for c in job.clips if c.get("photo")),
+                  seconds=sum(float(c.get("duration") or 0) for c in job.clips), unreadable=len(job.errors))
+            if job.errors:
+                _said("import_failed", files=len(job.errors))
             if not job.clips:
                 return
             # Stage 1 + 2: reject and trim, then stop at the gate for a person.
@@ -1828,6 +1835,7 @@ class BriefAutoReq(BaseModel):
     trend: str | None = None        # "Vibe" (trendy.py): montage / digicam / cinematic / photodump; "classic" = the vlog
     dna: str | None = None          # "In your style": a named style (style:<id>) or "current" (dna.py)
     ai_ok: float | None = None      # Make only: the AI estimate the creator saw and went ahead with
+    making: str | None = None       # "What are we making?" (brief.MAKING): picks for what wasn't chosen by hand; None = not asked
 
 
 @app.post("/api/brief/auto")
@@ -1844,26 +1852,34 @@ def api_brief_auto(req: BriefAutoReq | None = None) -> dict:
         raise HTTPException(422, "format is short, tall or wide")
     if req.look is not None and req.look not in brief.LOOK_IDS:
         raise HTTPException(422, "no such look")
+    if req.making is not None and req.making not in brief.MAKING and req.making != "skipped":
+        raise HTTPException(422, "making is one of " + ", ".join(brief.MAKING))
     with LOCK:
         about = pitch.guess(list(CLIPS.values())) or "My video"
-        marks = brief.length_marks(_footage_s(), about)
+        # the one question (brief.MAKING): its picks fill in what wasn't chosen by hand
+        kind = brief.making_picks(req.making, brief.suggest_format(_portrait_share(), brief.length_marks(_footage_s(), about)["max"]),
+                                  can_hear=_capabilities()["speech"])
+        marks = brief.length_marks(_footage_s(), kind.get("hint") or about)
         # the tempo the footage asks for (sarah, 2026-10-07), not a question
         feel = tempo.read(list(CLIPS.values()), cut.for_story(PLAN["plan"]))
         # ... unless the creator's profile says how they like it (asked after an export)
         mine = defaults.get() if defaults.asked() == "made" else {}
         if mine.get("pace") in tempo.NAMES:
             feel = {**feel, "pace": mine["pace"], "why": f"{tempo.NAMES[mine['pace']]}, as in your profile."}
+        if kind.get("pace") in tempo.NAMES:
+            feel = {**feel, "pace": kind["pace"], "why": f"{tempo.NAMES[kind['pace']]}, for {brief.MAKING[req.making]['label'].lower()}."}
         said_words = ("none" if mine.get("captions") == "off" else "transcribe" if mine.get("makes") == "lesson"
-                      else "describe")
+                      else kind.get("captions") or "describe")
         if said_words == "transcribe":
             subtitles.prefetch(list(CLIPS.values()), about)
-        fmt = req.format or brief.suggest_format(_portrait_share(), marks["max"])
+        fmt = req.format or kind.get("format") or brief.suggest_format(_portrait_share(), marks["max"])
+        trend_ = req.trend if req.trend is not None else kind.get("trend") or defaults.get().get("trend")
         style = {"seconds": brief.length_for(fmt, marks, _vlog_reach()), "captions": said_words, "pace": feel["pace"],
-                 "format": fmt, "look": req.look or "cozy", "vibe": req.vibe or None, "dna": req.dna or None,
-                 # the Vibe: this time's pick, else last time's (None = as last time, "classic" = the vlog)
-                 "trend": (req.trend if req.trend is not None else defaults.get().get("trend")) if
-                          (req.trend if req.trend is not None else defaults.get().get("trend")) in trendy.VIBES else None}
+                 "format": fmt, "look": req.look or kind.get("look") or "cozy", "vibe": req.vibe or None, "dna": req.dna or None,
+                 # the Vibe: this time's pick, else the answer's, else last time's ("classic" = the vlog)
+                 "trend": trend_ if trend_ in trendy.VIBES else None}
         pr.brief = {"message": about, "style": brief.clean_style(style) or {}, "tempo": feel["why"],
+                    **({"making": req.making} if req.making else {}),
                     "said": f"{brief.FORMATS[fmt].split(' ·')[0]} · about {brief.say_length(style['seconds'])} · "
                             f"{tempo.NAMES[feel['pace']].lower()} · {looks.get(style['look'])['name']} · "
                             f"{dict(none='no captions', transcribe='subtitles').get(said_words, 'captions')}",
@@ -2809,9 +2825,21 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
         d_scenes = director.scenes(clips, cut_now, found, d_shots)
         told = director.effects(d_state, d_scenes, d_shots, ai=bool(req and req.ai_ok is not None and oai.enabled()))
         told["lift"] = director.HIGHLIGHT_LIFT
+        making_ = (pr.brief or {}).get("making")
+        if making_:
+            _said("question_answered", choice=making_)
+        _said("make_started", format=style.get("format", "tall"), trend=vibe_id or "classic", look=style.get("look"),
+              music=bool(want_music), making=making_, again=SESSION.board is not None,
+              ai=bool(req and req.ai_ok is not None and oai.enabled()))
 
     def on_done(job: make.Job) -> None:
         with LOCK:
+            if MAKE["job"] is job and job.stage == "error":
+                # the footage and the edit as it was are untouched; the record says where it stopped
+                if PROJECT["p"] is not None:
+                    PROJECT["p"].events.append({"kind": "make_failed", "at": time.time(), "stage": job.failed_at,
+                                                "error": job.error, "elapsed": round(time.time() - job.started, 1)})
+                _said("make_failed", stage=job.failed_at or "start", elapsed=time.time() - job.started)
             if MAKE["job"] is not job or job.stage != "done" or not job.result:
                 return
             mx = job.result["music"]
@@ -2934,7 +2962,12 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
                              "tempo": f"{tempo.NAMES[pace_]}: about {fp_['median_s']:.1f} s a shot, "
                                       + ("from your reels." if fp_.get("refs_used") else "the way a short is cut." if fp_["median_s"] < 1.3 else "the way a vlog breathes.")}
             if PROJECT["p"] is not None:
-                PROJECT["p"].events.append({"kind": "make", "at": time.time(), "music": bool(mx),
+                b_ = SESSION.board or {}
+                _said("make_finished", format=style.get("format", "tall"), seconds=job.result["plan"].duration,
+                      elapsed=time.time() - job.started, shots=sum(len(bt["shots"]) for bt in b_.get("beats", [])),
+                      scenes=len(b_.get("beats", [])), music=bool(mx), captions=len(b_.get("overlays") or []),
+                      making=making_, ai=bool((job.result.get("ai") or {}).get("chapters")))
+                PROJECT["p"].events.append({"kind": "make", "at": time.time(), "music": bool(mx), "making": making_,
                                             "seconds": round(job.result["plan"].duration, 1),
                                             "ai": job.result.get("ai"),
                                             # the talk behind this cut, to compare guided against unguided (the brief, 19)
@@ -3282,6 +3315,21 @@ def api_make_status(jid: str) -> dict:
     job = make.JOBS.get(jid)
     if not job:
         raise HTTPException(404, "no such job")
+    return job.public()
+
+
+@app.post("/api/make/{jid}/skip-music")
+def api_make_skip_music(jid: str) -> dict:
+    """Make it without music: the song search is taking a while and the
+    creator would rather have the video now. Only while the job is finding
+    music; the cut it has already chosen is made as it is, with no song
+    (Music in the rail can still put one under it afterwards)."""
+    job = make.JOBS.get(jid)
+    if not job:
+        raise HTTPException(404, "no such job")
+    if job.stage != "music":
+        raise HTTPException(409, "it isn't looking for music right now")
+    job.skip_music = True
     return job.public()
 
 
@@ -4483,6 +4531,10 @@ def _words_as_asked(force: bool = False, answer: str | None = None,
 def api_toggle(tid: int) -> dict:
     with LOCK:
         SESSION.toggle(tid, CATALOG["cat"], _make_proposals)
+        t = next((x for x in SESSION.turns if x.id == tid), None)
+        if t is not None:
+            _said("undo", redo=not t.undone, what="quick" if t.text in quick.ACTIONS.values() else "make" if t.text == MAKE_TEXT
+                  else t.kind if t.kind in ("chat", "check") else "edit")
         return _session()
 
 
@@ -4712,7 +4764,10 @@ def api_export_start(jid: str, req: ExportStartReq) -> dict:
         export.start(job, req.schedule)
     except (ValueError, KeyError, TypeError) as e:
         raise HTTPException(400, str(e)) from e
-    return job.public()
+    pub = job.public()
+    _said("export_started", frame=_frame_word(pub.get("size")), music=bool(pub.get("music")), captions=bool(req.schedule),
+          other_frame=bool(pub.get("alt")))
+    return pub
 
 
 class ShipCheckReq(BaseModel):
@@ -4790,13 +4845,34 @@ def api_export_status(jid: str) -> dict:
                            "default_path": not any(t.kind == "chat" and t.ops for t in live)})
         # what this video's edits say, for the next one (habits.py)
         habits.record(pr, SESSION.turns, CATALOG["cat"])
+        _said("export_finished", frame=_frame_word(pub.get("size")), seconds=pub["total"], elapsed=pub["elapsed"],
+              megabytes=(pr.exports[-1].get("bytes") or 0) / 1e6, music=bool(pub["music"]))
         _save()
+    if pub["stage"] == "error" and jid not in _EXPORT_FAILED:
+        _EXPORT_FAILED.add(jid)
+        if pr is not None:
+            pr.events.append({"kind": "export_failed", "at": time.time(), "job": jid})
+        _said("export_failed", stage="render")
     return pub
 
 
 class VerdictReq(BaseModel):
-    post: bool
+    post: bool | None = None        # the old yes / no; `answer` says it with three
+    answer: str | None = None       # yes (right now) | changes (with a few changes) | no (probably not)
     note: str = ""
+
+
+POST_ANSWERS = ("yes", "changes", "no")
+
+
+def _verdict_of(req: VerdictReq) -> dict:
+    """One record for both places the question is asked. `post` stays what
+    launchlog counts: True only for a plain yes, False only for a no."""
+    answer = req.answer if req.answer in POST_ANSWERS else ("yes" if req.post else "no") if req.post is not None else None
+    if answer is None:
+        raise HTTPException(422, "answer is yes, changes or no")
+    return {"post": True if answer == "yes" else False if answer == "no" else None, "answer": answer,
+            "note": req.note.strip()[:500], "at": time.time()}
 
 
 @app.post("/api/exports/{n}/verdict")
@@ -4807,9 +4883,27 @@ def api_export_verdict(n: int, req: VerdictReq) -> dict:
     pr = PROJECT["p"]
     if pr is None or not (0 <= n < len(pr.exports)):
         raise HTTPException(404, "no such export")
+    v = _verdict_of(req)
     with LOCK:
-        pr.exports[n]["verdict"] = {"post": req.post, "note": req.note.strip()[:500], "at": time.time()}
-        pr.events.append({"kind": "verdict", "at": time.time(), "export": n, "post": req.post})
+        pr.exports[n]["verdict"] = v
+        pr.events.append({"kind": "verdict", "at": v["at"], "export": n, "post": v["post"], "answer": v["answer"], "where": "export"})
+        _said("post_verdict", answer=v["answer"], where="export", note=bool(v["note"]))
+        return _session()
+
+
+@app.post("/api/verdict")
+def api_post_verdict(req: VerdictReq) -> dict:
+    """The same question after watching, before any export: would you
+    actually post this? Kept on the project with the state of the edit it
+    was about; the words stay here, on the record (launchlog.py)."""
+    pr = PROJECT["p"]
+    if pr is None or SESSION.board is None:
+        raise HTTPException(409, "Make a video first.")
+    v = _verdict_of(req)
+    with LOCK:
+        pr.events.append({"kind": "verdict", "where": "preview", **v, "rev": _version()["rev"],
+                          "seconds": round(sum(bd.seq_dur(e) for bt in SESSION.board["beats"] for e in bt["shots"]), 1)})
+        _said("post_verdict", answer=v["answer"], where="preview", note=bool(v["note"]))
         return _session()
 
 
@@ -4904,6 +4998,7 @@ def _shared(jid: str, how: str) -> None:
     with LOCK:
         n = next((k for k, e in enumerate(pr.exports) if e.get("job") == jid), None)
         pr.events.append({"kind": "share", "how": how, "export": n, "at": time.time()})
+    _said("export_shared", how=how)
     _save()
 
 
@@ -6015,6 +6110,212 @@ app.include_router(dna_api.router)
 from . import versions, versions_api  # noqa: E402
 
 app.include_router(versions_api.router)
+
+
+# --------------------------------------------------------------------------
+# the beta's first run: sample footage, quick edits, analytics (2026-12-14)
+# --------------------------------------------------------------------------
+
+from . import analytics, quick, sample  # noqa: E402
+
+# trying the sample and reporting an event need no open video and aren't project state
+_NO_PROJECT_OK += ("/api/sample", "/api/analytics")
+_NOT_SAVED += ("/api/sample", "/api/analytics")
+_EXPORT_FAILED: set[str] = set()
+
+
+def _said(event: str, **props) -> None:
+    """Report one product event (analytics.py decides what of it may leave; nothing without a key)."""
+    analytics.capture(event, {**props, "sample": sample.is_sample(PROJECT["p"])})
+
+
+def _frame_word(size: dict | None) -> str | None:
+    if not size:
+        return None
+    return "wide" if size.get("w", 0) > size.get("h", 0) else "tall"
+
+
+def _post_verdict() -> dict | None:
+    """The answer to "would you post this?" given after watching the cut that is on the board now
+    (one given before the last Make was about another video)."""
+    pr = PROJECT["p"]
+    if pr is None:
+        return None
+    made = max((e.get("at", 0) for e in pr.events if e.get("kind") == "make"), default=0)
+    v = next((e for e in reversed(pr.events) if e.get("kind") == "verdict" and e.get("where") == "preview"), None)
+    return {"answer": v.get("answer"), "note": bool(v.get("note")), "at": v.get("at")} if v and v.get("at", 0) >= made else None
+
+
+@app.get("/api/sample")
+def api_sample() -> dict:
+    """Is there sample footage to try on this copy, and whose it is (sample.py)."""
+    return sample.public()
+
+
+@app.post("/api/sample/open")
+def api_sample_open() -> dict:
+    """Try with sample footage: a project of the visitor's own, from the
+    set's prepared template -- its clips already read, its video already
+    made by the real pipeline. Everything works on it as on their own."""
+    try:
+        pr, fresh = sample.open_copy()
+    except sample.SampleError as e:
+        raise HTTPException(409, str(e)) from e
+    _save()
+    try:
+        _open_project(pr.id)
+    except pj.ProjectError as e:
+        raise HTTPException(409, str(e)) from e
+    analytics.capture("sample_opened", {"set": (sample.the_set() or {}).get("id"), "fresh": fresh})
+    return {"project": _meta(), "session": _session(), "fresh": fresh}
+
+
+class AnalyticsReq(BaseModel):
+    event: str
+    props: dict = {}
+
+
+@app.get("/api/analytics")
+def api_analytics() -> dict:
+    return analytics.public()
+
+
+@app.post("/api/analytics")
+def api_analytics_event(req: AnalyticsReq) -> dict:
+    """The few events only the page knows about. Anything else is refused,
+    and what an event may carry is decided in analytics.py, not here."""
+    if req.event in analytics.FROM_BROWSER:
+        analytics.capture(req.event, req.props)
+    return {"ok": True}
+
+
+class QuickReq(BaseModel):
+    action: str
+
+
+def _next_story(b: dict) -> dict | None:
+    """Another way to tell the same clips: the next of the stories built from
+    them (by time, by place, by who is in it), starting from the one the
+    shoot suggests. Never the voiceover's, never the one that is on."""
+    props = SESSION.proposals or {}
+    opts = [o for o in props.get("options") or [] if o.get("key") != "voice" and o.get("beats")]
+    opts.sort(key=lambda o: o.get("key") != props.get("recommended"))
+    keys = [o["key"] for o in opts]
+    if b.get("option") in keys:
+        i = keys.index(b["option"])
+        opts = opts[i + 1:] + opts[:i]
+    return opts[0] if opts else None
+
+
+def _another_direction(b: dict) -> tuple[list[dict], str]:
+    opt = _next_story(b)
+    if opt is None:
+        return [], "These clips only tell one way round, so there is no other story to switch to."
+    cat = CATALOG["cat"]
+    ops: list[dict] = [{"op": "choose_option", "option": opt["key"], "snapshot": bd.board_from_option(opt)}]
+    if b.get("look"):
+        ops.append({"op": "set_look", "look": b["look"]})
+    if b.get("overlay_style"):
+        ops.append({"op": "overlay_style", **b["overlay_style"], "source": "quick"})
+    if (b.get("music") or {}).get("track"):
+        ops.append({"op": "set_music", **{k: v for k, v in b["music"].items() if k not in ("duck", "sfx")}})
+    lines = 0
+    if b.get("overlays"):
+        # it had captions: the new cut gets its own (the place and the time of each moment), not the old cut's
+        trial = bd.applied(SESSION.board, ops, cat, SESSION.proposals)
+        about = (_direction() or {}).get("text", "").split("\n")[0].strip()
+        found = places.lookup([c.get("gps") for c in CLIPS.values()])
+        caps, _notes = brief.caption_ops(trial, cat, "describe", about if len(about) <= 48 else None, about,
+                                         look=b.get("look"), clips=CLIPS, places=found)
+        caps = [o for o in caps if o["op"] != "set_look"]
+        ops += caps
+        lines = sum(o["op"] == "add_overlay" for o in caps)
+    n = len(opt["beats"])
+    kept = [w for w, on in (("look", b.get("look")), ("caption style", b.get("overlay_style")),
+                            ("song", (b.get("music") or {}).get("track"))) if on]
+    return ops, (f"{opt['name']}: the same clips told another way, in {n} part{'s' * (n != 1)}"
+                 + (f", with {lines} new caption{'s' * (lines != 1)}" if lines else "") + "."
+                 + (f" Your {overlays.what_list(kept)} stayed." if kept else ""))
+
+
+def _another_song(b: dict) -> tuple[bool, str, bool]:
+    """-> (a song was swapped in, what to say, a search was started so it is worth asking again)."""
+    cur = (b.get("music") or {}).get("track")
+    mine = SONGS.get("project") == getattr(PROJECT["p"], "id", None)
+    lst = SONGS["list"] if mine else []
+    ids = [x["track"].id for x in lst]
+    others = [i for i in ids if i != cur]
+    if others:
+        i = ids.index(cur) if cur in ids else -1
+        nxt = next(x for x in ids[i + 1:] + ids[:i + 1] if x != cur)
+        api_music_swap(SwapReq(track_id=nxt))
+        return True, (SESSION.turns[-1].reply or "Another song is under the video."), False
+    if SONGS.get("job"):
+        return False, "Still looking for other songs that fit this edit. Tap it again in a moment.", True
+    if os.environ.get("VIBECUT_BED", "1") == "0":
+        return False, "Looking for songs is switched off on this copy, so there is no other song to change to.", False
+    if cur is None:
+        _bed_start(force=True)
+        return False, "There was no music, so I'm finding a song that fits and putting the cuts on its beat. It lands by itself.", True
+    if lst and mine:
+        return False, SONGS.get("why") or "This is the only song that fits this edit's length and beat.", False
+    SONGS["list"] = []
+    _rank_now()
+    return False, "Looking for other songs that fit this edit. Tap it again in a moment.", True
+
+
+@app.post("/api/quick")
+def api_quick(req: QuickReq) -> dict:
+    """One tap on what is wrong with the video (quick.py): a rule reads the
+    edit and lands ordinary ops as one turn, so one Undo takes it back. No
+    model is asked. With nothing to change it says so and hands back the
+    sentence the chat could try (`ask`), which the page only offers when
+    someone answers the chat, at its price."""
+    if req.action not in quick.ACTIONS:
+        raise HTTPException(422, "no such quick edit")
+    label = quick.ACTIONS[req.action]
+    with LOCK:
+        b = SESSION.board
+        if not b:
+            raise HTTPException(409, "Make a video first.")
+        cat, pool = CATALOG["cat"], _pool()
+        _, windows = cut.for_story(PLAN["plan"]) if PLAN["plan"] else (set(), {})
+        talk = tempo.talking(list(CLIPS.values()), pool)
+        vis = VISION_USED["value"]
+        changed, wait, ops = False, False, []
+        if req.action == "music":
+            changed, said, wait = _another_song(b)
+        else:
+            if req.action == "too_slow":
+                ops, said = quick.too_slow(b, cat, talk)
+            elif req.action == "too_chaotic":
+                ops, said = quick.too_chaotic(b, cat, windows, talk)
+            elif req.action == "slideshow":
+                ops, said = quick.slideshow(b, cat, CLIPS, smooth.nudge_ops(b, CLIPS, cat)[0])
+            elif req.action == "personality":
+                ops, said = quick.personality(b, cat, pool, talk, vis)
+            elif req.action == "talking":
+                ops, said = quick.talking(b, cat, pool, windows, talk, vis)
+            elif req.action == "less_text":
+                ops, said = quick.less_text(b)
+            else:
+                ops, said = _another_direction(b)
+            if ops:
+                t = SESSION.add({"kind": "direct", "text": label, "ops": ops, "reply": said}, cat, _make_proposals)
+                changed = bool(t.lines) or bool(t.diff)
+                if t.skipped and not changed:
+                    said = "Couldn't: " + t.skipped[0]
+                else:
+                    t.reply = said = said + quick.lengths(b, SESSION.board) + " Undo puts it back."
+                if changed and req.action == "direction":
+                    PREFER["deck"] = None      # the cards were cut from the other story
+        pr = PROJECT["p"]
+        if pr is not None:
+            pr.events.append({"kind": "quick", "at": time.time(), "action": req.action, "changed": changed})
+        _said("quick_action", action=req.action, changed=changed, by="rules" if changed else "none")
+        return {**_session(), "quick": {"action": req.action, "label": label, "changed": changed, "said": said, "wait": wait,
+                                        "ask": None if changed or wait else quick.ASK.get(req.action)}}
+
 
 DIST = Path(__file__).resolve().parent.parent / "frontend" / "dist"
 
