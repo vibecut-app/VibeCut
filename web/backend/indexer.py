@@ -32,6 +32,10 @@ MEDIA_EXT = VIDEO_EXT | photos.PHOTO_EXT   # what a shoot is read from: videos a
 INDEX_VERSION = 4  # 3: per-second signals + sampled frames for reject/trim; 4: HDR thumbnails tone-mapped
 WORKERS = max(2, min(6, (os.cpu_count() or 4) - 2))
 LISTENERS = 2   # clips listened to at once while others are still being indexed (sound.listen)
+if os.environ.get("VIBECUT_HOSTED") == "1":
+    # every person's worker has its own pool: a few people indexing at once must not
+    # start six processes each on a small VM
+    WORKERS = max(1, int(float(os.environ.get("VIBECUT_INDEX_WORKERS", "") or 2)))
 
 
 def clip_id(path: str) -> str:

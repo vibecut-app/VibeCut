@@ -48,7 +48,7 @@ from pathlib import Path
 
 from cutgrammar import media
 
-from . import aim, audiomix, effects, indexer, tone
+from . import aim, audiomix, effects, hosted, indexer, tone
 from . import timeline as tlm
 
 FPS = tlm.FPS
@@ -1001,6 +1001,10 @@ def _run(job: Job) -> None:
         def render(k: int) -> None:
             if job.cancel or job.failed:
                 raise InterruptedError
+            if hosted.on() and time.time() - t0 > hosted.job_seconds():
+                # a hosted copy shares one machine: an export that runs past its time is stopped and says so
+                raise RuntimeError(f"This export ran longer than the {hosted.job_seconds() / 60:.0f} minutes the beta "
+                                   "allows and was stopped. A shorter video, or fewer effects, will finish.")
             it = job.items[k]
             if it.get("reverse") or it.get("stabilize"):
                 # those spans are made once into the cache by reverse.py / stable.py: one at a time

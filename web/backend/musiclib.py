@@ -43,6 +43,9 @@ def load_setting() -> str | None:
     (the catalogues' downloads) isn't hers: read as her folder it froze the
     pool to whatever was downloaded first and the catalogues were never asked
     again (2026-12-11, her settings pointed at music/openverse/tracks)."""
+    from . import hosted
+    if hosted.on():
+        return None     # a folder path is the server's disk, not the person's: the Music panel's upload is the way
     try:
         folder = json.loads(SETTINGS.read_text()).get("music_folder")
     except (OSError, ValueError):

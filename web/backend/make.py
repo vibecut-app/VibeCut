@@ -828,6 +828,10 @@ def say(plan: sel.Plan, fp: dict, mx: dict | None, source: str, judged: bool, ai
 # the job
 # --------------------------------------------------------------------------
 
+class AIPlanFailed(Exception):
+    """strict_ai: the model was asked to plan the edit and couldn't."""
+
+
 class Job:
     def __init__(self) -> None:
         self.id = uuid.uuid4().hex[:10]
@@ -848,6 +852,11 @@ class Job:
         # "Make it without music": finding a song can take minutes on a cold cache or a slow line;
         # the creator may say not to wait (run() then leaves the search and goes on with no song)
         self.skip_music = False
+        # the AI was asked to plan this edit and couldn't (strict_ai): {"error", "cost"}. The job is an
+        # error, nothing lands, and the app offers "Try again" and "Make it without AI".
+        self.ai_failed: dict | None = None
+        # who planned it, once known: "ai" (a model's answer, with its usage) or "rules"
+        self.planner: str | None = None
         # what actually ran, step by step (2026-12-14: "do not assume a feature works because its
         # implementation exists"): which planner chose the moments and why another didn't, each
         # window as picked and as the beat left it, where the music and the words came from.
@@ -861,6 +870,8 @@ class Job:
         stage = self.stage if self.stage != "done" or self.landed else "landing"
         return {"id": self.id, "stage": stage, "line": (self.line if stage == self.stage else "") or STAGES.get(stage, ""),
                 "done": self.done, "total": self.total, "error": self.error, "failed_at": self.failed_at, "found": dict(self.found),
+                "ai_failed": self.ai_failed, "planner": self.planner,
+                "ai": (self.result or {}).get("ai") if self.stage == "done" else None,
                 "elapsed": round(time.time() - self.started, 1)}
 
 
@@ -917,7 +928,8 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
           register=None, vibe: dict | None = None, taste: str = "", words_ask=None,
           bias: dict | None = None, found: dict | None = None, phrasing: list[str] | None = None,
           use_ai: bool = False, check=None, want_sfx: bool = True, told: dict | None = None,
-          shape: dict | None = None, directed: dict | None = None, direction: str | None = None) -> Job:
+          shape: dict | None = None, directed: dict | None = None, direction: str | None = None,
+          strict_ai: bool = False) -> Job:
     """Run the pipeline in a thread; `on_done(job)` puts the ops on the session.
     Everything the thread needs is copied in now, so later edits can't move it.
     `register(job)` is called before the thread starts: a fast job (no music,
@@ -929,7 +941,10 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
     boost, the clips to leave out, her lines, a quiet ending, and her words
     for the story planner. The talk outranks the measurements. `shape`: the
     creator's own style (dna.py) laid over the fingerprint, group by group --
-    the pace from one source, the words from another; `plain` in it means no
+    the pace from one source, the words from another; `strict_ai`: a hosted
+    copy's rule -- when the AI was asked to plan the edit and fails, the job
+    fails and says so (`job.ai_failed`), instead of the rules cutting it
+    unasked; `plain` in it means no
     motion is added (no ramp, push, flash or transition sound). `told`'s
     `order` "time": she asked for the order it was filmed (chrono.py) -- no
     teaser, no hook lifted out of its stop, no strongest-last, and no taste
@@ -1114,14 +1129,25 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
                     ai = {"model": usage.get("model"), "cost": usage.get("cost", 0.0), "chapters": len(chapters),
                           "tokens_in": usage.get("prompt_tokens"), "tokens_out": usage.get("completion_tokens"),
                           # the AI editor's report (editorial.py): what it read, what was checked and corrected
-                          "editor": usage.get("editor")}
+                          "editor": usage.get("editor"),
+                          # a real model's answer, or a stand-in's (tests): never left to be guessed
+                          "live": bool(usage.get("live")), "endpoint": usage.get("endpoint")}
                     job.note("ai planner", ran=True, sees="one still per rough-cut shot, with its labels, faces, talking and worth",
                              chooses="which shots, their order, a job and a length each; never the seconds inside a clip", **ai)
+                    job.planner = "ai"
                 except Exception as e:  # noqa: BLE001 -- the rules make the edit instead, and say so
                     paid = (getattr(e, "usage", None) or {}).get("cost", 0.0)
                     plan, chapters, ai = None, None, {"error": str(e)[:160], "cost": paid}
+                    if strict_ai:
+                        # hosted: the person asked for the AI's edit and saw its price. It failed, so
+                        # this Make failed; they choose to try again or to make it without AI.
+                        job.ai_failed = ai
+                        raise AIPlanFailed("The AI couldn't plan this edit (" + ai["error"] + "). Nothing was changed."
+                                           + (f" That try cost ${paid:.3f}." if paid else "")
+                                           + " Try again, or make it without AI.") from e
                     job.note("ai planner", ran=True, failed=str(e)[:160], cost=paid, then="the rules made the edit instead")
                 job.line = ""
+            job.planner = job.planner or "rules"
             pool, _ = sb.usable(sb.shots_from_clips(list(clips.values()), cut))
             talking = tempo.talking(list(clips.values()), pool)
             cut_by = (ai or {}).get("editor")

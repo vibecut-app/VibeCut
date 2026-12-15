@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { api, type AIEstimate, type AIState, type ChatProvider, type MakeJob, type Making, saving } from './api'
+import { api, isHosted, type AIEstimate, type AIState, type ChatProvider, type MakeJob, type Making, saving } from './api'
 import { AISwitch } from './components/AISwitch'
 import { Chat, type ChatItem, type ChatStretch, type SendExtra } from './components/Chat'
 import { KIND_META, partsOf } from './overlayDraw'
@@ -53,7 +53,7 @@ import { Icon, type IconName } from './components/icons'
 import { lineName } from './overlayDraw'
 import type { LineRole } from './types'
 import { Footage, type Importing } from './components/Footage'
-import { fromDataTransfer, fromInput, takeHandoff, takeRefs, type Picked } from './drop'
+import { fromDataTransfer, fromInput, takeHandoff, takeHandoffPaths, takeRefs, type Picked } from './drop'
 import { track } from './analytics'
 import { WhatMaking, type FirstMake } from './components/WhatMaking'
 import { QuickEdits, WouldPost } from './components/AfterMake'
@@ -905,7 +905,9 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
         const batch = uid()
         let k = 0
         for (const p of missing) {
-          setImporting({ frac: 0.05 + 0.25 * (k / missing.length), text: `Copying ${missing.length} clip${missing.length === 1 ? '' : 's'} I couldn’t find on disk into the local cache… ${k}/${missing.length}` })
+          setImporting({ frac: 0.05 + 0.25 * (k / missing.length), text: isHosted()
+            ? `Uploading ${missing.length} clip${missing.length === 1 ? '' : 's'}… ${k}/${missing.length}`
+            : `Copying ${missing.length} clip${missing.length === 1 ? '' : 's'} I couldn’t find on disk into the local cache… ${k}/${missing.length}` })
           paths.push((await api.upload(p.file, p.relpath, batch)).path)
           k++
         }
@@ -932,6 +934,14 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
     frontDoor.current = takeRefs()
     const p = takeHandoff()
     if (p?.length) importPicked(p)
+    // the hosted beta's sample clips: already on the server, read like any others
+    const sample = takeHandoffPaths()
+    if (sample?.length) {
+      setImporting({ frac: 0.03, text: `Reading ${sample.length} sample clips…` })
+      runImport(sample, sample.length, '').then(() => note('These are made-up sample clips. Make a video from them to see how it works.'),
+                                               (e) => note(`The sample clips couldn’t be read: ${(e as Error).message}`))
+        .finally(() => setImporting(null))
+    }
   }, [opened]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!frontDoor.current || importing || !clips.length || stage === 'footage') return
@@ -1888,7 +1898,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
       {musicNode}
       {session && <SongPicker session={session} note={note}
                               onSession={(r, undoable) => { setSession(r); if (undoable) offerUndo(r) }} />}
-      {session?.board && <Music board={session.board} inUse={session.music?.id ?? null} onSession={setSession}
+      {session?.board && !caps.hosted && <Music board={session.board} inUse={session.music?.id ?? null} onSession={setSession}
                                 folderOnly={!!session.music} />}
     </div>
   </> : side === 'chat' ? <>
@@ -2270,7 +2280,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
               {!segment && !tr.playing && !session?.board && <p className="px-1 text-[12px] text-muted">Press Watch on anything to see it here.</p>}
               {pauseChat && <div className="overflow-hidden rounded-xl border border-line">{pauseChat}</div>}
               {storyStage && overlaysPanel}
-              {storyStage && session?.board && <Music board={session.board} inUse={session.music?.id ?? null} onSession={setSession} />}
+              {storyStage && session?.board && !caps.hosted && <Music board={session.board} inUse={session.music?.id ?? null} onSession={setSession} />}
             </aside>
           </>
         )}
