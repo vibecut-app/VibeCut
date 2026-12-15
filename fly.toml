@@ -5,8 +5,9 @@
 #   fly launch --no-deploy --copy-config --name vibecut-beta
 #   fly volumes create vibecut_data --size 20 --region ewr
 #   fly secrets set VIBECUT_SECRET=<32 random characters> VIBECUT_INVITE_CODES=prof:<code>,<name>:<code>
+#   fly secrets set OPENAI_API_KEY=...      (the owner, from her own machine; AI runs capped below)
 #   fly deploy
-# AI stays off unless VIBECUT_HOSTED_AI=1 and OPENAI_API_KEY are also set as secrets (owner's yes).
+# Open to anyone with the link (VIBECUT_OPEN); AI capped at $0.30 a person and $1.00 in all.
 
 app = "vibecut-beta"
 primary_region = "ewr"
@@ -18,7 +19,12 @@ primary_region = "ewr"
   VIBECUT_HOSTED = "1"
   VIBECUT_PORT = "8080"
   VIBECUT_DATA = "/data"
-  VIBECUT_MAX_WORKERS = "6"
+  VIBECUT_MAX_WORKERS = "4"
+  VIBECUT_OPEN = "1"
+  VIBECUT_GUESTS_PER_HOUR = "20"
+  VIBECUT_HOSTED_AI = "1"
+  VIBECUT_AI_USER_USD = "0.30"
+  VIBECUT_AI_TOTAL_USD = "1.00"
 
 [mounts]
   source = "vibecut_data"
