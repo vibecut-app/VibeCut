@@ -2650,7 +2650,7 @@ The promise to a user is therefore *not* "this will be beautiful." It is
 - **Speed: work done once** (2026-12-14, barbie's brief for the beta: "minimize
   time to first useful preview, generation latency, and cost per video";
   `web/backend/perf.py`, `design/eval/perf_bench.py`, `perf_edits.py`,
-  `perf_export.py`, records in `design/eval/perf/`). Profiled first on her
+  `perf_export.py`; each writes its record to `design/eval/perf/`, on this Mac only: the repo ignores *.json). Profiled first on her
   42-clip day (4K60 HLG, 3.9 GB), AI off, $0 spent, on a Mac that was busy
   the whole time (load 40-180), so only same-process comparisons and CPU
   seconds are trusted. **What was slow**: the export (491 s for a 79 s
