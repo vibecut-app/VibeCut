@@ -98,7 +98,7 @@ Work in this order.
 And how it joins the next shot: cut; sound_runs_on (its sound continues under the next picture: an L cut); sound_leads (the next shot's sound starts under this picture: a J cut); fade (only for a real jump in time).
 Say where the music comes in (it need not be the first shot: a cold open on the day's own sound is often stronger), which shots it leaves entirely, and which shot the song's drop should land on. Music at one level under everything is the sound of a slideshow.
 
-5. Words on screen. Few. A title only if it adds something; a line on a shot only where a thought or a plain "what I'm doing" adds what the picture does not say. First person, lowercase, 3 to 5 words, never a description of the picture.
+5. Words on screen. Few. A title only if it adds something, over the shot you name (title_at_shot, counting shots from 1 through the whole video: never the opening shot, and a shot with no face in the middle of the frame; 0 = no preference); a line on a shot only where a thought or a plain "what I'm doing" adds what the picture does not say. First person, lowercase, 3 to 5 words, never a description of the picture.
 
 6. Motion, rarely. `punch`: a push into the frame over the shot, 0 (none) to 0.25; use it only where it means something (the second piece of a jump cut, a reaction). `hold`: seconds the shot's last frame is frozen after it, 0 (none) to 2; only for a punchline or a look. Most shots: 0 and 0. Never at regular intervals.
 
@@ -106,7 +106,7 @@ Rules that are not yours to break: only seconds that exist in the clips; no seco
 
 SCHEMA = {
     "type": "object", "additionalProperties": False,
-    "required": ["understanding", "concepts", "chosen", "why_chosen", "title", "scenes", "music"],
+    "required": ["understanding", "concepts", "chosen", "why_chosen", "title", "title_at_shot", "scenes", "music"],
     "properties": {
         "understanding": {"type": "string"},
         "concepts": {"type": "array", "items": {
@@ -116,6 +116,7 @@ SCHEMA = {
         "chosen": {"type": "string"},
         "why_chosen": {"type": "string"},
         "title": {"type": "string"},
+        "title_at_shot": {"type": "integer"},
         "scenes": {"type": "array", "items": {
             "type": "object", "additionalProperties": False, "required": ["name", "purpose", "shots"],
             "properties": {
@@ -263,6 +264,15 @@ def estimate(clips: dict[str, dict], cut=None, model: str | None = None) -> floa
     tokens_in = 1800 + sum(170 * frames_for(r) + 220 for r in recs)
     tokens_out = 9000
     return (tokens_in * p_in + tokens_out * p_out) / 1e6
+
+
+def agreed(ok: float | None, clips: dict[str, dict], cut=None) -> bool:
+    """Whether a Make agreed to what a model director costs. `ok`: the price
+    the creator saw and went ahead with (None = none). The call is asked only
+    when that covers `estimate` -- the number /api/make/estimate gives as
+    `directed`, to the tenth of a cent it is shown at. A price agreed for
+    another planner (the editor's, the chapters') is not a yes to this one."""
+    return ok is not None and float(ok) + 1e-9 >= round(estimate(clips, cut), 3)
 
 
 def ask(clips: dict[str, dict], cut=None, fmt: str = "tall", seconds: float = 60.0, about: str = "",
@@ -417,7 +427,8 @@ def check(plan: dict, clips: dict[str, dict], listen: bool = True) -> tuple[dict
              "concepts": [{k: str(c.get(k) or "")[:400] for k in ("name", "idea", "opening", "ending")}
                           for c in (plan.get("concepts") or []) if isinstance(c, dict)][:4],
              "chosen": str(plan.get("chosen") or "")[:80], "why_chosen": str(plan.get("why_chosen") or "")[:600],
-             "title": _text(plan.get("title")), "scenes": scenes, "music": music,
+             "title": _text(plan.get("title")), "title_at_shot": shot_no(plan.get("title_at_shot"), 0),
+             "scenes": scenes, "music": music,
              "direction": str(plan.get("direction") or "")[:24]}
     return clean, notes
 
@@ -650,7 +661,8 @@ def ops(plan: dict, clips: dict[str, dict], mx: dict | None, fmt: str, look: str
     if plan.get("title"):
         # never in the first second, and never over a cold open: the title comes in with the music
         # (just after the cut it enters on), else a beat into the first shot
-        k = plan["music"]["starts_at_shot"] if plan["music"]["starts_at_shot"] > 1 else 1
+        # ...unless the plan names the shot it belongs over
+        k = plan.get("title_at_shot") or (plan["music"]["starts_at_shot"] if plan["music"]["starts_at_shot"] > 1 else 1)
         at = st[k - 1] + (0.35 if k > 1 else min(1.2, max(1.0, 0.3 * (st[1] - st[0]))))
         out.append({"op": "add_overlay", "kind": "title", "text": plan["title"], "anchor": {"to": "edit"},
                     "at": round(at, 2), "dur": round(max(1.6, min(3.0, st[k] - at - 0.15)), 2), "anim": "rise"})

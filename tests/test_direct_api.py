@@ -88,6 +88,40 @@ def main() -> int:
         check("Classic is still the old Make (control)", job.get("stage") == "done"
               and "Directed" not in (backend.SESSION.board or {}).get("structure", ""), job.get("error") or "")
 
+        # a direction planned by AI is another call than the editor's, with its own price: the estimate
+        # gives it, and Make asks that model only when the price agreed was that one (stand-in model, no network)
+        from web.backend import cutplan, direct, oai
+        asked: list = []
+        real_ask = cutplan.ask
+
+        def stand_in(clips_, cut_, fmt_, seconds_, about_, **_k):
+            asked.append(1)
+            return direct.write(clips_, cut_, fmt_, seconds_, "minimal"), {"model": "stand-in", "cost": 0.04}
+        cutplan.ask = stand_in
+        os.environ["OPENAI_API_KEY"] = "test-not-a-key"
+        try:
+            c.post("/api/ai", json={"on": True})
+            est = c.get("/api/make/estimate").json()
+            check("the estimate gives a direction's own price and frames beside the usual one",
+                  est.get("directed", 0) > 0 and est.get("directed_frames", 0) > 0 and "dollars" in est,
+                  {k: est.get(k) for k in ("dollars", "directed", "directed_frames")})
+            body = {"format": "tall", "look": "cozy", "music": False, "trend": "dir:cinematic"}
+            job = make(c, {**body, "ai_ok": round(est["directed"] - 0.01, 3)})
+            tr = c.get("/api/make/trace").json()
+            who = next((n for n in tr.get("trace", []) if n["step"] == "director"), {})
+            check("a Make that agreed to less never asks the model; the rules direct it and the trace says so",
+                  job.get("stage") == "done" and not asked and "rules" in str(who.get("by")) and who.get("costs") == est["directed"],
+                  f"{asked} {who.get('by')} {job.get('error') or ''}")
+            job = make(c, {**body, "ai_ok": est["directed"]})
+            tr = c.get("/api/make/trace").json()
+            who = next((n for n in tr.get("trace", []) if n["step"] == "director"), {})
+            check("one that agreed to the direction's price asks it once (control)",
+                  job.get("stage") == "done" and asked == [1] and "model" in str(who.get("by")), f"{asked} {who.get('by')} {job.get('error') or ''}")
+        finally:
+            cutplan.ask = real_ask
+            os.environ["OPENAI_API_KEY"] = ""
+            oai.switch(False)
+
     print("\nALL PASS" if not failures else f"\nFAILED: {failures}")
     return 1 if failures else 0
 

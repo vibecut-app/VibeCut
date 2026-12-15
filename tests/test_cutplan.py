@@ -59,7 +59,7 @@ def shot(clip, a, b, sound="under", join="cut", text="", free=True, purpose="why
 def plan(*shots, starts=1, out_for=(), drop=0, title=""):
     return {"understanding": "u", "concepts": [{"name": "a", "idea": "i", "opening": "o", "ending": "e"},
                                                {"name": "b", "idea": "i", "opening": "o", "ending": "e"}],
-            "chosen": "a", "why_chosen": "because", "title": title,
+            "chosen": "a", "why_chosen": "because", "title": title, "title_at_shot": 0,
             "scenes": [{"name": "One", "purpose": "p", "shots": list(shots)}],
             "music": {"feel": "calm", "starts_at_shot": starts, "out_for_shots": list(out_for), "drop_at_shot": drop}}
 
@@ -150,6 +150,9 @@ joins = {o["shot"]: o["sound"] for o in ops if o["op"] == "set_join"}
 check("the join asked for is the join set", joins[keys[1]] == "carry_out" and joins[keys[0]] == "cut" and keys[4] not in joins, str(joins))
 title = next(o for o in ops if o["op"] == "add_overlay" and o["kind"] == "title")
 check("the title comes in with the music, not over the cold open", 2.7 < title["at"] < 3.5, f"{title['at']}")
+P3 = dict(copy.deepcopy(P), title_at_shot=3)
+t3 = next(o for o in cp.ops(P3, CLIPS, MX, "tall", "cozy") if o["op"] == "add_overlay" and o["kind"] == "title")
+check("a title given a shot starts over that shot (the third starts at 5.7 s)", 5.7 < t3["at"] < 6.5, f"{t3['at']}")
 cap = [o for o in ops if o["op"] == "add_overlay" and o["kind"] == "caption"]
 check("a shot's words hang off that shot", len(cap) == 1 and cap[0]["anchor"] == {"to": "shot", "id": keys[4]} and cap[0]["text"] == "so tired today")
 cat = bd.Catalog.from_clips(list(CLIPS.values()))

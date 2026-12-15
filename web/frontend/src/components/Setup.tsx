@@ -136,7 +136,10 @@ export function Setup({ data, busy, progress, onDone, onCancel, ai, estimate, on
   useEffect(() => { first.current?.focus() }, [data])
   // a chosen vibe sets the cut itself, so the AI doesn't plan it (and nothing is spent)
   const aiOn = !!ai?.available && !!ai?.on && !chosenVibe && !styleCuts
-  const cost = aiOn && estimate?.on ? estimate.dollars : null
+  // a creative direction is planned by another AI call than the usual edit, at its own price: the button
+  // shows and sends that one, and Make asks that model only for the price it was shown
+  const directing = trend.startsWith('dir:') && estimate?.directed != null
+  const cost = aiOn && estimate?.on ? (directing ? estimate.directed! : estimate.dollars) : null
   const usd = (d: number) => d < 0.01 ? 'under 1¢' : `$${d.toFixed(2)}`
   const say = (s: number) => s < 60 ? `${s} s` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 
@@ -162,6 +165,8 @@ export function Setup({ data, busy, progress, onDone, onCancel, ai, estimate, on
                 : ai.on && styleCuts ? 'Your style brings its own pace, so AI doesn’t plan this one. Free.'
                 : !aiOn ? 'Off: the usual rules make the edit, free.'
                 : cost == null ? 'Working out what this edit costs…'
+                : directing
+                  ? <>AI directs this cut from your clips, read second by second: about <b>{usd(cost)}</b> ({estimate!.model}). It is sent {estimate!.directed_frames} frames of your clips, what was heard in them and the words said. Nothing is sent or spent until you press Make.</>
                 : estimate!.frames
                   // the AI editor (editorial.py): said here what it reads, so what leaves the computer is no surprise
                   ? <>AI cuts this edit from your clips, read second by second, then looks over the finished cut: about <b>{usd(cost)}</b> ({estimate!.moments} clips, {estimate!.model}). It is sent {estimate!.frames} frames of your clips, what was heard in them and the words said. Nothing is sent or spent until you press Make.</>

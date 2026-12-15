@@ -181,6 +181,8 @@ def screen(path: str, board: dict, clips: dict[str, dict], listen: bool = True) 
         # a cut inside a word
         for r in reading.words(rec, listen=listen) if rec else []:
             for w in r.get("words") or []:
+                if not any(ch.isalnum() for ch in w["t"]):
+                    continue            # a punctuation mark the recogniser timed is not a word
                 for edge, name in ((a, "starts"), (b, "ends")):
                     if w["s"] + 0.06 < edge < w["e"] - 0.06:
                         note(t0 if name == "starts" else t1, "interrupted dialogue",
