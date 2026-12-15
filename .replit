@@ -7,7 +7,8 @@
 #   OPENAI_API_KEY          only if AI is to be on for testers                      (optional)
 #   VIBECUT_HOSTED_AI=1     the owner's yes to AI on this deployment                (optional, off without it)
 
-modules = ["python-3.12", "nodejs-20"]
+# Node 22 is what the Docker run was tested with (Vite 8 needs 20.19+ or 22.12+).
+modules = ["python-3.12", "nodejs-22"]
 
 # The workspace Run button: the same server the deployment runs.
 run = "VIBECUT_HOSTED=1 PORT=8080 python -m web.backend"

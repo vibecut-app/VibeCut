@@ -383,8 +383,9 @@ Nothing here was done: no account, no deploy, no public link.
    commands come from `.replit`:
    - build: `pip install -r requirements.txt && cd web/frontend && npm ci && npm run build`
    - run: `VIBECUT_HOSTED=1 PORT=8080 python -m web.backend`
-   If the build complains about the Node version (Vite 8 wants 20.19+ or
-   22.12+), change `nodejs-20` to `nodejs-22` in `.replit`.
+   `.replit` asks for the `nodejs-22` module (what the Docker run used;
+   Vite 8 wants 20.19+ or 22.12+). If Replit doesn't offer that name, pick
+   the newest Node module it lists and put its name there.
 4. Leave the deployment's own access setting Public (the app's invite form
    is the gate) or, stricter, set it to private / invite only.
 5. Open the URL: the invite form. Enter a code. `/healthz` answers `ok`.
