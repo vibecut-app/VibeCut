@@ -79,6 +79,8 @@ def board(shots: list[tuple[str, float, float]], music: dict | None = None) -> d
 CLIPS = {c["id"]: c for c in [fs.clip(f"c{k}", seconds=20, hour=9 + k) for k in range(8)]}
 said = fs.sentence("this is the best coffee here", 2.0)             # 2.0 .. 3.8; "coffee" is 3.2-3.5
 CLIPS["talk"] = fs.clip("talk", seconds=20, words=said, voice=[0, 0, .9, .9, 0] + [0] * 15)
+# the same shot, but what sits across the cut is a full stop the recogniser gave a time to (2.9 .. 3.6)
+CLIPS["dot"] = fs.clip("dot", seconds=20, words=fs.sentence("this is fine", 2.0) + [(".", 2.9, 3.6)], voice=[0, 0, .9, 0, 0] + [0] * 15)
 
 
 def kinds(rep):
@@ -131,6 +133,9 @@ check("a shot that ends inside “coffee” is interrupted dialogue at that cut 
       str(cut))
 check("and the sentence it cut off is said, with how much was lost (0.5 s)", any(n["value"] == 0.5 for n in cut), str(cut))
 check("ending in the pause after the sentence: nothing", "interrupted dialogue" not in kinds(r_out), str(r_out["notes"]))
+r_dot = sc.screen(f_two, board([("dot", 1.0, 3.3), ("c1", 1, 4)]), CLIPS, listen=False)
+check("a cut across a full stop the recogniser timed is not a cut inside a word",
+      not any("inside the word" in n["text"] for n in r_dot["notes"]), str(r_dot["notes"]))
 
 print("the file against its timeline")
 r_long = sc.screen(render("long", held, extra_s=1.0), board([("c0", 1, 3), ("c1", 1, 4), ("c2", 1, 4.0)]), CLIPS, listen=False)

@@ -2765,7 +2765,16 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   learnt style reaches the director as principles (`cutplan.principles`) and
   bends a direction's numbers (`direct.strategy`) instead of switching the
   planner off; an AI that fails hands over to the rules and the reply says
-  so. `knowledge.py` is an optional provider of reference research
+  so. **The model director has its own price** (2026-12-15): it is another
+  call than the AI editor's (every clip's filmstrip goes; no look at the
+  finished cut follows), so `/api/make/estimate` gives it as `directed` /
+  `directed_frames`, the popup shows and sends that one once a direction is
+  picked, and Make asks the model only for a Make that agreed to it
+  (`cutplan.agreed`; before, it ran under the editor's price). Agreed to
+  less: the rules direct it, free, and the reply and the trace say why. A
+  plan may name the shot its title sits over (`title_at_shot`; 0 = with the
+  music, as before). The screening no longer reads a full stop the
+  recogniser timed as a word cut in two. `knowledge.py` is an optional provider of reference research
   (`design/specs/creative-knowledge-interface.md`; the Creative Research
   Engine's seam): absent, the priors stand. A directed Make skips the taste
   pick, Smoother cuts and From your profile (they would re-cut it), and

@@ -3284,7 +3284,8 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
                      # transition sounds only when she turned them on (2026-12-11: whooshes are
                      # a reel's, no pro vlog in taste/ has them; the Music panel's switch adds them)
                      want_sfx=remembered.get("sfx") == "on" and not (mine and mine["sfx"] is False),
-                     shape=dna.shape_for(mine), directed=(req.cut if req else None), direction=direction)
+                     shape=dna.shape_for(mine), directed=(req.cut if req else None), direction=direction,
+                     director_ok=(req.ai_ok if use_ai else None))
     return job.public()
 
 
@@ -3480,7 +3481,7 @@ def api_make_estimate() -> dict:
     out = _ai_public()
     if not out["on"]:
         return {**out, "moments": 0, "dollars": 0.0}
-    from . import editorial
+    from . import cutplan, editorial
     frames = 0
     if editorial.on():
         # the AI editor reads every clip whole (editorial.py): the price is worked out from the sheet
@@ -3494,8 +3495,14 @@ def api_make_estimate() -> dict:
     # planning it, then one look at the finished cut (selfcheck.py); the plan
     # keeps at most CHECK_SHOTS of the moments [prior], so this never comes out low
     check_usd = selfcheck.estimate(min(n, CHECK_SHOTS))
+    # a creative direction is planned by another call (cutplan.ask: every clip's frames go, and no look
+    # at the finished cut follows it), so it has its own price: the popup shows it once a direction is
+    # picked, and Make asks that model only for a Make that agreed to it (cutplan.agreed)
+    directed = ({"directed": round(cutplan.estimate(clips, cut_now), 3),
+                 "directed_frames": sum(cutplan.frames_for(r) for r in cutplan._order(clips, cut_now[0] if cut_now else set()))}
+                if cutplan.enabled() else {})
     return {**out, "moments": n, "frames": frames, "reads": "clips" if frames else "moments",
-            "dollars": round(plan_usd + check_usd, 3), "plan": round(plan_usd, 3), "check": round(check_usd, 3)}
+            "dollars": round(plan_usd + check_usd, 3), "plan": round(plan_usd, 3), "check": round(check_usd, 3), **directed}
 
 
 class VibeReq(BaseModel):

@@ -929,7 +929,7 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
           bias: dict | None = None, found: dict | None = None, phrasing: list[str] | None = None,
           use_ai: bool = False, check=None, want_sfx: bool = True, told: dict | None = None,
           shape: dict | None = None, directed: dict | None = None, direction: str | None = None,
-          strict_ai: bool = False) -> Job:
+          strict_ai: bool = False, director_ok: float | None = None) -> Job:
     """Run the pipeline in a thread; `on_done(job)` puts the ops on the session.
     Everything the thread needs is copied in now, so later edits can't move it.
     `register(job)` is called before the thread starts: a fast job (no music,
@@ -1013,6 +1013,7 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
             # ---- a directed cut (cutplan.py): one document decides the edit, the code checks and executes it
             cp, cp_notes, cp_by, cp_usage = None, [], None, None
             ai_failed = None
+            unpriced = None     # the model director was wanted but the price agreed for this Make was not its own
             # integration/private-beta: a model writes the cut plan only when a direction was picked (or a plan
             # was posted). AI with no direction stays main's AI editor (editorial.py, #82), so the app's
             # "AI" switch does what it did on main. Which of the two AI planners is the default is the owners' call.
@@ -1024,6 +1025,10 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
                     answer = None
                     if directed is not None:
                         answer, cp_by = directed, "a cut plan posted to Make"
+                    elif use_ai and oai.enabled() and not cutplan.agreed(director_ok, clips, cut):
+                        # the price shown before Make must be this call's (every clip's frames go: several times
+                        # the editor's). One that agreed to another price is directed by the rules, free, and told so
+                        unpriced = {"agreed": director_ok, "costs": round(cutplan.estimate(clips, cut), 3)}
                     elif use_ai and oai.enabled():
                         job.line = "Reading every clip and planning the cut…"
                         try:
@@ -1049,7 +1054,9 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
                              decides="concept, scenes, each shot's clip and exact in and out, its sound, its join, the music's "
                                      "entry, exits and drop, the words", references_as_principles=bool(refs_text),
                              concepts=[c.get("name") for c in cp["concepts"]], chosen=cp["chosen"], why=cp["why_chosen"],
-                             corrections=cp_notes, cost=(cp_usage or {}).get("cost"))
+                             corrections=cp_notes, cost=(cp_usage or {}).get("cost"),
+                             **({"model_not_asked": "the price agreed for this Make was not the director's own", **unpriced}
+                                if unpriced else {}))
                 except Exception as e:  # noqa: BLE001 -- said, and the edit is made the way it was before
                     paid = (getattr(e, "usage", None) or cp_usage or {}).get("cost", 0.0)
                     job.note("director", ran=True, by=cp_by, failed=f"{type(e).__name__}: {str(e)[:200]}", cost=paid,
@@ -1103,6 +1110,9 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
                                                    " No music." if not want_music else " No music turned up; the video keeps its own sound.")
                 if cp_usage and cp_usage.get("cost"):
                     reply += f" AI planned this cut: ${cp_usage['cost']:.2f}."
+                if unpriced:
+                    reply += (f" AI wasn't asked to plan this one: it costs about ${unpriced['costs']:.2f}, and that wasn't "
+                              "the price shown. Rules on this computer directed it instead, free.")
                 if ai_failed:
                     reply += (" The AI couldn't plan this one, so the cut was directed by rules on this Mac"
                               + (f" (${ai_failed['cost']:.2f} was spent)." if ai_failed["cost"] else "."))
