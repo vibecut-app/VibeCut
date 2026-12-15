@@ -214,6 +214,38 @@ def main() -> int:
     check("set_music keeps only what the mix knows", s.board["music"] == {"track": "x1", "in": 12.5, "gain": 0.85},
           str(s.board["music"]))
 
+    # a failed read is not "this clip has no sound" (2026-12-14: 24 of 42 real clips had
+    # been marked silent for good on a day their folder couldn't be read)
+    print("a clip's sound: only a file with no sound track is remembered as silent")
+    import subprocess as sp
+    import tempfile as tf
+    d = tf.mkdtemp(prefix="vibecut-decode-")
+    tone, mute, junk = os.path.join(d, "tone.mp4"), os.path.join(d, "mute.mp4"), os.path.join(d, "junk.mp4")
+    pic = ["-f", "lavfi", "-t", "1", "-i", "testsrc2=size=64x36:rate=10"]
+    sp.run(["ffmpeg", "-v", "error", "-y", *pic, "-f", "lavfi", "-t", "1", "-i", "sine=frequency=440:sample_rate=48000",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", tone], check=True)
+    sp.run(["ffmpeg", "-v", "error", "-y", *pic, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-an", mute], check=True)
+    with open(junk, "wb") as f:
+        f.write(b"not a video at all" * 50)
+    marker = lambda path: am.AUDIO_CACHE / f"{am._file_key(path)}.none"  # noqa: E731
+    am.AUDIO_CACHE.mkdir(parents=True, exist_ok=True)
+    marker(tone).touch()                       # as an older version left it after one failed read
+    got = am.decode(tone)
+    check("a clip marked silent by a failed read is read again, and has its sound", got is not None and len(got) > am.SR * 0.8
+          and not marker(tone).exists(), "None" if got is None else str(got.shape))
+    check("a file with no sound track is silent, and remembered as that", am.decode(mute) is None and marker(mute).exists()
+          and marker(mute).read_text() == am.NO_SOUND)
+    check("...and stays silent without being read again", am.decode(mute) is None)
+    check("a file that can't be read is silent for now but not remembered as silent", am.decode(junk) is None
+          and not marker(junk).exists() and junk in am.UNREAD)
+    it = [{"key": "J:0", "kind": "shot", "clip_id": "J", "src_start": 0.0, "src_end": 1.0, "seq_start": 0.0, "seq_end": 1.0,
+           "beat_id": "b", "speed": 1.0}]
+    _buf, said = am.render(it, {"J": {"id": "J", "name": "junk.mp4", "path": junk, "duration": 1.0}})
+    _buf2, quiet = am.render(it, {"J": {"id": "J", "name": "mute.mp4", "path": mute, "duration": 1.0}})
+    check("the mix says which clip's sound it couldn't read", any("junk.mp4" in x for x in said), str(said))
+    check("...and says nothing about a clip that simply has none (control)", not any("Couldn't read the sound of" in x for x in quiet),
+          str(quiet))
+
     print()
     if failures:
         print(f"{len(failures)} failed: {', '.join(failures)}")

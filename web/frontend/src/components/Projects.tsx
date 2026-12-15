@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, type SampleInfo } from '../api'
 import { track } from '../analytics'
-import { fromDataTransfer, fromInput, handOff, handOffRefs, mergePicked, type Picked } from '../drop'
+import { fromDataTransfer, fromInput, handOff, handOffPaths, handOffRefs, mergePicked, type Picked } from '../drop'
 import { bytes, dur } from '../format'
 import { loadProfile } from '../profile'
 import { go } from '../router'
 import { families } from '../versionStore'
-import type { ExportJob, ProjectMeta } from '../types'
+import type { Capabilities, ExportJob, ProjectMeta } from '../types'
 import { ago, Brackets, Button, Confirm, cx, Dialog, Field, inputCls, Notice, Wordmark } from '../ui'
 import { Mark } from './Landing'
 import { LittleFrames } from './LittleFrames'
@@ -37,7 +37,18 @@ export function Projects() {
   // Videos saved before Home showed them get their picture filled in the
   // background; ask again until that's done.
   const again = useRef<number | undefined>(undefined)
+  // a copy on a server (the hosted beta): says where the clips go, offers a made-up shoot to try, and a way out
+  const [caps, setCaps] = useState<Capabilities | null>(null)
+  const hosted = !!caps?.hosted
+  const [sampling, setSampling] = useState(false)
+  const tryClips = async () => {
+    if (sampling) return
+    setSampling(true)
+    try { const r = await api.sampleClips(); handOffPaths(r.paths); go({ kind: 'project', id: r.project.id, view: 'story' }) }
+    catch (e) { setError((e as Error).message); setSampling(false) }
+  }
   const load = () => api.projects().then((r) => {
+    setCaps(r.capabilities)
     setList(r.projects); setError(null)
     window.clearTimeout(again.current)
     if (r.filling) again.current = window.setTimeout(load, 2500)
@@ -87,7 +98,9 @@ export function Projects() {
   }
   const files = useRef<HTMLInputElement>(null)
   const folder = useRef<HTMLInputElement>(null)
-  const pick = (fl: FileList | null) => { if (fl) setPicked((p) => mergePicked(p, fromInput(fl))) }
+  // Read the list now: the input is reset right after, which empties the same
+  // FileList, and React may run the updater only later (the picker then did nothing).
+  const pick = (fl: FileList | null) => { if (fl) { const more = fromInput(fl); setPicked((p) => mergePicked(p, more)) } }
 
   // The whole page takes a drop, not just one box.
   const [dragging, setDragging] = useState(false)
@@ -130,6 +143,7 @@ export function Projects() {
           <Mark className="h-5 w-6" />
           <Wordmark />
           <div className="flex-1" />
+          {hosted && <button type="button" onClick={() => api.signOut()} className="h-8 rounded-md px-3 text-[14px] text-zinc-400 hover:text-zinc-50">Sign out</button>}
           <button type="button" onClick={() => go({ kind: 'style' })} className="h-8 rounded-md px-3 text-[14px] text-zinc-400 hover:text-zinc-50">Your style</button>
           <button type="button" title="Your profile" aria-label="Your profile" onClick={() => go({ kind: 'profile' })}
                   className="grid size-8 place-items-center rounded-full border border-zinc-700 text-[12px] font-medium text-zinc-200 hover:border-zinc-500">{initial}</button>
@@ -139,7 +153,8 @@ export function Projects() {
         <Studio hello={greeting(signedIn ? hello : '')} latest={signedIn ? latest : null} loading={list === null || signedIn === null} signedIn={signedIn}
                 onOpen={signedIn && latest ? () => open(latest) : undefined} onNew={newFilm}
                 onFolder={() => { track('start_chosen', { way: 'folder' }); folder.current?.click() }}
-                sample={sample?.ready ? sample : null} opening={opening} onSample={trySample} />
+                sample={sample?.ready ? sample : null} opening={opening} onSample={trySample}
+                limits={hosted ? caps?.limits ?? null : null} onClips={hosted && !sample?.ready ? tryClips : undefined} sampling={sampling} />
 
         <div className="mx-auto max-w-[1360px] px-6 pb-16 lg:px-10">
           {error && <Notice tone="bad" className="mt-6">{error} <button type="button" className="underline" onClick={load}>Try again</button></Notice>}
@@ -209,10 +224,12 @@ const STAGE_LINE: Record<ProjectMeta['stage'], (n: string) => string> = {
 // The top of the studio: who it belongs to, the latest film shown large on
 // a field of its own picture (blurred, dimmed: the footage lights the page),
 // held in viewfinder brackets, and the two ways on: back into it, or a new one.
-function Studio({ hello, latest, loading, signedIn, onOpen, onNew, onFolder, sample, opening, onSample }: {
+function Studio({ hello, latest, loading, signedIn, onOpen, onNew, onFolder, sample, opening, onSample, limits, onClips, sampling }: {
   hello: string; latest: ProjectMeta | null; loading: boolean; signedIn: boolean | null
   onOpen?: () => void; onNew: () => void; onFolder: () => void
   sample: SampleInfo | null; opening: boolean; onSample: () => void
+  // the hosted beta: its limits (said under the buttons), and the made-up shoot to try it with
+  limits?: Capabilities['limits']; onClips?: () => void; sampling?: boolean
 }) {
   const v = latest?.video ?? null
   const pics = latest ? [v?.chosen ? v.poster : null, latest.picture, v?.poster, latest.poster, latest.cover].filter((x): x is string => !!x) : []
@@ -244,7 +261,7 @@ function Studio({ hello, latest, loading, signedIn, onOpen, onNew, onFolder, sam
           {latest ? (
             <p className="mono mt-5 text-[13px] text-zinc-400">{facts.join(' · ')}</p>
           ) : !loading && (
-            <p className="mt-5 max-w-[480px] text-[16px] leading-relaxed text-zinc-300">Drop the clips from a day, a trip or a weekend. VibeCut cuts them into a film you'd want to share. Your clips stay on this computer.</p>
+            <p className="mt-5 max-w-[480px] text-[16px] leading-relaxed text-zinc-300">Drop the clips from a day, a trip or a weekend. VibeCut cuts them into a film you'd want to share. {limits ? 'Your clips are uploaded to this beta’s server so it can edit them. Only you can open them.' : 'Your clips stay on this computer.'}</p>
           )}
           <div className="mt-8 flex flex-wrap gap-3">
             {latest && onOpen && <Button variant="primary" size="lg" onClick={onOpen}>{latest.stage === 'exported' ? `Open ${latest.name}` : 'Continue editing'}</Button>}
@@ -252,7 +269,13 @@ function Studio({ hello, latest, loading, signedIn, onOpen, onNew, onFolder, sam
             <Button variant={latest ? 'secondary' : 'primary'} size="lg" onClick={onNew}><Plus />Start with my clips</Button>
             {sample && <Button variant="secondary" size="lg" onClick={onSample} disabled={opening}>{opening ? 'Opening the sample…' : 'Try with sample footage'}</Button>}
             <Button variant="ghost" size="lg" onClick={onFolder}>Add a folder</Button>
+            {onClips && <Button variant="ghost" size="lg" onClick={onClips} disabled={sampling}>{sampling ? 'Getting sample clips…' : 'Try it with sample clips'}</Button>}
           </div>
+          {limits && (
+            <p className="mt-5 max-w-[520px] text-[14px] leading-relaxed text-zinc-300">
+              Private beta: clips up to {limits.upload_mb} MB each, {limits.user_gb} GB in all, deleted {limits.keep_days} days after you were last here. Download what you make.
+            </p>
+          )}
           {sample && (
             <p className="mt-4 max-w-[560px] text-[14px] leading-relaxed text-zinc-300">
               No clips to hand? The sample{sample.name ? `, “${sample.name}”,` : ''} opens already cut: change it, make it again, export it.

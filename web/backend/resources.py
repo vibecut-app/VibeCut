@@ -61,6 +61,10 @@ def who(client_host: str | None, headers) -> dict:
     owner; anything relayed from elsewhere is a visitor, signed out."""
     if os.environ.get("VIBECUT_PUBLIC") == "1" or headers.get(VISITOR):
         return {"signed_in": False}
+    if os.environ.get("VIBECUT_HOSTED") == "1":
+        # a hosted worker is only ever reached through the gateway, by the person whose
+        # invite code started it (gateway.py): they are signed in, and the folder is theirs
+        return {"signed_in": True, "as": "you"}
     relayed = any(headers.get(h) for h in FORWARDED)
     if client_host in LOOPBACK and not relayed:
         return {"signed_in": True, "as": "this computer"}
