@@ -162,7 +162,10 @@ export function Setup({ data, busy, progress, onDone, onCancel, ai, estimate, on
                 : ai.on && styleCuts ? 'Your style brings its own pace, so AI doesn’t plan this one. Free.'
                 : !aiOn ? 'Off: the usual rules make the edit, free.'
                 : cost == null ? 'Working out what this edit costs…'
-                : <>AI plans this edit into chapters, then looks over the finished cut and fixes it: about <b>{usd(cost)}</b> ({estimate!.moments} moments, {estimate!.model}). Nothing is spent until you press Make.</>}
+                : estimate!.frames
+                  // the AI editor (editorial.py): said here what it reads, so what leaves the computer is no surprise
+                  ? <>AI cuts this edit from your clips, read second by second, then looks over the finished cut: about <b>{usd(cost)}</b> ({estimate!.moments} clips, {estimate!.model}). It is sent {estimate!.frames} frames of your clips, what was heard in them and the words said. Nothing is sent or spent until you press Make.</>
+                  : <>AI plans this edit into chapters, then looks over the finished cut and fixes it: about <b>{usd(cost)}</b> ({estimate!.moments} moments, {estimate!.model}). Nothing is spent until you press Make.</>}
             </p>
           </div>
         )}

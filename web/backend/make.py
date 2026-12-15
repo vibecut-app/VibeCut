@@ -342,12 +342,15 @@ def end_beats(fp: dict, period: float) -> int:
 
 
 def hold_ending(clips: dict[str, dict], plan: sel.Plan, period: float, beats: int = END_BEATS,
-                least: float = 0.0) -> None:
+                least: float = 0.0, asked: bool = False) -> None:
     """The last shot gets `beats` beats (and at least `least` seconds, in
-    whole beats) if it was filmed long enough."""
+    whole beats) if it was filmed long enough. `asked`: the creator asked for
+    this ending in the talk, which outranks an editor's own choice."""
     if not plan.sessions or not plan.sessions[-1]:
         return
     p = plan.sessions[-1][-1]
+    if p.fixed and not asked:
+        return      # the AI editor chose where it ends (editorial.py): an abrupt cut may be the point
     want = max(beats, math.ceil(least / period - 1e-6)) * period
     if p.duration + 1e-3 < want:
         p.start, p.end, p.short = sel.window(clips, p.shot, want)
@@ -575,14 +578,20 @@ def ops(plan: sel.Plan, fp: dict, mx: dict | None, fmt: str, look: str | None, a
     time per stop."""
     plain = bool(fp.get("plain"))     # a style that asks for plain cuts (dna.py): nothing below moves the picture
     trend = fp.get("trend")              # a trendy vibe (trendy.py): its own motion, whatever the look
-    loud = look in FLASH_LOOKS or trend in trendy.FLASH
+    # the AI editor's cut (editorial.py; her prompt: "never add an effect simply because the tool
+    # supports it"): no speed ramp, no push on the beat, no flash -- it asked for none of them
+    by_editor = bool(chapters and chapters[0].get("editor"))
+    loud = (look in FLASH_LOOKS or trend in trendy.FLASH) and not by_editor
     ramp = None if plain or not (loud or trend) else ramp_hook(plan, mx, "short" if trend else fmt)   # the 2x into the drop
     board = remix.board_of(plan, fp, name)
     board["option"] = "made"
     board["structure"] = (f"Made from your clips, cut like {fp['like']} — " if fp.get("like")
                           else "Made from your clips in the style of your references — " if fp.get("refs_used")
                           else "Made from your clips — ") + remix.describe(fp)
-    if chapters:
+    if chapters and chapters[0].get("editor"):
+        board["structure"] = (f"Cut by the AI editor as {len(chapters)} sequences, from your clips read second by second — "
+                              + "; ".join(c["idea"] for c in chapters if c.get("idea"))[:300])
+    elif chapters:
         board["structure"] = f"Told in {len(chapters)} chapters, each a setup, its steps and a payoff — " + remix.describe(fp)
     out: list[dict] = [{"op": "choose_option", "option": "made", "snapshot": board}]
     # before the hook's split, so both halves of it keep the crop
@@ -607,7 +616,7 @@ def ops(plan: sel.Plan, fp: dict, mx: dict | None, fmt: str, look: str | None, a
         out.append({"op": "set_look", "look": look})
     if is_vlog(fmt, fp) and not plain:
         out.extend(vlog.soft_joins(plan))                    # cuts, and a slow fade where the day jumps
-    if not plain and not is_vlog(fmt, fp) and (look in FLASH_LOOKS or trend in trendy.PUSHES):
+    if not plain and not by_editor and not is_vlog(fmt, fp) and (look in FLASH_LOOKS or trend in trendy.PUSHES):
         # push-ins on the beat only when the look is a loud one (Hype, Playful);
         # a vlog's camera holds still, as the pros' do (vlog.soft_joins)
         out.extend(punches(plan, mx, True))
@@ -769,7 +778,11 @@ def say(plan: sel.Plan, fp: dict, mx: dict | None, source: str, judged: bool, ai
     like = fp.get("like")         # a saved recipe names itself (recipes.py)
     parts = [f"Made your video: {len(plan.picks)} moments, {plan.duration:.0f} s"
              + (f", cut like {like}" if like else ", in the style of your references" if fp.get("refs_used") else "") + "."]
-    if ai and ai.get("chapters"):
+    if ai and ai.get("editor"):
+        from . import editorial
+        parts.append(f"{ai['model']} cut it as {ai['chapters']} sequence{'s' * (ai['chapters'] != 1)} (cost ${ai['cost']:.3f}). "
+                     + editorial.say(ai["editor"]))
+    elif ai and ai.get("chapters"):
         parts.append(f"{ai['model']} planned it as {ai['chapters']} chapters (cost ${ai['cost']:.3f}).")
     elif ai and ai.get("error"):
         parts.append(f"The story plan didn't work ({ai['error']}), so the usual rules picked the moments."
@@ -781,13 +794,20 @@ def say(plan: sel.Plan, fp: dict, mx: dict | None, source: str, judged: bool, ai
         src = "like your recipe" if like else "like the reel"
         parts.append(f"No words, {src}." if t["share"] < 0.05 else
                      f"Words at the {t.get('band') or 'bottom'}, held about {t.get('hold_s') or 1.5:.1f} s, {src}.")
-    if mx and is_vlog(fmt, fp):
+    if mx and ai and ai.get("editor"):
+        # the editor's timing is the edit: nothing was re-cut to the beat (editorial.nudge moves an
+        # out point a few frames at most), so nothing about the beat is claimed
+        parts.append(f"Music: {mx['track'].title} ({mx['bpm']:.0f} BPM, from {source}), stepping down under the "
+                     "shots whose own sound it kept; the cuts are where it put them, not moved onto the beat.")
+    elif mx and is_vlog(fmt, fp):
         # a vlog has no ramp and no push on the bar (vlog.py): its scenes change on the phrases
         parts.append(f"Music: {mx['track'].title} ({mx['bpm']:.0f} BPM, from {source}); each chapter changes on "
                      "its phrases, under the place's own sound.")
     elif mx:
         parts.append(f"Music: {mx['track'].title} ({mx['bpm']:.0f} BPM, from {source}); every cut sits on its beat, "
                      "the hook speeds into the drop, the picture pushes in on it and on every bar.")
+    elif source == SKIPPED:
+        parts.append("No music: you asked for the video without waiting for a song. Music in the rail puts one under it.")
     elif source.startswith("off"):
         parts.append("No music, as you had it last time; Music in the rail puts one under it.")
     else:
@@ -815,15 +835,23 @@ class Job:
         # told "done": the app reads the edit the moment it hears it, and must find the new video
         # there, not the one before (2026-11-30: the job said done a moment before its turn landed).
         self.landed = False
+        self.failed_at: str | None = None    # the stage a failed Make stopped in, so the page can say where
+        # what each finished step really found, for the page to show as it goes (never a guess):
+        # moments picked and the clips they come from, the song (or none), the captions put on it
+        self.found: dict = {}
+        # "Make it without music": finding a song can take minutes on a cold cache or a slow line;
+        # the creator may say not to wait (run() then leaves the search and goes on with no song)
+        self.skip_music = False
 
     def public(self) -> dict:
         stage = self.stage if self.stage != "done" or self.landed else "landing"
         return {"id": self.id, "stage": stage, "line": (self.line if stage == self.stage else "") or STAGES.get(stage, ""),
-                "done": self.done, "total": self.total, "error": self.error,
+                "done": self.done, "total": self.total, "error": self.error, "failed_at": self.failed_at, "found": dict(self.found),
                 "elapsed": round(time.time() - self.started, 1)}
 
 
 JOBS: dict[str, Job] = {}
+SKIPPED = "skipped"      # where the music came from when the creator said not to wait for it
 
 
 def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, about: str, seconds: float,
@@ -864,7 +892,31 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
         register(job)
 
     def progress(done: int, total: int) -> None:
-        job.done, job.total = done, total
+        if job.stage == "music" and not job.skip_music:   # a search that was left behind no longer counts
+            job.done, job.total = done, total
+
+    def find_music(plan):
+        """The music step with a way out (Job.skip_music). The search works on a copy of the plan
+        (it re-cuts the plan to the song's beat), so one that is left running can't touch the video
+        being made; what it fetched stays in the cache for next time."""
+        work, box = _copy_plan(plan), {}
+
+        def go() -> None:
+            try:
+                box["got"] = music(clips, work, fp_now["fp"], fp_now["pace"], own, progress, fmt=fmt, talking=fp_now["talking"], look=look)
+            except Exception as e:  # noqa: BLE001 -- raised again below, in the job's own thread
+                box["err"] = e
+        t = threading.Thread(target=go, daemon=True)
+        t.start()
+        while t.is_alive():
+            if job.skip_music:
+                return None, SKIPPED, plan
+            t.join(0.2)
+        if "err" in box:
+            raise box["err"]
+        return (*box["got"], work)
+
+    fp_now: dict = {}
 
     def run() -> None:
         try:
@@ -873,6 +925,7 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
             if shape:
                 fp = {**fp, **shape}
             plan, chapters, ai = None, None, None
+            pace_now = pace
             if use_ai and oai.enabled() and not styles and not vibe and not fp.get("refs_used"):
                 # the story editor (story.py): only with the AI switch on and this edit's cost agreed;
                 # references or a chosen vibe set the cut themselves
@@ -881,13 +934,22 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
                     plan, chapters, _title, usage = story.plan(clips, cut, fmt, fp["duration"], about,
                                                                taste=taste, phrasing=phrasing)
                     ai = {"model": usage.get("model"), "cost": usage.get("cost", 0.0), "chapters": len(chapters),
-                          "tokens_in": usage.get("prompt_tokens"), "tokens_out": usage.get("completion_tokens")}
+                          "tokens_in": usage.get("prompt_tokens"), "tokens_out": usage.get("completion_tokens"),
+                          # the AI editor's report (editorial.py): what it read, what was checked and corrected
+                          "editor": usage.get("editor")}
                 except Exception as e:  # noqa: BLE001 -- the rules make the edit instead, and say so
                     paid = (getattr(e, "usage", None) or {}).get("cost", 0.0)
                     plan, chapters, ai = None, None, {"error": str(e)[:160], "cost": paid}
                 job.line = ""
             pool, _ = sb.usable(sb.shots_from_clips(list(clips.values()), cut))
             talking = tempo.talking(list(clips.values()), pool)
+            cut_by = (ai or {}).get("editor")
+            if cut_by:
+                # the editor said which shots' own sound is heard (the music steps down under them, as under
+                # talk) and which are silent; its word, not the voice reading's
+                talking = (talking | set(cut_by["heard"])) - set(cut_by["mutes"])
+                if cut_by.get("music"):
+                    pace_now = cut_by["music"]      # "listen before choosing music": the feel it asked for
             if plan is None:
                 plan = moments(clips, cut, fp, judge, taste, bias, fmt, talking, told.get("boost"),
                                told.get("lift", 1.0))
@@ -912,15 +974,21 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
                            and not (told.get("boost") or told.get("quiet_end") or in_order) else None)
                 except Exception as e:  # noqa: BLE001 -- no model to ask: today's edit, as before
                     print(f"tastepick: {e!r}; today's edit stands", file=sys.stderr)
+            job.found.update(moments=len(plan.picks), clips=len({p.shot.id.split(":")[0] for p in plan.picks}))
             job.stage = "music"
             remake = {"raw": _copy_plan(plan), "fp": fp, "fmt": fmt, "look": look, "about": about, "talking": talking}
-            mx, source = (music(clips, plan, fp, pace, own, progress, fmt=fmt, talking=talking, look=look) if want_music
-                          else (None, "off, as last time"))
+            fp_now.update(fp=fp, talking=talking, pace=pace_now)
+            mx, source = None, "off, as last time"
+            if want_music:
+                mx, source, plan = find_music(plan)
+            job.done = job.total = 0      # the song count was the music step's
             if told.get("quiet_end"):
                 # a quiet ending rests on its last shot, as long as it was filmed, music or not
                 from . import director
                 period = mx["period"] if mx else 1.0
-                hold_ending(clips, plan, period, max(1, round(director.QUIET_END_S / period)))
+                hold_ending(clips, plan, period, max(1, round(director.QUIET_END_S / period)), asked=True)
+            if want_music:
+                job.found["song"] = mx["track"].title if mx else ""
             job.stage = "words"
             judged = any(n.startswith("Claude judged") for n in plan.notes)
             # chapters carry their own words (a designed title over a line), else a line per stop
@@ -933,6 +1001,10 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
                 plain_now[-1] = ""
             wrote = bool(lines) and lines != plain_now
             made = ops(plan, fp, mx, fmt, look, about, talking, lines=lines, chapters=chapters, clips=clips)
+            if cut_by:
+                from . import editorial
+                made = made + editorial.extra_ops(cut_by)     # a shot it silenced, the sound across the cuts it named
+            job.found["captions"] = sum(1 for o in made if o.get("op") == "add_overlay")
             picked = deck = None
             if raw is not None:
                 job.line = "Weighing a few cuts…"
@@ -960,6 +1032,7 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
                 job.result["check"] = check(job.result["ops"], mx["period"] if mx else None)
             job.stage = "done"
         except Exception as e:  # noqa: BLE001 -- the dialog shows it; nothing was changed
+            job.failed_at = job.stage
             job.stage, job.error = "error", str(e)[:300]
         finally:
             try:
