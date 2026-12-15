@@ -1,0 +1,44 @@
+# VibeCut hosted beta on Fly.io: the same Docker image as the Dockerfile, one machine,
+# everyone's projects, uploads and exports on one volume at /data (lasts across deploys).
+#
+# Once, on a computer with flyctl signed in (the app name must be free on Fly):
+#   fly launch --no-deploy --copy-config --name vibecut-beta
+#   fly volumes create vibecut_data --size 20 --region ewr
+#   fly secrets set VIBECUT_SECRET=<32 random characters> VIBECUT_INVITE_CODES=prof:<code>,<name>:<code>
+#   fly deploy
+# AI stays off unless VIBECUT_HOSTED_AI=1 and OPENAI_API_KEY are also set as secrets (owner's yes).
+
+app = "vibecut-beta"
+primary_region = "ewr"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  VIBECUT_HOSTED = "1"
+  VIBECUT_PORT = "8080"
+  VIBECUT_DATA = "/data"
+  VIBECUT_MAX_WORKERS = "6"
+
+[mounts]
+  source = "vibecut_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Workers keep people's open projects in memory: keep the one machine up.
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    grace_period = "30s"
+    interval = "30s"
+    method = "GET"
+    path = "/healthz"
+    timeout = "5s"
+
+[[vm]]
+  size = "shared-cpu-2x"
+  memory = "4gb"
