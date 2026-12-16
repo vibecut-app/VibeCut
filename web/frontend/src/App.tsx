@@ -2221,7 +2221,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                 ))}
               </nav>
               {side && (
-                <div className={cx(card, 'border-r border-line', narrow && 'absolute bottom-0 left-16 top-0 z-30 shadow-xl shadow-black/20', lit.includes('side') && LIT)} style={{ width: narrow ? Math.min(layout.side, 320) : layout.side }}>
+                <div className={cx(card, 'paper border-r border-line', narrow && 'absolute bottom-0 left-16 top-0 z-30 shadow-xl shadow-black/20', lit.includes('side') && LIT)} style={{ width: narrow ? Math.min(layout.side, 320) : layout.side }}>
                   {sidePanel}
                 </div>
               )}
@@ -2240,7 +2240,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
               </div>
               <Handle axis="x" size={layout.inspector} grow={-1} onSize={(v, save) => setSize('inspector', v, save)} className="-mx-1"
                       max={() => window.innerWidth - (side && !narrow ? layout.side : 0) - 560} label="Drag to make the right panel wider or narrower" />
-              <div className={cx(card, 'border-l border-line', lit.includes('inspector') && LIT)} style={{ width: narrow ? Math.min(layout.inspector, 300) : layout.inspector }}>{inspector}</div>
+              <div className={cx(card, 'paper border-l border-line', lit.includes('inspector') && LIT)} style={{ width: narrow ? Math.min(layout.inspector, 300) : layout.inspector }}>{inspector}</div>
             </div>
             {show ? <ShowBar say={show.plan.steps[show.k]?.say ?? 'Done'} k={show.k} n={show.plan.steps.length} onSkip={endShow} />
               : <Handle axis="y" size={layout.timeline} grow={-1} onSize={(v, save) => setSize('timeline', v, save)} className="-my-1"
