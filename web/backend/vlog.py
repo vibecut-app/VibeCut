@@ -870,7 +870,10 @@ PLACE_MIN_GAIN = 0.25    # ...and is never turned down further than this (-12 dB
 
 def _level_db(path: str, a: float, b: float) -> float | None:
     from . import audiomix
-    x = audiomix.decode(path)
+    try:
+        x = audiomix.decode(path) if os.path.isfile(path) else None
+    except OSError:      # moved or unreadable since it was indexed: its level is unknown, not a failed Make
+        x = None
     if x is None:
         return None
     i, j = int(a * audiomix.SR), int(b * audiomix.SR)
