@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api } from '../api'
 import { bytes, dur } from '../format'
 import { renderSchedule, safe, type Part, type UnderLayer } from '../overlayDraw'
-import { drawGraphics, ensureGraphicFonts, graphicFrames, graphicsKey } from '../graphicDraw'
+import { drawGraphics, ensureGraphicFonts, graphicFrames, graphicsKey, pieceName } from '../graphicDraw'
 import { ensureMotionPictures } from '../motionDraw'
 import type { BoardStyle, ExportJob, ExportRecord, Graphic, Overlays, TimelineData } from '../types'
 import { ago, Button } from '../ui'
@@ -94,7 +94,7 @@ export function Export({ tl, overlays, graphics = [], parts, music, credit, styl
         drawn: [
           ...words.map((o) => ({ id: o.id, what: 'words' as const, kind: o.kind, text: [o.text, o.sub].filter(Boolean).join(' '),
             start: o.start, end: o.shown_end, box: boxes[o.id] ?? null, speech: !!o.heard, placed: !!o.place })),
-          ...art.map((g) => ({ id: g.id, what: 'art' as const, kind: g.piece, text: g.text ?? '', start: g.start, end: g.shown_end, box: null })),
+          ...art.map((g) => ({ id: g.id, what: 'art' as const, kind: g.piece, name: pieceName(g), text: g.text ?? '', start: g.start, end: g.shown_end, box: null })),
         ],
         left: { words: withWords ? 0 : overlays.items.length, art: withArt ? 0 : graphics.length, music: !!music && !withMusic },
         safe: { l: m.l / job.size.w, r: m.r / job.size.w, t: m.t / job.size.h, b: m.b / job.size.h },

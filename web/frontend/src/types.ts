@@ -410,7 +410,7 @@ export type ReelTechniques = { state: 'read' | 'unread' | 'reading' | 'error'; e
 
 /** What the browser tells the export it drew, so the finished file can be checked against it. */
 export type ShipTold = {
-  drawn?: { id: string; what: 'words' | 'art'; kind: string; text: string; start: number; end: number
+  drawn?: { id: string; what: 'words' | 'art'; kind: string; name?: string; text: string; start: number; end: number
     box: number[] | null; speech?: boolean; placed?: boolean }[]
   left?: { words?: number; art?: number; music?: boolean }
   safe?: { l: number; t: number; r: number; b: number }
