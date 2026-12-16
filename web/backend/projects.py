@@ -256,12 +256,36 @@ def refresh_snapshot(pid: str) -> bool:
 
 def create(name: str = "") -> Project:
     """A video starts without asking for a name (sarah, 2026-10-06: naming it
-    is one more decision before anything happens). It is called "New video"
-    until its clips are read, then named from them (auto_name)."""
+    is one more decision before anything happens). It is "Project N", numbered
+    in the order videos were made (sarah, 2026-12-09), until she renames it."""
     name = (name or "").strip()[:80]
-    pr = Project(id=uuid.uuid4().hex[:12], name=name or NEW_NAME, auto_name=not name)
+    pr = Project(id=uuid.uuid4().hex[:12], name=name or f"Project {next_number()}", auto_name=not name)
     save(pr)
     return pr
+
+
+_NUMBERED = re.compile(r"Project (\d+)")
+
+
+def next_number() -> int:
+    """One more than the highest "Project N" there is (sarah, 2026-12-09:
+    "labeled project 1 2 3 4 instead of dates"). Numbers are never reused,
+    so deleting Project 2 doesn't make the next one a second Project 2."""
+    nums = [int(m.group(1)) for p in list_all() if (m := _NUMBERED.fullmatch(p.name))]
+    return max(nums, default=0) + 1
+
+
+def number_unnamed() -> list[str]:
+    """Videos VibeCut named by their dates before 2026-12-09 become Project N,
+    oldest first. A name the creator typed, and the versions of a video
+    (they carry their family's name), are left as they are."""
+    done = []
+    for p in sorted(list_all(), key=lambda p: p.created):
+        if p.auto_name and not p.family and not _NUMBERED.fullmatch(p.name):
+            p.name = f"Project {next_number()}"
+            save(p, touch=False)
+            done.append(p.id)
+    return done
 
 
 NEW_NAME = "New video"

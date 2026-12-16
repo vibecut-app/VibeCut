@@ -340,6 +340,10 @@ def quantise(plan: sel.Plan, clips: dict[str, dict], period: float) -> None:
     """
     for p in plan.picks:
         unit = period if p.role in ("hook", "hero") else period / 2
+        if p.fixed:
+            from . import editorial
+            editorial.nudge(p, period / 2)     # its timing is the edit: onto the grid only when it is nearly there
+            continue
         beats = max(1, int(round(p.duration / unit)))
         if p.role == "hook":
             beats = max(2, beats)
@@ -374,8 +378,10 @@ def board_of(plan: sel.Plan, fp: dict, name: str) -> dict:
     for i, (title, picks) in enumerate(zip(plan.titles, plan.sessions), 1):
         if not picks:
             continue
+        # a second moment from one take (editorial.py) is the same shot again under its own key
         beats.append({"id": f"r{i}", "title": title, "detail": sb.fmt_span([p.shot for p in picks]),
-                      "shots": [{"id": p.shot.id, "start": p.start, "end": p.end} for p in picks]})
+                      "shots": [{"id": p.shot.id.split("~")[0], **({"key": p.shot.id} if "~" in p.shot.id else {}),
+                                 "start": p.start, "end": p.end} for p in picks]})
     return {"option": "remix", "name": name,
             "structure": f"Remix in the style of your references — {describe(fp)}", "beats": beats}
 

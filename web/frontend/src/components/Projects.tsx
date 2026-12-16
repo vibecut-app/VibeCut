@@ -1,40 +1,27 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { api } from '../api'
-import { fromDataTransfer, fromInput, handOff, handOffRefs, mergePicked, type Picked } from '../drop'
+import { api, type SampleInfo } from '../api'
+import { track } from '../analytics'
+import { fromDataTransfer, fromInput, handOff, handOffPaths, handOffRefs, mergePicked, type Picked } from '../drop'
 import { bytes, dur } from '../format'
 import { loadProfile } from '../profile'
 import { go } from '../router'
 import { families } from '../versionStore'
-import type { ExportJob, ProjectMeta } from '../types'
-import { ago, Button, Confirm, cx, Dialog, Field, inputCls, Notice, Wordmark } from '../ui'
-import { Btn, Label, Mark, NOISE, Ticks } from './Landing'
+import type { Capabilities, ExportJob, ProjectMeta } from '../types'
+import { ago, Brackets, Button, Confirm, cx, Dialog, Field, inputCls, Notice, Wordmark } from '../ui'
+import { Mark } from './Landing'
+import { LittleFrames } from './LittleFrames'
 import { SharePanel } from './SharePanel'
 
-// Home: every video you're making, and where each one stands. A new video
-// starts from its clips, not from a name (sarah, 2026-10-06: "just be able to
-// drag or select clips, then a confirm create button"): drop or pick clips,
-// look at what's picked, Create. It's named from the day it was filmed.
-// Under the box, your recent videos (sarah, 2026-10-27), so a return visit
-// opens on what you made: each as its own picture, with Open and Share.
-//
-// The look is the landing page's (sarah, 2026-11-09: Home "doesn't match the
-// aesthetics of the landing page", then "all five" of the ideas): its dark
-// palette with film grain and a soft gold glow, a big serif headline with one
-// italic turn, the gold button, the drop box framed with crop marks, sections
-// numbered like a contents line, and each video upright and whole like the
-// landing page's carousel, tapped to open. The editor stays bright.
+// Home: your studio (sarah, 2026-12-10, "Focal plane"): not a landing page.
+// Your latest film, large and lit by its own picture, with the way back into
+// it; one clear way to start the next; then every film you've made, as its
+// own picture. No slogans, no feature cards: what is on the page is yours. A new video still starts from its
+// clips, not a name (sarah, 2026-10-06): pick or drop clips anywhere on the
+// page, see what's picked, Create. It's named from the day it was filmed.
 
 const STAGE_WORDS: Record<ProjectMeta['stage'], string> = {
-  footage: 'Footage', brief: 'Getting ready', cut: 'Getting ready', story: 'Editing', exported: 'Exported',
+  footage: 'Clips added', brief: 'Getting ready', cut: 'Getting ready', story: 'Editing', exported: 'Exported',
 }
-
-const CSS = `
-.home-glow { background: radial-gradient(55% 55% at 50% 0%, rgba(255,217,61,.08), transparent 70%); }
-.home-grain { opacity: .06; background-image: ${NOISE}; }
-.home-card { transition: transform .4s cubic-bezier(.34,1.56,.64,1), filter .4s; }
-.home-card:hover { transform: translateY(-4px) scale(1.02); filter: brightness(1.08); }
-@media (prefers-reduced-motion: reduce) { .home-card { transition: none; } .home-card:hover { transform: none; } }
-`
 
 export function Projects() {
   const [list, setList] = useState<ProjectMeta[] | null>(null)
@@ -43,20 +30,54 @@ export function Projects() {
   const [remove, setRemove] = useState<ProjectMeta | null>(null)
   const [sharing, setSharing] = useState<ProjectMeta | null>(null)
   const mine = (() => { try { return loadProfile(window.localStorage).profile.name.trim() } catch { return '' } })()
-  const initial = mine.charAt(0).toUpperCase() || '☺'
-  // Home talks to the person (sarah: "hello, Sarah, like talk to the user"):
-  // the first name on their profile, the one behind the avatar.
+  const initial = mine.charAt(0).toUpperCase() || '·'
+  // Home talks to the person (sarah: "hello, Sarah, like talk to the user")
   const hello = mine.split(/\s+/)[0]
 
   // Videos saved before Home showed them get their picture filled in the
   // background; ask again until that's done.
   const again = useRef<number | undefined>(undefined)
+  // a copy on a server (the hosted beta): says where the clips go, offers a made-up shoot to try, and a way out
+  const [caps, setCaps] = useState<Capabilities | null>(null)
+  const hosted = !!caps?.hosted
+  const [sampling, setSampling] = useState(false)
+  const tryClips = async () => {
+    if (sampling) return
+    setSampling(true)
+    try { const r = await api.sampleClips(); handOffPaths(r.paths); go({ kind: 'project', id: r.project.id, view: 'story' }) }
+    catch (e) { setError((e as Error).message); setSampling(false) }
+  }
   const load = () => api.projects().then((r) => {
+    setCaps(r.capabilities)
     setList(r.projects); setError(null)
     window.clearTimeout(again.current)
     if (r.filling) again.current = window.setTimeout(load, 2500)
   }).catch((e) => setError((e as Error).message))
   useEffect(() => { load(); return () => window.clearTimeout(again.current) }, [])
+  // Signed out (a visitor, or "?visitor"), the right side is never someone's
+  // film: it's the little frames. Until that's known it stays empty, so a
+  // visitor never glimpses the owner's picture.
+  const [signedIn, setSignedIn] = useState<boolean | null>(null)
+  useEffect(() => { api.resources().then((f) => setSignedIn(f.signed_in), () => setSignedIn(false)) }, [])
+
+  // Try with sample footage (backend sample.py): offered only when this copy has a prepared set,
+  // so the button never leads nowhere. It opens a project of the visitor's own, already cut.
+  const [sample, setSample] = useState<SampleInfo | null>(null)
+  const [opening, setOpening] = useState(false)
+  useEffect(() => { api.sample().then(setSample, () => setSample({ ready: false, name: null, line: '', clips: 0, credits: [] })) }, [])
+  const trySample = async () => {
+    if (opening) return
+    setOpening(true)
+    track('start_chosen', { way: 'sample' })
+    try { const r = await api.sampleOpen(); go({ kind: 'project', id: r.project.id, view: 'story' }) }
+    catch (e) { setError((e as Error).message); setOpening(false); track('action_failed', { what: 'sample_open', status: (e as { status?: number }).status ?? 0 }) }
+  }
+  const seen = useRef(false)
+  useEffect(() => {
+    if (seen.current || list === null || signedIn === null || sample === null) return
+    seen.current = true
+    track('home_viewed', { films: signedIn ? list.length : 0, sample_ready: sample.ready, signed_in: signedIn })
+  }, [list, signedIn, sample])
 
   const open = async (p: ProjectMeta) => {
     try { await api.openProject(p.id); go({ kind: 'project', id: p.id, view: 'story' }) }
@@ -75,8 +96,13 @@ export function Projects() {
       go({ kind: 'project', id: r.project.id, view: 'story' })
     } catch (e) { setError((e as Error).message); setCreating(false) }
   }
+  const files = useRef<HTMLInputElement>(null)
+  const folder = useRef<HTMLInputElement>(null)
+  // Read the list now: the input is reset right after, which empties the same
+  // FileList, and React may run the updater only later (the picker then did nothing).
+  const pick = (fl: FileList | null) => { if (fl) { const more = fromInput(fl); setPicked((p) => mergePicked(p, more)) } }
 
-  // The whole page takes a drop, not just the box.
+  // The whole page takes a drop, not just one box.
   const [dragging, setDragging] = useState(false)
   useEffect(() => {
     let depth = 0
@@ -88,6 +114,7 @@ export function Projects() {
       if (!isFiles(e)) return
       e.preventDefault(); depth = 0; setDragging(false)
       const more = await fromDataTransfer(e.dataTransfer!)
+      if (more.length) track('start_chosen', { way: 'drop' })
       setPicked((p) => mergePicked(p, more))
     }
     window.addEventListener('dragenter', enter); window.addEventListener('dragleave', leave)
@@ -98,51 +125,81 @@ export function Projects() {
     }
   }, [])
 
+  const fams = list ? families(list).sort((x, y) => y.main.updated - x.main.updated) : []
+  const empty = list !== null && fams.length === 0
+  // the newest film that has footage in it; an empty one waits in the list
+  const latest = (fams.find((f) => f.main.clips > 0) ?? fams[0])?.main ?? null
+  const newFilm = () => { track('start_chosen', { way: 'clips' }); files.current?.click() }
   return (
-    <div className="on-video relative flex h-full flex-col overflow-hidden bg-ink font-sans text-zinc-100 antialiased">
-      <style>{CSS}</style>
-      <div aria-hidden className="home-grain pointer-events-none fixed inset-0 z-50" />
-      <header className="flex h-14 shrink-0 items-center gap-2 border-b border-line bg-ink px-4">
-        <Mark className="size-6" />
-        <Wordmark className="text-[20px]" />
-        <div className="flex-1" />
-        {/* Polish (#polish) still works by its address; home doesn't offer it
-            (sarah, 2026-10-06: no need for it there). */}
-        <button type="button" title="Your profile" aria-label="Your profile" onClick={() => go({ kind: 'profile' })}
-                className="grid size-8 place-items-center rounded-full bg-zinc-700 font-serif text-[15px] font-semibold text-zinc-100 ring-1 ring-zinc-500/40 hover:ring-accent">{initial}</button>
-      </header>
+    <div className="relative flex h-full flex-col overflow-hidden bg-ink text-zinc-100">
+      {/* A browser's picker takes clips or a folder, never both, so two buttons. */}
+      <input ref={files} type="file" className="hidden" multiple accept=".mp4,.mov,.jpg,.jpeg,.heic,.heif,.png,video/mp4,video/quicktime,image/jpeg,image/heic,image/png"
+             onChange={(e) => { pick(e.target.files); e.target.value = '' }} />
+      {/* @ts-expect-error -- non-standard but supported everywhere that matters */}
+      <input ref={folder} type="file" className="hidden" webkitdirectory="" multiple onChange={(e) => { pick(e.target.files); e.target.value = '' }} />
 
       <main className="relative min-h-0 flex-1 overflow-y-auto">
-        <div aria-hidden className="home-glow pointer-events-none absolute inset-x-0 top-0 h-[900px]" />
-        <div className="relative mx-auto max-w-[1100px] px-4 py-10 sm:px-6">
-          <h1 className="font-serif text-[40px] font-normal leading-[1.04] tracking-[-0.02em] text-zinc-100 sm:text-[64px]">
-            {greeting(hello)}<br /><em className="font-serif italic text-zinc-400">What did you film?</em>
-          </h1>
-          {error && <Notice tone="bad" className="mt-4">{error} <button type="button" className="underline" onClick={load}>Try again</button></Notice>}
+        <header className="relative z-10 flex h-16 items-center gap-3 px-6 lg:px-10">
+          <Mark className="h-5 w-6" />
+          <Wordmark />
+          <div className="flex-1" />
+          {hosted && <button type="button" onClick={() => api.signOut()} className="h-8 rounded-md px-3 text-[14px] text-zinc-400 hover:text-zinc-50">Sign out</button>}
+          <button type="button" onClick={() => go({ kind: 'style' })} className="h-8 rounded-md px-3 text-[14px] text-zinc-400 hover:text-zinc-50">Your style</button>
+          <button type="button" title="Your profile" aria-label="Your profile" onClick={() => go({ kind: 'profile' })}
+                  className="grid size-8 place-items-center rounded-full border border-zinc-700 text-[12px] font-medium text-zinc-200 hover:border-zinc-500">{initial}</button>
+        </header>
 
-          <Start picked={picked} dragging={dragging} creating={creating} compact={!!list?.length}
-                 links={links} onLinks={setLinks}
-                 onAdd={(more) => setPicked((p) => mergePicked(p, more))}
-                 onRemove={(i) => setPicked((p) => p.filter((_, k) => k !== i))}
-                 onCreate={create} />
+        {/* signed out, the top says nothing of the owner: no name, no film, a general line */}
+        <Studio hello={greeting(signedIn ? hello : '')} latest={signedIn ? latest : null} loading={list === null || signedIn === null} signedIn={signedIn}
+                onOpen={signedIn && latest ? () => open(latest) : undefined} onNew={newFilm}
+                onFolder={() => { track('start_chosen', { way: 'folder' }); folder.current?.click() }}
+                sample={sample?.ready ? sample : null} opening={opening} onSample={trySample}
+                limits={hosted ? caps?.limits ?? null : null} onClips={hosted && !sample?.ready ? tryClips : undefined} sampling={sampling} />
 
-          {list === null ? (
-            <p className="mt-10 font-serif text-[17px] text-zinc-200">Loading…</p>
-          ) : list.length === 0 ? null : (
-            <section className="mt-14" aria-labelledby="recent-title">
-              <h2 id="recent-title"><Label n="01">Your recent videos</Label></h2>
-              <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4">
-                {families(list).map(({ main: p, versions }) => (
+        <div className="mx-auto max-w-[1360px] px-6 pb-16 lg:px-10">
+          {error && <Notice tone="bad" className="mt-6">{error} <button type="button" className="underline" onClick={load}>Try again</button></Notice>}
+
+          {picked.length > 0 && (
+            <NewVideo picked={picked} creating={creating} links={links} onLinks={setLinks}
+                    onMore={() => files.current?.click()}
+                    onRemove={(i) => setPicked((p) => p.filter((_, k) => k !== i))}
+                    onClear={() => { setPicked([]); setLinks('') }}
+                    onCreate={create} />
+          )}
+
+          {/* signed out, the owner's films aren't listed */}
+          {signedIn !== true ? null : list === null ? (
+            <div className="mt-12 grid grid-cols-2 gap-x-5 gap-y-8 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6" aria-label="Loading your films">
+              {[0, 1, 2].map((i) => <div key={i} className="aspect-[9/16] rounded-[3px] bg-panel" />)}
+            </div>
+          ) : empty ? null : (
+            <section className="mt-12" aria-labelledby="recent-title">
+              <div className="flex items-baseline gap-3">
+                <h2 id="recent-title" className="text-[20px] font-medium tracking-[-0.01em] text-zinc-50">Your films</h2>
+                <span className="mono text-[12px] tabular-nums text-zinc-500">{String(fams.length).padStart(2, '0')}</span>
+              </div>
+              <div className="mt-6 grid grid-cols-2 gap-x-5 gap-y-9 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
+                <button type="button" onClick={newFilm}
+                        className="group relative flex aspect-[9/16] flex-col items-center justify-center gap-2 rounded-[3px] border border-dashed border-zinc-700 text-zinc-300 transition-colors hover:border-zinc-500 hover:text-zinc-50">
+                  <Plus big />
+                  <span className="text-[14px] font-medium">New film</span>
+                  <span className="text-[13px] text-zinc-500">or drop clips anywhere</span>
+                </button>
+                {fams.map(({ main: p, versions }) => (
                   <Card key={p.family ?? p.id} p={p} versions={versions} onOpen={() => open(p)} onOpenVersion={open} onShare={() => setSharing(p)}
                         onRename={() => setRename(p)} onDelete={() => setRemove(p)} />
                 ))}
               </div>
             </section>
           )}
-
         </div>
       </main>
 
+      {dragging && (
+        <div className="pointer-events-none fixed inset-0 z-50 grid place-items-center bg-ink/80">
+          <span className="relative px-10 py-8 text-[20px] font-medium text-zinc-50"><Brackets className="text-accent [inset:0]" size={22} />Drop to start a new film</span>
+        </div>
+      )}
       {sharing && <ShareVideo p={sharing} onClose={() => setSharing(null)} />}
       {rename && <RenameProject p={rename} onClose={() => setRename(null)} onDone={() => { setRename(null); load() }} />}
       {remove && (
@@ -154,12 +211,108 @@ export function Projects() {
   )
 }
 
-// One video, upright and whole, the way it will be watched: its picture
-// fills the card (the clip's clearest frame at full size, or the cover the
-// creator chose to post with), with where it stands, its name and date over
-// it. Tapping the card opens it; Share sits on the picture once there's an
-// exported file to share. A video with versions (versions.py) shows the main
-// one, its versions as chips along the bottom.
+const Plus = ({ big }: { big?: boolean }) => <svg width={big ? 22 : 14} height={big ? 22 : 14} viewBox="0 0 16 16" aria-hidden><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" strokeWidth={big ? 1.1 : 1.7} strokeLinecap="round" /></svg>
+
+const STAGE_LINE: Record<ProjectMeta['stage'], (n: string) => string> = {
+  footage: (n) => `${n} has its clips. Its first cut is next.`,
+  brief: (n) => `${n} is ready for its first cut.`,
+  cut: (n) => `${n} is ready for its first cut.`,
+  story: (n) => `Pick up ${n} where you left it.`,
+  exported: (n) => `${n} is finished and ready to share.`,
+}
+
+// The top of the studio: who it belongs to, the latest film shown large on
+// a field of its own picture (blurred, dimmed: the footage lights the page),
+// held in viewfinder brackets, and the two ways on: back into it, or a new one.
+function Studio({ hello, latest, loading, signedIn, onOpen, onNew, onFolder, sample, opening, onSample, limits, onClips, sampling }: {
+  hello: string; latest: ProjectMeta | null; loading: boolean; signedIn: boolean | null
+  onOpen?: () => void; onNew: () => void; onFolder: () => void
+  sample: SampleInfo | null; opening: boolean; onSample: () => void
+  // the hosted beta: its limits (said under the buttons), and the made-up shoot to try it with
+  limits?: Capabilities['limits']; onClips?: () => void; sampling?: boolean
+}) {
+  const v = latest?.video ?? null
+  const pics = latest ? [v?.chosen ? v.poster : null, latest.picture, v?.poster, latest.poster, latest.cover].filter((x): x is string => !!x) : []
+  const [miss, setMiss] = useState(0)
+  useEffect(() => setMiss(0), [pics.join('|')])
+  const pic = pics[miss] ?? null
+  const seconds = v?.seconds ?? latest?.seconds ?? null
+  const guest = signedIn === false
+  const facts = latest ? [
+    seconds ? dur(seconds) : null,
+    latest.board?.parts ? `${latest.board.parts} scene${latest.board.parts === 1 ? '' : 's'}` : null,
+    latest.clips ? `${latest.clips} clip${latest.clips === 1 ? '' : 's'}` : null,
+    `edited ${ago(v?.at ?? latest.updated)}`,
+  ].filter(Boolean) : []
+  return (
+    <section aria-label="Your studio" className="relative -mt-16 overflow-hidden pt-16">
+      {guest && <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_72%_45%,rgb(184_205_226/.14),transparent_60%)]" />}
+      {pic && signedIn && <img src={pic} alt="" aria-hidden onError={() => setMiss((m) => m + 1)}
+                   className="pointer-events-none absolute -inset-16 left-[38%] size-[calc(100%+8rem)] max-w-none object-cover opacity-50 blur-[44px] saturate-[.8]" />}
+      <div aria-hidden className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,#111820_0%,#111820_36%,rgb(17_24_32/.35)_68%,rgb(17_24_32/.6)_100%),linear-gradient(0deg,#111820_0%,rgb(17_24_32/0)_35%)]" />
+      {/* the focal plane: a fine grid of points, only where the picture is */}
+      <div aria-hidden className="pointer-events-none absolute inset-0 [background-image:radial-gradient(circle,rgb(184_205_226/.26)_1px,transparent_1.3px)] [background-size:24px_24px] [mask-image:linear-gradient(90deg,transparent_40%,#000_68%)]" />
+      <div className="relative mx-auto flex max-w-[1360px] items-center gap-10 px-6 pb-12 pt-10 lg:px-10">
+        <div className="min-w-0 flex-1">
+          <div className="mono text-[12px] uppercase tracking-[0.08em] text-zinc-400">{hello.replace(/\.$/, '')}</div>
+          <h1 className="mt-4 max-w-[620px] text-[44px] font-normal leading-[1.04] tracking-[-0.035em] text-zinc-50 lg:text-[56px]">
+            {loading ? '\u00a0' : latest ? STAGE_LINE[latest.stage](latest.name) : 'What did you film?'}
+          </h1>
+          {latest ? (
+            <p className="mono mt-5 text-[13px] text-zinc-400">{facts.join(' · ')}</p>
+          ) : !loading && (
+            <p className="mt-5 max-w-[480px] text-[16px] leading-relaxed text-zinc-300">Drop the clips from a day, a trip or a weekend. VibeCut cuts them into a film you'd want to share. {limits ? 'Your clips are uploaded to this beta’s server so it can edit them. Only you can open them.' : 'Your clips stay on this computer.'}</p>
+          )}
+          <div className="mt-8 flex flex-wrap gap-3">
+            {latest && onOpen && <Button variant="primary" size="lg" onClick={onOpen}>{latest.stage === 'exported' ? `Open ${latest.name}` : 'Continue editing'}</Button>}
+            {/* the two ways to start: your own clips, or a sample day that is already cut and yours to change */}
+            <Button variant={latest ? 'secondary' : 'primary'} size="lg" onClick={onNew}><Plus />Start with my clips</Button>
+            {sample && <Button variant="secondary" size="lg" onClick={onSample} disabled={opening}>{opening ? 'Opening the sample…' : 'Try with sample footage'}</Button>}
+            <Button variant="ghost" size="lg" onClick={onFolder}>Add a folder</Button>
+            {onClips && <Button variant="ghost" size="lg" onClick={onClips} disabled={sampling}>{sampling ? 'Getting sample clips…' : 'Try it with sample clips'}</Button>}
+          </div>
+          {limits && (
+            <p className="mt-5 max-w-[520px] text-[14px] leading-relaxed text-zinc-300">
+              Private beta: clips up to {limits.upload_mb} MB each, {limits.user_gb} GB in all, deleted {limits.keep_days} days after you were last here. Download what you make.
+            </p>
+          )}
+          {sample && (
+            <p className="mt-4 max-w-[560px] text-[14px] leading-relaxed text-zinc-300">
+              No clips to hand? The sample{sample.name ? `, “${sample.name}”,` : ''} opens already cut: change it, make it again, export it.
+              {sample.credits.length ? <span className="text-zinc-400"> Footage: {sample.credits.join(' · ')}</span> : null}
+            </p>
+          )}
+        </div>
+        {signedIn === null ? <div className="hidden h-[480px] w-[460px] shrink-0 md:block" /> : guest ? (
+          <LittleFrames className="hidden h-[480px] w-[460px] shrink-0 md:block lg:mr-6" />
+        ) : latest ? (
+          <button type="button" onClick={onOpen} aria-label={`Open ${latest.name}`}
+                  className="group relative hidden aspect-[9/16] w-[256px] shrink-0 text-zinc-50 md:block lg:mr-24">
+            <span className="absolute inset-0 overflow-hidden bg-zinc-900 shadow-2xl shadow-black/50">
+              {pic ? <img src={pic} alt="" className="size-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.02]" />
+                : <span className="grid size-full place-items-center text-[13px] text-zinc-400">{latest.clips ? 'Reading clips…' : 'No clips yet'}</span>}
+            </span>
+            <Brackets size={20} className="[inset:-14px] group-hover:[inset:-8px]" />
+            {seconds ? <span className="mono absolute -bottom-9 left-0 text-[12px] text-zinc-400">{latest.name} · {dur(seconds)}</span> : null}
+          </button>
+        ) : !loading && (
+          <button type="button" onClick={onNew}
+                  className="group relative hidden h-[300px] w-[420px] shrink-0 flex-col items-center justify-center gap-3 text-zinc-300 hover:text-zinc-50 md:flex lg:mr-10">
+            <Brackets size={22} className="text-zinc-500 [inset:0] group-hover:text-accent group-hover:[inset:10px]" />
+            <Plus big />
+            <span className="text-[16px] font-medium">Drop your clips here</span>
+          </button>
+        )}
+      </div>
+    </section>
+  )
+}
+
+// One video in the library: its picture upright and whole (the clearest of
+// its opening shots at full size, or the cover the creator chose to post
+// with), then its name, where it stands, its length and date underneath.
+// The picture opens it; ⋯ holds Share, Rename and Delete. A video with
+// versions (versions.py) shows the main one and names the others under it.
 function Card({ p, versions, onOpen, onOpenVersion, onShare, onRename, onDelete }: {
   p: ProjectMeta; versions: ProjectMeta[]; onOpen: () => void; onOpenVersion: (v: ProjectMeta) => void
   onShare: () => void; onRename: () => void; onDelete: () => void
@@ -172,49 +325,49 @@ function Card({ p, versions, onOpen, onOpenVersion, onShare, onRename, onDelete 
   useEffect(() => setMiss(0), [pics.join('|')])
   const pic = pics[miss] ?? null
   const seconds = v?.seconds ?? p.seconds ?? null
-  // "Exported" is already said above the name
-  const line = v?.at ? ago(v.at)
-    : p.clips ? `${p.clips} clip${p.clips === 1 ? '' : 's'} · ${ago(p.updated)}` : 'No clips yet'
+  const when = v?.at ? ago(v.at) : ago(p.updated)
   const many = versions.length > 1
-  const chip = 'rounded-full border border-white/35 bg-black/45 text-white backdrop-blur-sm transition-colors hover:bg-black/70'
   return (
-    <article className="home-card group relative aspect-[9/16] overflow-hidden rounded-[14px] border border-white/10 bg-raised shadow-xl">
+    <article className="group relative min-w-0">
       <button type="button" onClick={onOpen} aria-label={`Open ${p.name}`}
-              className="absolute inset-0 block text-left focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-[#FFD93D]">
-        {pic && <img src={pic} alt="" onError={() => setMiss((m) => m + 1)} className="absolute inset-0 size-full object-cover" />}
-        <span aria-hidden className="absolute inset-x-0 top-0 h-1/5 bg-gradient-to-b from-black/45 to-transparent" />
-        <span aria-hidden className="absolute inset-x-0 bottom-0 h-3/5 bg-gradient-to-t from-black/85 via-black/40 to-transparent" />
-        <span className={cx('absolute inset-x-3 block', many ? 'bottom-12' : 'bottom-3')}>
-          <span className="block truncate text-[11px] font-semibold uppercase tracking-[0.16em] text-white/90">
-            {STAGE_WORDS[p.stage]}{seconds ? <span className="tabular-nums"> · {dur(seconds)}</span> : null}
-          </span>
-          <span className="mt-1 block truncate font-serif text-[22px] leading-tight text-white">{p.name}</span>
-          <span className="block truncate font-serif text-[15px] text-white/80">{line}</span>
+              className="relative block aspect-[9/16] w-full rounded-[3px] bg-zinc-900 text-zinc-50">
+        <span className="absolute inset-0 overflow-hidden rounded-[3px]">
+        {pic ? <img src={pic} alt="" onError={() => setMiss((m) => m + 1)} className="absolute inset-0 size-full object-cover transition-transform duration-300 group-hover:scale-[1.015]" />
+          : <span className="absolute inset-0 grid place-items-center text-[13px] text-zinc-400">{p.clips ? 'Reading clips…' : 'No clips yet'}</span>}
         </span>
+        <Brackets size={12} className="opacity-0 transition-all duration-200 [inset:-9px] group-hover:opacity-100 group-hover:[inset:-6px] group-focus-within:opacity-100" />
+        {seconds ? <span className="mono absolute bottom-2 right-2 rounded-[2px] bg-black/60 px-1.5 py-0.5 text-[11px] tabular-nums text-white">{dur(seconds)}</span> : null}
       </button>
-      <div className="absolute right-2.5 top-2.5 flex gap-1.5">
-        {v && <button type="button" onClick={onShare} className={cx(chip, 'px-3 py-0.5 font-serif text-[15px]')}>Share</button>}
-        <button type="button" aria-label="Rename or delete" title="Rename or delete" onClick={() => setMenu((m) => !m)}
-                className={cx(chip, 'grid size-7 place-items-center text-[15px] leading-none')}>⋯</button>
+      <div className="mt-2.5 flex items-start gap-1">
+        <div className="min-w-0 flex-1">
+          <button type="button" onClick={onOpen} className="block max-w-full truncate text-left text-[15px] font-medium text-zinc-50 hover:text-accent">{p.name}</button>
+          <div className="mt-0.5 truncate text-[12.5px] text-zinc-400">
+            {STAGE_WORDS[p.stage]} · {when}
+          </div>
+          {many && (
+            <div className="mt-1 flex flex-wrap gap-x-2 text-[12.5px]" aria-label={`The ${versions.length} versions of ${p.name}`}>
+              {versions.map((x) => (
+                <button key={x.id} type="button" onClick={() => onOpenVersion(x)}
+                        className={cx('truncate hover:underline', x.id === p.id ? 'text-zinc-200' : 'text-accent')}>{x.version ?? 'Original'}</button>
+              ))}
+            </div>
+          )}
+        </div>
+        <div className="relative shrink-0">
+          <button type="button" aria-label={`More for ${p.name}`} title="Share, rename or delete" aria-expanded={menu} onClick={() => setMenu((m) => !m)}
+                  className="-mr-1 grid size-7 place-items-center rounded-md text-zinc-400 hover:bg-raised hover:text-zinc-100">
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden><circle cx="3.5" cy="8" r="1.3" fill="currentColor" /><circle cx="8" cy="8" r="1.3" fill="currentColor" /><circle cx="12.5" cy="8" r="1.3" fill="currentColor" /></svg>
+          </button>
+          {menu && (
+            <div className="absolute right-0 top-8 z-10 w-40 rounded-lg border border-line bg-panel py-1 shadow-lg shadow-black/15" onMouseLeave={() => setMenu(false)}>
+              {v && <button type="button" onClick={() => { setMenu(false); onShare() }} className="flex h-8 w-full items-center px-3 text-left text-[13px] text-zinc-100 hover:bg-raised">Share…</button>}
+              <button type="button" onClick={() => { setMenu(false); onRename() }} className="flex h-8 w-full items-center px-3 text-left text-[13px] text-zinc-100 hover:bg-raised">Rename</button>
+              <div className="my-1 h-px bg-line" />
+              <button type="button" onClick={() => { setMenu(false); onDelete() }} className="flex h-8 w-full items-center px-3 text-left text-[13px] text-rose-300 hover:bg-rose-500/8">Delete…</button>
+            </div>
+          )}
+        </div>
       </div>
-      {many && (
-        // its versions, inside the one card: the picture is the main one's
-        <div className="absolute inset-x-3 bottom-3 flex gap-1.5 overflow-x-auto" aria-label={`The ${versions.length} versions of ${p.name}`}>
-          {versions.map((x) => (
-            <button key={x.id} type="button" onClick={() => onOpenVersion(x)}
-                    title={`Open ${x.version ?? 'this version'}${x.seconds ? `, ${dur(x.seconds)}` : ''}${x.id === p.id ? ' (the main one, shown here)' : ''}`}
-                    className={cx(chip, 'max-w-[9rem] shrink-0 truncate px-2.5 py-0.5 font-serif text-[14px]', x.id === p.id && 'border-[#FFD93D]/80')}>
-              {x.version ?? 'Original'}
-            </button>
-          ))}
-        </div>
-      )}
-      {menu && (
-        <div className="absolute right-2.5 top-11 z-10 w-36 rounded-lg border border-line bg-panel p-1 shadow-xl" onMouseLeave={() => setMenu(false)}>
-          <button type="button" onClick={() => { setMenu(false); onRename() }} className="block w-full rounded-md px-2.5 py-1.5 text-left font-serif text-[15px] text-zinc-100 hover:bg-raised">Rename</button>
-          <button type="button" onClick={() => { setMenu(false); onDelete() }} className="block w-full rounded-md px-2.5 py-1.5 text-left font-serif text-[15px] text-rose-200 hover:bg-rose-500/10">Delete…</button>
-        </div>
-      )}
     </article>
   )
 }
@@ -234,66 +387,48 @@ function ShareVideo({ p, onClose }: { p: ProjectMeta; onClose: () => void }) {
                className={cx('mx-auto block rounded-lg bg-black', tall ? 'h-[36vh] max-h-[340px]' : 'w-full')} />
         <SharePanel job={job} caption={p.name} />
       </> : error ? <Notice tone="bad">{error}</Notice>
-        : <p className="font-serif text-[17px] text-zinc-200">Getting it ready…</p>}
+        : <p className="text-[14px] text-zinc-200">Getting it ready…</p>}
     </Dialog>
   )
 }
 
-// The way in: drop clips or a folder anywhere on the page, or choose them.
-// What's picked shows as a row (remove one with ×); Create makes the video.
-function Start({ picked, dragging, creating, compact, links, onLinks, onAdd, onRemove, onCreate }: {
-  picked: Picked[]; dragging: boolean; creating: boolean; compact: boolean
-  links: string; onLinks: (s: string) => void
-  onAdd: (p: Picked[]) => void; onRemove: (i: number) => void; onCreate: () => void
+// What's picked for a new video, before it's made: the clips as a row of
+// first frames (each removable), the optional reels to make it like, Create.
+function NewVideo({ picked, creating, links, onLinks, onMore, onRemove, onClear, onCreate }: {
+  picked: Picked[]; creating: boolean; links: string; onLinks: (s: string) => void
+  onMore: () => void; onRemove: (i: number) => void; onClear: () => void; onCreate: () => void
 }) {
   const hasLinks = links.trim().length > 0
-  const files = useRef<HTMLInputElement>(null)
-  const folder = useRef<HTMLInputElement>(null)
+  const [reels, setReels] = useState(hasLinks)
   const size = picked.reduce((n, p) => n + p.file.size, 0)
-  const pick = (fl: FileList | null) => { if (fl) onAdd(fromInput(fl)) }
   return (
-    <div className={cx('relative mt-10 rounded-[10px] border text-center transition-colors',
-      dragging ? 'border-[#FFD93D] bg-[#FFD93D]/5' : 'border-zinc-600', compact && !picked.length ? 'px-6 py-9' : 'p-10')}>
-      <Ticks />
-      {/* A browser's picker takes clips or a folder, never both, so two buttons.
-          (sarah: a phone version will only need Add clips.) */}
-      {/* @ts-expect-error -- non-standard but supported everywhere that matters */}
-      <input ref={folder} type="file" className="hidden" webkitdirectory="" multiple onChange={(e) => { pick(e.target.files); e.target.value = '' }} />
-      <input ref={files} type="file" className="hidden" multiple accept=".mp4,.mov,video/mp4,video/quicktime"
-             onChange={(e) => { pick(e.target.files); e.target.value = '' }} />
-      {!picked.length ? (
-        <>
-          <h2 className={cx('font-serif text-zinc-100', compact ? 'text-[22px]' : 'text-[26px]')}>{dragging ? 'Drop them here' : 'Start with your clips'}</h2>
-          <p className="mt-2 font-serif text-[17px] text-zinc-200">Drag clips / folder here</p>
-          <div className="mt-6 flex flex-wrap justify-center gap-3">
-            <Btn onClick={() => files.current?.click()}>Add clips</Btn>
-            <Btn ghost onClick={() => folder.current?.click()}>Add folder</Btn>
-          </div>
-        </>
+    <section aria-label="New film" className="mt-8 rounded-[4px] border border-line bg-panel p-5">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <h2 className="text-[16px] font-medium text-zinc-50">New film</h2>
+        <span className="text-[13px] tabular-nums text-zinc-400">{picked.length} clip{picked.length === 1 ? '' : 's'} · {bytes(size)}</span>
+        <div className="flex-1" />
+        <Button variant="ghost" onClick={onClear}>Cancel</Button>
+        <Button variant="secondary" onClick={onMore}>Add more</Button>
+        <Button variant="primary" disabled={creating} onClick={onCreate}>
+          {creating ? 'Creating…' : hasLinks ? 'Make a short like it' : 'Create film'}
+        </Button>
+      </div>
+      <Thumbs picked={picked} onRemove={onRemove} />
+      {/* The front door for a short (plan step 4): paste the reels it should
+          feel like, and the video is made in their style as soon as the
+          clips are read -- their pace, length and music feel, never their frames. */}
+      {reels ? (
+        <div className="mt-4 max-w-[560px]">
+          <label htmlFor="reel-links" className="text-[13px] font-medium text-zinc-200">Make it like a reel you love</label>
+          <textarea id="reel-links" value={links} onChange={(e) => onLinks(e.target.value)} rows={hasLinks ? 3 : 2} spellCheck={false} autoFocus={!hasLinks}
+                    placeholder="Paste one to three links (TikTok, Reels, Shorts) or files on this computer"
+                    className={cx(inputCls, 'mt-1.5 resize-none')} />
+          <p className="mt-1 text-[12.5px] text-zinc-400">Its pace, length and the feel of its music; nothing of its footage.</p>
+        </div>
       ) : (
-        <>
-          <h2 className="font-serif text-[22px] text-zinc-100">{picked.length} clip{picked.length === 1 ? '' : 's'}</h2>
-          <p className="mt-1 font-serif text-[17px] text-zinc-200">{bytes(size)} · drop more, or{' '}
-            <button type="button" className="text-accent hover:underline" onClick={() => files.current?.click()}>add more</button></p>
-          <Thumbs picked={picked} onRemove={onRemove} />
-          {/* The front door for a short (plan step 4): paste the reels it should
-              feel like, and the video is made in their style as soon as the
-              clips are read -- their pace, length and music feel, never their frames. */}
-          <div className="mx-auto mt-5 max-w-[520px] text-left">
-            <label className="font-serif text-[15px] text-zinc-200">Make it like a reel you love <span className="text-muted">(optional)</span></label>
-            <textarea value={links} onChange={(e) => onLinks(e.target.value)} rows={hasLinks ? 3 : 1} spellCheck={false}
-                      placeholder="Paste one to three links — TikTok, Reels, Shorts — or files on this Mac"
-                      className="mt-1 w-full resize-none rounded-lg border border-line bg-ink px-3 py-2 font-mono text-[12px] text-zinc-200 outline-none placeholder:font-sans placeholder:text-zinc-500 focus:border-accent/60" />
-            {hasLinks && <p className="mt-1 text-[11px] text-muted">Their pace, length and the feel of their music; nothing of their footage. Free music with a credit line.</p>}
-          </div>
-          <div className="mt-5 flex justify-center">
-            <Btn onClick={onCreate} className={creating ? 'pointer-events-none opacity-60' : undefined}>
-              {creating ? 'Creating…' : hasLinks ? 'Make a short like it' : 'Create'}
-            </Btn>
-          </div>
-        </>
+        <button type="button" onClick={() => setReels(true)} className="mt-4 text-[13px] text-accent hover:underline">Make it like a reel you love…</button>
       )}
-    </div>
+    </section>
   )
 }
 
@@ -312,13 +447,13 @@ function Thumbs({ picked, onRemove }: { picked: Picked[]; onRemove: (i: number) 
   }, [picked])
   useEffect(() => () => { for (const u of made.current.values()) URL.revokeObjectURL(u); made.current.clear() }, [])
   return (
-    <div className="mx-auto mt-4 flex max-h-[280px] max-w-3xl flex-wrap justify-center gap-1.5 overflow-y-auto p-1">
+    <div className="mt-4 grid max-h-[300px] grid-cols-[repeat(auto-fill,minmax(84px,1fr))] gap-1.5 overflow-y-auto">
       {picked.map((p, i) => (
-        <div key={`${p.relpath}|${p.file.size}`} className="group relative h-14 w-24 overflow-hidden rounded-md bg-zinc-900" title={p.file.name}>
+        <div key={`${p.relpath}|${p.file.size}`} className="group relative aspect-[3/4] overflow-hidden rounded-md bg-zinc-800" title={p.file.name}>
           <video src={`${urls[i]}#t=0.3`} muted playsInline preload="metadata" className="size-full object-cover" />
-          <span className="absolute inset-x-0 bottom-0 truncate bg-black/60 px-1 text-left text-[9px] text-zinc-300">{p.file.name}</span>
           <button type="button" aria-label={`Remove ${p.file.name}`} onClick={() => onRemove(i)}
-                  className="absolute right-0.5 top-0.5 grid size-5 place-items-center rounded-full bg-black/75 text-[12px] leading-none text-zinc-100 opacity-0 hover:bg-black group-hover:opacity-100 focus:opacity-100">×</button>
+                  className="absolute right-1 top-1 grid size-5 place-items-center rounded-full bg-black/65 text-white hover:bg-black focus:opacity-100">
+            <svg width="9" height="9" viewBox="0 0 16 16" aria-hidden><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" /></svg></button>
         </div>
       ))}
     </div>

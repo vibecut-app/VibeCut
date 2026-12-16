@@ -57,6 +57,9 @@ def is_url(s: str) -> bool:
 
 
 def ytdlp() -> str | None:
+    from . import hosted
+    if not hosted.links_ok():
+        return None     # a hosted copy fetches no links unless its owner switched them on
     return shutil.which("yt-dlp")
 
 
@@ -98,7 +101,8 @@ def dress(t: mu.Track) -> mu.Track:
 def start(source: str, on_done=None) -> Job:
     """Read a trending sound in the background. A link needs yt-dlp; a file
     may be a video (its sound is taken) or an audio file."""
-    source = source.strip()
+    from . import hosted
+    source = hosted.source(source, "That sound")     # hosted: the person's own upload, or a link by the link rule
     if is_url(source):
         if not ytdlp():
             raise ValueError("Links need yt-dlp (brew install yt-dlp). Or save the sound and pick the file.")

@@ -26,20 +26,20 @@ export function PreviewBar({ total, clip, onPlay, onBack, frames, frame, onFrame
   const tr = useStore(transportStore)
   const btn = 'grid size-9 shrink-0 place-items-center rounded-lg text-white/90 hover:bg-white/10'
   return (
-    <div className="flex h-14 shrink-0 items-center gap-3 px-5 text-white/85">
+    <div className="flex h-12 shrink-0 items-center gap-3 px-4 text-white/85">
       {clip ? <>
-        <span className="min-w-0 flex-1 truncate font-serif text-[16px]">Playing the clip {clip}</span>
+        <span className="min-w-0 flex-1 truncate text-[14px]">Playing the clip {clip}</span>
         <button type="button" onClick={onBack}
-                className="shrink-0 rounded-lg border border-white/25 px-3 py-1.5 font-serif text-[15px] text-white hover:bg-white/10">Back to the edit</button>
+                className="shrink-0 rounded-lg border border-white/25 px-3 py-1.5 text-[13px] text-white hover:bg-white/10">Back to the edit</button>
       </> : <>
         <button type="button" onClick={onPlay} aria-label={tr.playing ? 'Pause' : 'Play'} title={tr.playing ? 'Pause (Space)' : 'Play (Space)'} className={btn}>
           <Icon name={tr.playing ? 'pause' : 'play'} size={22} />
         </button>
-        <span className="shrink-0 font-serif text-[16px] tabular-nums">{mss(ph)} / {mss(total)}</span>
+        <span className="shrink-0 text-[14px] tabular-nums">{mss(ph)} / {mss(total)}</span>
         <input type="range" min={0} max={Math.max(total, 0.01)} step={0.01} value={Math.min(ph, total)} aria-label="Where in the video"
                onPointerDown={() => { if (transportStore.get().playing) transport.stop() }}
                onChange={(e) => { transport.seek(Number(e.target.value)); snapStore.set(null) }}
-               className="min-w-0 flex-1 accent-[#7fb4dc]" />
+               className="min-w-0 flex-1 accent-[#b9d8f4]" />
       </>}
       <FramePicker frames={frames} current={frame} onPick={onFrame} />
       <button type="button" onClick={onFull} aria-label="Full screen" title="Full screen" className={btn}><Icon name="full" size={20} /></button>
@@ -68,7 +68,7 @@ function FramePicker({ frames, current, onPick }: { frames: FrameChoice[]; curre
     <div ref={box} className="relative shrink-0">
       <button type="button" onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open}
               title="The shape of the video. The export follows it."
-              className={`flex h-9 items-center gap-1.5 rounded-lg px-2 font-serif text-[15px] text-white/90 hover:bg-white/10 ${open ? 'bg-white/10' : ''}`}>
+              className={`flex h-9 items-center gap-1.5 rounded-lg px-2 text-[13px] text-white/90 hover:bg-white/10 ${open ? 'bg-white/10': ''}`}>
         <Icon name={now.wide ? 'wide' : 'frame'} size={18} />{now.name} {now.ratio}
         <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden className={`ml-0.5 transition-transform ${open ? '' : 'rotate-180'}`}>
           <path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
@@ -86,8 +86,8 @@ function FramePicker({ frames, current, onPick }: { frames: FrameChoice[]; curre
                   <span className={`block rounded-[3px] border-2 ${on ? 'border-accent' : 'border-zinc-400'} ${f.wide ? 'h-[18px] w-8' : 'h-8 w-[18px]'}`} />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block font-serif text-[16px] text-zinc-100">{f.name} <span className="text-zinc-400">{f.ratio}</span></span>
-                  <span className="block font-serif text-[14px] text-zinc-300">{f.about}</span>
+                  <span className="block text-[14px] text-zinc-100">{f.name} <span className="text-zinc-400">{f.ratio}</span></span>
+                  <span className="block text-[13px] text-zinc-300">{f.about}</span>
                 </span>
                 {on && <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden className="shrink-0 text-accent">
                   <path d="M3 8.5 6.5 12 13 4.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />

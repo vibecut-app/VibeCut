@@ -99,9 +99,17 @@ links redirect).
 
 ## Design and product taste
 
-- **Bright UI.** The heading serif for buttons and hints; the timeline uses
-  the system font with tabular numbers. One design system
-  (`web/frontend/src/ui.tsx`).
+- **Focal plane** (sarah, 2026-12-10, after Frost Blue and a bolder round
+  she passed on: "sophisticated soft futurism"). A dark studio lit by the
+  footage: carbon #111820 page, midnight #28394C surfaces, liquid silver
+  #E3E9F0 words, ice white #F3F5F7 for the main action, optical blue
+  #B8CDE2 for what is active, titanium #7595B5. One face, Space Grotesk;
+  JetBrains Mono only for real numbers; no serif, no italics. The symbol is
+  three layered frames; the wordmark VIBECUT in wide-set capitals.
+  Viewfinder brackets (`Brackets` in ui.tsx) mark what is selected. Home is
+  a personal studio, never a landing page. The editor stays calm. Tokens in
+  `web/frontend/src/index.css`; concepts in the project's identity-concepts
+  folder.
 - **No tiny grey hint text**, and no control that only exists as a hidden
   gesture. Every action has something visible to click.
 - The **preview is the biggest thing** on the edit screen; every border

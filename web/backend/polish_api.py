@@ -97,7 +97,8 @@ class OpenReq(BaseModel):
 
 @router.post("/open")
 def open_video(req: OpenReq) -> dict:
-    path = os.path.expanduser(req.path)
+    from . import hosted
+    path = hosted.own(os.path.expanduser(req.path), "That video")
     if not os.path.isfile(path) or Path(path).suffix.lower() not in VIDEO_EXT:
         raise HTTPException(400, "Open a finished video: an .mp4 or .mov file on this Mac.")
     with LOCK:
@@ -145,7 +146,8 @@ def video() -> FileResponse:
 def font(name: str) -> FileResponse:
     """A font file the creator pointed a recipe at -- only those, nothing else on disk."""
     hit = next((r for r in BOOK.load() if r.name == name and r.font_file), None)
-    if hit is None or not os.path.isfile(hit.font_file):
+    from . import hosted
+    if hit is None or not os.path.isfile(hit.font_file) or (hosted.on() and not hosted.owned(hit.font_file)):
         raise HTTPException(404)
     return FileResponse(hit.font_file)
 

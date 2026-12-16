@@ -64,11 +64,11 @@
     "black_floor": 18.0
   },
   "joins": {
-    "between": "swipe",
+    "between": "cut",
     "within": "cut",
-    "dur": 0.3,
+    "dur": 0.0,
     "open": false,
     "close": false,
-    "why": "2026-10-24: 2 of the 25 good long vlogs open from black and none ends on it (taste/descriptions); the taste model counted Cozy's fade-in against every edit"
+    "why": "2026-12-11: sarah didn't like the swipes. Of 5840 joins in the 104 pro vlogs (taste/descriptions) 95% are cuts, the rest dissolves and dips; none a swipe. A vlog Make adds a slow fade where the day jumps (vlog.soft_joins). Before: swipe 0.3 s between parts; 2026-10-24: no fade from / to black."
   }
 }
