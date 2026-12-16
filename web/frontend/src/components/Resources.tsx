@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { api } from '../api'
 import { fontById } from '../captionFonts'
-import { drawGraphics, ensureGraphicFonts, PIECES, tilePiece } from '../graphicDraw'
+import { drawGraphics, ensureGraphicFonts, pieceLife, PIECES, tilePiece } from '../graphicDraw'
 import type { GraphicPiece, Resource, ResourceFolder, ResourceKind, StickerKind } from '../types'
 import { Button, cx } from '../ui'
 import { Icon, type IconName } from './icons'
@@ -239,9 +239,10 @@ function GraphicTile({ v }: { v: Record<string, unknown> }) {
       const c = ref.current
       const ctx = c?.getContext('2d')
       if (!c || !ctx || !alive) return
-      const g = tilePiece(v.piece as GraphicPiece, 1.35, v.tint as string | undefined, v.sticker as StickerKind | undefined)
+      const g = { ...tilePiece(v.piece as GraphicPiece, 1.35, v.tint as string | undefined, v.sticker as StickerKind | undefined),
+        ...(v.piece === 'asset' ? { asset: v.asset as string } : {}) }   // a saved asset shows with its sample words
       ctx.clearRect(0, 0, c.width, c.height)
-      drawGraphics(ctx, c.width, c.height, [g], PIECES[g.piece].life * 0.55)
+      drawGraphics(ctx, c.width, c.height, [{ ...g, shown_end: pieceLife(g), end: pieceLife(g) }], pieceLife(g) * 0.7)
     }
     draw()
     ensureGraphicFonts().then(draw)

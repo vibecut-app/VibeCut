@@ -532,7 +532,7 @@ export const api = {
   useResource: (id: string, where: { shot?: string | null; after?: string | null; t?: number } = {}) =>
     j<Session>(sendAs('POST', `/api/resources/${encodeURIComponent(id)}/use`, { shot: where.shot ?? null, after: where.after ?? null, t: where.t ?? null })),
   // a piece from the Graphic animations tab at the playhead (backend graphics.py)
-  addGraphic: (piece: GraphicPiece, t: number, picked: { tint?: string | null; sticker?: StickerKind | null } = {}) =>
+  addGraphic: (piece: GraphicPiece, t: number, picked: { tint?: string | null; sticker?: StickerKind | null; asset?: string | null } = {}) =>
     j<Session & { added: string }>(post('/api/graphics', { piece, t, ...picked })),
   // motion designs over the footage (backend motion.py, motion_api.py)
   motion: (t: number) => j<MotionCatalogue>(fetch(`/api/motion?t=${t.toFixed(3)}`)),

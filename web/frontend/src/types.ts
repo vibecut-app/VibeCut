@@ -252,7 +252,7 @@ export type Overlays = { items: Overlay[]; style: OverlayStyle; findings: Overla
 // drawn over the footage, anchored like captions. What a piece shows is read
 // from the edit per request: the beat, the camcorder's clock as filmed, the
 // clock's time, the route's stops.
-export type GraphicPiece = 'title' | 'chapter' | 'route' | 'pin' | 'camcorder' | 'clock' | 'stickers' | 'sparkles' | 'circle' | 'progress' | 'motion'
+export type GraphicPiece = 'title' | 'chapter' | 'route' | 'pin' | 'camcorder' | 'clock' | 'stickers' | 'sparkles' | 'circle' | 'progress' | 'asset' | 'motion'
 // A motion design's composition (backend motion.py): data, never code. Layers
 // in units of the frame's short side, from an anchor point on the frame.
 export type MotionLayer = {
@@ -296,8 +296,12 @@ export type Graphic = {
   stops?: { x: number; y: number; name: string | null }[]; here?: number; aspect?: number
   /** switched off: kept with all it is, drawn nowhere */
   off?: boolean
-  /** a motion design (motion.py): which, its editable parameters, its composition */
-  design?: string; params?: Record<string, unknown>; comp?: MotionComp; name?: string
+  /** piece 'asset': which creative asset (creative/registry.json) */
+  asset?: string
+  /** an asset's words and the point it aims at, or a motion design's editable parameters */
+  params?: Record<string, unknown>
+  /** a motion design (motion.py): which, its composition, its name */
+  design?: string; comp?: MotionComp; name?: string
 }
 export type Graphics = { items: Graphic[]; can: Record<GraphicPiece, string | null> }
 export type MusicTrack = {
@@ -406,7 +410,7 @@ export type ReelTechniques = { state: 'read' | 'unread' | 'reading' | 'error'; e
 
 /** What the browser tells the export it drew, so the finished file can be checked against it. */
 export type ShipTold = {
-  drawn?: { id: string; what: 'words' | 'art'; kind: string; text: string; start: number; end: number
+  drawn?: { id: string; what: 'words' | 'art'; kind: string; name?: string; text: string; start: number; end: number
     box: number[] | null; speech?: boolean; placed?: boolean }[]
   left?: { words?: number; art?: number; music?: boolean }
   safe?: { l: number; t: number; r: number; b: number }
