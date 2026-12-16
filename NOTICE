@@ -104,12 +104,16 @@ softmax over each cut's candidates, with nothing read about where in the
 shot a moment sits. No code, weights or data are included; the readings
 and the scorer are VibeCut's own (taste/cuts.py).
 
-Interface fonts — web/frontend/public/fonts/space-grotesk, jetbrains-mono
-Space Grotesk (Florian Karsten) sets the app's interface and headings, and
-JetBrains Mono (JetBrains) its times and lengths (2026-12-10, the Focal plane
-identity). Both are licensed under the SIL Open Font License 1.1, taken from
-Fontsource (https://fontsource.org), latin subsets, unmodified; each folder
-carries its licence.
+Interface fonts — web/frontend/public/fonts/instrument-serif, inter-var,
+courier-prime, caveat
+Instrument Serif (The Instrument Serif Project Authors) sets the app's
+headings, Inter (The Inter Project Authors, variable) its interface, Courier
+Prime (Alan Dague-Greene) its labels and numbers, and Caveat (Impallari Type)
+its rare handwritten notes (2026-12-16, the Day to night look). All are
+licensed under the SIL Open Font License 1.1, taken from Fontsource
+(https://fontsource.org), latin subsets, unmodified; each folder carries its
+licence. Space Grotesk and JetBrains Mono (space-grotesk, jetbrains-mono, OFL)
+stay in the folder from the earlier Focal plane look.
 
 Caption fonts — web/frontend/public/fonts/
 TikTok Sans, Montserrat, Poppins, Bebas Neue, Anton, Archivo Black,

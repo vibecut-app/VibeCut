@@ -9,7 +9,7 @@ export const cx = (...xs: (string | false | null | undefined)[]) => xs.filter(Bo
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger'
 const VARIANT: Record<Variant, string> = {
-  primary: 'bg-frost font-medium text-accent-ink hover:bg-frost-hover active:bg-[#cdd6e0]',
+  primary: 'bg-frost font-medium text-accent-ink hover:bg-frost-hover active:bg-zinc-200',
   secondary: 'border border-line bg-panel text-zinc-100 hover:bg-raised active:bg-zinc-800',
   ghost: 'text-zinc-300 hover:bg-raised hover:text-zinc-100',
   danger: 'border border-rose-300/30 bg-panel text-rose-300 hover:bg-rose-500/8',
@@ -104,7 +104,7 @@ export function Dialog({ title, sub, onClose, busy, width = 480, children, foote
 
 /** The wordmark: VIBECUT in wide-set capitals, beside the symbol (Mark). */
 export function Wordmark({ className }: { className?: string }) {
-  return <span className={cx('text-[13px] font-medium uppercase leading-none tracking-[0.3em] text-zinc-50', className)} aria-label="VibeCut">Vibecut</span>
+  return <span className={cx('font-display text-[26px] italic leading-none tracking-[-0.01em] text-zinc-50', className)}>VibeCut</span>
 }
 
 /** Viewfinder brackets: four corners around whatever they sit in (a

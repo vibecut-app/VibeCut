@@ -124,8 +124,10 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   of its own picture (blurred and dimmed, a fine point grid over it), held
   in viewfinder brackets, a line on where it stands, its length / scenes /
   clips in mono, Continue editing, New film, Add a folder; then "Your
-  films" with a New film tile first. The notes below on the gold look and
-  the serif describe the earlier Home.
+  films" with a New film tile first. Since 2026-12-16 (Day to night) the
+  film sits in a camcorder frame on a warm night with an amber glow, and
+  "Your films" is a shelf of taped prints on paper. The notes below on the
+  gold look and the serif describe the earlier Home.
   Home wears the landing page's look (sarah, 2026-11-09: it "doesn't match the
   aesthetics of the landing page", then "all five" of five ideas): `.on-video`
   dark with film grain and a gold glow, the greeting as a big serif headline

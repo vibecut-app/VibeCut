@@ -561,7 +561,7 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
           <button type="button" aria-label="Zoom out" onClick={() => zoomTo(zoom / 1.5)}
                   className="grid size-7 place-items-center rounded-md text-zinc-400 hover:bg-raised hover:text-zinc-100"><Icon name="minus" size={16} /></button>
           <input type="range" min={0} max={1} step="any" value={toSlider(zoom, zoomMax)} aria-label="Zoom"
-                 onChange={(e) => zoomTo(fromSlider(Number(e.target.value), zoomMax))} className="w-20 accent-[#b8cde2]" />
+                 onChange={(e) => zoomTo(fromSlider(Number(e.target.value), zoomMax))} className="w-20 accent-[#f3da74]" />
           <button type="button" aria-label="Zoom in" onClick={() => zoomTo(zoom * 1.5)}
                   className="grid size-7 place-items-center rounded-md text-zinc-400 hover:bg-raised hover:text-zinc-100"><Icon name="plus" size={16} /></button>
           <button type="button" onClick={() => zoomTo(1)} disabled={zoom === 1} title="Fit the whole video (⇧Z)"
@@ -647,7 +647,7 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
             >
               <svg className="absolute inset-0 h-full" width={geo.end + 2 * PAD}>
                 {inX != null && outX != null && outX > inX && (
-                  <rect x={inX} y={0} width={outX - inX} height={28} fill="#7595b5" opacity={0.22} />
+                  <rect x={inX} y={0} width={outX - inX} height={28} fill="#e8843a" opacity={0.22} />
                 )}
                 <g className="text-zinc-300">
                   {ruler.ticks.length > 0 && (
@@ -664,14 +664,14 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
                   <line key={i} x1={xOf(g.t)} x2={xOf(g.t)} y1={28 - TICK_H[g.type]} y2={28}
                         stroke={TICK[g.type]} strokeWidth={g.type === 'shot' ? 1.5 : 1} opacity={g === hl ? 1 : 0.55} />
                 ))}
-                {inX != null && <path d={`M${inX},2 v24 h5`} stroke="#b8cde2" fill="none" strokeWidth={2} />}
-                {outX != null && <path d={`M${outX},2 v24 h-5`} stroke="#b8cde2" fill="none" strokeWidth={2} />}
+                {inX != null && <path d={`M${inX},2 v24 h5`} stroke="#f3da74" fill="none" strokeWidth={2} />}
+                {outX != null && <path d={`M${outX},2 v24 h-5`} stroke="#f3da74" fill="none" strokeWidth={2} />}
               </svg>
             </div>
 
             {/* the selected stretch, through every lane: what's said in AI Edit, or picked on the right, changes these seconds */}
             {inX != null && outX != null && outX > inX && (
-              <div data-stretch className="pointer-events-none absolute bottom-0 top-7 z-10 border-x-2 border-[#b8cde2] bg-[#b8cde2]/12"
+              <div data-stretch className="pointer-events-none absolute bottom-0 top-7 z-10 border-x-2 border-[#f3da74] bg-[#f3da74]/12"
                    style={{ left: inX, width: outX - inX }} />
             )}
             {/* the Captions and Audio lanes' bands */}
@@ -682,7 +682,7 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
                       title={`${music.title}: click for the music's controls`}
                       className="absolute flex items-center gap-2 overflow-hidden rounded-md px-2.5 text-zinc-100 hover:brightness-110"
                       style={{ left: PAD, width: Math.max(40, still.end), bottom: musicBottom, height: soundH, fontSize: chipText + 2,
-                        background: 'repeating-linear-gradient(90deg, #34506b 0 2px, #2a4057 2px 5px)' }}>
+                        background: 'repeating-linear-gradient(90deg, #5a4630 0 2px, #3f3326 2px 5px)' }}>
                 <Icon name="music" size={16} />
                 <span className="truncate">{music.title}</span>
               </button>
@@ -808,7 +808,7 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
                     onTap?.()
                   }}
                   className={`group absolute cursor-pointer overflow-hidden rounded-md ${it.kind === 'gap'
-                    ? 'bg-[repeating-linear-gradient(45deg,#1a2430,#1a2430_6px,#212d3a_6px,#212d3a_12px)]' : 'bg-black'} ${
+                    ? 'bg-[repeating-linear-gradient(45deg,#282623,#282623_6px,#33302b_6px,#33302b_12px)]' : 'bg-black'} ${
                     selected === it.key ? 'ring-1 ring-zinc-50/70' : 'ring-1 ring-zinc-800 hover:ring-zinc-600'}`}
                   style={{
                     top: VIDEO_TOP, bottom: shotsBottom, left: geo.left[k] + PAD, width: w, zIndex: ed ? 5 : undefined,
