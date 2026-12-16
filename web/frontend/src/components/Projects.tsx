@@ -157,7 +157,7 @@ export function Projects() {
                 limits={hosted ? caps?.limits ?? null : null} onClips={hosted && !sample?.ready ? tryClips : undefined} sampling={sampling} />
 
         {/* below the camcorder night, the paper: what's picked and every film, as taped prints */}
-        <div className={cx((picked.length > 0 || !!error || (signedIn === true && !empty)) && 'paper min-h-[48vh] bg-paper pt-2')}>
+        <div className={cx((picked.length > 0 || !!error || signedIn === true) && 'paper min-h-[48vh] bg-paper pt-2')}>
         <div className="mx-auto max-w-[1360px] px-6 pb-16 lg:px-10">
           {error && <Notice tone="bad" className="mt-6">{error} <button type="button" className="underline" onClick={load}>Try again</button></Notice>}
 
@@ -174,7 +174,19 @@ export function Projects() {
             <div className="mt-12 grid grid-cols-2 gap-x-5 gap-y-8 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6" aria-label="Loading your films">
               {[0, 1, 2].map((i) => <div key={i} className="aspect-[9/16] rounded-[3px] bg-panel" />)}
             </div>
-          ) : empty ? null : (
+          ) : empty ? (
+            /* no films yet: a sticky note in the middle of the paper */
+            picked.length > 0 ? null : (
+            <div className="grid place-items-center py-16">
+              <button type="button" onClick={newFilm} aria-label="Start your first project"
+                      className="group relative flex size-[240px] -rotate-2 flex-col items-center justify-center gap-3 bg-[#f3da74] text-[#1d1c1a] shadow-[0_14px_30px_-12px_rgb(60_40_10/.45)] transition-transform duration-300 hover:-rotate-1 hover:scale-[1.03]">
+                <span aria-hidden className="absolute -top-3 left-1/2 h-6 w-24 -translate-x-1/2 rotate-1 bg-[#f3c3cb]/85" />
+                <svg aria-hidden viewBox="0 0 24 24" className="size-12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><path d="M12 4v16M4 12h16" /></svg>
+                <span className="hand text-[30px] leading-tight">Start your first project?</span>
+              </button>
+            </div>
+            )
+          ) : (
             <section className="mt-12" aria-labelledby="recent-title">
               <h2 id="recent-title" className="label pt-2 text-[14px] text-accent">Your films · <span className="tabular-nums">{String(fams.length).padStart(2, '0')}</span></h2>
               <div className="mt-8 grid grid-cols-2 gap-x-7 gap-y-10 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
