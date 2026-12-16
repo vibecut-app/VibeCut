@@ -116,8 +116,8 @@ def main() -> int:
     items = timeline.layout(s.board)
     cut = items[1]["seq_start"]
 
-    def render(sty, name):
-        job = export.create(items, clips, name, None, sty)
+    def render(sty, name, its=None):
+        job = export.create(its or items, clips, name, None, sty)
         export.start(job, [])
         while job.stage not in ("done", "error", "cancelled"):
             time.sleep(0.2)
@@ -162,8 +162,11 @@ def main() -> int:
     # every cut: the second one has no footage before C (it starts at its file's first
     # frame), so all of the blend comes from B's spare footage after the cut
     # ("start at cut"), still as long as asked and the export as long as the timeline
+    # (B here stops 2 s before the end of its file, as in the one-side checks below)
     s.add({"kind": "direct", "text": "j", "ops": [{"op": "set_transition", "all": True, "kind": "slide_up"}]}, cat, mk)
-    fr, job = render(looks.picture(s.board, None), "all")
+    roomy = [dict(it) for it in items]
+    roomy[1]["src_start"], roomy[1]["src_end"] = 2.0, 4.0
+    fr, job = render(looks.picture(s.board, None), "all", roomy)
     k2 = int(round(items[2]["seq_start"] * FPS))
     d2 = between(fr[k2 - 12:k2 + 12], fr)
     mixed2 = np.flatnonzero(d2 > 0.08) + k2 - 12
