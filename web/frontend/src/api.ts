@@ -1,7 +1,7 @@
 import type { SetupData } from './components/Setup'
 import type { FaceArea } from './overlayDraw'
 import type { MakeShow } from './makeShow'
-import type { FamilyFull, VersionCompare, VersionMoment, VersionScene, CaptionVoice, Habit, Capabilities, GraphicPiece, ProfileStart, StickerKind, Resource, ResourceFolder, ResourceKind, StartPicks, CutData, CutReport, ExportJob, ShipCheckState, ShipTold, ReelTechniques, Job, LengthSlider, LookFit, PrefClass, Project, ProjectMeta, RefCard, RefJob, RefSummary, Session, StyleAnswers, StyleQuestion, TalkState } from './types'
+import type { MotionCatalogue, MotionSuggest, FamilyFull, VersionCompare, VersionMoment, VersionScene, CaptionVoice, Habit, Capabilities, GraphicPiece, ProfileStart, StickerKind, Resource, ResourceFolder, ResourceKind, StartPicks, CutData, CutReport, ExportJob, ShipCheckState, ShipTold, ReelTechniques, Job, LengthSlider, LookFit, PrefClass, Project, ProjectMeta, RefCard, RefJob, RefSummary, Session, StyleAnswers, StyleQuestion, TalkState } from './types'
 
 // songs to swap between (songs.py), transition sounds (sfx.py), a trending sound as a guide (trend.py)
 export type Song = { id: string; title: string; duration: number; bpm: number; in: number; credit: string | null; why: string; audio: string; in_use: boolean; score: number | null }
@@ -39,12 +39,17 @@ export type DirectorFact = {
   kind: string | null       // 'story': found by AI in the story she told, not asked about
   line: string              // with AI: the words of hers it picked for the screen
   more: { q: string; text: string }[]   // what it asked next, and what she said
+  does: string | null       // what this answer does to the cut, said back under it (or that it changes nothing)
+  want: string | null       // it was only about the whole video (wants): not read again as about its scene
 }
+/** something she said about the whole video ("keep it in the order I filmed it"), with what it does */
+export type DirectorWant = { what: 'order'; value: 'time' | 'free'; text: string; fact: string | null; says: string }
 export type DirectorData = {
   opening: string; mode: 'tell' | 'talk' | 'surprise' | null; done: boolean
   scenes: { id: string; n: number; title: string; place: string | null; time: string; seconds: number; labels: string[]; thumb: string; clips: number }[]
   asks: DirectorAsk[]; moments: DirectorMoment[]; facts: DirectorFact[]
   story: { text: string; said: 'typed' | 'spoken'; voice: DirectorVoice | null } | null
+  wants: DirectorWant[]   // what she said about the whole video
   will: string[]          // what Make will do with it, in plain words
   can_hear: boolean; ai: boolean; made: boolean
   // with the AI switch on: what a talk read by AI costs (dollars an answer, and at most), and where an agreed one stands
@@ -116,7 +121,9 @@ export type ProjectList = { projects: ProjectMeta[]; open: string | null; capabi
 export type Opened = { project: ProjectMeta; session: Session }
 
 export type AIState = { available: boolean; on: boolean; model: string }
-export type AIEstimate = AIState & { moments: number; dollars: number; plan?: number; check?: number }
+// frames > 0: the AI editor reads every clip whole (backend editorial.py); else the chapter planner's moments
+// directed / directed_frames: the price and the frames sent when a creative direction is picked (another call, cutplan.py)
+export type AIEstimate = AIState & { moments: number; frames?: number; dollars: number; plan?: number; check?: number; directed?: number; directed_frames?: number }
 // One look at the whole cut by the AI (selfcheck.py), priced before it's asked.
 export type CheckEstimate = { on: boolean; available: boolean; model: string; shots: number; dollars: number; spent: number }
 // A saved recipe (backend recipes.py): an edit the creator liked, offered under "Cut it like"
@@ -156,7 +163,24 @@ export type TemplateJob = { id: string; template: string; stage: 'filling' | 're
   error: string | null; elapsed: number
   result: { path: string; seconds: number; shots: number; song: boolean; framed: number; template: string } | null }
 
-export type MakeJob = { id: string; stage: string; line: string; done: number; total: number; error: string | null; elapsed: number }
+export type MakeJob = { id: string; stage: string; line: string; done: number; total: number; error: string | null; elapsed: number
+  failed_at?: string | null      // the step it was on when it failed (make.Job.failed_at)
+  // what each finished step really found (make.Job.found): moments picked, from how many clips, the song, the captions
+  found?: { moments?: number; clips?: number; song?: string; captions?: number }
+  // hosted: the AI was asked to plan this edit and couldn't; nothing landed (try again, or make it without AI)
+  ai_failed?: { error: string; cost: number } | null
+  // who planned it: a model ("ai", with what it cost and whether it was a real one) or the rules
+  planner?: 'ai' | 'rules' | null
+  ai?: { model?: string; cost?: number; chapters?: number; live?: boolean; error?: string } | null }
+// Try with sample footage (backend sample.py): is there a prepared set on this copy, and whose footage it is
+export type SampleInfo = { ready: boolean; name: string | null; line: string; clips: number; credits: string[] }
+// One tap on what's wrong with the video (backend quick.py): what it did, in words; `ask` is what the chat could
+// try when the rules had nothing to change; `wait` = it is looking (a song search)
+export type QuickAction = 'too_slow' | 'too_chaotic' | 'slideshow' | 'personality' | 'talking' | 'less_text' | 'music' | 'direction'
+export type QuickSaid = { action: QuickAction; label: string; changed: boolean; said: string; wait: boolean; ask: string | null }
+export type PostAnswer = 'yes' | 'changes' | 'no'
+// "What are we making?" (backend brief.MAKING); 'skipped' = asked and passed over
+export type Making = 'day' | 'travel' | 'cinematic' | 'talking' | 'reel' | 'surprise' | 'skipped'
 
 export type RemixJob = {
   id: string
@@ -176,10 +200,50 @@ async function j<T>(res: Promise<Response>): Promise<T> {
   const r = await res
   if (!r.ok) {
     let detail = r.statusText
-    try { detail = (await r.json()).detail ?? detail } catch { /* not json */ }
+    let out = false
+    try { const body = await r.json(); detail = body.detail ?? detail; out = !!body.signed_out } catch { /* not json */ }
+    // the hosted beta's session ran out: the page asks for the invite code again
+    if (r.status === 401 && out) window.location.reload()
     throw Object.assign(new Error(detail), { status: r.status })
   }
   return r.json()
+}
+
+// A copy on a server (capabilities.hosted): set from the first answer that carries capabilities.
+let hostedCopy = false
+const seen = <T extends { capabilities?: Capabilities }>(x: T): T => { if (x.capabilities) hostedCopy = !!x.capabilities.hosted; return x }
+export const isHosted = () => hostedCopy
+
+// A clip sent in pieces (hosted): no request is large, and a dropped connection costs one
+// piece, not the file. The server says where the file stands, so a retry carries on from there.
+const PIECE = 8 * 1024 * 1024
+async function uploadInPieces(file: File, relpath: string, batch: string): Promise<{ path: string }> {
+  const id = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('')
+  let offset = 0
+  let tries = 0
+  for (;;) {
+    let r: Response
+    try {
+      r = await fetch('/api/upload/chunk', {
+        method: 'POST', body: file.slice(offset, offset + PIECE),
+        headers: { 'x-upload': id, 'x-offset': String(offset), 'x-total': String(file.size),
+                   'x-relpath': encodeURIComponent(relpath), 'x-batch': batch },
+      })
+    } catch (e) {
+      if (++tries > 4) throw e
+      await new Promise((ok) => window.setTimeout(ok, 800 * tries))
+      continue
+    }
+    if (r.status === 409) {
+      const have = (await r.json().catch(() => ({}))).have
+      if (typeof have === 'number' && ++tries <= 6) { offset = have; continue }
+    }
+    if (r.status >= 500 && ++tries <= 4) { await new Promise((ok) => window.setTimeout(ok, 800 * tries)); continue }
+    const got = await j<{ path?: string; have: number }>(Promise.resolve(r))
+    if (got.path) return { path: got.path }
+    offset = got.have
+    tries = 0
+  }
 }
 
 // Every change is a POST, and the server saves the project after each one:
@@ -211,7 +275,10 @@ const sendAs = (method: string, url: string, body?: unknown) => {
 
 export const api = {
   // projects: the dashboard's list, and which one is open
-  projects: () => j<ProjectList>(fetch('/api/projects')),
+  projects: () => j<ProjectList>(fetch('/api/projects')).then(seen),
+  // hosted beta: a made-up shoot to try the app with (backend sample.py), and leaving
+  sampleClips: () => j<{ project: ProjectMeta; paths: string[] }>(post('/api/sample', {})),
+  signOut: () => fetch('/auth/leave', { method: 'POST' }).then(() => window.location.reload()),
   createProject: (name: string) => j<Opened>(post('/api/projects', { name })),
   openProject: (id: string) => j<Opened>(post(`/api/projects/${id}/open`, {})),
   // its exported video, ready for the Share box (opens the project)
@@ -241,13 +308,13 @@ export const api = {
   locate: (files: { name: string; size: number; mtime: number; relpath: string }[]) =>
     j<{ resolved: Record<string, string>; missing: string[] }>(post('/api/locate', { files })),
   upload: (file: File, relpath: string, batch: string) =>
-    j<{ path: string }>(fetch('/api/upload', {
+    hostedCopy ? uploadInPieces(file, relpath, batch) : j<{ path: string }>(fetch('/api/upload', {
       method: 'POST', body: file,
       headers: { 'x-relpath': encodeURIComponent(relpath), 'x-batch': batch },
     })),
   import: (paths: string[]) => j<Job>(post('/api/import', { paths })),
   job: (id: string) => j<Job>(fetch(`/api/jobs/${id}`)),
-  session: () => j<Session>(fetch('/api/session')),
+  session: () => j<Session>(fetch('/api/session')).then(seen),
   cut: () => j<CutData>(fetch('/api/cut')),
   override: (target: string, action: string, range?: [number, number]) =>
     j<CutData>(post('/api/cut/override', { target, action, start: range?.[0] ?? null, end: range?.[1] ?? null })),
@@ -259,8 +326,9 @@ export const api = {
     j<ChatResult>(post('/api/chat', { message, style: style ?? null, ai_ok: ai_ok ?? null, t: t ?? null, rid: rid ?? null,
       range: stretch ? [stretch.a, stretch.b] : null, version: stretch?.rev ?? null })),
   // a change on a stretch from the app's own controls (no AI): cut at its two ends, change only what's between, one turn
-  range: (stretch: StretchOf, change: Record<string, unknown>, label: string) =>
-    j<Session & { stretch?: [number, number] }>(post('/api/range', { range: [stretch.a, stretch.b], version: stretch.rev, change, label })),
+  // overLock: her own yes to changing a scene she locked (asked for where the change was refused)
+  range: (stretch: StretchOf, change: Record<string, unknown>, label: string, overLock = false) =>
+    j<Session & { stretch?: [number, number] }>(post('/api/range', { range: [stretch.a, stretch.b], version: stretch.rev, change, label, over_lock: overLock })),
   chatStop: (rid: string) => j<{ ok: boolean }>(post('/api/chat/stop', { rid })),
   chatEstimate: (t?: number | null) => j<ChatEstimate>(fetch(t == null ? '/api/chat/estimate' : `/api/chat/estimate?t=${t.toFixed(3)}`)),
   autoBrief: (picks?: { format: string; look: string }) => j<Session>(post('/api/brief/auto', picks ?? {})),
@@ -297,6 +365,7 @@ export const api = {
   directorSkip: (ask: string) => j<DirectorData>(post('/api/director/skip', { ask })),
   directorFact: (id: string, req: { text?: string; means?: Record<string, unknown>; use_voice?: boolean; line?: string }) => j<DirectorData>(post(`/api/director/facts/${id}`, req)),
   directorDrop: (id: string) => j<DirectorData>(fetch(`/api/director/facts/${id}`, { method: 'DELETE' })),
+  directorUnwant: (what: string) => j<DirectorData>(post('/api/director/unwant', { what })),
   directorForget: () => j<DirectorData>(fetch('/api/director', { method: 'DELETE' })),
   // a spoken answer: heard on this Mac and handed back as words to confirm; not an answer until confirmed
   directorVoice: (take: Blob, locale: string) =>
@@ -312,7 +381,12 @@ export const api = {
   deleteRecipe: (id: string) => j<{ recipes: Recipe[] }>(fetch(`/api/recipes/${encodeURIComponent(id)}`, { method: 'DELETE' })),
   profileGet: () => j<{ profile: Record<string, unknown> | null; at: number | null; cloud: { on: boolean } }>(fetch('/api/profile')),
   profilePut: (profile: Record<string, unknown>) => j<{ profile: Record<string, unknown>; at: number }>(post('/api/profile', { profile })),
-  make: (picks: { format: string; look: string; music?: boolean; vibe?: string | null; dna?: string | null; ai_ok?: number | null }) => j<MakeJob>(post('/api/make', picks)),
+  make: (picks: { format?: string; look?: string; music?: boolean; vibe?: string | null; dna?: string | null; ai_ok?: number | null; trend?: string; making?: Making }) => j<MakeJob>(post('/api/make', picks)),
+  // the beta's first run (sample.py, quick.py, analytics.py)
+  sample: () => j<SampleInfo>(fetch('/api/sample')),
+  sampleOpen: () => j<Opened & { fresh: boolean }>(post('/api/sample/open', {})),
+  quick: (action: QuickAction) => j<Session & { quick: QuickSaid }>(post('/api/quick', { action })),
+  postVerdict: (answer: PostAnswer, note: string) => j<Session>(post('/api/verdict', { answer, note })),
   // Your style (dna.py)
   style: () => j<StylePage>(fetch('/api/dna')),
   styleTrait: (body: { id: string; verdict?: 'approved' | 'rejected' | 'clear'; scope?: 'always' | 'video'; strength?: number }) =>
@@ -329,6 +403,8 @@ export const api = {
   checkEstimate: () => j<CheckEstimate>(fetch('/api/check/estimate')),
   check: (ai_ok: number, rid: string) => j<ChatResult>(post('/api/check', { ai_ok, rid })),
   makeStatus: (id: string) => j<MakeJob>(fetch(`/api/make/${id}`)),
+  // the song search is taking a while: make the video now, with no song (make.Job.skip_music)
+  makeSkipMusic: (id: string) => j<MakeJob>(post(`/api/make/${id}/skip-music`, {})),
   // Watch it edit (backend show.py): the moves the last Make made, one at a time
   makeShow: () => j<MakeShow>(fetch('/api/make/show')),
   format: (format: string) => j<Session>(post('/api/format', { format })),
@@ -430,7 +506,7 @@ export const api = {
   prefer: () => j<{ card: import('./types').PreferCard | null; frame: { w: number; h: number } | null }>(fetch('/api/prefer')),
   preferPick: (card: number, pick: number | null) =>
     j<Session & { prefer_said: string; prefer_landed: boolean }>(post(`/api/prefer/${card}`, { pick })),
-  exportVerdict: (n: number, wouldPost: boolean, note: string) => j<Session>(post(`/api/exports/${n}/verdict`, { post: wouldPost, note })),
+  exportVerdict: (n: number, answer: PostAnswer, note: string) => j<Session>(post(`/api/exports/${n}/verdict`, { answer, note })),
   // Remix: reference reels + the shelf -> one finished short, then the board
   remixStart: (req: { refs: string[]; title?: string; sub?: string; length?: number }) =>
     j<RemixJob>(post('/api/remix', req)),
@@ -456,8 +532,15 @@ export const api = {
   useResource: (id: string, where: { shot?: string | null; after?: string | null; t?: number } = {}) =>
     j<Session>(sendAs('POST', `/api/resources/${encodeURIComponent(id)}/use`, { shot: where.shot ?? null, after: where.after ?? null, t: where.t ?? null })),
   // a piece from the Graphic animations tab at the playhead (backend graphics.py)
-  addGraphic: (piece: GraphicPiece, t: number, picked: { tint?: string | null; sticker?: StickerKind | null } = {}) =>
+  addGraphic: (piece: GraphicPiece, t: number, picked: { tint?: string | null; sticker?: StickerKind | null; asset?: string | null } = {}) =>
     j<Session & { added: string }>(post('/api/graphics', { piece, t, ...picked })),
+  // motion designs over the footage (backend motion.py, motion_api.py)
+  motion: (t: number) => j<MotionCatalogue>(fetch(`/api/motion?t=${t.toFixed(3)}`)),
+  motionAdd: (design: string, t: number) => j<Session & { added: string }>(post('/api/motion', { design, t })),
+  motionSuggest: () => j<MotionSuggest>(fetch('/api/motion/suggest')),
+  motionDirect: (aiOk: number | null) => j<Session & { said?: string; note?: string | null }>(post('/api/motion/direct', { ai_ok: aiOk })),
+  motionSay: (id: string, text: string, aiOk: number | null) =>
+    j<Session & { read: string }>(post(`/api/motion/${encodeURIComponent(id)}/say`, { text, ai_ok: aiOk })),
   renameResource: (id: string, name: string) => j<{ items: Resource[] }>(sendAs('PATCH', `/api/resources/${encodeURIComponent(id)}`, { name })),
   deleteResource: (id: string) => j<{ items: Resource[] }>(sendAs('DELETE', `/api/resources/${encodeURIComponent(id)}`)),
   // your profile's start: asked once after an export, where every next video starts

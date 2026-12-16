@@ -48,6 +48,26 @@ def main() -> int:
                                                             "music": {"bpm": 120, "arc": "builds"}, "duration": 25.0, "frame": {"vertical": True}}])
     check("references win when given", ref["median_s"] == 0.6 and ref["refs_used"] and ref["duration"] == 25.0)
 
+    print("done is said once the video is on the edit")
+    # The app reads the edit the moment the job says done. The pipeline's own stage turns "done"
+    # before the turn is put on the session, so until that has happened the job says "landing".
+    j = make.Job()
+    j.stage = "done"
+    check("cut but not yet on the timeline: not called done", j.public()["stage"] == "landing" and "timeline" in j.public()["line"], json.dumps(j.public()))
+    j.landed = True
+    check("on the timeline: done", j.public()["stage"] == "done" and j.public()["line"] == "Done")
+    w = make.Job()
+    w.stage, w.line = "music", "Finding music…"
+    check("control: a working stage is said as it is, with its own line", w.public()["stage"] == "music" and w.public()["line"] == "Finding music…")
+    seen: list[str] = []
+    slow = make.start({}, None, "short", "fast", None, "", 30.0, None, None, None,
+                      on_done=lambda job: (seen.append(job.public()["stage"]), time.sleep(0.3)))
+    while not slow.landed:
+        seen.append(slow.public()["stage"])
+        time.sleep(0.02)
+    check("through start(): never done while on_done is still running, and it ends in a final stage",
+          "done" not in seen and slow.public()["stage"] in ("done", "error"), f"{sorted(set(seen))} -> {slow.public()['stage']}")
+
     print("the ending")
     from types import SimpleNamespace
     from web.backend import select as sel
@@ -132,6 +152,9 @@ def main() -> int:
                 time.sleep(0.25)
                 job = c.get(f"/api/make/{job['id']}").json()
             check("it finished", job["stage"] == "done", job.get("error") or "")
+            check("and the moment it says done, the Make turn is already on the edit",
+                  backend.SESSION.board is not None and backend.SESSION.board.get("option") == "made"
+                  and any(t.text == backend.MAKE_TEXT and not t.undone for t in backend.SESSION.turns))
             s = c.get("/api/session").json()
             check("the gate is passed, the brief carries the picks",
                   s["workflow"]["state"] in ("story", "styling") and s["brief"]["style"]["format"] == "short" and s["brief"]["style"]["look"] == "hype")

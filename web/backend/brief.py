@@ -82,10 +82,41 @@ STYLE_KEYS = {"length": tuple(LENGTH_S), "pace": tuple(PACE_CAP_S), "opening": O
 
 def suggest_format(portrait_share: float, usable_s: float) -> str:
     """The frame the footage asks for: what was filmed upright stays upright,
-    and a small shoot is a short. Only a default; the creator picks."""
+    and a shoot with no more than a short's worth of footage is a short.
+    Only a default; the creator picks. Until 2026-12-10 anything under twice
+    that was a short: her 42-clip school day was offered as a 1.2 s-a-shot
+    reel, and she said it "doesn't feel like a real vlog"."""
     if portrait_share < 0.5:
         return "wide"
-    return "short" if usable_s <= 2 * SHORT_MAX_S else "tall"
+    return "short" if usable_s <= SHORT_MAX_S else "tall"
+
+
+# "What are we making?" (the one optional question after the clips are read, 2026-12-14): each
+# answer is only a set of picks that already exist -- a frame, a vibe (trendy.py), a look, a pace,
+# the kind of captions -- and what it leaves out is read from the footage as before. `hint` is the
+# kind of video for the length marks (pitch.kind_of), never a title. "surprise" picks nothing.
+MAKING: dict[str, dict] = {
+    "day":       {"label": "A day in my life", "hint": "a day in my life", "trend": "classic", "look": "cozy", "frame": "vlog"},
+    "travel":    {"label": "Travel diary", "hint": "a trip, days away", "trend": "classic", "look": "film", "frame": "vlog"},
+    "cinematic": {"label": "Cinematic recap", "trend": "cinematic", "frame": "vlog"},
+    "talking":   {"label": "Talking vlog", "trend": "classic", "look": "clean", "pace": "calm", "captions": "transcribe",
+                  "frame": "vlog"},
+    "reel":      {"label": "Instagram Reel", "trend": "classic", "format": "short"},
+    "surprise":  {"label": "Surprise me"},
+}
+
+
+def making_picks(key: str | None, suggested: str, can_hear: bool = True) -> dict:
+    """The picks an answer stands for, on this footage: `suggested` is the frame the footage
+    asks for (suggest_format). A vlog is never squeezed into a Short; subtitles need a
+    recogniser on this computer, else the usual captions."""
+    m = MAKING.get(key or "") or {}
+    out = {k: m[k] for k in ("trend", "look", "pace", "captions", "format", "hint") if m.get(k)}
+    if m.get("frame") == "vlog":
+        out["format"] = "tall" if suggested == "short" else suggested
+    if out.get("captions") == "transcribe" and not can_hear:
+        out.pop("captions")
+    return out
 
 
 PLATFORMS = ("TikTok", "Instagram", "YouTube")   # the profile's "Where you share" (profile.ts)
@@ -264,6 +295,8 @@ def clean_style(style: dict | None) -> dict | None:
     out = {k: style[k] for k, allowed in STYLE_KEYS.items() if style.get(k) in allowed}
     if isinstance(style.get("vibe"), str) and style["vibe"]:
         out["vibe"] = style["vibe"][:80]      # "Cut it like": a library vibe id or ref:<rid> (vibes.py)
+    if isinstance(style.get("trend"), str) and style["trend"]:
+        out["trend"] = style["trend"][:40]    # "Vibe": a trendy cut (trendy.py)
     if isinstance(style.get("dna"), str) and style["dna"]:
         out["dna"] = style["dna"][:80]        # "In your style": a named style or "current" (dna.py)
     try:

@@ -42,12 +42,13 @@ import sys
 import threading
 import time
 import uuid
+from concurrent.futures import CancelledError, ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from cutgrammar import media
 
-from . import aim, audiomix, effects, indexer, tone
+from . import aim, audiomix, effects, hosted, indexer, tone
 from . import timeline as tlm
 
 FPS = tlm.FPS
@@ -232,6 +233,7 @@ class Job:
     elapsed: float = 0.0
     schedule: list[dict] = field(default_factory=list)
     cancel: bool = False
+    failed: bool = False            # a shot couldn't be rendered: the ones still rendering stop
     style: dict | None = None
     notes: list[str] = field(default_factory=list)
     alt: bool = False               # a version in the other frame (cover_mismatched)
@@ -489,6 +491,28 @@ def start(job: Job, schedule: list[dict]) -> None:
 # rendering
 # --------------------------------------------------------------------------
 
+_MADE_ONCE = threading.Lock()
+
+
+def shot_workers() -> int:
+    """How many shots are rendered at once. Each is an ffmpeg decoding the
+    original (4K from a phone) and holding a few of its frames: a few hundred
+    megabytes while it runs. On a Mac the decode and the encode are the
+    hardware's, so half the cores, at most 4; elsewhere both are the
+    processor's and memory is usually tight (a hosted copy), so at most 2.
+    `VIBECUT_EXPORT_WORKERS` sets it (1 = one after another, as before)."""
+    try:
+        n = int(os.environ.get("VIBECUT_EXPORT_WORKERS", "0"))
+    except ValueError:
+        n = 0
+    if n > 0:
+        return min(n, 8)
+    if os.environ.get("VIBECUT_PERF", "1") == "0":
+        return 1
+    cores = os.cpu_count() or 2
+    return max(1, min(4 if sys.platform == "darwin" else 2, cores // 2))
+
+
 def _encoder() -> list[str]:
     if sys.platform == "darwin" and _has_encoder("h264_videotoolbox"):
         return ["-c:v", "h264_videotoolbox", "-b:v", "{rate}", "-profile:v", "high"]
@@ -533,8 +557,16 @@ def _ff(args: list[str], job: Job, total_s: float | None = None, base: float = 0
                     job.progress = base + weight * min(1.0, t / total_s)
                 except ValueError:
                     pass
-    _, err = p.communicate()
-    if job.cancel:
+    # a stopped export stops the ffmpeg it is in the middle of, not only the one after it
+    err = ""
+    while True:
+        try:
+            _, err = p.communicate(timeout=0.25)
+            break
+        except subprocess.TimeoutExpired:
+            if job.cancel or getattr(job, "failed", False):
+                p.kill()
+    if job.cancel or getattr(job, "failed", False):
         raise InterruptedError
     if p.returncode != 0:
         raise RuntimeError((err or "").strip().splitlines()[-1] if err and err.strip() else "ffmpeg failed")
@@ -683,15 +715,14 @@ def _room(it: dict, clips: dict[str, dict], side: str, n: int) -> bool:
     return it["src_end"] + need <= float(c.get("duration") or 0) - 1 / FPS
 
 
-SEEK_BACK = 0.0005   # s
-
-
 def _seek(t: float) -> str:
-    """Where to start reading a clip for a shot that begins at `t`. A hair
-    early: a start that sits exactly on a frame (56/30 = 1.86666...) would
-    otherwise print rounded up past it (1.8667), and the shot would begin on
-    the next frame."""
-    return f"{max(0.0, float(t) - SEEK_BACK):.4f}"
+    """Where a segment starts reading its source, as ffmpeg's -ss takes it.
+    Rounded down, never up: 1.86666… written as 1.8667 is *after* the frame
+    at that time, so the segment started one frame late and, with its length
+    capped, came out one frame short -- and the export one frame short of its
+    timeline (a blend's lead-in lands on such a time for 2 starts in 3 at
+    30 fps; found 2026-11-30 on an edit of 359 frames exported as 358)."""
+    return f"{int(max(0.0, t) * 10000 + 1e-6) / 10000:.4f}"
 
 
 def _shot(job: Job, it: dict, out: Path, tr: dict | None = None) -> None:
@@ -720,7 +751,7 @@ def _shot(job: Job, it: dict, out: Path, tr: dict | None = None) -> None:
     head = ""
     steady = float(it.get("stabilize") or 0)
     if it.get("freeze"):
-        src = ["-ss", f"{it['src_start']:.4f}", "-t", "1", "-i", c["path"]]
+        src = ["-ss", _seek(it["src_start"]), "-t", "1", "-i", c["path"]]
         head, speed = "trim=end_frame=1,setpts=PTS-STARTPTS,", 1.0
     elif it.get("reverse"):
         from . import reverse, stable
@@ -749,6 +780,13 @@ def _shot(job: Job, it: dict, out: Path, tr: dict | None = None) -> None:
     # creeping ahead of the sound (found by shipcheck.py). So time starts at
     # the first frame.
     retime = f"setpts=(PTS-STARTPTS)/{speed:.6f}," if speed != 1 else "setpts=PTS-STARTPTS,"
+    # The frames the export won't show are dropped here, before the picture is scaled, matched,
+    # leaned and graded -- not after (the fps at the end of _fit, which now has nothing left to
+    # drop). A phone films 60 a second and the export shows 30, so half of that work was thrown
+    # away. Every filter between the two places works on one frame at a time or by its time, so
+    # the frames that come out are the same ones (compared frame by frame in tests/test_perf.py, and on a real 4K clip).
+    if not it.get("freeze") and os.environ.get("VIBECUT_PERF", "1") != "0":
+        retime += f"fps={FPS},"
     vfade, afade = "", ""
     if tr["fade_in"]:
         k, color = tr["fade_in"]
@@ -858,8 +896,13 @@ def _dissolve_runs(job: Job, segs: list[Path], plan: list[dict], seg_dir: Path) 
         for n in range(1, len(run)):
             ov = plan[run[n - 1]]["tail"] + plan[run[n]]["head"]
             swipe = plan[run[n - 1]].get("blend") == "swipe"
+            # xfade starts blending at the first frame whose time is not before `offset`, and times are
+            # kept in microseconds: 7.8666… s printed as 7.866667 is *after* its own frame, so the blend
+            # began a frame late, ran out of the first shot a frame early, and the run came out one frame
+            # short of its shots (2 offsets in 3 round that way at 30 fps). Rounded down, never up.
+            start = int((length - ov) * 1_000_000 // FPS) / 1_000_000
             parts.append(f"{v}[v{n}]xfade={_xfade(plan[run[n - 1]].get('blend'))}:duration={ov / FPS:.6f}"
-                         f":offset={(length - ov) / FPS:.6f}[x{n}]")
+                         f":offset={start:.6f}[x{n}]")
             parts.append(f"{a}[a{n}]acrossfade=d={ov / FPS:.6f}:c1=tri:c2=tri[y{n}]")
             v, a = f"[x{n}]", f"[y{n}]"
             if swipe:
@@ -953,16 +996,56 @@ def _run(job: Job) -> None:
                 job.notes.append(refit)
         plan, said = plan_transitions(job.items, job.clips, job.style)
         job.notes += said
-        segs = []
-        for k, it in enumerate(job.items):
-            if job.cancel:
+        segs = [seg_dir / f"{k:04d}.mov" for k in range(len(job.items))]
+
+        def render(k: int) -> None:
+            if job.cancel or job.failed:
                 raise InterruptedError
-            out = seg_dir / f"{k:04d}.mov"
-            _shot(job, it, out, plan[k])
-            segs.append(out)
-            job.done = k + 1
-            job.progress = 0.65 * (k + 1) / len(job.items)
+            if hosted.on() and time.time() - t0 > hosted.job_seconds():
+                # a hosted copy shares one machine: an export that runs past its time is stopped and says so
+                raise RuntimeError(f"This export ran longer than the {hosted.job_seconds() / 60:.0f} minutes the beta "
+                                   "allows and was stopped. A shorter video, or fewer effects, will finish.")
+            it = job.items[k]
+            if it.get("reverse") or it.get("stabilize"):
+                # those spans are made once into the cache by reverse.py / stable.py: one at a time
+                with _MADE_ONCE:
+                    _shot(job, it, segs[k], plan[k])
+            else:
+                _shot(job, it, segs[k], plan[k])
+
+        def rendered(n: int) -> None:
+            job.done = n
+            job.progress = 0.65 * n / len(job.items)
             job.elapsed = time.time() - t0
+
+        workers = min(shot_workers(), len(job.items))
+        if workers <= 1:
+            for k in range(len(job.items)):
+                render(k)
+                rendered(k + 1)
+        else:
+            # Each shot is its own file and reads nothing of another's, so a few are rendered
+            # at once (they were made one after another on a machine with cores to spare).
+            # The files, their order and what is in them are the same.
+            with ThreadPoolExecutor(max_workers=workers) as ex:
+                futs = [ex.submit(render, k) for k in range(len(job.items))]
+                first: BaseException | None = None
+                for n, f in enumerate(as_completed(futs)):
+                    try:
+                        f.result()
+                        rendered(n + 1)
+                    except BaseException as e:  # noqa: BLE001 -- the first one is the export's error
+                        if first is None and not isinstance(e, (InterruptedError, CancelledError)):
+                            first = e
+                        job.failed = True         # the others stop where they are
+                        for g in futs:
+                            g.cancel()
+                if job.cancel:
+                    raise InterruptedError
+                if first is not None:
+                    raise first
+                if job.failed:
+                    raise InterruptedError
         listing = [f"file '{p.name}'" for p in _dissolve_runs(job, segs, plan, seg_dir)]
         job.stage = "joining"
         (seg_dir / "list.ffconcat").write_text("ffconcat version 1.0\n" + "\n".join(listing) + "\n")

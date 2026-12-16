@@ -217,17 +217,19 @@ def script_of_takes(takes: list[dict]) -> dict:
             "heard": all(t["heard"] for t in takes)}
 
 
-def strip_ops(script: dict) -> list[dict]:
+def strip_ops(script: dict, source: str = "take") -> list[dict]:
     """The narration under the picture: one sound strip per take (its window
-    of its file, at its place), or the one dropped file from 0."""
+    of its file, at its place), or the one dropped file from 0. `source`
+    says which way the takes came in (narration.py): spoken over the picture
+    ("take"), or said to the Director and approved ("talk")."""
     if script.get("takes"):
         return [{"op": "add_audio", "path": t["path"], "start": t["src"][0], "end": t["src"][1],
-                 "dur": round(t["src"][1] - t["src"][0], 3), "at": t["at"], "role": "voice",
+                 "dur": round(t["src"][1] - t["src"][0], 3), "at": t["at"], "role": "voice", "source": source,
                  "name": f"Your voice · take {t['n']}" if len(script["takes"]) > 1 else "Your voice"}
                 for t in script["takes"]]
     if script.get("file"):
         return [{"op": "add_audio", "path": script["file"], "dur": script["duration"], "at": 0.0,
-                 "name": "Your voiceover", "role": "voice"}]
+                 "name": "Your voiceover", "role": "voice", "source": "upload"}]
     return []
 
 

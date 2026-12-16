@@ -112,7 +112,7 @@ def main() -> int:
         r = c.post("/api/projects", json={"name": ""}).json()
         second = r["project"]["id"]
         check("a new project starts empty and is open", r["session"]["timeline"]["total"] == 0 and r["project"]["clips"] == 0)
-        check("no name asked: it's a New video until its clips name it", r["project"]["name"] == "New video" and pj.load(second).auto_name)
+        check("no name asked: it is Project N until she renames it", r["project"]["name"].startswith("Project ") and pj.load(second).auto_name, r["project"]["name"])
         check("a name given or typed later is kept", not pj.load(pid).auto_name)
         rows = {p["id"]: p for p in c.get("/api/projects").json()["projects"]}
         check("the closed project is listed with its snapshot",

@@ -50,15 +50,18 @@ def check(name: str, cond: bool, got: str = "") -> None:
         failures.append(name)
 
 
-SRCS = ["testsrc2=size=640x360:rate=30", "mandelbrot=size=640x360:rate=30", "life=size=640x360:rate=30:mold=10:ratio=0.1",
-        "smptebars=size=640x360:rate=30", "rgbtestsrc=size=640x360:rate=30", "gradients=size=640x360:rate=30:speed=0.05",
-        "cellauto=size=640x360:rate=30:rule=110", "testsrc=size=640x360:rate=30"]
+# Every source that draws from chance is seeded (life, gradients, cellauto, and the noise under each
+# clip): unseeded, the pictures differed run to run, so which scene measured as "the strongest moment"
+# and which as "seen only once" swapped between runs, and the talk below was about different questions.
+SRCS = ["testsrc2=size=640x360:rate=30", "mandelbrot=size=640x360:rate=30", "life=size=640x360:rate=30:mold=10:ratio=0.1:seed=7",
+        "smptebars=size=640x360:rate=30", "rgbtestsrc=size=640x360:rate=30", "gradients=size=640x360:rate=30:speed=0.05:seed=7",
+        "cellauto=size=640x360:rate=30:rule=110:seed=7", "testsrc=size=640x360:rate=30"]
 # three together in the morning, then one every couple of hours
 WHEN = ["10:00", "10:03", "10:06", "12:00", "14:00", "16:00", "18:00", "20:00"]
 
 
 def clip(path: Path, dur: float, src: str, when: str) -> str:
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", src, "-f", "lavfi", "-i", f"anoisesrc=d={dur}:c=pink:r=16000:a=0.02",
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", src, "-f", "lavfi", "-i", f"anoisesrc=d={dur}:c=pink:r=16000:a=0.02:seed=7",
                     "-t", str(dur), "-metadata", f"creation_time=2026-09-20T{when}:00", "-c:v", "libx264", "-preset", "ultrafast", "-g", "15",
                     "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(path)], check=True)
     return str(path)
@@ -251,9 +254,14 @@ def api() -> None:
                 heard = r.json()
                 d = c.get("/api/director").json()
                 check("heard is not yet said: no answer was made of it", len(d["facts"]) == 3)
-                # the first suggested answer of any question about a moment is the one that marks it out
-                # ("The highlight" / "Keep this in" / "Something special"): a tap this question doesn't offer is refused
-                d = c.post("/api/director/answer", json={"ask": hi["id"], "text": heard["text"], "chip": hi["chips"][0]["id"], "audio": heard["audio"]}).json()
+                # she taps the answer that question offers for "this mattered": its id differs by question
+                # ("highlight", "special", "keep"), and a tap that isn't one of its answers is refused
+                star = next(c_ for c_, _, m in director.CHIPS[hi["kind"]] if m.get("highlight"))
+                wrong = next(c_ for k_, cs_ in director.CHIPS.items() for c_, _, _ in cs_ if c_ not in {x for x, _, _ in director.CHIPS[hi["kind"]]})
+                r = c.post("/api/director/answer", json={"ask": hi["id"], "text": heard["text"], "chip": wrong, "audio": heard["audio"]})
+                check("a tap this question doesn't offer is refused, never read as no tap; the recording is still there to confirm",
+                      r.status_code == 422 and len(c.get("/api/director").json()["facts"]) == 3, f"{wrong!r} on a {hi['kind']} question: {r.status_code}")
+                d = c.post("/api/director/answer", json={"ask": hi["id"], "text": heard["text"], "chip": star, "audio": heard["audio"]}).json()
                 f_v = next(f for f in d["facts"] if f["ask"] == hi["id"])
                 folder = pj.folder(pid) / "director"
                 kept = sorted(p.name for p in folder.iterdir())
@@ -274,15 +282,20 @@ def api() -> None:
                 start = next(it["seq_start"] for it in tl if it["kind"] == "shot" and it.get("clip_id") in hi_clips)
                 vt = next((t for t in backend.SESSION.turns if t.text == backend.VOICES_TEXT and not t.undone), None)
                 check("made with approval: her recording on its own strip where its scene starts, as its own turn",
-                      job.get("stage") == "done" and len(st) == 1 and abs(st[0]["at"] - start) < 0.01 and str(folder) in st[0]["path"] and vt is not None,
+                      job.get("stage") == "done" and len(st) == 1 and abs(st[0]["at"] - start) < 0.01 and vt is not None,
                       json.dumps([(x["at"], x["name"]) for x in st]))
+                kept_copy = pj.folder(pid) / "narration"
+                check("the video plays an approved copy in the project's narration folder: still no path on the board leads into the talk's own folder",
+                      st and Path(st[0]["path"]).parent == kept_copy and Path(st[0]["path"]).is_file() and st[0].get("source") == "talk"
+                      and str(folder) not in json.dumps(backend.SESSION.board), st[0]["path"] if st else "")
                 caps = [o for o in c.get("/api/session").json()["overlays"]["items"] if o.get("heard")]
                 check("with what she said as subtitles", any("hours" in (o.get("text") or "").lower() for o in caps), json.dumps([o.get("text") for o in caps]))
                 c.post(f"/api/turns/{vt.id}/toggle", json={})
                 check("undo takes her voice out and leaves the video", strips() == [] and board_clips()[0] in hi_clips)
                 wavs = [p for p in folder.iterdir() if p.suffix == ".wav"]
                 c.delete(f"/api/director/facts/{f_v['id']}")
-                check("forgetting the answer deletes the recording", wavs and not any(p.exists() for p in wavs))
+                check("forgetting the answer deletes the recording, and its approved copy now that the video doesn't play it",
+                      wavs and not any(p.exists() for p in wavs) and not any(kept_copy.iterdir()))
 
             print("it is kept with the project")
             before = c.get("/api/director").json()

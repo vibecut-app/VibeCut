@@ -58,10 +58,10 @@ app. Nothing is restructured for this brief; it fits what is there.
 | 8.2 | Conversation to voiceover, with consent | **Built today** | — | trim or re-record one answer in place |
 | 8.3 | Guided recording, teleprompter | No | — | scene-by-scene prompts with the footage playing |
 | 8.4 | Voiceover editing by request | Part | `talk.py` cuts pauses, fillers and retakes for talking-head footage | not wired to a voiceover strip |
-| 9 | Scene storyboard, drag and drop | **Built 2026-11-30** (section 6) | a Scenes view one click from the timeline: named cards, what each is for, reorder, split, join, lock | cards are not yet on the Watch screen; scene notes she types on a card |
+| 9 | Scene storyboard, drag and drop | **Built 2026-11-30** (section 5d) | a Scenes view one click from the timeline: named cards, what each is for, reorder, split, join, lock | cards are not yet on the Watch screen; scene notes she types on a card |
 | 9.3 | Chronological or director's order | Has | time / place / subject stories; hook-first Make; AI chapters with a key | — |
 | 10 | Automatic first cut | Has | Make: picks, order, music, beat, captions, look, joins, hook, ending | — |
-| 11 | Edit by talking, at four levels | Has (section 6) | whole video, a shot, the paused moment (`moment.py`), a stretch of time (`stretch.py`) | the stretch path has not met a live model |
+| 11 | Edit by talking, at four levels | Has (section 5c) | whole video, a shot, the paused moment (`moment.py`), a stretch of time (`stretch.py`) | the stretch path has not met a live model |
 | 11.2 | Targeted, undoable, comparable | Has | ops only, one turn each, undo / redo, diff per turn | no side-by-side before / after player |
 | 12 | Proactive suggestions | Part | Check my cut, the AI's own check, "From what you did" | not offered unprompted at the moment they apply |
 | 13 | Workspace | Has | Media, preview, timeline, inspector, AI Edit, voiceover | a Creative DNA panel; the storyboard as a first-class view |
@@ -116,7 +116,7 @@ In order. Each is one slice that ends in something a creator can use.
    set under a name; pick one at Make. Mostly a view over stores that
    exist; `apply_style` already takes a list of traits, which is "the
    transitions from this one, the colours from that one".
-4. **The storyboard as the shared workspace** — built, section 6. Scenes
+4. **The storyboard as the shared workspace** — built, section 5d. Scenes
    by the names the Director gave them, what each is for (from the talk),
    a lock that a later Make or chat edit respects, and the level brought
    out from behind "Other stories".
@@ -322,9 +322,10 @@ change it anyway?" question, Length and Make again around a lock
   cut / longer, the Captions switch, the tempo button, Other stories,
   Remix, the talking-head cut) meet the lock at the board and report what
   was skipped; they do not ask first, and they were not each walked.
-- The lock holds the scene, not its dress: the look, the music, a shot's
-  volume, effect or colour can still change under it. That line is a
-  first guess.
+- As first built the lock held the scene, not its dress (the look, the
+  music, a shot's volume, effect or colour could still change under it).
+  Since the integration (section 5e) a lock holds the whole scene by
+  default, and the narrower lock is one click on the card.
 - The Scenes view is in the editor, not on the Watch screen.
 - The branch now holds `origin/main` too (Voiceover #58, colour /
   stabilise #60, recent videos #61), through the one resolution of that
@@ -400,6 +401,17 @@ note with its Undo, Effects on the stretch, Escape, a click, Undo
   other ops is not called out.
 - The chat's STORYBOARD text still sums source seconds, so it is off for a
   shot not at 1× (as before this work).
+
+
+## 5e. The four slices in one branch (2026-11-30)
+
+Items 1 to 4 were built on four branches at once. They are merged, with the
+later Director commits, on `claude/integration-story-director`; what the
+merge changed (a lock now holds the whole scene, her voice is read as one
+list, what an edit leaves behind is said, two export-length bugs), the test
+report and what is still the owner's to decide are in
+`design/specs/integration-2026-11-30.md`. Section 8 of that file is the
+readiness check for the brief's live direction (section 23 onwards, below).
 
 ---
 

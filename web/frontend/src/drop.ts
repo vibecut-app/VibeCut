@@ -1,7 +1,7 @@
 // Turn a drop (files, folders, or both) into a flat list of video files.
 export type Picked = { file: File; relpath: string }
 
-const VIDEO = /\.(mp4|mov)$/i
+const VIDEO = /\.(mp4|mov|jpe?g|heic|heif|png)$/i   // videos and photos (photos.py)
 
 function readAll(reader: FileSystemDirectoryReader): Promise<FileSystemEntry[]> {
   // readEntries hands back at most ~100 at a time; keep asking until empty.
@@ -50,6 +50,12 @@ export function fromInput(files: FileList): Picked[] {
 let handoff: Picked[] | null = null
 export function handOff(picked: Picked[]): void { handoff = picked }
 export function takeHandoff(): Picked[] | null { const p = handoff; handoff = null; return p }
+
+// The hosted beta's sample clips are already on the server: Home parks their
+// paths here and the new video reads them on open, as it reads picked clips.
+let ready: string[] | null = null
+export function handOffPaths(paths: string[]): void { ready = paths }
+export function takeHandoffPaths(): string[] | null { const p = ready; ready = null; return p }
 
 /** Same file picked twice (dropped again, or in a folder and on its own): once. */
 export function mergePicked(have: Picked[], more: Picked[]): Picked[] {

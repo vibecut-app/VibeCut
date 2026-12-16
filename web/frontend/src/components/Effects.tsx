@@ -66,7 +66,7 @@ function Sample({ kind, amount, thumb, u }: { kind: string | null; amount: numbe
 
 function Tile({ on, label, onClick, children }: { on: boolean; label: string; onClick: () => void; children: React.ReactNode }) {
   return (
-    <button type="button" onClick={onClick} aria-pressed={on} className="flex shrink-0 flex-col items-center gap-1 font-serif text-[15px] text-zinc-100">
+    <button type="button" onClick={onClick} aria-pressed={on} className="flex shrink-0 flex-col items-center gap-1 text-[13px] text-zinc-100">
       <span className={cx('relative block overflow-hidden rounded-lg border-[3px] bg-black',
         on ? 'border-accent' : 'border-transparent hover:border-zinc-500')} style={{ width: TILE_W, height: TILE_H }}>
         {children}

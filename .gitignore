@@ -18,6 +18,9 @@ node_modules/
 web/frontend/dist/
 .env
 
+# a hosted copy's storage (VIBECUT_DATA): people's uploads and projects, never committed
+.data/
+
 # design mockups use real footage stills — never commit them
 design/mockups/assets/
 
@@ -32,6 +35,14 @@ design/mockups/assets/
 !taste/fingerprints/*.json
 !taste/descriptions/*.json
 !taste/model/*.json
+!taste/music/*.json
+!taste/music-wide/*.json
+
+# the song library's list (no audio; cutgrammar/songlibrary.py)
+!cutgrammar/songlibrary.json
 
 # replays drawn from the tutorial records stay on the Mac with them (taste/replay.py)
 taste/tutorials/*.html
+
+# the sample sets: which files, from where, under what licence (sample.py); never the footage
+!samples/*.json

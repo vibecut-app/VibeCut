@@ -1,1 +1,4 @@
+# Everything the app needs to run (the measuring engine alone needs only numpy).
+# ffmpeg / ffprobe come from the system (replit.nix, or `apt-get install ffmpeg`).
 numpy>=1.24
+-r web/requirements.txt

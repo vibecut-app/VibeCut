@@ -13,6 +13,7 @@ overwritten.
 from __future__ import annotations
 
 import os
+import re
 import sys
 import tempfile
 
@@ -45,9 +46,18 @@ def main() -> int:
     check("nothing to read: still a New video", pj.auto_name([clip(None)]) == "New video")
 
     pr = pj.create("")
-    check("created without a name: New video, named by VibeCut", pr.name == "New video" and pr.auto_name)
+    check("created without a name: Project N, named by VibeCut", bool(re.fullmatch(r"Project \d+", pr.name)) and pr.auto_name, pr.name)
+    nxt = pj.create("")
+    check("the next one is numbered one higher", nxt.name == f"Project {int(pr.name.split()[1]) + 1}", nxt.name)
+    old = pj.create("")
+    old.name = "Sep 22"
+    pj.save(old)
+    pj.number_unnamed()
+    check("a video named by its dates before becomes Project N", re.fullmatch(r"Project \d+", pj.load(old.id).name) is not None, pj.load(old.id).name)
     mine = pj.create("Tokyo weekend")
     check("a name given is the creator's", mine.name == "Tokyo weekend" and not mine.auto_name)
+    pj.number_unnamed()
+    check("the renumbering leaves a typed name alone", pj.load(mine.id).name == "Tokyo weekend")
     check("and survives a reload", not pj.load(mine.id).auto_name and pj.load(pr.id).auto_name)
 
     print(f"\n{'all passed' if not failures else f'{len(failures)} failed'}")
