@@ -43,6 +43,7 @@ import time
 import numpy as np
 
 from cutgrammar import ccmixter as ccm
+from cutgrammar import songlibrary
 from cutgrammar import music as mu
 from cutgrammar import openverse as ov
 from cutgrammar import songpack
@@ -110,6 +111,8 @@ def fingerprint(board: dict, cat, pace: str | None) -> dict:
 
 
 ONLINE = "the free catalogues (Openverse and ccMixter, credited)"
+LIBRARY = "VibeCut's song library (FreePD, Free Music Archive, Tanner Helland; credited)"
+BOTH = "VibeCut's song library and the free catalogues (credited)"
 PACK = "VibeCut's own songs"
 # how long a Make or the Music switch waits for the online catalogues before the pack [prior]
 ONLINE_WAIT_S = float(os.environ.get("VIBECUT_MUSIC_WAIT", "90"))
@@ -178,9 +181,23 @@ def candidates(pace: str, own: list[mu.Track] | None, progress=None) -> tuple[li
                 break
     live.clear()
     pool = box.get("pool") or _once(list(found))
-    if pool:
-        return pool, ONLINE
+    lib = library(pace, progress)
+    if pool and lib:
+        return pool + lib, BOTH
+    if pool or lib:
+        return pool or lib, ONLINE if pool else LIBRARY
     return fallback(pace, progress), PACK
+
+
+def library(pace: str, progress=None) -> list[mu.Track]:
+    """The library's songs for this pace already on this computer
+    (songlibrary.py). Never downloads inside a Make: songlibrary.warm does
+    that in the background from the first start, so a Make waits on nothing."""
+    try:
+        lib_pace = "calm" if pace == VLOG else "fast" if pace == TRENDY else pace
+        return songlibrary.LibrarySource(lib_pace, progress=progress, fetch_missing=False).list()
+    except Exception:  # noqa: BLE001 -- an unreadable cache is an empty one
+        return []
 
 
 def fallback(pace: str | None, progress=None) -> list[mu.Track]:
@@ -201,6 +218,8 @@ def prefetch(pace: str | None, others: bool = True) -> None:
     requests, not three at once. Fire and forget; one at a time per pace;
     nothing is chosen here."""
     pace = pace if pace in MOODS else "balanced"
+    if os.environ.get("VIBECUT_BED", "1") != "0":
+        songlibrary.warm(pace)       # the library's songs, this pace first (one run at a time)
     order = ([pace] + ([VLOG] if pace != VLOG else []) + [p for p in MOODS if p not in (pace, VLOG)]
              if others else [pace])
     with _warm_lock:

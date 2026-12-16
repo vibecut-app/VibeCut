@@ -13,7 +13,7 @@ import os
 import threading
 from pathlib import Path
 
-from cutgrammar import ccmixter, music, openverse, songpack
+from cutgrammar import ccmixter, music, openverse, songlibrary, songpack
 
 from . import board as bd
 from .indexer import CACHE
@@ -155,7 +155,8 @@ def _cached(track_id: str) -> music.Track | None:
     """The track in VibeCut's own music cache (Openverse downloads, the
     backup songs) whose id is `track_id`, dressed as when it was picked."""
     pack = songpack.cache_dir()
-    folders = [(openverse.cache_dir() / "tracks", openverse.dress), (ccmixter.cache_dir() / "tracks", ccmixter.dress)]
+    folders = [(openverse.cache_dir() / "tracks", openverse.dress), (ccmixter.cache_dir() / "tracks", ccmixter.dress),
+               (songlibrary.cache_dir(), songlibrary.dress)]
     folders += [(d, songpack.dress) for d in sorted(pack.iterdir()) if d.is_dir()] if pack.is_dir() else []
     from web.backend import trend, ytlib
     folders.append((trend.cache_dir(), trend.dress))      # trending sounds read as guides (trend.py)
