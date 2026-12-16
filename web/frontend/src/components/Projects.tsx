@@ -306,7 +306,7 @@ function Studio({ hello, latest, loading, signedIn, onOpen, onNew, onFolder, sam
           <LittleFrames className="hidden h-[480px] w-[460px] shrink-0 md:block lg:mr-6" />
         ) : latest ? (
           <button type="button" onClick={onOpen} aria-label={`Open ${latest.name}`}
-                  className="group relative hidden aspect-[16/10] w-[440px] shrink-0 text-zinc-50 md:block lg:w-[560px]">
+                  className="group relative hidden aspect-[4/5] w-[380px] shrink-0 text-zinc-50 md:block lg:mr-12">
             <span className="absolute inset-0 overflow-hidden rounded-md bg-zinc-900 shadow-2xl shadow-black/50">
               {pic ? <img src={pic} alt="" onError={() => setMiss((m) => m + 1)} className="size-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.02]" />
                 : <span className="grid size-full place-items-center text-[14px] text-zinc-300">{latest.clips ? 'Reading clips…' : 'No clips yet'}</span>}
