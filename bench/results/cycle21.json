@@ -1,0 +1,251 @@
+{
+ "c21-short-off": {
+  "critic": 1.86,
+  "net": 4.35,
+  "make_s": 62.0,
+  "hard_fails": [],
+  "scene_changes_on_beat": {
+   "cuts": 6,
+   "median_ms": 0.0,
+   "within_40ms": 1.0,
+   "half_beat_median_ms": 0.0,
+   "half_beat_within_40ms": 1.0
+  },
+  "cuts_on_beat": {
+   "cuts": 19,
+   "median_ms": 76.0,
+   "within_40ms": 0.368,
+   "half_beat_median_ms": 66.0,
+   "half_beat_within_40ms": 0.368
+  },
+  "music_heard": {
+   "song": "fma-superare-own-it.mp3",
+   "heard_share": 1.0,
+   "median_r": 0.98,
+   "last_window_r": 0.896
+  },
+  "edit_sig": "006f44e07246"
+ },
+ "c21-short-agent-15": {
+  "critic": 3.81,
+  "net": 4.0,
+  "make_s": 79.1,
+  "hard_fails": [],
+  "scene_changes_on_beat": {
+   "cuts": 6,
+   "median_ms": 150.0,
+   "within_40ms": 0.5,
+   "half_beat_median_ms": 0.0,
+   "half_beat_within_40ms": 1.0
+  },
+  "cuts_on_beat": {
+   "cuts": 19,
+   "median_ms": 128.0,
+   "within_40ms": 0.211,
+   "half_beat_median_ms": 66.0,
+   "half_beat_within_40ms": 0.368
+  },
+  "music_heard": {
+   "song": "fma-superare-own-it.mp3",
+   "heard_share": 1.0,
+   "median_r": 0.98,
+   "last_window_r": 0.953
+  },
+  "edit_sig": "3f11411a32a5"
+ },
+ "c21g-short": {
+  "critic": 4.32,
+  "net": 4.97,
+  "make_s": 77.6,
+  "hard_fails": [],
+  "scene_changes_on_beat": {
+   "cuts": 6,
+   "median_ms": 0.0,
+   "within_40ms": 1.0,
+   "half_beat_median_ms": 0.0,
+   "half_beat_within_40ms": 1.0
+  },
+  "cuts_on_beat": {
+   "cuts": 19,
+   "median_ms": 76.0,
+   "within_40ms": 0.368,
+   "half_beat_median_ms": 66.0,
+   "half_beat_within_40ms": 0.368
+  },
+  "music_heard": {
+   "song": "fma-superare-own-it.mp3",
+   "heard_share": 1.0,
+   "median_r": 0.98,
+   "last_window_r": 0.896
+  },
+  "edit_sig": "6dd0ac6f61ff"
+ },
+ "c21-tall-off": {
+  "critic": 4.14,
+  "net": 6.04,
+  "make_s": 76.1,
+  "hard_fails": [],
+  "scene_changes_on_beat": {
+   "cuts": 6,
+   "median_ms": 0.9,
+   "within_40ms": 1.0,
+   "half_beat_median_ms": 0.9,
+   "half_beat_within_40ms": 1.0
+  },
+  "cuts_on_beat": {
+   "cuts": 23,
+   "median_ms": 72.9,
+   "within_40ms": 0.478,
+   "half_beat_median_ms": 36.3,
+   "half_beat_within_40ms": 0.522
+  },
+  "music_heard": {
+   "song": "fpd-limit-70.mp3",
+   "heard_share": 0.815,
+   "median_r": 0.607,
+   "last_window_r": 0.228
+  },
+  "edit_sig": "55fde7b06e56"
+ },
+ "c21-tall-agent-15": {
+  "critic": 5.35,
+  "net": 6.02,
+  "make_s": 86.7,
+  "hard_fails": [],
+  "scene_changes_on_beat": {
+   "cuts": 6,
+   "median_ms": 289.8,
+   "within_40ms": 0.333,
+   "half_beat_median_ms": 1.1,
+   "half_beat_within_40ms": 1.0
+  },
+  "cuts_on_beat": {
+   "cuts": 23,
+   "median_ms": 92.0,
+   "within_40ms": 0.261,
+   "half_beat_median_ms": 36.4,
+   "half_beat_within_40ms": 0.522
+  },
+  "music_heard": {
+   "song": "fpd-limit-70.mp3",
+   "heard_share": 0.815,
+   "median_r": 0.626,
+   "last_window_r": 0.143
+  },
+  "edit_sig": "4bf02ba63199"
+ },
+ "c21g-tall": {
+  "critic": 5.74,
+  "net": 6.92,
+  "make_s": 88.2,
+  "hard_fails": [],
+  "scene_changes_on_beat": {
+   "cuts": 6,
+   "median_ms": 0.8,
+   "within_40ms": 1.0,
+   "half_beat_median_ms": 0.8,
+   "half_beat_within_40ms": 1.0
+  },
+  "cuts_on_beat": {
+   "cuts": 23,
+   "median_ms": 72.4,
+   "within_40ms": 0.478,
+   "half_beat_median_ms": 35.8,
+   "half_beat_within_40ms": 0.522
+  },
+  "music_heard": {
+   "song": "fpd-limit-70.mp3",
+   "heard_share": 0.852,
+   "median_r": 0.624,
+   "last_window_r": 0.486
+  },
+  "edit_sig": "129f5c80de0c"
+ },
+ "c21g-scenes": {
+  "critic": 12.02,
+  "net": 10.34,
+  "make_s": 95.2,
+  "hard_fails": [],
+  "scene_changes_on_beat": {
+   "cuts": 8,
+   "median_ms": 1.2,
+   "within_40ms": 1.0,
+   "half_beat_median_ms": 1.2,
+   "half_beat_within_40ms": 1.0
+  },
+  "cuts_on_beat": {
+   "cuts": 23,
+   "median_ms": 2.7,
+   "within_40ms": 0.522,
+   "half_beat_median_ms": 2.7,
+   "half_beat_within_40ms": 0.609
+  },
+  "music_heard": {
+   "song": "fpd-limit-70.mp3",
+   "heard_share": 0.893,
+   "median_r": 0.709,
+   "last_window_r": 0.787
+  },
+  "edit_sig": "ed57f859cbf9"
+ },
+ "c21h-beats-off": {
+  "critic": 4.9,
+  "net": 6.45,
+  "make_s": 69.0,
+  "hard_fails": [],
+  "scene_changes_on_beat": {
+   "cuts": 6,
+   "median_ms": 1.2,
+   "within_40ms": 1.0,
+   "half_beat_median_ms": 1.2,
+   "half_beat_within_40ms": 1.0
+  },
+  "cuts_on_beat": {
+   "cuts": 23,
+   "median_ms": 32.5,
+   "within_40ms": 0.522,
+   "half_beat_median_ms": 27.4,
+   "half_beat_within_40ms": 0.609
+  },
+  "music_heard": {
+   "song": "fpd-limit-70.mp3",
+   "heard_share": 0.815,
+   "meant_share": 1.0,
+   "heard_where_meant": 0.815,
+   "median_r": 0.623,
+   "last_window_r": 0.079
+  },
+  "edit_sig": "14903aec4ec5"
+ },
+ "c21h-beats": {
+  "critic": 6.71,
+  "net": 7.66,
+  "make_s": 87.2,
+  "hard_fails": [
+   "music heard in only 79% of where it should play"
+  ],
+  "scene_changes_on_beat": {
+   "cuts": 6,
+   "median_ms": 1.4,
+   "within_40ms": 1.0,
+   "half_beat_median_ms": 1.4,
+   "half_beat_within_40ms": 1.0
+  },
+  "cuts_on_beat": {
+   "cuts": 23,
+   "median_ms": 31.8,
+   "within_40ms": 0.522,
+   "half_beat_median_ms": 28.1,
+   "half_beat_within_40ms": 0.609
+  },
+  "music_heard": {
+   "song": "fpd-limit-70.mp3",
+   "heard_share": 0.786,
+   "meant_share": 1.0,
+   "heard_where_meant": 0.786,
+   "median_r": 0.61,
+   "last_window_r": 0.127
+  },
+  "edit_sig": "c3001ba7ef35"
+ }
+}

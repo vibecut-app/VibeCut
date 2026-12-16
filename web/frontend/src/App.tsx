@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { api, type AIEstimate, type AIState, type ChatProvider, type MakeJob, saving } from './api'
+import { api, isHosted, type AIEstimate, type AIState, type ChatProvider, type MakeJob, type Making, saving } from './api'
 import { AISwitch } from './components/AISwitch'
 import { Chat, type ChatItem, type ChatStretch, type SendExtra } from './components/Chat'
 import { KIND_META, partsOf } from './overlayDraw'
@@ -41,20 +41,25 @@ import { SmoothButton, Story, type PlayItem, type Selection } from './components
 import { CutNotes } from './components/CutNotes'
 import { Timeline, type Marks } from './components/Timeline'
 import { ShowBar } from './components/ShowBar'
-import { compact, dwell, panelOf, showFit, viewOf, type MakeShow } from './makeShow'
+import { compact, dwell, panelOf, scoreAt, showFit, toolOf, viewOf, type MakeShow } from './makeShow'
+import { flyClip } from './showFly'
 import { TONES, toneOf } from './tone'
 import { Inspector, Slider, type InspectorTab, type JoinPick } from './components/Inspector'
 import { EFFECTS } from './effectView'
 import { PreviewBar, type FrameChoice } from './components/PreviewBar'
 import { Handle, useLayout } from './components/Split'
-import { GraphicAnimations, type GraphicPatch } from './components/Graphics'
-import { PIECES } from './graphicDraw'
-import type { Graphic, GraphicPiece, CaptionsMode } from './types'
+import { GraphicAnimations, type GraphicPatch, type MotionHandlers } from './components/Graphics'
+import { pieceName } from './graphicDraw'
+import type { Graphic, GraphicPiece, CaptionsMode, MotionCatalogue } from './types'
 import { Icon, type IconName } from './components/icons'
 import { lineName } from './overlayDraw'
 import type { LineRole } from './types'
 import { Footage, type Importing } from './components/Footage'
-import { fromDataTransfer, fromInput, takeHandoff, takeRefs, type Picked } from './drop'
+import { fromDataTransfer, fromInput, takeHandoff, takeHandoffPaths, takeRefs, type Picked } from './drop'
+import { track } from './analytics'
+import { WhatMaking, type FirstMake } from './components/WhatMaking'
+import { QuickEdits, WouldPost } from './components/AfterMake'
+import { watchedEnough } from './firstRun'
 import { bytes, cents, uid } from './format'
 import { clock, locate, toSource, type SeqItem } from './sequence'
 import { cutWhilePlaying, step } from './snap'
@@ -136,6 +141,8 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
   const [selAudio, setSelAudio] = useState<string | null>(null)   // Frames: a sound strip (extract audio)
   const [selJoin, setSelJoin] = useState<string | null>(null)     // Frames: the cut after this entry (its transition)
   const [insTab, setInsTab] = useState<InspectorTab>('edit')      // Frames: the inspector on the right
+  const [motionCat, setMotionCat] = useState<MotionCatalogue | null>(null)   // motion designs (motion.py)
+  const [motionBusy, setMotionBusy] = useState(false)
   const [swap, setSwap] = useState<{ key: string; thumb: string; id: string } | null>(null)
   const [undoable, setUndoable] = useState<{ turn: number; text: string } | null>(null)
   // The rough cut and its gate.
@@ -159,6 +166,14 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
   useEffect(() => { setSelLine(null) }, [selOverlay])
   // Frames: the panel beside the rail on the left (closed by clicking its item again)
   const [side, setSide] = useState<'media' | 'text' | 'graphics' | 'music' | 'chat' | 'resources' | null>(() => (window.innerWidth < 1100 ? null : 'media'))
+  // the motion designs' gallery: what each needs at the playhead, read when the tab or the rail's panel opens or the edit changes
+  const motionKey = (insTab === 'graphics' || side === 'graphics') && session?.board ? `${session.graphics?.items.length ?? 0}:${session.board.beats?.length ?? 0}` : ''
+  useEffect(() => {
+    if (!motionKey) return
+    let alive = true
+    api.motion(phStore.get()).then((c) => { if (alive) setMotionCat(c) }).catch(() => {})
+    return () => { alive = false }
+  }, [motionKey])
   // My resources: the creator's saved looks, effects, songs... (null until the folder is first opened)
   const [folder, setFolder] = useState<ResourceFolder | null>(null)
   const [folderError, setFolderError] = useState<string | null>(null)
@@ -488,6 +503,8 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
   // video opens here; a hand-cut one opens in the editor.
   const [watching, setWatching] = useState<boolean | null>(null)
   const [savingRecipe, setSavingRecipe] = useState(false)    // Save as my recipe (recipes.py)
+  // words a quick edit hands to AI Edit's box (never sent from there by itself)
+  const [chatDraft, setChatDraft] = useState<{ text: string; n: number } | null>(null)
   useEffect(() => {
     if (watching === null && session?.board) setWatching(session.board.option === 'made' || session.board.option === 'remix')
   }, [session?.board, watching])
@@ -553,11 +570,22 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
     if (h.t == null && !h.play) return
     window.setTimeout(() => { snapStore.set(null); transport.seek(Math.min(h.t ?? 0, tl.total)); if (h.play) transport.play(1) }, 400)
   }, [opened, session?.board, tl.total]) // eslint-disable-line react-hooks/exhaustive-deps
-  const startQuestions = () => {
-    if (asking || autoBrief.current || setup || directing || frontDoor.current || remixing) return
+  // The first video (the beta's first run): one optional question, "What are we making?", then it is made,
+  // with the steps the server reports and a retry if it fails (WhatMaking.tsx). The Story workspace's talk is
+  // one click away from it, and is where "Make it again" still goes once there is a video.
+  const [firstMake, setFirstMake] = useState<FirstMake | null>(null)
+  const startQuestions = (talk = false) => {
+    if (asking || autoBrief.current || setup || directing || frontDoor.current || remixing || firstMake) return
     transport.stop()
     setStyling(false)
+    if (!talk && !session?.board) { setFirstMake({ busy: false, job: null, failed: null }); return }
     setDirecting(true)       // the Story workspace: the talk, the proposal, and Make from there
+  }
+  const firstVideo = (making: Making) => {
+    setFirstMake({ busy: true, job: null, failed: null })
+    makeIt(undefined, undefined, true, null, null, null, (job) => setFirstMake((x) => x && { ...x, job }), undefined, {
+      making, onFail: (message, job) => setFirstMake({ busy: false, job: null, failed: { message, at: job?.failed_at ?? null, making } }),
+    })
   }
   // Make my video (2026-10-17): the one pipeline runs as a job; the dialog
   // shows where it is; when it lands the edit opens in Frames and plays.
@@ -588,8 +616,9 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
     api.makeEstimate().then((e) => live && setEstimate(e), (e) => live && note((e as Error).message))
     return () => { live = false }
   }, [!!setup, ai?.on]) // eslint-disable-line react-hooks/exhaustive-deps
-  const makeIt = async (format: string, look: string, music: boolean = true, vibe: string | null = null, aiCost: number | null = null, dna: string | null = null,
-                        tell?: (job: MakeJob) => void) => {
+  const makeIt = async (format: string | undefined, look: string | undefined, music: boolean = true, vibe: string | null = null, aiCost: number | null = null,
+                        dna: string | null = null, tell?: (job: MakeJob) => void, trend?: string,
+                        first?: { making: Making; onFail: (message: string, job: MakeJob | null) => void }) => {
     if (autoBrief.current) return
     autoBrief.current = true
     setSetup((x) => x && { ...x, busy: true })
@@ -597,15 +626,19 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
     // so the video that was open is never touched
     const forVersion = versionFor.current
     let madeIn: string | null = null
+    let last: MakeJob | null = null
     try {
       if (forVersion) madeIn = (await api.versionCreate(forVersion.name)).id
       // the price the button showed goes with it; without one the rules make the edit, free
-      let job = await api.make({ format, look, music, vibe, dna, ai_ok: aiCost })
+      // the one question's answer rides along (the music switch then stays as last time)
+      let job = await api.make(first ? { making: first.making, vibe, dna, ai_ok: aiCost } : { format, look, music, vibe, dna, ai_ok: aiCost, trend })
+      last = job
       setSetup((x) => x && { ...x, progress: job })
       tell?.(job)
       while (job.stage !== 'done' && job.stage !== 'error') {
         await new Promise((r) => window.setTimeout(r, 700))
         job = await api.makeStatus(job.id)
+        last = job
         setSetup((x) => x && { ...x, progress: job })
         tell?.(job)
       }
@@ -622,6 +655,8 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
       const got = await api.makeShow().catch(() => null)
       const plan = got && { ...got, steps: compact(got.steps) }
       setSetup(null)
+      setFirstMake(null)
+      watchedS.current = 0; setWatchedIt(false)     // a new cut: it hasn't been watched yet
       setDirecting(false)      // made: on to Review, where the video plays (after its moves, when there are some)
       setStyling(false)
       setLevel('frames')
@@ -644,7 +679,10 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
         go({ kind: 'project', id: madeIn, view: 'frames' })
         return
       }
-      note((e as Error).message)
+      // the first video's dialog says what stopped and offers the same again; the picks dialog says it in a line
+      if (first) first.onFail((e as Error).message, last)
+      else note((e as Error).message)
+      if (!last || last.stage !== 'error') track('action_failed', { what: 'make', status: (e as { status?: number }).status ?? 0 })
       setSetup((x) => x && { ...x, busy: false, progress: null })
     } finally {
       autoBrief.current = false
@@ -662,6 +700,14 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
   const [show, setShow] = useState<{ plan: MakeShow; k: number; real: Session; side: typeof side; fit: { total: number; count: number } } | null>(null)
   const showRef = useRef(show)
   showRef.current = show
+  // "Would you actually post this?" waits until enough of this cut has really played on the Watch screen
+  const watchedS = useRef(0)
+  const [watchedIt, setWatchedIt] = useState(false)
+  useEffect(() => {
+    if (!tr.playing || !watching || show || watchedIt) return
+    const t = window.setInterval(() => { watchedS.current += 0.5; if (watchedEnough(watchedS.current, tl.total)) setWatchedIt(true) }, 500)
+    return () => window.clearInterval(t)
+  }, [tr.playing, watching, !!show, watchedIt, tl.total])
   const endShow = () => {
     const x = showRef.current
     if (!x) return
@@ -687,8 +733,10 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
     setSelOverlay(s.overlay ?? null)
     setSelJoin(s.join ?? null)
     setSelAudio(null)
+    // a clip landing is carried in from Media, once the timeline has drawn it
+    const fly = s.kind === 'lay' && s.shot ? window.setTimeout(() => flyClip(s.shot!, Math.min(420, dwell(s, plan.steps) + 120)), 30) : 0
     const t = window.setTimeout(() => setShow((x) => (x && x.k === k ? { ...x, k: k + 1 } : x)), dwell(s, plan.steps))
-    return () => window.clearTimeout(t)
+    return () => { window.clearTimeout(t); window.clearTimeout(fly) }
   }, [show?.k, show?.plan]) // eslint-disable-line react-hooks/exhaustive-deps
   // the playhead on what just changed, once the transport has the step's shots
   const showAt = show?.plan.steps[show.k]?.at
@@ -706,6 +754,9 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
     return () => { window.removeEventListener('keydown', key, true); window.removeEventListener('keyup', key, true) }
   }, [!!show]) // eslint-disable-line react-hooks/exhaustive-deps
   const lit = show ? panelOf(show.plan.steps[show.k]?.kind ?? 'other').lit : []
+  const showStepNow = show?.plan.steps[show.k]
+  const acting = showStepNow ? { tool: toolOf(showStepNow), key: showStepNow.key ?? showStepNow.shot ?? null,
+                                 phase: showStepNow.phase, move: showStepNow.move } : null
   const LIT = 'ring-2 ring-inset ring-accent'
   // Opening a project that's waiting on them: the questions are simply there.
   useEffect(() => {
@@ -885,7 +936,9 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
         const batch = uid()
         let k = 0
         for (const p of missing) {
-          setImporting({ frac: 0.05 + 0.25 * (k / missing.length), text: `Copying ${missing.length} clip${missing.length === 1 ? '' : 's'} I couldn’t find on disk into the local cache… ${k}/${missing.length}` })
+          setImporting({ frac: 0.05 + 0.25 * (k / missing.length), text: isHosted()
+            ? `Uploading ${missing.length} clip${missing.length === 1 ? '' : 's'}… ${k}/${missing.length}`
+            : `Copying ${missing.length} clip${missing.length === 1 ? '' : 's'} I couldn’t find on disk into the local cache… ${k}/${missing.length}` })
           paths.push((await api.upload(p.file, p.relpath, batch)).path)
           k++
         }
@@ -912,6 +965,14 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
     frontDoor.current = takeRefs()
     const p = takeHandoff()
     if (p?.length) importPicked(p)
+    // the hosted beta's sample clips: already on the server, read like any others
+    const sample = takeHandoffPaths()
+    if (sample?.length) {
+      setImporting({ frac: 0.03, text: `Reading ${sample.length} sample clips…` })
+      runImport(sample, sample.length, '').then(() => note('These are made-up sample clips. Make a video from them to see how it works.'),
+                                               (e) => note(`The sample clips couldn’t be read: ${(e as Error).message}`))
+        .finally(() => setImporting(null))
+    }
   }, [opened]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!frontDoor.current || importing || !clips.length || stage === 'footage') return
@@ -1569,7 +1630,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
   // ---- graphic animations (graphics.py) ---------------------------------------
   const isArt = (id: string | null) => !!id && art.some((g) => g.id === id)
   const artSel = selOverlay ? art.find((g) => g.id === selOverlay) ?? null : null
-  const artName = (g: Graphic) => PIECES[g.piece].name.toLowerCase()
+  const artName = (g: Graphic) => pieceName(g).toLowerCase()
   const editArt = (g: Graphic, patch: GraphicPatch & { start?: number }, label: string) =>
     run([{ op: 'edit_graphic', graphic: g.id, ...patch }], label)
   const dropArt = (g: Graphic) => {
@@ -1598,9 +1659,9 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
       if (!playing || phStore.get() >= until) { off(); if (playing) transport.stop() }
     })
   }
-  const addArt = async (piece: GraphicPiece) => {
+  const addArt = async (piece: GraphicPiece, asset?: string) => {
     try {
-      const s = await api.addGraphic(piece, phStore.get())
+      const s = await api.addGraphic(piece, phStore.get(), asset ? { asset } : {})
       setSession(s)
       offerUndo(s)
       setSelOverlay(s.added)
@@ -1609,6 +1670,41 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
       if (g) playArt(g, g.start)
     } catch (e) { note((e as Error).message.replace(/^./, (c) => c.toUpperCase())) }
   }
+  // motion designs (motion.py): the director's moments, the gallery, a picked one's words
+  const motionHandlers: MotionHandlers = {
+    data: motionCat,
+    busy: motionBusy,
+    onAdd: async (design) => {
+      try {
+        const s = await api.motionAdd(design, phStore.get())
+        setSession(s)
+        offerUndo(s)
+        setSelOverlay(s.added)
+        const g = s.graphics?.items.find((x) => x.id === s.added)
+        if (g) playArt(g, g.start)
+      } catch (e) { note((e as Error).message.replace(/^./, (c) => c.toUpperCase())) }
+    },
+    onSuggest: () => api.motionSuggest(),
+    onDirect: async (aiOk) => {
+      setMotionBusy(true)
+      try {
+        const s = await api.motionDirect(aiOk)
+        setSession(s)
+        offerUndo(s)
+        if (s.note) note(s.note)
+      } catch (e) { note((e as Error).message) } finally { setMotionBusy(false) }
+    },
+    onEdit: (patch, label) => { if (artSel) run([{ op: 'edit_graphic', graphic: artSel.id, ...patch }], label) },
+    onSay: async (text, aiOk) => {
+      if (!artSel) return 'Click a design first.'
+      try {
+        const s = await api.motionSay(artSel.id, text, aiOk)
+        setSession(s)
+        offerUndo(s)
+        return null
+      } catch (e) { return (e as Error).message }
+    },
+  }
   const artThumb = shotThumb(tl.items[locate(tl.items, Math.min(artSel?.start ?? phStore.get(), Math.max(0, tl.total - 1e-3)))])
   const graphicsTab = session?.board ? (
     <GraphicAnimations data={session.graphics ?? null} selected={artSel} thumb={artThumb}
@@ -1616,7 +1712,8 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                        onEdit={(patch, label) => artSel && editArt(artSel, patch, label)}
                        onDelete={() => artSel && dropArt(artSel)}
                        onWatch={() => artSel && playArt(artSel, Math.max(0, artSel.start - 0.5))}
-                       saveReady={!!artSel} onSave={() => saveResource('graphic', artSel ? null : 'Click a graphic animation on the picture or the timeline first')} />
+                       saveReady={!!artSel} onSave={() => saveResource('graphic', artSel ? null : 'Click a graphic animation on the picture or the timeline first')}
+                       motion={motionHandlers} />
   ) : <p className="text-[13px] leading-snug text-zinc-300">Make your video first, then put graphic animations on it here.</p>
   const applyTalk = async (captions: boolean) => {
     const { profile } = loadProfile(window.localStorage)
@@ -1638,7 +1735,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
   }
   // a shot from Media dropped on an empty space takes its seconds (board.fill_gap), so the voice's timing holds
   const fillGap = (shotId: string, gapKey: string) => run([{ op: 'fill_gap', gap: gapKey, shot: shotId }], 'You filled an empty space from Media')
-  const openExport = () => { transport.stop(); videoRef.current?.pause(); stopQueue(); setMenu(null); setExporting(true) }
+  const openExport = () => { transport.stop(); videoRef.current?.pause(); stopQueue(); setMenu(null); setExporting(true); track('export_opened') }
   const openRemix = () => { transport.stop(); videoRef.current?.pause(); stopQueue(); setMenu(null); setReferencing(false); setRemixing(true) }
   const remixDone = async () => { await refresh(); setPeek(null); setWatching(true); setLevel('frames') }
   const startOver = async () => {
@@ -1762,7 +1859,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
           prefs={session?.preferences ?? null} onClassify={classify} onRule={changeRule}
           onSuggest={async (r) => { const s = await api.suggest(r); setSession(s) }}
           review={session?.last ? { turn: session.last.turn, items: session.last.review ?? [] } : null}
-          stretch={session?.board ? stretch : null} onStretchClear={() => setMarks({ in: null, out: null })} />
+          stretch={session?.board ? stretch : null} onStretchClear={() => setMarks({ in: null, out: null })} draft={chatDraft} />
   )
 
   // ---- the edit screen's pieces ------------------------------------------------
@@ -2074,7 +2171,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
       {musicNode}
       {session && <SongPicker session={session} note={note}
                               onSession={(r, undoable) => { setSession(r); if (undoable) offerUndo(r) }} />}
-      {session?.board && <Music board={session.board} inUse={session.music?.id ?? null} onSession={setSession}
+      {session?.board && !caps.hosted && <Music board={session.board} inUse={session.music?.id ?? null} onSession={setSession}
                                 folderOnly={!!session.music} />}
     </div>
   </> : side === 'chat' ? <>
@@ -2147,11 +2244,16 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
   return (
     <>
     <ToneDefs tones={tonesOf(tl.items)} moods={moodsOf(tl.items)} />
-    {setup && <Setup data={setup.data} busy={setup.busy} progress={setup.progress} onDone={makeIt} version={versionFor.current}
+    {setup && <Setup data={setup.data} busy={setup.busy} progress={setup.progress} onDone={(f, l, m, v, c, st, tr) => makeIt(f, l, m, v, c, st, undefined, tr)} version={versionFor.current}
                      onCancel={() => { if (!setup.busy) { versionFor.current = null; setSetup(null) } }}
                      told={session?.director?.facts ? session.director.facts + (session.director.story ? 1 : 0) : session?.director?.story ? 1 : 0}
                      ai={ai} estimate={estimate} onAI={toggleAI}
                      onReload={async () => { const d = await api.setup(); setSetup((x) => x && { ...x, data: d }) }} />}
+    {firstMake && <WhatMaking state={firstMake} clips={clips.length} onPick={firstVideo}
+                              onTalk={() => { setFirstMake(null); startQuestions(true) }}
+                              onMore={() => { setFirstMake(null); openSetup() }}
+                              onSkipMusic={async (job) => { try { await api.makeSkipMusic(job.id) } catch (e) { note((e as Error).message); throw e } }}
+                              onClose={() => { if (!firstMake.busy) setFirstMake(null) }} />}
     {asking && <StyleQuestions questions={asking.questions} tailored={asking.tailored}
                                onDone={answered} onCancel={() => setAsking(null)} />}
     <div className="grid h-full grid-rows-[48px_1fr] bg-ink">
@@ -2194,6 +2296,10 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
               ]} />
             )}
           </div>
+        )}
+        {session?.sample && (
+          <span title="This video is made from VibeCut's sample footage, not your own clips. Everything works on it: change it, make it again, export it."
+                className="shrink-0 rounded-full border border-line px-2 py-0.5 text-[12px] text-zinc-200">Sample footage</span>
         )}
         {session?.family && session.family.versions.length > 1 && (
           <VersionSwitcher family={session.family} onPick={(v) => switchVersion(v)}
@@ -2292,6 +2398,9 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                 {session?.review?.queued ? `Request changes · ${session.review.queued}` : 'Request changes'}
               </Button>
               <Button variant="secondary" onClick={() => setWatching(false)} title="The timeline: every shot, caption, cut and sound">Edit video</Button>
+              <Button variant="primary" onClick={openExport} title="Render the edit, its captions and its music to one video file you can download">
+                <Icon name="export" size={16} />Export video
+              </Button>
             </div>
             {(undoable || session?.habits?.length) ? (
               <div className="flex w-full shrink-0 flex-wrap gap-x-4 gap-y-1 bg-panel px-4 pb-2 text-[12.5px] text-zinc-400">
@@ -2315,6 +2424,15 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                 ) : null}
               </div>
             ) : null}
+            {/* one tap on what's wrong, and one question once it has been watched (AfterMake.tsx) */}
+            {!reviewing && !comparing && session?.board && (
+              <QuickEdits note={note} canAsk={!!chatWho} onUndo={toggle}
+                          onSession={(s) => { setSession(s); setUndoable(null) }}
+                          onAsk={(sentence) => { setChatDraft((d) => ({ text: sentence, n: (d?.n ?? 0) + 1 })); setWatching(false); setSide('chat') }} />
+            )}
+            {!reviewing && !comparing && session?.board && (
+              <WouldPost verdict={session.verdict ?? null} ready={watchedIt} onSession={setSession} note={note} />
+            )}
             {/* this version or that one? her picks teach her taste and tailor this video (PreferCards.tsx) */}
             <PreferCards prefer={session?.prefer ?? null} turns={session?.turns ?? []} onSession={setSession} />
           </main>
@@ -2332,7 +2450,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                 ))}
               </nav>
               {side && (
-                <div className={cx(card, 'border-r border-line', narrow && 'absolute bottom-0 left-16 top-0 z-30 shadow-xl shadow-black/20', lit.includes('side') && LIT)} style={{ width: narrow ? Math.min(layout.side, 320) : layout.side }}>
+                <div className={cx(card, 'paper border-r border-line', narrow && 'absolute bottom-0 left-16 top-0 z-30 shadow-xl shadow-black/20', lit.includes('side') && LIT)} style={{ width: narrow ? Math.min(layout.side, 320) : layout.side }}>
                   {sidePanel}
                 </div>
               )}
@@ -2351,9 +2469,10 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
               </div>
               <Handle axis="x" size={layout.inspector} grow={-1} onSize={(v, save) => setSize('inspector', v, save)} className="-mx-1"
                       max={() => window.innerWidth - (side && !narrow ? layout.side : 0) - 560} label="Drag to make the right panel wider or narrower" />
-              <div className={cx(card, 'border-l border-line', lit.includes('inspector') && LIT)} style={{ width: narrow ? Math.min(layout.inspector, 300) : layout.inspector }}>{picked.length && selected ? manyShots : inspector}</div>
+              <div className={cx(card, 'paper border-l border-line', lit.includes('inspector') && LIT)} style={{ width: narrow ? Math.min(layout.inspector, 300) : layout.inspector }}>{picked.length && selected ? manyShots : inspector}</div>
             </div>
-            {show ? <ShowBar say={show.plan.steps[show.k]?.say ?? 'Done'} k={show.k} n={show.plan.steps.length} onSkip={endShow} />
+            {show ? <ShowBar say={show.plan.steps[show.k]?.say ?? 'Done'} k={show.k} n={show.plan.steps.length} onSkip={endShow}
+                             tool={toolOf(showStepNow)} score={scoreAt(show.plan.steps, show.k)} />
               : <Handle axis="y" size={layout.timeline} grow={-1} onSize={(v, save) => setSize('timeline', v, save)} className="-my-1"
                         max={() => window.innerHeight - 48 - 320} label="Drag to make the timeline taller or shorter" />}
             {/* Watch it edit plays on the timeline, so the scenes wait until it's done */}
@@ -2381,7 +2500,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                         onMarkerEdit={(id, patch) => void run([{ op: 'edit_marker', marker: id, ...patch }],
                           patch.name != null ? (patch.name ? `You named a marker “${patch.name}”` : 'You took a marker’s name off') : `You moved a marker to ${clock(patch.at ?? 0)}`)}
                         height={layout.timeline}
-                        fit={show?.fit ?? null}
+                        fit={show?.fit ?? null} acting={acting}
                         onTrimEdge={(key, edge, to) => {
                           const it = tl.items.find((x) => x.key === key)
                           const longer = edge === 'out' ? to > (it?.src_end ?? to) : to < (it?.src_start ?? to)
@@ -2469,7 +2588,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
               {!segment && !tr.playing && !session?.board && <p className="px-1 text-[12px] text-muted">Press Watch on anything to see it here.</p>}
               {pauseChat && <div className="overflow-hidden rounded-xl border border-line">{pauseChat}</div>}
               {storyStage && overlaysPanel}
-              {storyStage && session?.board && <Music board={session.board} inUse={session.music?.id ?? null} onSession={setSession} />}
+              {storyStage && session?.board && !caps.hosted && <Music board={session.board} inUse={session.music?.id ?? null} onSession={setSession} />}
             </aside>
           </>
         )}
@@ -2485,7 +2604,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                               onError={() => { transport.mixBroken = true }} />}
       {help && <Keys onClose={() => setHelp(false)} />}
       {exporting && <Export tl={tl} overlays={ovData} graphics={art} parts={parts} music={session?.music?.title ?? null} credit={session?.music?.credit ?? null} style={session?.board?.style}
-                            history={session?.exports ?? []} onFinished={() => { exported.current = true }}
+                            history={session?.exports ?? []} onFinished={() => { exported.current = true }} answered={!!session?.verdict}
                             onClose={() => { setExporting(false); api.session().then(setSession).catch(() => {}); afterExport() }} />}
       {askProfile && <ProfileAsk start={askProfile} current={profileNow} style={ovData.style} from={shotThumb(shotItems[0])} to={shotThumb(shotItems[1])}
                                  folder={folder} keepWhy={saveWhy} onKeep={keepResource} onDone={() => setAskProfile(null)} />}
@@ -2518,7 +2637,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
         <div className="pointer-events-none fixed inset-0 z-50 grid place-items-center bg-black/60 backdrop-blur-[2px]">
           <div className="rounded-xl border-2 border-dashed border-accent px-10 py-8 text-center">
             <div className="text-[18px] font-semibold text-zinc-100">Drop clips or a folder</div>
-            <div className="mt-1 text-[12px] text-muted">.mp4 / .mov and photos — added to this video, read on this computer</div>
+            <div className="mt-1 text-[12px] text-muted">Videos and photos — added to this video, read on this computer</div>
           </div>
         </div>
       )}

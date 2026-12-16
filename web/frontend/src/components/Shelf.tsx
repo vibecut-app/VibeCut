@@ -94,7 +94,7 @@ export function Shelf({ clips, inEdit, onPreview, onMove, onAdd, onPick, busy, b
                   const used = inEdit.has(c.id)
                   const first = c.shots[0]
                   return (
-                    <button key={c.id} type="button"
+                    <button key={c.id} type="button" data-clip={c.id}
                             draggable={!!first}
                             onDragStart={(e) => { if (first) { e.dataTransfer.setData(SHOT_MIME, first.id); e.dataTransfer.effectAllowed = 'copy' } }}
                             onClick={() => { setChosen(on ? null : c.id); if (!on) onPreview(c) }}

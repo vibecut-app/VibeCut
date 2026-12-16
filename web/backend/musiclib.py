@@ -11,8 +11,9 @@ from __future__ import annotations
 import json
 import os
 import threading
+from pathlib import Path
 
-from cutgrammar import ccmixter, music, openverse, songpack
+from cutgrammar import ccmixter, music, openverse, songlibrary, songpack
 
 from . import board as bd
 from .indexer import CACHE
@@ -38,10 +39,28 @@ def _save(folder: str | None) -> None:
 
 
 def load_setting() -> str | None:
+    """The creator's own music folder. A folder inside VibeCut's own cache
+    (the catalogues' downloads) isn't hers: read as her folder it froze the
+    pool to whatever was downloaded first and the catalogues were never asked
+    again (2026-12-11, her settings pointed at music/openverse/tracks)."""
+    from . import hosted
+    if hosted.on():
+        return None     # a folder path is the server's disk, not the person's: the Music panel's upload is the way
     try:
-        return json.loads(SETTINGS.read_text()).get("music_folder")
+        folder = json.loads(SETTINGS.read_text()).get("music_folder")
     except (OSError, ValueError):
         return None
+    if folder and _inside_cache(folder):
+        return None
+    return folder
+
+
+def _inside_cache(folder: str) -> bool:
+    try:
+        Path(os.path.expanduser(folder)).resolve().relative_to(CACHE.resolve())
+        return True
+    except (ValueError, OSError):
+        return False
 
 
 def set_folder(folder: str | None) -> dict:
@@ -149,7 +168,8 @@ def _cached(track_id: str) -> music.Track | None:
     """The track in VibeCut's own music cache (Openverse downloads, the
     backup songs) whose id is `track_id`, dressed as when it was picked."""
     pack = songpack.cache_dir()
-    folders = [(openverse.cache_dir() / "tracks", openverse.dress), (ccmixter.cache_dir() / "tracks", ccmixter.dress)]
+    folders = [(openverse.cache_dir() / "tracks", openverse.dress), (ccmixter.cache_dir() / "tracks", ccmixter.dress),
+               (songlibrary.cache_dir(), songlibrary.dress)]
     folders += [(d, songpack.dress) for d in sorted(pack.iterdir()) if d.is_dir()] if pack.is_dir() else []
     from web.backend import trend, ytlib
     folders.append((trend.cache_dir(), trend.dress))      # trending sounds read as guides (trend.py)

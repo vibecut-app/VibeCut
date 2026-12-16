@@ -119,6 +119,15 @@ def main() -> int:
     check("in a vertical Make it's the other way round", tall == {"flat:0"}, str(tall))
     check("no clips known: nothing", make.fill_ops(plan, None, "wide") == [])
 
+    # the same way up but another shape: a 4:3 Live Photo in a 9:16 short left
+    # a quarter of the frame black (bench 2026-12-06); a 9:16 clip is the control
+    four3 = {"photo": clip("photo", 768, 1024, None), "phone": clip("phone", 720, 1280, None)}
+    pl = sel.Plan(hook=[], sessions=[[pick("photo"), pick("phone")]], titles=["a"])
+    short = {op["shot"] for op in make.fill_ops(pl, four3, "short")}
+    check("a 4:3 upright clip in a 9:16 short is filled (it left a quarter of the frame as bars)",
+          "photo:0" in short, f"{sorted(short)}; bars {make.bars_share(768, 1024, 1080, 1920):.2f}")
+    check("control: a 9:16 clip in the same short is left alone", "phone:0" not in short, str(sorted(short)))
+
     print("on the board and the timeline")
     cat = None   # these ops read nothing from the catalog
     snap = {"option": "made", "name": "x", "structure": "", "beats": [{"id": "r1", "title": "a", "detail": "", "shots": [

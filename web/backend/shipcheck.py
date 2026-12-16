@@ -52,11 +52,19 @@ ENV_S = 0.05            # the mix's level is kept in windows this long
 # ---- limits, all priors ---------------------------------------------------
 LENGTH_TOL = 2          # frames the file may differ from the edit by
 AV_TOL_S = 0.1          # how far the sound's length may be from the picture's
+DARK_FILMED = 0.6       # the clip this dark there: a darker frame is its own night, graded [prior]
+KEPT_LIGHT = 0.1        # ...as long as the file keeps this share of the clip's light: a grade darkens
+                        # a night, it doesn't take it to nothing (cycle 8: 1 s painted black over a
+                        # night shot at 60% dark was excused as the clip's own) [prior]
+REPEAT_MIN = 15         # frames (0.5 s) of the same picture again before it is said [prior]
+SAME_SECONDS_S = 0.5    # the same clip twice within this of its own seconds is the edit's repeat [prior]
+SAME_VIEW_RMS = 4.0     # the clip itself this alike (of 255, 32x18) at two moments: one view filmed twice [prior]
 FROZEN_MIN = 8          # frames a picture must stick for before it's a fault (~1/4 s)
 STILL_SRC = 0.5         # a source stretch that changes less than this is a still scene
 SEP_MIN = 8.0           # two shots less different than this (0-255) can't be told apart at a cut
 SOUND_ON_DB = -50.0     # the mix louder than this: the edit has sound here
 SILENT_S = 0.3          # digital silence this long where the edit has sound
+OVER_OK_DB = 1.0        # the mix this far past full scale bends under it unheard; past it, squashed [prior]
 CLIP_FEW = 6            # clipped samples under this aren't heard
 CLIP_MANY = 200         # ...over this they are a crackle
 LOUD_TARGET = -14.0     # what a levelled mix asks for (audiomix.write_wav)
@@ -72,6 +80,7 @@ MATCH = 0.6             # share of a caption's pixels the file must agree with
 MATCH_TOL = 30          # brightness slack for the encoder and the small frame (0-255)
 INK = 0.5               # a caption pixel this opaque is looked at
 MAX_LOOKS = 200         # captions looked for in the file per check
+BRIEF_S = 0.25          # on screen for less than this, nobody sees it: its entrance has barely begun
 OVERLAP = 0.1           # two captions sharing this much of the smaller one overlap
 # effects that change whole frames by design: black, frozen and cut checks skip their shots
 LOUD_FX = {"flash", "strobe", "glitch", "old_film", "disco", "vhs", "shake", "pulse"}
@@ -92,8 +101,9 @@ def _s(n: int) -> str:
 
 def expect(job, drawn: list[dict] | None, left: dict | None, safe: dict | None = None) -> None:
     """What the browser drew, as it reported it at start: each caption and
-    graphic ({id, what: words | art, kind, text, start, end, box: [x, y, w,
-    h] in shares of the frame or None, speech, placed}), what the creator
+    graphic ({id, what: words | art, kind, name (what the app calls a
+    graphic), text, start, end, box: [x, y, w, h] in shares of the frame or
+    None, speech, placed}), what the creator
     switched off for this export (`left`), and the safe area it laid the
     words out in (shares: l, t, r, b)."""
     clean = []
@@ -101,7 +111,7 @@ def expect(job, drawn: list[dict] | None, left: dict | None, safe: dict | None =
         try:
             box = [float(v) for v in d["box"]] if d.get("box") else None
             clean.append({"id": str(d.get("id")), "what": "art" if d.get("what") == "art" else "words",
-                          "kind": str(d.get("kind") or ""), "text": str(d.get("text") or "")[:200],
+                          "kind": str(d.get("kind") or ""), "name": str(d.get("name") or "")[:60], "text": str(d.get("text") or "")[:200],
                           "start": float(d["start"]), "end": float(d["end"]),
                           "box": box if box and len(box) == 4 else None,
                           "speech": bool(d.get("speech")), "placed": bool(d.get("placed"))})
@@ -111,12 +121,15 @@ def expect(job, drawn: list[dict] | None, left: dict | None, safe: dict | None =
                   "safe": {k: float(v) for k, v in (safe or {}).items() if k in ("l", "t", "r", "b")} or None}
 
 
-def keep(job, plan: list[dict], buf: np.ndarray, wav: Path, stems: dict | None) -> None:
+def keep(job, plan: list[dict], buf: np.ndarray, wav: Path, stems: dict | None,
+         raw: np.ndarray | None = None) -> None:
     """Called by the export while its working folder still exists. Never
     raises: a check that can't be prepared must not cost the creator the
-    export."""
+    export. `buf` is the mix as written; `raw` the mix before its peaks were
+    kept under full scale (audiomix.safe_peak), where the edit's own overs
+    are read."""
     try:
-        job.ship = _keep(job, plan, buf, wav, stems or {})
+        job.ship = _keep(job, plan, buf, wav, stems or {}, raw)
     except Exception as e:  # noqa: BLE001
         job.ship = {"error": str(e)}
 
@@ -130,7 +143,7 @@ def _env(x: np.ndarray) -> np.ndarray:
     return np.sqrt((x[:k * w].astype(np.float64) ** 2).reshape(k, w, -1).mean(axis=(1, 2))).astype(np.float32)
 
 
-def _keep(job, plan: list[dict], buf: np.ndarray, wav: Path, stems: dict) -> dict:
+def _keep(job, plan: list[dict], buf: np.ndarray, wav: Path, stems: dict, raw: np.ndarray | None = None) -> dict:
     sr = audiomix.SR
     ship: dict = {"plan": [{k: p.get(k) for k in ("head", "tail", "fade_in", "fade_out", "blend")} for p in plan],
                   "level": bool((job.mix or {}).get("level")) and bool(job.music)}
@@ -139,10 +152,15 @@ def _keep(job, plan: list[dict], buf: np.ndarray, wav: Path, stems: dict) -> dic
     from cutgrammar.media import loudness_lufs
     ship["mix_lufs"] = loudness_lufs(str(wav))
     # where the mix itself ran past full scale (write_wav cuts it off there)
-    over = np.abs(buf).max(axis=1) > 1.0 if len(buf) else np.zeros(0, bool)
+    # Since 2026-12-06 the export bends peaks under full scale, so the file
+    # never crackles from them; an edit that pushes OVER_OK_DB past it is
+    # still squashed audibly, so those overs are read from the mix before.
+    src = raw if raw is not None and len(raw) == len(buf) else buf
+    line = 10 ** (OVER_OK_DB / 20) if raw is not None else 1.0
+    over = np.abs(src).max(axis=1) > line if len(src) else np.zeros(0, bool)
     ship["over"] = []
     for a, b in rd._runs(over):
-        ev = {"start": a / sr, "end": b / sr, "samples": b - a, "over_db": rd.db(float(np.abs(buf[a:b]).max()))}
+        ev = {"start": a / sr, "end": b / sr, "samples": b - a, "over_db": rd.db(float(np.abs(src[a:b]).max()))}
         if ship["over"] and ev["start"] - ship["over"][-1]["end"] <= 0.05:
             last = ship["over"][-1]
             last.update(end=ev["end"], samples=last["samples"] + ev["samples"], over_db=max(last["over_db"], ev["over_db"]))
@@ -520,8 +538,14 @@ def _picture(o: _Report) -> None:
             continue
         clip = job.clips.get(it.get("clip_id") or "")
         src = _source_gray(clip, _src_time(it, (a + b) // 2 - starts[k])) if clip and not it.get("freeze") else None
-        if src is not None and float((src[0] <= rd.BLACK).mean()) >= rd.BLACK_SHARE:
-            in_clip += 1      # the footage is black there: it's what was filmed
+        src_dark = float((src[0] <= rd.BLACK).mean()) if src is not None else 0.0
+        if src_dark >= DARK_FILMED and (src_dark >= rd.BLACK_SHARE
+                                        or float(r.luma[a:b].mean()) >= KEPT_LIGHT * float(src[0].mean())):
+            # the footage is (nearly) black there: what was filmed. A look's grade
+            # takes a dark night a little darker, so the clip is held to a lower
+            # line than the file (bench 2026-12-06: a fire pit at night, 0.86-0.93
+            # of the graded picture black, was told "a flash of black").
+            in_clip += 1
             continue
         found += 1
         blacked.append((a, b))
@@ -572,6 +596,44 @@ def _picture(o: _Report) -> None:
         o.skip("frozen", f"A stuck picture: {skipped} still stretch{'es' * (skipped != 1)} couldn't be held against the clip")
     elif not found:
         o.ok("frozen", "A picture that sticks while the clip moves")
+
+    # 2b. the same seconds shown twice where the edit has two different shots
+    # (cycle 8: a stretch of an earlier shot pasted over a later one went
+    # unseen). The same clip twice is the edit's own (a teaser glimpse, a
+    # callback; the plan's repeat checks judge that), so only a picture whose
+    # shot comes from another clip is the file's fault.
+    found = meant_twice = 0
+    for x in rd.repeats(r, REPEAT_MIN):
+        k, k0 = o.shot(x["a"]), o.shot(x["src"])
+        it, it0 = items[k], items[k0]
+        if k == k0 or it.get("kind") != "shot" or it0.get("kind") != "shot" or it.get("freeze") or fx[k] or fx[k0]:
+            continue
+        same_clip = it.get("clip_id") == it0.get("clip_id")
+        if same_clip:
+            # the edit shows the clip twice: its own repeat (a teaser glimpse, a
+            # callback) only where both showings are the same seconds of it, or
+            # where the clip itself looks the same at both moments (a tripod).
+            # Other seconds of it pasted there are the file's (cycle 37).
+            t, t0 = _src_time(it, x["a"] - starts[k]), _src_time(it0, x["src"] - starts[k0])
+            if abs(t - t0) <= SAME_SECONDS_S:
+                meant_twice += 1
+                continue
+            clip = job.clips.get(it["clip_id"])
+            g1 = _source_gray(clip, t) if clip else None
+            g0 = _source_gray(clip, t0) if clip else None
+            if g1 is None or g0 is None or \
+                    float(np.sqrt(((g1[0].astype(np.float32) - g0[0]) ** 2).mean())) <= SAME_VIEW_RMS:
+                meant_twice += 1
+                continue
+        found += 1
+        n = x["b"] - x["a"]
+        o.note(x["a"] / FPS, "picture", "repeat", "bad", "The same picture twice",
+               [f"{n / FPS:.1f} s inside {o.n_of(k)} show what {o.n_of(k0)} showed at {clock(x['src'] / FPS)}, "
+                + (f"though the edit takes other seconds of that clip there ({t:.1f} s into it, not {t0:.1f} s)."
+                   if same_clip else "though the edit has a different clip there.")], "file", value=n / FPS, unit="s")
+    if not found:
+        o.ok("repeat", "No picture shown twice where the edit has different shots"
+             + (f" ({meant_twice} repeat{_s(meant_twice)} of the same clip, the edit's own)" if meant_twice else ""))
 
     # 3. every plain cut on its frame
     found = alike = cuts = 0
@@ -630,9 +692,10 @@ def _sound(o: _Report) -> None:
         said.append((ev["start"] - 0.1, ev["end"] + 0.1))
         ms = (ev["end"] - ev["start"]) * 1000
         o.note(ev["start"], "sound", "clipping", "bad" if ev["samples"] >= CLIP_MANY else "warn",
-               "The sound is too loud and crackles",
-               [f"For {ms:.0f} ms the mix runs {ev['over_db']:.1f} dB past the loudest a file can hold, "
-                f"so {ev['samples']} samples were cut off flat."], "edit",
+               "The sound is too loud and gets squashed",
+               [f"For {ms:.0f} ms the mix runs {ev['over_db']:.1f} dB past the loudest a file can hold. "
+                f"The export bent those {ev['samples']} samples under it so they don't crackle, "
+                "but that much flattens the sound there."], "edit",
                "Turn down the loudest thing playing there: the shot's Volume, or the music.",
                value=ev["over_db"], unit="dB over")
     for ev in rd.clip_runs(r):
@@ -796,9 +859,23 @@ def _words(o: _Report) -> None:
 
     # 1. is each one in the file?
     found = unsure = 0
+    total = sum(it["frames"] for it in job.items) / FPS
+    short: set[str] = set()
     for lk in looks:
         d = by.get(lk["id"]) or {}
         name = _name(d) if d else "Something drawn on the picture"
+        if d and lk["z"] - lk["a"] < BRIEF_S - 1e-6:
+            # on the edit for a frame or two: whatever the file shows of it, nobody will see it, and
+            # a new export of the same edit would show no more
+            short.add(d["id"])
+            n = max(1, int(round((lk["z"] - lk["a"]) * FPS)))
+            end = lk["z"] >= total - 0.5 / FPS
+            o.note(lk["a"], "words", "words_brief", "bad",
+                   f"{name} {'starts too close to the end' if end else 'is on screen too briefly'} to be seen",
+                   [f"The video ends {n} frame{_s(n)} after it starts." if end else f"It is on screen for {n} frame{_s(n)}."], "edit",
+                   "Move it earlier on the timeline, then export again." if end else "Make it last longer, then export again.",
+                   value=n / FPS, unit="s on screen")
+            continue
         if lk["png"] is None:
             found += 1
             o.note(lk["a"], "missing", "missing_words", "bad", f"{name} isn't in the file",
@@ -826,8 +903,8 @@ def _words(o: _Report) -> None:
     if unsure:
         o.skip("missing_words", f"In the file: couldn't be told for {unsure} of the {len(looks)} {noun} (too fine to see at the "
                                 "size the file is read at, or the same tone as the picture behind)")
-    if looks and not found and len(looks) > unsure:
-        o.ok("missing_words", f"{len(looks) - unsure} of the {len(looks)} {noun} found in the file")
+    if looks and not found and len(looks) > unsure + len(short):
+        o.ok("missing_words", f"{len(looks) - unsure - len(short)} of the {len(looks)} {noun} found in the file")
 
     words = [d for d in drawn if d["what"] == "words"]
     if not drawn:
@@ -886,7 +963,7 @@ def _words(o: _Report) -> None:
     # 3. on screen long enough to read (as the file shows it: the schedule's frames)
     brief = 0
     for d in words:
-        if d["speech"] or d["kind"] == "chapters" or not d["text"].strip():
+        if d["speech"] or d["kind"] == "chapters" or not d["text"].strip() or d["id"] in short:
             continue
         shown = sum(max(0.0, min(s["end"], d["end"]) - max(s["start"], d["start"]))
                     for s in sched if s["frame"] is not None)
@@ -896,7 +973,7 @@ def _words(o: _Report) -> None:
             o.note(d["start"], "words", "words_read", "bad" if shown / need < 0.6 else "warn", f"{_name(d)} is too quick to read",
                    [f"On screen {shown:.1f} s in the file; reading it takes about {need:.1f} s."], "edit",
                    "Hold it longer, or say it in fewer words.", value=shown / need, unit="of the time needed")
-    if words and not brief:
+    if words and not brief and not any(d["id"] in short for d in words):
         o.ok("words_read", "Captions on screen long enough to read")
 
     # 4. two on top of each other
@@ -927,6 +1004,8 @@ def _name(d: dict) -> str:
     what = {"title": "The title", "heading": "The chapter title", "part": "The part label", "chapters": "The chapter list",
             "tag": "The name tag", "date": "The date"}.get(d.get("kind") or "", "The caption")
     if d.get("what") == "art":
+        if d.get("name"):
+            return f"The graphic “{d['name']}”"
         return "A graphic animation" + (f" ({str(d['kind']).replace('_', ' ')})" if d.get("kind") else "")
     return f"{what} “{text}”" if text else what
 

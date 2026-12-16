@@ -20,6 +20,9 @@ export type SetupData = {
   vibes?: { id: string; name: string; line: string; kind: 'library' | 'reference' | 'recipe'
             dress?: { format: string | null; look: string | null; music: boolean } }[]
   vibe?: string | null
+  // the Vibe (trendy.py): a trendy cut over the classic vlog; "classic" = none
+  trends?: { id: string; name: string; line: string }[]
+  trend?: string
   // "In your style" (dna.py): what you've said yes to so far, and the styles you saved under a name;
   // a style may bring a look and the music switch, and says what it asks not to have added
   styles?: NamedStyle[]
@@ -53,7 +56,7 @@ export function Setup({ data, busy, progress, onDone, onCancel, ai, estimate, on
   busy: boolean
   onReload?: () => Promise<void>        // after a vibe is learnt in place, so it appears under Cut it like
   progress?: { stage: string; line: string; done: number; total: number; elapsed: number } | null   // where the making is
-  onDone: (format: string, look: string, music: boolean, vibe: string | null, aiCost: number | null, style: string | null) => void   // aiCost: the price shown, null = no AI
+  onDone: (format: string, look: string, music: boolean, vibe: string | null, aiCost: number | null, style: string | null, trend?: string) => void   // aiCost: the price shown, null = no AI
   onCancel: () => void
 }) {
   const [format, setFormat] = useState<string | null>(version?.frame ?? null)
@@ -73,6 +76,9 @@ export function Setup({ data, busy, progress, onDone, onCancel, ai, estimate, on
     } catch (e) { setPostErr((e as Error).message) }
   }
   const [look, setLook] = useState<string | null>(null)
+  const [trendPick, setTrendPick] = useState<string | null>(null)
+  const trend = trendPick ?? data?.trend ?? 'classic'
+  const trendy = trend !== 'classic'
   const [music, setMusic] = useState<boolean | null>(null)
   const [vibe, setVibe] = useState<string | null | undefined>(undefined)   // undefined = not touched
   const chosenVibe = vibe === undefined ? (data?.vibe ?? null) : vibe
@@ -130,7 +136,10 @@ export function Setup({ data, busy, progress, onDone, onCancel, ai, estimate, on
   useEffect(() => { first.current?.focus() }, [data])
   // a chosen vibe sets the cut itself, so the AI doesn't plan it (and nothing is spent)
   const aiOn = !!ai?.available && !!ai?.on && !chosenVibe && !styleCuts
-  const cost = aiOn && estimate?.on ? estimate.dollars : null
+  // a creative direction is planned by another AI call than the usual edit, at its own price: the button
+  // shows and sends that one, and Make asks that model only for the price it was shown
+  const directing = trend.startsWith('dir:') && estimate?.directed != null
+  const cost = aiOn && estimate?.on ? (directing ? estimate.directed! : estimate.dollars) : null
   const usd = (d: number) => d < 0.01 ? 'under 1¢' : `$${d.toFixed(2)}`
   const say = (s: number) => s < 60 ? `${s} s` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 
@@ -140,7 +149,7 @@ export function Setup({ data, busy, progress, onDone, onCancel, ai, estimate, on
             onClose={onCancel} busy={busy} width={560}
             footer={<>
               <Button variant="ghost" onClick={onCancel} disabled={busy}>Not yet</Button>
-              <Button variant="primary" onClick={() => onDone(fmt, lk, withMusic, chosenVibe, cost, mine ? mine.id : null)} disabled={!data || busy || (aiOn && cost == null)}>
+              <Button variant="primary" onClick={() => onDone(fmt, lk, withMusic, trendy ? null : chosenVibe, cost, mine ? mine.id : null, trend)} disabled={!data || busy || (aiOn && cost == null)}>
                 {busy ? 'Making it…' : `${version ? 'Make this version' : 'Make my video'}${cost != null ? ` · ${usd(cost)}` : ''}`}
               </Button>
             </>}>
@@ -156,7 +165,12 @@ export function Setup({ data, busy, progress, onDone, onCancel, ai, estimate, on
                 : ai.on && styleCuts ? 'Your style brings its own pace, so AI doesn’t plan this one. Free.'
                 : !aiOn ? 'Off: the usual rules make the edit, free.'
                 : cost == null ? 'Working out what this edit costs…'
-                : <>AI plans this edit into chapters, then looks over the finished cut and fixes it: about <b>{usd(cost)}</b> ({estimate!.moments} moments, {estimate!.model}). Nothing is spent until you press Make.</>}
+                : directing
+                  ? <>AI directs this cut from your clips, read second by second: about <b>{usd(cost)}</b> ({estimate!.model}). It is sent {estimate!.directed_frames} frames of your clips, what was heard in them and the words said. Nothing is sent or spent until you press Make.</>
+                : estimate!.frames
+                  // the AI editor (editorial.py): said here what it reads, so what leaves the computer is no surprise
+                  ? <>AI cuts this edit from your clips, read second by second, then looks over the finished cut: about <b>{usd(cost)}</b> ({estimate!.moments} clips, {estimate!.model}). It is sent {estimate!.frames} frames of your clips, what was heard in them and the words said. Nothing is sent or spent until you press Make.</>
+                  : <>AI plans this edit into chapters, then looks over the finished cut and fixes it: about <b>{usd(cost)}</b> ({estimate!.moments} moments, {estimate!.model}). Nothing is spent until you press Make.</>}
             </p>
           </div>
         )}
@@ -199,7 +213,24 @@ export function Setup({ data, busy, progress, onDone, onCancel, ai, estimate, on
             <p className="mt-1 text-[12px] text-muted">{Math.round(data.portrait_share * 100)}% of your footage is upright; the rest gets black bars in a vertical frame, and the other way round.</p>
           )}
         </div>
-        <div>
+        {data?.trends && data.trends.length > 0 && (
+          <div>
+            <div className="mb-1.5 flex items-baseline gap-2 text-[13px] font-semibold text-muted">Which vibe?
+              {trendPick === null && data.trend && <span className="font-normal normal-case tracking-normal">as last time</span>}
+            </div>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-5" role="radiogroup" aria-label="Vibe">
+              {[{ id: 'classic', name: 'Classic vlog', line: 'Plain cuts, a slow fade where the day jumps, your own sound up front.' }, ...data.trends].map((t) => (
+                <button key={t.id} type="button" role="radio" aria-checked={trend === t.id} onClick={() => setTrendPick(t.id)} title={t.line}
+                        className={`rounded-xl border px-2 py-2.5 text-left text-[12px] leading-tight ${trend === t.id ? 'border-accent bg-raised text-zinc-100' : 'border-line text-zinc-400 hover:text-zinc-200'}`}>
+                  {t.name}
+                </button>
+              ))}
+            </div>
+            <p className="mt-1 text-[13px] text-zinc-300">{[{ id: 'classic', line: 'Plain cuts, a slow fade where the day jumps, your own sound up front.' }, ...data.trends].find((t) => t.id === trend)?.line}</p>
+            {trendy && <p className="mt-0.5 text-[12px] text-muted">The vibe sets the pace, the look and the cuts; it comes off with one Undo, leaving the cut.</p>}
+          </div>
+        )}
+        {!trendy && <div>
           <div className="mb-1.5 flex items-baseline gap-2 text-[13px] font-semibold text-muted">Which look?
             {asWhat('look', look !== null) && <span className="font-normal normal-case tracking-normal">{asWhat('look', false)}</span>}
           </div>
@@ -214,7 +245,7 @@ export function Setup({ data, busy, progress, onDone, onCancel, ai, estimate, on
           </div>
           {data && <p className="mt-1 text-[13px] text-zinc-300">{data.looks.find((l) => l.id === lk)?.line}</p>}
           <p className="mt-0.5 text-[12px] text-muted">A look sets the words, the colour, how parts join and the music's feel. Change it later under Captions.</p>
-        </div>
+        </div>}
         {data && (data.styles?.length ?? 0) > 0 && (
           <div>
             <div className="mb-1.5 flex items-baseline gap-2 text-[13px] font-semibold text-muted">In your style
@@ -239,7 +270,7 @@ export function Setup({ data, busy, progress, onDone, onCancel, ai, estimate, on
             <p className="mt-0.5 text-[12px] text-muted">Where it names a source for the pace, the words or the music, that wins over “Cut it like”. See and change it under your video’s name, in Your style.</p>
           </div>
         )}
-        {data && (data.vibes?.length ?? 0) > 0 && (
+        {data && !trendy && (data.vibes?.length ?? 0) > 0 && (
           <div>
             <div className="mb-1.5 flex items-baseline gap-2 text-[13px] font-semibold text-muted">Cut it like
               {last?.vibe && vibe === undefined && <span className="font-normal normal-case tracking-normal">as last time</span>}
@@ -313,7 +344,7 @@ export function Setup({ data, busy, progress, onDone, onCancel, ai, estimate, on
           <input type="checkbox" checked={withMusic} onChange={(e) => setMusic(e.target.checked)} />
           Music under it{music === null && mine && mine.dress.music !== null ? <span className="text-muted"> · from your style</span>
             : music === null && recipe?.dress ? <span className="text-muted"> · from your recipe</span>
-            : last?.music && music === null ? <span className="text-muted"> · as last time</span> : null}
+            : null}
         </label>
       </div>
     </Dialog>

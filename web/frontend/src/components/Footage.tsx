@@ -189,8 +189,8 @@ export function Footage({ clips, importing, errors, vision, onPick, onRetry, onD
           </Button>
         )}
         <Button variant="primary" size="lg" disabled={!canContinue} onClick={onNext}
-                title={briefDone ? 'On to the story' : 'Next, say what this video is'}>
-          Continue to Story
+                title={briefDone ? 'On to the story' : 'One optional question, then your video is made'}>
+          {briefDone ? 'Continue to Story' : 'Make my video'}
         </Button>
       </div>
 

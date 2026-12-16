@@ -9,6 +9,8 @@ proposed.
 
 from __future__ import annotations
 
+import hashlib
+import os
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -43,6 +45,20 @@ def _embedding(rec: dict) -> tuple[np.ndarray, float]:
     return np.asarray(rec["signals"]["thumb"], dtype=np.float32), DUP_THUMB
 
 
+DIGEST_BYTES = 1 << 20
+
+
+def _digest(path: str | None) -> str:
+    """Size + a hash of the file's first MiB: equal only for a byte copy (two
+    takes never share both), read once per rough cut, no decode."""
+    try:
+        size = os.path.getsize(path)
+        with open(path, "rb") as f:
+            return f"{size}:{hashlib.sha1(f.read(DIGEST_BYTES)).hexdigest()}"
+    except (OSError, TypeError):
+        return ""
+
+
 def compute(clips: dict[str, dict], old: Plan | None = None, ask=None) -> Plan:
     """`ask`: who judges between the top windows -- None = Claude when there
     is a key (moments.py), False = the rules alone, or a stand-in (tests)."""
@@ -57,7 +73,7 @@ def compute(clips: dict[str, dict], old: Plan | None = None, ask=None) -> Plan:
             id=r["id"], name=r["name"], sig=ClipSignals.from_json(r["signals"]), embedding=emb,
             quality=float(np.mean([s["quality"] for s in r["shots"]])),
             when=sb.parse_when(r.get("capture_time")),
-            faces=faces if faces.size else None))
+            faces=faces if faces.size else None, digest=_digest(r.get("path"))))
         thresholds.append(thr)
     verdicts = reject.reject_all(cands, dup_threshold=min(thresholds) if thresholds else reject.DUP_SIMILARITY)
 

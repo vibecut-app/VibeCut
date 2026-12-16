@@ -37,17 +37,19 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import functools
 import subprocess
 import sys
 import threading
 import time
 import uuid
+from concurrent.futures import CancelledError, ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from cutgrammar import media
 
-from . import aim, audiomix, effects, indexer, tone
+from . import aim, audiomix, effects, hosted, indexer, tone
 from . import timeline as tlm
 
 FPS = tlm.FPS
@@ -91,7 +93,30 @@ def _display(path: str) -> dict:
 # baked into the pixels. So every shot is converted to one description
 # before anything else touches it, and every segment and the file say so:
 # BT.709, limited range, 8-bit 4:2:0 -- what an SDR mp4 is everywhere.
-ONE = "format=yuv420p:color_spaces=bt709:color_ranges=tv"
+@functools.lru_cache(maxsize=1)
+def _one() -> str:
+    """ffmpeg 7 can convert in the format filter; ffmpeg 6 (Ubuntu 24.04's,
+    any Linux server's) rejects those options and every export failed there
+    ("Option not found", found 2026-12-06): scale does the same conversion,
+    reading the frame's own matrix and range, then the pixel format."""
+    try:
+        h = subprocess.run(["ffmpeg", "-hide_banner", "-h", "filter=format"],
+                           capture_output=True, text=True, timeout=20).stdout
+    except (OSError, subprocess.SubprocessError):
+        h = ""
+    if "color_spaces" in h:
+        return "format=yuv420p:color_spaces=bt709:color_ranges=tv"
+    return "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p"
+
+
+def __getattr__(name: str):
+    # export.ONE, asked for lazily: importing export must run nothing (taste/describe's
+    # from_board reads a board without any ffmpeg; cycle 14 found the import probing it)
+    if name == "ONE":
+        return _one()
+    raise AttributeError(name)
+
+
 TAGGED = "setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv"
 
 # A clip that doesn't say is taken as the preview took it, since converting
@@ -170,7 +195,7 @@ def _to_one(colour: dict | None) -> str:
     if colour.get("hdr"):
         lut = sdr_lut(colour["transfer"], colour.get("primaries"))
         tm = f",format=gbrp10le,lut3d=file='{_esc(str(lut))}':interp=tetrahedral"
-    return f"{tm},{ONE}"
+    return f"{tm},{_one()}"
 
 
 def frame_size(items: list[dict], clips: dict[str, dict], want: str | None = None) -> dict:
@@ -232,6 +257,7 @@ class Job:
     elapsed: float = 0.0
     schedule: list[dict] = field(default_factory=list)
     cancel: bool = False
+    failed: bool = False            # a shot couldn't be rendered: the ones still rendering stop
     style: dict | None = None
     notes: list[str] = field(default_factory=list)
     alt: bool = False               # a version in the other frame (cover_mismatched)
@@ -489,6 +515,28 @@ def start(job: Job, schedule: list[dict]) -> None:
 # rendering
 # --------------------------------------------------------------------------
 
+_MADE_ONCE = threading.Lock()
+
+
+def shot_workers() -> int:
+    """How many shots are rendered at once. Each is an ffmpeg decoding the
+    original (4K from a phone) and holding a few of its frames: a few hundred
+    megabytes while it runs. On a Mac the decode and the encode are the
+    hardware's, so half the cores, at most 4; elsewhere both are the
+    processor's and memory is usually tight (a hosted copy), so at most 2.
+    `VIBECUT_EXPORT_WORKERS` sets it (1 = one after another, as before)."""
+    try:
+        n = int(os.environ.get("VIBECUT_EXPORT_WORKERS", "0"))
+    except ValueError:
+        n = 0
+    if n > 0:
+        return min(n, 8)
+    if os.environ.get("VIBECUT_PERF", "1") == "0":
+        return 1
+    cores = os.cpu_count() or 2
+    return max(1, min(4 if sys.platform == "darwin" else 2, cores // 2))
+
+
 def _encoder() -> list[str]:
     if sys.platform == "darwin" and _has_encoder("h264_videotoolbox"):
         return ["-c:v", "h264_videotoolbox", "-b:v", "{rate}", "-profile:v", "high"]
@@ -533,8 +581,16 @@ def _ff(args: list[str], job: Job, total_s: float | None = None, base: float = 0
                     job.progress = base + weight * min(1.0, t / total_s)
                 except ValueError:
                     pass
-    _, err = p.communicate()
-    if job.cancel:
+    # a stopped export stops the ffmpeg it is in the middle of, not only the one after it
+    err = ""
+    while True:
+        try:
+            _, err = p.communicate(timeout=0.25)
+            break
+        except subprocess.TimeoutExpired:
+            if job.cancel or getattr(job, "failed", False):
+                p.kill()
+    if job.cancel or getattr(job, "failed", False):
         raise InterruptedError
     if p.returncode != 0:
         raise RuntimeError((err or "").strip().splitlines()[-1] if err and err.strip() else "ffmpeg failed")
@@ -554,7 +610,7 @@ def _fit(size: dict, style: dict | None = None, fades: str = "", fill: bool = Fa
     pixels. None leaves the clip's own description (an all-HDR shoot)."""
     w, h = size["w"], size["h"]
     one = _to_one(colour)
-    last = ONE if colour is not None else "format=yuv420p"
+    last = _one() if colour is not None else "format=yuv420p"
     look = (style or {}).get("look")
     # The grade goes on the picture before padding, so bars stay black, and
     # after any fade, so a dip bottoms out at the grade's black -- a lifted
@@ -576,7 +632,7 @@ def _fit(size: dict, style: dict | None = None, fades: str = "", fill: bool = Fa
         fit = (f"split[bdbg][bdfg];[bdbg]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},"
                f"scale={sw}:{sh}{one},gblur=sigma={BACKDROP_SIGMA},"
                f"colorchannelmixer=rr={BACKDROP_DIM}:gg={BACKDROP_DIM}:bb={BACKDROP_DIM},scale={w}:{h}:flags=bicubic"
-               f"{',' + ONE if colour is not None else ''}[bdb];"
+               f"{',' + _one() if colour is not None else ''}[bdb];"
                f"[bdfg]{fit}[bdf];[bdb][bdf]overlay=(W-w)/2:(H-h)/2")
     # The shot's own Brightness / Contrast / Saturation (tone.py) come before
     # any fade, so a dip still reaches black, and before the look's grade,
@@ -658,21 +714,13 @@ def plan_transitions(items: list[dict], clips: dict[str, dict], style: dict | No
         if n < 1:
             continue
         if kind in BLENDS:
-            if a["kind"] == "shot" and b["kind"] == "shot":
-                # Centred on the cut when both shots were filmed past it; else all of
-                # the blend from the side that was ("start at cut" / "end at cut",
-                # Premiere's alignments), so a shot trimmed to its clip's first or
-                # last frame still blends. Its length is the one asked for.
-                ta, hb = _spare(a, clips, "tail"), _spare(b, clips, "head")
-                tail, head = min(ta, n), min(hb, n)
-                tail = min(ta, 2 * n - head)
-                head = min(hb, 2 * n - tail)
-                if tail + head == 2 * n:
-                    per[k]["tail"], per[k + 1]["head"] = tail, head
-                    per[k]["blend"] = kind
-                    if kind == "swipe":
-                        per[k]["swipe"] = True
-                    continue
+            tail, head = _handles(a, b, clips, n) if a["kind"] == "shot" and b["kind"] == "shot" else (0, 0)
+            if tail + head >= MIN_BLEND_F:
+                per[k]["tail"], per[k + 1]["head"] = tail, head
+                per[k]["blend"] = kind
+                if kind == "swipe":
+                    per[k]["swipe"] = True
+                continue
             if a["kind"] == "shot" and b["kind"] == "shot":
                 fell_back[kind] = fell_back.get(kind, 0) + 1
                 continue
@@ -695,27 +743,45 @@ def plan_transitions(items: list[dict], clips: dict[str, dict], style: dict | No
     return per, notes
 
 
-def _spare(it: dict, clips: dict[str, dict], side: str) -> int:
-    """Frames of footage filmed beyond this span's edge that a blend may use
-    (0 for a shot at another speed, played backwards or held)."""
-    c = clips.get(it.get("clip_id") or "")
-    if not c or float(it.get("speed") or 1) != 1 or it.get("reverse") or it.get("freeze"):
-        return 0
-    s = it["src_start"] if side == "head" else float(c.get("duration") or 0) - 1 / FPS - it["src_end"]
-    return max(0, int(s * FPS + 1e-6))
+# A blend shorter than this reads as a glitch, not a move: below it the join stays a cut.
+MIN_BLEND_F = 4
 
 
-def _room(it: dict, clips: dict[str, dict], side: str, n: int) -> bool:
-    """Is there footage for n frames beyond this span's edge?"""
+def _room(it: dict, clips: dict[str, dict], side: str) -> int:
+    """Whole frames of footage beyond this span's edge (0 = none to blend with)."""
     c = clips.get(it.get("clip_id") or "")
     if not c or float(it.get("speed") or 1) != 1:
-        return False   # a sped-up or slowed shot has no handle at the edit's speed: it cuts
+        return 0   # a sped-up or slowed shot has no handle at the edit's speed: it cuts
     if it.get("reverse") or it.get("freeze"):
-        return False   # backwards or held, the footage past the edge isn't next to what plays
-    need = n / FPS
+        return 0   # backwards or held, the footage past the edge isn't next to what plays
     if side == "head":
-        return it["src_start"] - need >= 0
-    return it["src_end"] + need <= float(c.get("duration") or 0) - 1 / FPS
+        left = float(it["src_start"])
+    else:
+        left = float(c.get("duration") or 0) - 1 / FPS - float(it["src_end"])
+    return max(0, int(left * FPS + 1e-6))
+
+
+def _handles(a: dict, b: dict, clips: dict[str, dict], n: int) -> tuple[int, int]:
+    """(tail of a, head of b) for a blend that wants n frames each side.
+
+    The overlap is [cut - head, cut + tail]: A plays `tail` frames past its
+    out point while B arrives, B plays `head` frames before its in point.
+    Phone clips are often used to their last frame (a Live Photo is 3 s), so
+    a blend centred on the cut found no footage and fell back to a cut at 5
+    of 6 of a wide Make's scene changes. When one side is short the other
+    makes up the difference, up to the whole blend on one side: the move
+    then starts or ends on the cut instead of straddling it, which reads the
+    same. Each side is still held to half the shot it plays over."""
+    ra, rb = _room(a, clips, "tail"), _room(b, clips, "head")
+    cap_t, cap_h = b["frames"] // 2, a["frames"] // 2   # tail plays over b's frames, head over a's
+    tail, head = min(ra, n, cap_t), min(rb, n, cap_h)
+    short = 2 * n - tail - head
+    if short > 0:
+        more = min(ra - tail, cap_t - tail, short)
+        tail += max(0, more)
+        short -= max(0, more)
+        head += max(0, min(rb - head, cap_h - head, short))
+    return tail, head
 
 
 def _seek(t: float) -> str:
@@ -738,7 +804,7 @@ def _shot(job: Job, it: dict, out: Path, tr: dict | None = None) -> None:
     if it["kind"] == "gap":
         _ff(["-f", "lavfi", "-i", f"color=black:s={size['w']}x{size['h']}:r={FPS}",
              "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
-             "-map", "0:v", "-map", "1:a", "-vf", f"{ONE},{TAGGED}" if job.sdr else "format=yuv420p", *common], job)
+             "-map", "0:v", "-map", "1:a", "-vf", f"{_one()},{TAGGED}" if job.sdr else "format=yuv420p", *common], job)
         return
     c = job.clips[it["clip_id"]]
     info = _display(c["path"])
@@ -783,6 +849,13 @@ def _shot(job: Job, it: dict, out: Path, tr: dict | None = None) -> None:
     # creeping ahead of the sound (found by shipcheck.py). So time starts at
     # the first frame.
     retime = f"setpts=(PTS-STARTPTS)/{speed:.6f}," if speed != 1 else "setpts=PTS-STARTPTS,"
+    # The frames the export won't show are dropped here, before the picture is scaled, matched,
+    # leaned and graded -- not after (the fps at the end of _fit, which now has nothing left to
+    # drop). A phone films 60 a second and the export shows 30, so half of that work was thrown
+    # away. Every filter between the two places works on one frame at a time or by its time, so
+    # the frames that come out are the same ones (compared frame by frame in tests/test_perf.py, and on a real 4K clip).
+    if not it.get("freeze") and os.environ.get("VIBECUT_PERF", "1") != "0":
+        retime += f"fps={FPS},"
     vfade, afade = "", ""
     if tr["fade_in"]:
         k, color = tr["fade_in"]
@@ -820,7 +893,7 @@ def _shot(job: Job, it: dict, out: Path, tr: dict | None = None) -> None:
         if read != c["path"]:
             of = colour_of(c["path"])
             colour = {**colour, "hdr": of["hdr"], "transfer": of["transfer"], "primaries": of["primaries"]}
-        assume, tagged = colour["assume"], f",{ONE},{TAGGED}"
+        assume, tagged = colour["assume"], f",{_one()},{TAGGED}"
     # A span that runs to the very end of its file can decode a frame or two
     # short; hold the last frame so every shot is exactly its frame count.
     args = [*src, "-map", "0:v:0", *amap, "-vf",
@@ -875,6 +948,7 @@ def _dissolve_runs(job: Job, segs: list[Path], plan: list[dict], seg_dir: Path) 
     out, k = [], 0
     while k < len(segs):
         j = k
+        # a blend may lean wholly to one side (_handles): either handle joins the run
         while j + 1 < len(segs) and (plan[j]["tail"] or plan[j + 1]["head"]):
             j += 1
         if j == k:
@@ -910,7 +984,7 @@ def _dissolve_runs(job: Job, segs: list[Path], plan: list[dict], seg_dir: Path) 
             parts.append(f"{v}avgblur=sizeX={w}:sizeY=1:enable='between(t,{t0:.4f},{t1:.4f})'[b{i}]")
             v = f"[b{i}]"
         if job.sdr:
-            parts.append(f"{v}{ONE},{TAGGED}[one]")
+            parts.append(f"{v}{_one()},{TAGGED}[one]")
             v = "[one]"
         dest = seg_dir / f"run{k:04d}.mov"
         _ff([*args, "-filter_complex", ";".join(parts), "-map", v, "-map", a,
@@ -978,7 +1052,7 @@ def music_spec(path: str | None, mix: dict | None) -> dict | None:
             "original": float(m["original"]) if m.get("original") is not None else 1.0,
             "fade_in": float(m.get("fade_in") or 0.0),
             "fade_out": float(m.get("fade_out", 2.0)), "duck": m.get("duck") or [],
-            "sfx": m.get("sfx") or [], "level": bool(m.get("level"))}
+            "sfx": m.get("sfx") or [], "level": bool(m.get("level")), "grid": m.get("grid")}
 
 
 def _run(job: Job) -> None:
@@ -993,16 +1067,56 @@ def _run(job: Job) -> None:
                 job.notes.append(refit)
         plan, said = plan_transitions(job.items, job.clips, job.style)
         job.notes += said
-        segs = []
-        for k, it in enumerate(job.items):
-            if job.cancel:
+        segs = [seg_dir / f"{k:04d}.mov" for k in range(len(job.items))]
+
+        def render(k: int) -> None:
+            if job.cancel or job.failed:
                 raise InterruptedError
-            out = seg_dir / f"{k:04d}.mov"
-            _shot(job, it, out, plan[k])
-            segs.append(out)
-            job.done = k + 1
-            job.progress = 0.65 * (k + 1) / len(job.items)
+            if hosted.on() and time.time() - t0 > hosted.job_seconds():
+                # a hosted copy shares one machine: an export that runs past its time is stopped and says so
+                raise RuntimeError(f"This export ran longer than the {hosted.job_seconds() / 60:.0f} minutes the beta "
+                                   "allows and was stopped. A shorter video, or fewer effects, will finish.")
+            it = job.items[k]
+            if it.get("reverse") or it.get("stabilize"):
+                # those spans are made once into the cache by reverse.py / stable.py: one at a time
+                with _MADE_ONCE:
+                    _shot(job, it, segs[k], plan[k])
+            else:
+                _shot(job, it, segs[k], plan[k])
+
+        def rendered(n: int) -> None:
+            job.done = n
+            job.progress = 0.65 * n / len(job.items)
             job.elapsed = time.time() - t0
+
+        workers = min(shot_workers(), len(job.items))
+        if workers <= 1:
+            for k in range(len(job.items)):
+                render(k)
+                rendered(k + 1)
+        else:
+            # Each shot is its own file and reads nothing of another's, so a few are rendered
+            # at once (they were made one after another on a machine with cores to spare).
+            # The files, their order and what is in them are the same.
+            with ThreadPoolExecutor(max_workers=workers) as ex:
+                futs = [ex.submit(render, k) for k in range(len(job.items))]
+                first: BaseException | None = None
+                for n, f in enumerate(as_completed(futs)):
+                    try:
+                        f.result()
+                        rendered(n + 1)
+                    except BaseException as e:  # noqa: BLE001 -- the first one is the export's error
+                        if first is None and not isinstance(e, (InterruptedError, CancelledError)):
+                            first = e
+                        job.failed = True         # the others stop where they are
+                        for g in futs:
+                            g.cancel()
+                if job.cancel:
+                    raise InterruptedError
+                if first is not None:
+                    raise first
+                if job.failed:
+                    raise InterruptedError
         listing = [f"file '{p.name}'" for p in _dissolve_runs(job, segs, plan, seg_dir)]
         job.stage = "joining"
         (seg_dir / "list.ffconcat").write_text("ffconcat version 1.0\n" + "\n".join(listing) + "\n")
@@ -1024,7 +1138,7 @@ def _run(job: Job) -> None:
             args += ["-f", "concat", "-safe", "0", "-i", str(ov)]
             # the words (RGB) are converted by the overlay to the main picture's
             # own matrix, so a caption's colour is right whatever the file is
-            last = f"{ONE},{TAGGED}" if job.sdr else "format=yuv420p"
+            last = f"{_one()},{TAGGED}" if job.sdr else "format=yuv420p"
             filters.append(f"[1:v]format=rgba[ov];[0:v][ov]overlay=0:0:eof_action=pass:format=auto,{last}[v]")
             vmap = "[v]"
         # The sound is the same track the preview plays (audiomix): joins
@@ -1036,6 +1150,9 @@ def _run(job: Job) -> None:
                                            transitions=plan, music=music, sound=job.sound,
                                            stems=(stems := {}))
         job.notes += sound_notes
+        # under full scale before anything reads it (audiomix.safe_peak): the file and its check agree
+        raw = buf
+        buf = audiomix.safe_peak(buf, scale_only=bool((music or {}).get("level")))
         wav = job.dir / "mix.wav"
         audiomix.write_wav(buf, wav, level=bool((music or {}).get("level")))
         args += ["-i", str(wav)]
@@ -1046,13 +1163,15 @@ def _run(job: Job) -> None:
         args += ["-map", vmap, "-map", amap, *venc, "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
                  "-t", f"{job.total:.6f}", "-movflags", "+faststart", str(tmp)]
         _ff(args, job, total_s=job.total, base=0.7, weight=0.3)
+        # the shipped file's own peak, not the mix's: AAC can ring past full scale
+        audiomix.ship_peak(tmp, wav, job.total)
         shutil.move(str(tmp), dest)
         job.path = str(dest)
         job.progress = 1.0
         # what this render was meant to be, kept small for the check of the
         # file (shipcheck.py) while the mix and the caption frames still exist
         from . import shipcheck
-        shipcheck.keep(job, plan, buf, wav, stems)
+        shipcheck.keep(job, plan, buf, wav, stems, raw)
         job.stage = "done"
         shutil.rmtree(job.dir, ignore_errors=True)   # intermediates only; the export is in OUT_DIR
     except InterruptedError:

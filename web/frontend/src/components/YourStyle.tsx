@@ -71,7 +71,7 @@ export function YourStyle({ onClose, embedded }: {
       <main className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto max-w-[860px] space-y-8 px-6 py-8">
           <div>
-            <h1 className="text-[30px] font-semibold leading-tight tracking-tight text-zinc-100">Your style</h1>
+            <h1 className="font-display text-[44px] font-normal leading-none text-zinc-50">Your <i>style</i></h1>
             <p className="mt-1 max-w-[62ch] text-[13px] leading-relaxed text-zinc-400">
               Everything VibeCut knows about how your videos look and sound, and where each thing came from.
               What a reel showed once is not used until you say yes. Say no to anything and it stops, and isn’t offered again.

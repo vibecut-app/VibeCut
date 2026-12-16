@@ -156,12 +156,12 @@ def api(pool) -> None:
     from fastapi.testclient import TestClient
     from tests.test_projects import TMP as PTMP, wait
     from web.backend import app as backend, bed
-    srcs = ["testsrc2=size=640x360:rate=30", "mandelbrot=size=640x360:rate=30", "life=size=640x360:rate=30:mold=10:ratio=0.1",
+    srcs = ["testsrc2=size=640x360:rate=30", "mandelbrot=size=640x360:rate=30", "life=size=640x360:rate=30:mold=10:ratio=0.1:seed=7",
             "smptebars=size=640x360:rate=30", "rgbtestsrc=size=640x360:rate=30", "gradients=size=640x360:rate=30:speed=0.05",
             "cellauto=size=640x360:rate=30:rule=110", "testsrc=size=640x360:rate=30"]
 
     def clip(path, dur, src, when):
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", src, "-f", "lavfi", "-i", f"anoisesrc=d={dur}:c=pink:r=16000:a=0.02",
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", src, "-f", "lavfi", "-i", f"anoisesrc=d={dur}:c=pink:r=16000:a=0.02:seed=7",
                         "-t", str(dur), "-metadata", f"creation_time={when}", "-c:v", "libx264", "-preset", "ultrafast", "-g", "15",
                         "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(path)], check=True)
         return str(path)
@@ -219,8 +219,10 @@ def api(pool) -> None:
             s4 = c.post("/api/music/swap", json={"track_id": other["id"]}).json()
             grid = s4["timeline"]["grid"]
             period = 60.0 / grid["bpm"]
-            cuts = [it["seq_end"] for it in s4["timeline"]["items"][:-1]]
-            on_grid = sum(abs(((t - grid["phase"]) / (period / 2)) - round((t - grid["phase"]) / (period / 2))) * period / 2 <= 0.05 for t in cuts)
+            # the scene changes are on the new beat (make.loosen: the shots inside take their own lengths)
+            its = s4["timeline"]["items"]
+            cuts = [it["seq_end"] for i_, it in enumerate(its[:-1]) if it.get("beat_id") != its[i_ + 1].get("beat_id")]
+            on_grid = sum(abs(((t - grid["phase"]) / period) - round((t - grid["phase"]) / period)) * period <= 0.05 for t in cuts)
             check("made again on the new song's beat", backend.SESSION.board["music"]["track"] == other["id"] and cuts
                   and on_grid == len(cuts) and "made again" in s4["turns"][-1]["reply"], f"{on_grid} of {len(cuts)}; {s4['turns'][-1]['reply']}")
 

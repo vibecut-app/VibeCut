@@ -132,11 +132,11 @@ def _votes(q: np.ndarray, srcs: list[Source], per_source: bool = False) -> list[
     return out
 
 
-def _fit(ts: np.ndarray, votes, src: int) -> tuple[float, float, float, float] | None:
+def _fit(ts: np.ndarray, votes, src: int, speeds=SPEEDS) -> tuple[float, float, float, float] | None:
     """The steady speed and offset (src_t = speed * t + c) most of the shot's
     frames agree on in source `src`: (speed, c, share agreeing, mean sim)."""
     best = None
-    for speed in SPEEDS:
+    for speed in speeds:
         cs, ws = [], []
         for t, vs in zip(ts, votes):
             for (si, st, sim, _) in vs:
@@ -164,14 +164,16 @@ def _fit(ts: np.ndarray, votes, src: int) -> tuple[float, float, float, float] |
     return best
 
 
-def align(edit, cuts: list[float], srcs: list[Source], per_source: bool = False, choose=None) -> list[dict]:
+def align(edit, cuts: list[float], srcs: list[Source], per_source: bool = False, choose=None,
+          speeds=SPEEDS) -> list[dict]:
     """Every shot of the finished edit (between `cuts`, seconds, with 0 and
     the end implied) -> {a, b, clip, src_in, src_out, speed, share, sim} or
     {a, b, clip: None} when no raw clip explains it.
 
     Of the sources that explain a shot, the one most of its frames agree
     with wins; `choose(fits)` picks another way -- fits are (source index,
-    (speed, offset, share, sim)), every one explaining the shot."""
+    (speed, offset, share, sim)), every one explaining the shot. `speeds`:
+    the steady speeds tried, the clip's own first."""
     fps = float(edit.fps or 30.0)
     dur = float(edit.duration)
     edges = [0.0, *sorted(t for t in cuts if 0 < t < dur), dur]
@@ -195,7 +197,7 @@ def align(edit, cuts: list[float], srcs: list[Source], per_source: bool = False,
         for si in sorted(seen):
             if len(seen[si]) < AGREE * len(ts) - 1e-9:
                 continue                     # too few of its frames look like the shot to agree
-            f = _fit(ts, [[v for v in vs if v[0] == si] for vs in votes], si)
+            f = _fit(ts, [[v for v in vs if v[0] == si] for vs in votes], si, speeds)
             if f and f[2] >= AGREE:
                 fits.append((si, f))
         if fits:

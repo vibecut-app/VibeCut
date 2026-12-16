@@ -41,7 +41,7 @@ DUP_WINDOW_MIN = 15     # takes of the same thing are filmed close together
 # reason says so, and the gate is where a person watches it.
 NEEDS = {
     "empty": [evidence.META], "lens-cap": [evidence.STILL], "dark": [evidence.STILL],
-    "blurry": [evidence.STILL], "duplicate": [evidence.STILL],
+    "blurry": [evidence.STILL], "duplicate": [evidence.STILL], "copy": [evidence.META],
     "accident": [evidence.META, evidence.STILL], "shaky": [evidence.MOTION],
 }
 INDEX_READS = {evidence.META, evidence.STILL}
@@ -114,6 +114,7 @@ class Candidate:
     quality: float              # higher wins when two are duplicates
     when: datetime | None = None
     faces: np.ndarray | None = None
+    digest: str = ""            # the file's bytes (size + a hash of its start): a copy, not a retake
 
 
 def _cos(a: np.ndarray, b: np.ndarray) -> float:
@@ -124,6 +125,22 @@ def _cos(a: np.ndarray, b: np.ndarray) -> float:
 
 def reject_all(clips: list[Candidate], dup_threshold: float = DUP_SIMILARITY) -> dict[str, Verdict]:
     out = {c.id: judge(c.sig, c.faces) for c in clips}
+
+    # The same file twice (a Finder " 2" copy, a clip added twice under another
+    # name) is never a retake, talking or not: the first one stays (cycle 40, the
+    # hard case "repeated" as a wide video with the scene grammar showed a copy
+    # beside its original; with no Vision the level-only talk reading had kept it
+    # as a retake).
+    first: dict[str, Candidate] = {}
+    for c in clips:
+        if not c.digest:
+            continue
+        if c.digest in first and not out[c.id].rejected:
+            keep = first[c.digest]
+            out[c.id] = Verdict(True, "copy", f"和 {keep.name} 是同一个文件", f"the same file as {keep.name}",
+                                stats={**out[c.id].stats, "of": keep.id})
+        else:
+            first.setdefault(c.digest, c)
 
     # Near-duplicates, among the clips still standing: keep the better one.
     alive = [c for c in clips if not out[c.id].rejected]

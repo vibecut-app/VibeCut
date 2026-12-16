@@ -182,6 +182,8 @@ def round_trip() -> None:
         t += 2.0
     # the third runs to the very end of its file: no handle past its cut
     items[2]["src_start"], items[2]["src_end"] = 8.0, 10.0
+    # and the fourth starts at the very start of its own: nothing either side
+    items[3]["src_start"], items[3]["src_end"] = 0.0, 2.0
 
     def run(sty: dict | None, name: str) -> str:
         job = export.create(items, clips, name, None, sty)

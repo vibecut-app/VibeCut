@@ -80,7 +80,8 @@ function About({ timeline, paused, selected, whole, onWhole, onKey }: {
 // has cost on this video. Check my edit: the AI looks over every shot of the
 // cut at once and fixes what's clearly wrong, priced on the button first.
 export function Chat({ items, pending, pendingLine, onSend, onStop, onCheck, onToggle, disabled, who, turnsKey, spent, aiSwitch, aiKey, hasBoard,
-  timeline, paused, selected, prefs, onClassify, onRule, onSuggest, review, stretch = null, onStretchClear }: {
+  timeline, paused, selected, prefs, onClassify, onRule, onSuggest, review, stretch = null, onStretchClear, draft = null }: {
+  draft?: { text: string; n: number } | null   // words put in the box from outside (a quick edit the rules couldn't do); never sent by itself
   items: ChatItem[]
   pending: string | null
   pendingLine?: string            // what it's doing while it thinks
@@ -109,6 +110,7 @@ export function Chat({ items, pending, pendingLine, onSend, onStop, onCheck, onT
 }) {
   const candidate = new Map((prefs?.candidates ?? []).map((c) => [c.turn, c]))
   const [text, setText] = useState('')
+  useEffect(() => { if (draft?.text) setText(draft.text) }, [draft?.n]) // eslint-disable-line react-hooks/exhaustive-deps
   const end = useRef<HTMLDivElement>(null)
   useEffect(() => { end.current?.scrollIntoView({ behavior: 'smooth' }) }, [items.length, pending])
 

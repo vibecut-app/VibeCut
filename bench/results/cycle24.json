@@ -1,0 +1,48 @@
+{
+ "c22-beats": {
+  "critic": 6.73,
+  "network": 7.65,
+  "old_critic": 6.19
+ },
+ "c23-beats": {
+  "critic": 5.37,
+  "network": 6.91,
+  "old_critic": 4.83
+ },
+ "c22-scenes": {
+  "critic": 11.33,
+  "network": 8.37,
+  "old_critic": 10.79
+ },
+ "c23-scenes": {
+  "critic": 11.34,
+  "network": 9.25,
+  "old_critic": 10.8
+ },
+ "c22-tall": {
+  "critic": 5.49,
+  "network": 7.3,
+  "old_critic": 4.96
+ },
+ "c23-tall": {
+  "critic": 1.39,
+  "network": 4.29,
+  "old_critic": 0.86
+ },
+ "c23-beats-off-grid": {
+  "critic": 4.61,
+  "network": 6.23,
+  "old_critic": 4.07
+ },
+ "c23-beats-off-loose": {
+  "critic": 4.0,
+  "network": 5.95,
+  "old_critic": 3.47
+ },
+ "c24-beats": {
+  "critic": 6.73,
+  "network": 7.65,
+  "hard_fails": [],
+  "music_heard": 1.0
+ }
+}

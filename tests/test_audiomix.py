@@ -141,11 +141,28 @@ def main() -> int:
     check("…which a clean break doesn't do", energy(mono_k, 880, 1.6, 1.95) < 0.01)
 
     print("no footage past the cut")
-    it = items(a_range=(4.0, 6.0))    # A runs to the end of its file
+    it = items(a_range=(4.0, 6.0))    # A runs to the end of its file, B has footage before its in point
     buf, notes = am.render(it, clips)
-    check("the carry falls back to a cut", energy(buf[:, 0], 440, 2.05, 2.3) < 0.01)
+    check("the L cut turns into a J cut: A stops at the cut", energy(buf[:, 0], 440, 2.05, 2.3) < 0.01)
+    early = energy(buf[:, 0], 880, 2.0 - am.CARRY_S * 0.6, 1.95) / full
+    check("…and B's sound arrives early instead", early > 0.4, f"{early:.2f} of its level")
+    check("…which says nothing (the place still carries over)", not notes, str(notes))
+    # ...but not when the sound that would arrive early is much louder than the
+    # shot it lands on (a loud street pre-lapped over a quiet room)
+    Q = TMP / "q.mov"
+    ff("-f", "lavfi", "-i", "color=c=gray:s=320x180:r=30:d=6", "-f", "lavfi",
+       "-i", "sine=f=440:d=6:sample_rate=48000,volume=0.05", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+       "-c:a", "pcm_s16le", "-shortest", str(Q))
+    qclips = dict(clips, A={**clips["A"], "path": str(Q)})
+    buf, notes = am.render(items(a_range=(4.0, 6.0)), qclips)
+    check("a loud next shot isn't pre-lapped over a quiet one: a cut, said",
+          energy(buf[:, 0], 880, 1.6, 1.95) < 0.01 and any("became a cut" in n for n in notes), str(notes))
+    it = items(a_range=(4.0, 6.0), b_range=(0.0, 2.0))    # and B starts at the start of its file
+    buf, notes = am.render(it, clips)
+    check("no footage either side: a cut", energy(buf[:, 0], 440, 2.05, 2.3) < 0.01 and energy(buf[:, 0], 880, 1.6, 1.95) < 0.01)
     check("…and says so", any("became a cut" in n for n in notes), str(notes))
-    check("…and the join reports it can't carry", not am.fits(it, clips, 0, "carry_out") and am.fits(items(), clips, 0, "carry_out"))
+    check("…and the join reports it can't carry", not am.fits(it, clips, 0, "carry_out") and am.fits(items(), clips, 0, "carry_out")
+          and am.fits(items(a_range=(4.0, 6.0)), clips, 0, "carry_out"))
 
     print("music")
     it = items()
@@ -213,6 +230,38 @@ def main() -> int:
                                                         "bogus": 1}]}, cat, mk)
     check("set_music keeps only what the mix knows", s.board["music"] == {"track": "x1", "in": 12.5, "gain": 0.85},
           str(s.board["music"]))
+
+    # a failed read is not "this clip has no sound" (2026-12-14: 24 of 42 real clips had
+    # been marked silent for good on a day their folder couldn't be read)
+    print("a clip's sound: only a file with no sound track is remembered as silent")
+    import subprocess as sp
+    import tempfile as tf
+    d = tf.mkdtemp(prefix="vibecut-decode-")
+    tone, mute, junk = os.path.join(d, "tone.mp4"), os.path.join(d, "mute.mp4"), os.path.join(d, "junk.mp4")
+    pic = ["-f", "lavfi", "-t", "1", "-i", "testsrc2=size=64x36:rate=10"]
+    sp.run(["ffmpeg", "-v", "error", "-y", *pic, "-f", "lavfi", "-t", "1", "-i", "sine=frequency=440:sample_rate=48000",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", tone], check=True)
+    sp.run(["ffmpeg", "-v", "error", "-y", *pic, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-an", mute], check=True)
+    with open(junk, "wb") as f:
+        f.write(b"not a video at all" * 50)
+    marker = lambda path: am.AUDIO_CACHE / f"{am._file_key(path)}.none"  # noqa: E731
+    am.AUDIO_CACHE.mkdir(parents=True, exist_ok=True)
+    marker(tone).touch()                       # as an older version left it after one failed read
+    got = am.decode(tone)
+    check("a clip marked silent by a failed read is read again, and has its sound", got is not None and len(got) > am.SR * 0.8
+          and not marker(tone).exists(), "None" if got is None else str(got.shape))
+    check("a file with no sound track is silent, and remembered as that", am.decode(mute) is None and marker(mute).exists()
+          and marker(mute).read_text() == am.NO_SOUND)
+    check("...and stays silent without being read again", am.decode(mute) is None)
+    check("a file that can't be read is silent for now but not remembered as silent", am.decode(junk) is None
+          and not marker(junk).exists() and junk in am.UNREAD)
+    it = [{"key": "J:0", "kind": "shot", "clip_id": "J", "src_start": 0.0, "src_end": 1.0, "seq_start": 0.0, "seq_end": 1.0,
+           "beat_id": "b", "speed": 1.0}]
+    _buf, said = am.render(it, {"J": {"id": "J", "name": "junk.mp4", "path": junk, "duration": 1.0}})
+    _buf2, quiet = am.render(it, {"J": {"id": "J", "name": "mute.mp4", "path": mute, "duration": 1.0}})
+    check("the mix says which clip's sound it couldn't read", any("junk.mp4" in x for x in said), str(said))
+    check("...and says nothing about a clip that simply has none (control)", not any("Couldn't read the sound of" in x for x in quiet),
+          str(quiet))
 
     print()
     if failures:

@@ -1,0 +1,224 @@
+{
+ "c22-beats": {
+  "critic": 6.19,
+  "net": 7.11,
+  "make_s": 79.1,
+  "hard_fails": [],
+  "music_heard": {
+   "song": "fpd-limit-70.mp3",
+   "heard_share": 1.0,
+   "meant_share": 1.0,
+   "heard_where_meant": 1.0,
+   "median_r": 0.713,
+   "last_window_r": 0.317
+  },
+  "scene_changes_on_beat": {
+   "cuts": 6,
+   "median_ms": 1.4,
+   "within_40ms": 1.0,
+   "half_beat_median_ms": 1.4,
+   "half_beat_within_40ms": 1.0
+  },
+  "edit_sig": "c3001ba7ef35",
+  "furthest": [
+   {
+    "reading": "grammar_kind",
+    "ours": 0.813,
+    "pros_middle": 1.282,
+    "pros_middle_half": [
+     1.214,
+     1.356
+    ],
+    "off": -3.28
+   },
+   {
+    "reading": "rhythm_alternation",
+    "ours": 0.656,
+    "pros_middle": 0.825,
+    "pros_middle_half": [
+     0.763,
+     0.913
+    ],
+    "off": -1.12
+   },
+   {
+    "reading": "lengths_on_grid",
+    "ours": 0.312,
+    "pros_middle": 0.184,
+    "pros_middle_half": [
+     0.114,
+     0.231
+    ],
+    "off": 1.1
+   },
+   {
+    "reading": "far_joins_dissolve",
+    "ours": 0.018,
+    "pros_middle": 0.111,
+    "pros_middle_half": [
+     0.024,
+     0.111
+    ],
+    "off": -1.07
+   },
+   {
+    "reading": "grammar_role",
+    "ours": 0.759,
+    "pros_middle": 0.008,
+    "pros_middle_half": [
+     -0.32,
+     0.406
+    ],
+    "off": 1.03
+   }
+  ]
+ },
+ "c22-scenes": {
+  "critic": 10.79,
+  "net": 8.76,
+  "make_s": 89.2,
+  "hard_fails": [],
+  "music_heard": {
+   "song": "fpd-limit-70.mp3",
+   "heard_share": 1.0,
+   "meant_share": 1.0,
+   "heard_where_meant": 1.0,
+   "median_r": 0.734,
+   "last_window_r": 0.405
+  },
+  "scene_changes_on_beat": {
+   "cuts": 8,
+   "median_ms": 1.3,
+   "within_40ms": 1.0,
+   "half_beat_median_ms": 1.3,
+   "half_beat_within_40ms": 1.0
+  },
+  "edit_sig": "a98f84f533ef",
+  "furthest": [
+   {
+    "reading": "grammar_kind",
+    "ours": 0.653,
+    "pros_middle": 1.282,
+    "pros_middle_half": [
+     1.214,
+     1.356
+    ],
+    "off": -4.41
+   },
+   {
+    "reading": "lengths_on_grid",
+    "ours": 0.414,
+    "pros_middle": 0.184,
+    "pros_middle_half": [
+     0.114,
+     0.231
+    ],
+    "off": 1.97
+   },
+   {
+    "reading": "continuity",
+    "ours": 0.682,
+    "pros_middle": 0.35,
+    "pros_middle_half": [
+     0.257,
+     0.435
+    ],
+    "off": 1.87
+   },
+   {
+    "reading": "grammar_role",
+    "ours": 1.206,
+    "pros_middle": 0.008,
+    "pros_middle_half": [
+     -0.32,
+     0.406
+    ],
+    "off": 1.65
+   },
+   {
+    "reading": "rhythm_alternation",
+    "ours": 0.587,
+    "pros_middle": 0.825,
+    "pros_middle_half": [
+     0.763,
+     0.913
+    ],
+    "off": -1.58
+   }
+  ]
+ },
+ "c22-tall": {
+  "critic": 4.96,
+  "net": 6.11,
+  "make_s": 83.2,
+  "hard_fails": [],
+  "music_heard": {
+   "song": "fpd-limit-70.mp3",
+   "heard_share": 0.963,
+   "meant_share": 1.0,
+   "heard_where_meant": 0.963,
+   "median_r": 0.738,
+   "last_window_r": 0.569
+  },
+  "scene_changes_on_beat": {
+   "cuts": 6,
+   "median_ms": 0.8,
+   "within_40ms": 1.0,
+   "half_beat_median_ms": 0.8,
+   "half_beat_within_40ms": 1.0
+  },
+  "edit_sig": "129f5c80de0c",
+  "furthest": [
+   {
+    "reading": "grammar_kind",
+    "ours": 0.535,
+    "pros_middle": 1.282,
+    "pros_middle_half": [
+     1.214,
+     1.356
+    ],
+    "off": -5.24
+   },
+   {
+    "reading": "run_then_hold",
+    "ours": 0.375,
+    "pros_middle": 0.175,
+    "pros_middle_half": [
+     0.113,
+     0.231
+    ],
+    "off": 1.7
+   },
+   {
+    "reading": "far_joins_dissolve",
+    "ours": 0.006,
+    "pros_middle": 0.111,
+    "pros_middle_half": [
+     0.024,
+     0.111
+    ],
+    "off": -1.2
+   },
+   {
+    "reading": "lengths_on_grid",
+    "ours": 0.323,
+    "pros_middle": 0.184,
+    "pros_middle_half": [
+     0.114,
+     0.231
+    ],
+    "off": 1.19
+   },
+   {
+    "reading": "rhythm_alternation",
+    "ours": 0.673,
+    "pros_middle": 0.825,
+    "pros_middle_half": [
+     0.763,
+     0.913
+    ],
+    "off": -1.01
+   }
+  ]
+ }
+}

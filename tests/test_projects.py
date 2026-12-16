@@ -42,7 +42,7 @@ SCENE = ("color=c={bg}:s=800x450:d={d}:r=30,drawgrid=w=18:h=18:t=3:c=0xe0e8f0@0.
 
 def clip(path: Path, d: float, col: str, bg: str, x: str, when: str) -> str:
     args = ["-f", "lavfi", "-i", SCENE.format(d=d, col=col, bg=bg, x=x),
-            "-f", "lavfi", "-i", f"anoisesrc=d={d}:c=pink:r=16000:a=0.02",
+            "-f", "lavfi", "-i", f"anoisesrc=d={d}:c=pink:r=16000:a=0.02:seed=7",
             "-metadata", f"creation_time={when}", "-c:v", "libx264", "-preset", "ultrafast", "-g", "15",
             "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(path)]
     subprocess.run(["ffmpeg", "-v", "error", "-y", *args], check=True)

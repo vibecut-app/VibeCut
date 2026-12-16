@@ -112,3 +112,17 @@ test('every font ships with the app and the backend knows it', () => {
     assert.ok(py.includes(`"${f.id}": "${f.name}"`), `${f.id}: not in overlays.TYPEFACES`)
   }
 })
+
+// sarah, 2026-12-10 ("font都没有美感"): with nothing picked, Make's opening
+// title and its stop lines wore the look's book serif and an ornament. Now the
+// title is the Spaced chapter title and a stop line the Soft caption; a font
+// or template picked by hand still wins (control).
+test('with nothing picked, the title is thin spaced capitals and a stop line the quiet caption face', () => {
+  const title = draw(BASE, ov('title', 'A day in my life'))
+  assert.ok(title.length > 0 && title.every((d) => d.font.includes('VC Montserrat')), title.map((d) => d.font).join(' | '))
+  assert.ok(title[0].text === title[0].text.toUpperCase(), title[0].text)
+  const part = draw(BASE, ov('part', 'class time', 'Columbia University'))
+  assert.ok(part.length > 0 && part.every((d) => d.font.includes('VC Inter')), part.map((d) => d.font).join(' | '))
+  assert.ok(part.every((d) => d.text === d.text.toLowerCase()), part.map((d) => d.text).join(' | '))
+  assert.ok(draw({ ...BASE, typeface: 'anton' }, ov('title', 'A day in my life'))[0].font.includes('VC Anton'))
+})

@@ -174,7 +174,7 @@ def main() -> int:
     took = time.time() - t1
     check("nothing is reported on the clean file", not rep["notes"], said(rep))
     check("the picture, the sound and the words were all really checked",
-          {"frame_size", "length", "black", "frozen", "cut_frame", "clipping", "silence", "loudness", "join_sound",
+          {"frame_size", "length", "black", "frozen", "repeat", "cut_frame", "clipping", "silence", "loudness", "join_sound",
            "missing_words", "words_frame", "words_read"} <= {x["key"] for x in rep["checked"]},
           ", ".join(x["key"] for x in rep["checked"]))
     check("a still shot and a shot that is black as filmed are the clip's own, said so",
@@ -200,6 +200,40 @@ def main() -> int:
     check("shots trimmed between two frames of their clip: every cut on its frame, the length exact",
           not rep["notes"] and rep["measured"]["frames"] == 180 and {"cut_frame", "length"} <= {x["key"] for x in rep["checked"]},
           said(rep) + f" | {rep['measured']['frames']} frames")
+
+    # the same seconds of one clip shown twice (a teaser glimpse) are the edit's own
+    twice = [{"key": "a:t", "kind": "shot", "clip_id": "a", "src_start": 2.0, "src_end": 3.5, "seq_start": 0.0, "seq_end": 1.5,
+              "n": 1, "beat_id": "p1"},
+             {"key": "b:t", "kind": "shot", "clip_id": "b", "src_start": 1.0, "src_end": 2.5, "seq_start": 1.5, "seq_end": 3.0,
+              "n": 2, "beat_id": "p1"},
+             {"key": "a:u", "kind": "shot", "clip_id": "a", "src_start": 2.0, "src_end": 3.5, "seq_start": 3.0, "seq_end": 4.5,
+              "n": 3, "beat_id": "p1"}]
+    tj = export.create(twice, clips, "Ship check twice", None)
+    run(tj, [])
+    rep = shipcheck.check(tj)
+    check("the same seconds of one clip shown twice by the edit are not the file's fault", not of(rep, "repeat"), said(rep))
+
+    # a night shot: a bright spot, a dim stretch, the rest black (65% of it dark).
+    # Graded darker it is still the clip's own night; painted black it is not
+    # (cycle 8: 1 s of black over a night shot was excused as the clip's own).
+    e = TMP / "e.mp4"
+    ff("-f", "lavfi", "-i", "color=c=black:s=640x360:r=30:d=4", "-f", "lavfi", "-i", "sine=f=250:d=4", "-af", "volume=3",
+       "-vf", "drawbox=x=0:y=0:w=64:h=360:c=white:t=fill,drawbox=x=64:y=0:w=160:h=360:c=0x3c3c3c:t=fill",
+       "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(e))
+    clips["e"] = {"id": "e", "path": str(e), "width": 640, "height": 360, "duration": 4.0, "fps": 30}
+    night = [{"key": "a:n", "kind": "shot", "clip_id": "a", "src_start": 1.0, "src_end": 2.5, "seq_start": 0.0, "seq_end": 1.5,
+              "n": 1, "beat_id": "p1"},
+             {"key": "e:n", "kind": "shot", "clip_id": "e", "src_start": 0.5, "src_end": 3.0, "seq_start": 1.5, "seq_end": 4.0,
+              "n": 2, "beat_id": "p1"}]
+    nj = export.create(night, clips, "Ship check night", None)
+    run(nj, [])
+    graded = with_picture(nj.path, "night-graded", "lutyuv=y=val*0.3:enable='gte(n,45)'")
+    rep = shipcheck.check(nj, graded)
+    check("a night shot graded much darker is its own night, not a black hole", not of(rep, "black"), said(rep))
+    painted = with_picture(nj.path, "night-painted", "drawbox=c=black:t=fill:enable='between(n,75,104)'")
+    rep = shipcheck.check(nj, painted)
+    n = of(rep, "black")
+    check("...but 1 s painted black over it is found", len(n) == 1 and abs(n[0]["t"] - 2.5) < 0.04, said(rep))
 
     # ---- the picture --------------------------------------------------------
     print("\nThe picture: the file damaged, the edit the same")
@@ -228,6 +262,23 @@ def main() -> int:
     check("a picture stuck for 15 frames at 2.5 s is found, with its length", len(n) == 1 and abs(n[0]["t"] - 76 / 30) < 0.04
           and abs(n[0]["value"] - 0.5) < 0.04, said(rep))
     check("...while the still shot beside it (still in the clip too) is not", len(rep["notes"]) == 1, said(rep))
+
+    f = with_picture(clean, "repeat", "[0:v]split[m][c];[c]trim=start_frame=10:end_frame=40,setpts=PTS-STARTPTS+70/30/TB[r];"
+                     "[m][r]overlay=enable='between(n,70,99)'[v]", frames=270, complex_=True)
+    rep = shipcheck.check(job, f)
+    n = of(rep, "repeat")
+    check("a second of the first shot pasted over the second shot (another clip) is found there", len(n) == 1
+          and abs(n[0]["t"] - 70 / 30) < 0.15 and abs(n[0]["value"] - 1.0) < 0.15, said(rep))
+
+    # the same clip twice in the edit (a:0 and a:1): a stretch of the first
+    # pasted over the second is still the file's fault, since the edit takes
+    # other seconds of that clip there (cycle 37: taken as the edit's own)
+    f = with_picture(clean, "repeat-same", "[0:v]split[m][c];[c]trim=start_frame=10:end_frame=40,setpts=PTS-STARTPTS+170/30/TB[r];"
+                     "[m][r]overlay=enable='between(n,170,199)'[v]", frames=270, complex_=True)
+    rep = shipcheck.check(job, f)
+    n = of(rep, "repeat")
+    check("a second of a clip pasted over a later shot of the same clip, other seconds, is found there", len(n) == 1
+          and abs(n[0]["t"] - 170 / 30) < 0.15 and "other seconds" in n[0]["lines"][0], said(rep))
 
     f = with_picture(clean, "late", "tpad=start_mode=clone:start=2,trim=end_frame=270,setpts=N/30/TB")
     rep = shipcheck.check(job, f)
@@ -368,6 +419,34 @@ def main() -> int:
     n = of(rep, "words_overlap")
     check("two captions sharing half their space for a second are found, as half", len(n) == 1 and abs(n[0]["value"] - 0.5) < 0.02
           and abs(n[0]["t"] - 1.0) < 0.01, said(rep))
+
+    # a graphic put on at the very end lasts a frame: the edit's to change, not the file's to export again
+    art = {"id": "g1", "what": "art", "kind": "asset", "name": "Marker arrow", "text": "", "box": None}
+    last = {**art, "start": 9.0 - 1 / 30, "end": 9.0}
+    tail = export.create(edit(), clips, "Ship check tail", None, style=style)
+    export.save_frame(tail, 0, (TMP / "cap.png").read_bytes())
+    shipcheck.expect(tail, [cap, last], {}, SAFE)
+    run(tail, [{"frame": 0, "start": 0.5, "end": 3.5}])
+    rep = shipcheck.check(tail)
+    n = of(rep, "words_brief")
+    check("a graphic one frame before the end is named, and said to be too close to the end",
+          len(n) == 1 and "“Marker arrow”" in n[0]["title"] and "close to the end" in n[0]["title"]
+          and "1 frame after" in n[0]["lines"][0] and abs(n[0]["value"] - 1 / 30) < 0.002, said(rep) + (" | " + n[0]["title"] if n else ""))
+    check("...and exporting again isn't offered for it", not rep["repair"]["can"] and not of(rep, "missing_words")
+          and n and n[0]["whose"] == "edit", str(rep["repair"]))
+    check("...while the caption beside it is still counted as found", any(x["key"] == "missing_words" and x["label"].startswith("1 of the 2")
+          for x in rep["checked"]), ", ".join(x["label"] for x in rep["checked"] if x["key"] == "missing_words"))
+    shipcheck.expect(tail, [cap, {**art, "start": 7.0, "end": 9.0}], {}, SAFE)
+    tail.ship["looks"] = shipcheck._looks(tail)[0]
+    rep = shipcheck.check(tail)
+    n = of(rep, "missing_words")
+    check("the same graphic given two seconds and not drawn is the file's fault, by its name", len(n) == 1 and not of(rep, "words_brief")
+          and n[0]["title"] == "The graphic “Marker arrow” isn't in the file" and rep["repair"]["can"], said(rep) + (" | " + n[0]["title"] if n else ""))
+    shipcheck.expect(tail, [cap, {**art, "start": 5.0, "end": 5.1}], {}, SAFE)
+    tail.ship["looks"] = shipcheck._looks(tail)[0]
+    n = of(shipcheck.check(tail), "words_brief")
+    check("three frames in the middle is too brief, not too close to the end", len(n) == 1 and "too briefly" in n[0]["title"]
+          and "3 frames" in n[0]["lines"][0], n[0]["title"] if n else "nothing")
 
     # ---- missing ------------------------------------------------------------
     print("\nWhat the edit has and the file lacks")

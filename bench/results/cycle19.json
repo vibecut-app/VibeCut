@@ -1,0 +1,58 @@
+{
+ "scenes": {
+  "critic": 9.58,
+  "net": 8.91,
+  "plan_like_file": 8.72,
+  "make_s": 91.8,
+  "edit_sig": "bc0e3631341d",
+  "hard_fails": []
+ },
+ "beats": {
+  "critic": 4.9,
+  "net": 6.45,
+  "plan_like_file": 3.2,
+  "make_s": 77.6,
+  "edit_sig": "14903aec4ec5",
+  "hard_fails": []
+ },
+ "scenes-agent": {
+  "critic": 9.58,
+  "net": 8.91,
+  "plan_like_file": 8.72,
+  "make_s": 96.7,
+  "edit_sig": "bc0e3631341d",
+  "hard_fails": []
+ },
+ "beats-agent": {
+  "critic": 5.02,
+  "net": 6.74,
+  "plan_like_file": 3.79,
+  "make_s": 80.6,
+  "edit_sig": "e988c70e4d7d",
+  "hard_fails": []
+ },
+ "scenes-agent-120s": {
+  "critic": 11.15,
+  "net": 10.04,
+  "plan_like_file": 11.05,
+  "make_s": 168.8,
+  "pass": {
+   "tried": 60,
+   "kept": 2,
+   "elapsed_s": 76.3
+  },
+  "hard_fails": []
+ },
+ "beats-agent-120s": {
+  "critic": 7.76,
+  "net": 7.74,
+  "plan_like_file": 7.28,
+  "make_s": 190.8,
+  "pass": {
+   "tried": 77,
+   "kept": 4,
+   "elapsed_s": 111.3
+  },
+  "hard_fails": []
+ }
+}

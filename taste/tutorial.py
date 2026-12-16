@@ -32,7 +32,12 @@ Reading one recording (`read_video`):
    away from the editor the playbacks explain best: the "here's the
    finished video" at the end or the start, with the host's talk around it
    trimmed off. Failing that, it is one of the longest runs of the
-   timeline playing through. It must explain MIN_COVER of its seconds.
+   timeline playing through in one viewer (carried across a shot too
+   short or too still to read as play). It must explain MIN_COVER of its
+   seconds. When none does, the record says why, from the stretch the
+   preview showed most of (`how_seen`, `why`): its pictures never showed in
+   the preview, showed there only roughly, showed while it stood still,
+   or played in runs the matcher couldn't follow.
 4. Match: each shot of the finished vlog is found in the playback that
    showed the most of its clip around it, so the clip's left-out seconds
    are seen. The recording's own speed-up (editing shown at 4x) comes
@@ -92,7 +97,10 @@ OUT = HERE / "tutorials"
 LIST = HERE / "data" / "tutorials.csv"
 MODEL = HERE / "model" / "tutorials.json"
 REPORT = HERE / "model" / "tutorials-report.md"
-VERSION = 3            # 2: every look at a clip; 3: viewers found by what plays in them (2026-11-29)
+VERSION = 4            # 2: every look at a clip; 3: viewers found by what plays in them (2026-11-29);
+                       # 4: the timeline played through across short and still shots, each viewer on its own,
+                       # a still shot with something moving in it is play, and why a finished vlog wasn't
+                       # found (2026-12-01)
 
 # --- reading a recording ----------------------------------------------------
 STUDY_FPS = 2.0
@@ -118,10 +126,17 @@ ASPECT = (0.3, 3.5)
 HOLD_D = 1.0          # grey levels between frames: below this the preview isn't moving
 HOLD_S = 0.5          # ...for this long: paused
 CURSOR = 0.01         # ...not counting the most-changed share of the preview: a mouse moving over it
+MOVE_D = 4            # grey levels: a pixel changing this much between frames moved...
+MOVE_SHARE = 0.03     # ...and this share of the preview moving is play, however still the rest: a hand, a
+                      # flame, a passer-by in a still shot (a paused frame changes nowhere but under the mouse)
 CUT_SIM = 0.45        # two frames less alike than this: a cut
 PLAY_MIN_S = 1.0      # a playback shorter than this is a click, not a look
 FINAL_MIN_S = 20.0    # a finished vlog shown in the recording lasts at least this
 CHAIN_MIN = 3         # ...and the timeline playing it through crosses at least this many cuts
+GAP_S = 3.0           # a gap this short between two playbacks that opens on a cut doesn't end the timeline
+                      # playing through: a shot too short (under PLAY_MIN_S) or too still (read as paused) to
+                      # count as play. A pause by the editor opens on the picture it paused on, not a cut
+MAX_TIMELINE = 6      # the longest runs of the timeline playing through tried as the finished vlog
 MIN_COVER = 0.3       # share of the finished vlog's seconds the playbacks must explain
 SPAN_MIN_S = 10.0     # ...counted from its first shot found to its last, at least this long
 EDGE_TRIM_S = 0.25    # the first and last moments of a stretch away may be a transition
@@ -129,6 +144,16 @@ SPEED_OFF = 0.25      # a shot whose speed is this far off the recording's own w
 DROP_MIN_S = 2.0      # a playback shorter than this (clip time) says little about a dropped clip
 SAME = 0.9            # pictures this alike are the same moment (a clip seen twice)
 MAX_S = 3600.0        # only the first hour of a recording is read
+# speeds tried when a shot is matched (taste.pairs: playback seconds per vlog second, the clip's own first):
+# the editing in a recording is often shown 2-8x, and an editor may shuttle through a clip at 2x
+SPEEDS = (1.0, 0.5, 0.25, 2.0, 1 / 3, 0.2, 0.125, 0.4, 0.8, 1.25, 1.5, 3.0, 4.0)
+
+# --- why a finished vlog wasn't found (numbers in the record and the log) ---
+SEEN_STEP_S = 1.0     # a stretch is checked a picture a second...
+SEEN_MAX = 600        # ...at most this many, spread over it
+STILL_EVERY = 2       # the preview's pictures outside playbacks (paused, between plays), every this many read frames
+NEAR = 0.65           # pictures this alike may be the same moment graded or framed differently
+NEVER = 0.2           # a stretch with under this share of its pictures in the preview never showed there
 
 # --- learning ---------------------------------------------------------------
 STEP = 0.1
@@ -460,11 +485,12 @@ def playbacks(frames: np.ndarray, away: np.ndarray, fps: float = READ_FPS) -> li
     g = P._grey(frames)
     d = np.abs(np.diff(g, axis=0)).reshape(n - 1, -1)
     k = d.shape[1] - int(math.ceil(CURSOR * d.shape[1]))
+    moving = np.r_[1.0, (d > MOVE_D).mean(axis=1)]
     d = np.r_[np.inf, np.partition(d, k - 1, axis=1)[:, :k].mean(axis=1)]   # a cursor over a paused clip isn't play
     pic = P.pictures(frames)[:, 0]
     sim = np.r_[-1.0, (pic[1:] * pic[:-1]).sum(axis=1)]
     paused = np.zeros(n, bool)
-    for a, b in _runs(d < HOLD_D):
+    for a, b in _runs((d < HOLD_D) & (moving < MOVE_SHARE)):
         if b - a >= round(HOLD_S * fps):
             paused[a:b] = True
     use = ~away & ~paused
@@ -501,7 +527,7 @@ def _widest(srcs: list[P.Source]):
 
 
 def _match(final: Clip, cuts: list[float], srcs: list[P.Source]) -> list[dict]:
-    return P.align(final, cuts, srcs, per_source=True, choose=_widest(srcs))
+    return P.align(final, cuts, srcs, per_source=True, choose=_widest(srcs), speeds=SPEEDS)
 
 
 # --------------------------------------------------------------------------
@@ -528,39 +554,119 @@ def _grid(frames: np.ndarray, rate: float, length: float) -> dict:
     return {"motion": mot, "subject": sub, "edge": edg}
 
 
-def _back_to_back(pbs: list[tuple[int, int]], view: list[int] | None = None) -> set[int]:
-    """Playbacks that run straight on from the one before or into the one
-    after in the same viewer, split only by a cut: the timeline playing
-    through an edit, not a clip played on its own (a clip played alone
-    ends in a pause or a click away)."""
+def _prev(pbs: list[tuple[int, int]], view: list[int] | None = None, bridge=None) -> list[int | None]:
+    """The playback each one runs straight on from in its own viewer, split
+    only by a cut (else None): the timeline playing through an edit, not a
+    clip played on its own (a clip played alone ends in a pause or a click
+    away). Each viewer on its own: a second viewer playing at the same time
+    (a program monitor, a face cam taken for one) doesn't break the first's
+    run. Two playbacks touching are a cut; `bridge(p, i)` may also join two
+    with a short gap between them that opens on a cut (GAP_S)."""
     view = view or [0] * len(pbs)
+    prev: list[int | None] = [None] * len(pbs)
+    last: dict[int, int] = {}
+    for i in sorted(range(len(pbs)), key=lambda i: (pbs[i][0], view[i])):
+        p = last.get(view[i])
+        if p is not None and (pbs[i][0] == pbs[p][1] or (bridge is not None and bridge(p, i))):
+            prev[i] = p
+        last[view[i]] = i
+    return prev
+
+
+def _back_to_back(pbs: list[tuple[int, int]], view: list[int] | None = None, bridge=None) -> set[int]:
+    """Playbacks that run on from the one before or into the one after in
+    the same viewer (_prev): the timeline playing through."""
     out = set()
-    for i in range(1, len(pbs)):
-        if pbs[i][0] == pbs[i - 1][1] and view[i] == view[i - 1]:
-            out |= {i - 1, i}
+    for i, p in enumerate(_prev(pbs, view, bridge)):
+        if p is not None:
+            out |= {p, i}
     return out
 
 
-def _chains(pbs: list[tuple[int, int]], view: list[int]) -> list[list[int]]:
-    """Runs of playbacks back to back in one viewer."""
-    out, cur = [], []
-    for i, (a, b) in enumerate(pbs):
-        if cur and a == pbs[cur[-1]][1] and view[i] == view[cur[-1]]:
-            cur.append(i)
-        else:
-            if cur:
-                out.append(cur)
-            cur = [i]
-    if cur:
-        out.append(cur)
+def _chains(pbs: list[tuple[int, int]], view: list[int], bridge=None) -> list[list[int]]:
+    """Runs of playbacks one after another in one viewer (_prev), each in
+    the order played."""
+    prev = _prev(pbs, view, bridge)
+    out: list[list[int]] = []
+    tail: dict[int, list[int]] = {}
+    for i in sorted(range(len(pbs)), key=lambda i: (pbs[i][0], view[i])):
+        p = prev[i]
+        c = tail.pop(p) if p is not None and p in tail else None
+        if c is None:
+            c = []
+            out.append(c)
+        c.append(i)
+        tail[i] = c
     return out
+
+
+def best_sim(q: np.ndarray, bank: np.ndarray) -> np.ndarray:
+    """Each picture of q (m, d): its likeness to the most alike of a bank
+    of pictures (n, scales, d), any scale; -1 with an empty bank."""
+    if not len(q) or not len(bank):
+        return np.full(len(q), -1.0)
+    flat = np.ascontiguousarray(bank.reshape(-1, bank.shape[-1]), dtype=np.float32)
+    out = np.empty(len(q))
+    for c in _chunks(len(q), 128):
+        out[c] = (q[c].astype(np.float32) @ flat.T).max(axis=1)
+    return out
+
+
+def how_seen(q: np.ndarray, played: np.ndarray, still: np.ndarray) -> dict:
+    """How much of a stretch the preview showed, from its pictures q (m, d):
+    the share found in the playbacks it may be matched against (`played`),
+    in the preview at all (`still`: its pictures outside playbacks, paused
+    or between plays), and nearly (graded or framed differently)."""
+    if not len(q):
+        return {"played": 0.0, "preview": 0.0, "near": 0.0}
+    bp = best_sim(q, played)
+    bv = np.maximum(bp, best_sim(q, still))
+    return {"played": _r((bp >= P.SIM_MIN).mean()), "preview": _r((bv >= P.SIM_MIN).mean()),
+            "near": _r((bv >= NEAR).mean())}
+
+
+def why(tried: list[dict]) -> tuple[str, str]:
+    """Why no stretch was the finished vlog, from the stretch the preview
+    showed the most of: (a code kept in the record, plain words)."""
+    if not tried:
+        return "no_stretch", ("nothing long enough to be the finished vlog: no stretch away from the editor "
+                              f"for {FINAL_MIN_S:.0f} s and no run of the timeline playing through that long")
+    b = max(tried, key=lambda t: (t["preview"], t["played"], t["found"]))
+    if b["preview"] < NEVER:
+        if b["near"] < NEVER:
+            return "never_shown", ("its pictures never showed in the preview window: the clips weren't played "
+                                   "there, or no stretch is the finished vlog")
+        return "looks_different", ("its pictures showed in the preview only roughly: graded, cropped or "
+                                   "framed differently there")
+    if b["played"] < 0.5 * b["preview"]:
+        return "shown_still", ("its pictures showed in the preview mostly while it stood still: paused, or "
+                               "still shots read as a pause")
+    return "not_followed", ("its pictures played in the preview, but not in runs the matcher could follow: "
+                            "skimmed, scrubbed, or at a speed it doesn't try")
 
 
 def _place(frames: np.ndarray, srcs: list[P.Source]) -> dict | None:
     """One playback as a single shot against these sources: which one it
     shows and where, or None."""
-    m = P.align(Clip(frames, READ_FPS), [], srcs, per_source=True)
+    m = P.align(Clip(frames, READ_FPS), [], srcs, per_source=True, speeds=SPEEDS)
     return m[0] if m and m[0].get("clip") is not None else None
+
+
+def _pictures(frames: np.ndarray, scales=(1.0,), chunk: int = 2000) -> np.ndarray:
+    """pairs.pictures a chunk at a time: an hour of a viewer at once is
+    hundreds of megabytes on the way."""
+    d = P.GRID[0] * P.GRID[1]
+    if not len(frames):
+        return np.zeros((0, len(scales), d), np.float32)
+    return np.concatenate([P.pictures(frames[c], scales) for c in _chunks(len(frames), chunk)])
+
+
+def _probe(frames: np.ndarray, fps: float) -> np.ndarray:
+    """A stretch's pictures to check, one a SEEN_STEP_S, at most SEEN_MAX."""
+    idx = np.arange(0, len(frames), max(1, int(round(SEEN_STEP_S * fps))))
+    if len(idx) > SEEN_MAX:
+        idx = np.linspace(0, len(frames) - 1, SEEN_MAX).round().astype(int)
+    return _pictures(frames[idx])[:, 0]
 
 
 def _same_as(a: np.ndarray, b: np.ndarray) -> bool:
@@ -570,9 +676,17 @@ def _same_as(a: np.ndarray, b: np.ndarray) -> bool:
     return float(((a @ b.T).max(axis=1) >= SAME).mean()) >= 0.5
 
 
-def _candidates(path, size, g, away, frames_of, pbs, view, final_path, log) -> list[dict]:
+def _overlapping(pbs: list[tuple[int, int]], t0: float, t1: float) -> set[int]:
+    """Playbacks (any viewer) playing at some moment of t0..t1 s: the same
+    pictures shown at the same time are no look at a raw clip."""
+    a, b = t0 * READ_FPS, t1 * READ_FPS
+    return {i for i, (x, y) in enumerate(pbs) if x < b and y > a}
+
+
+def _candidates(path, size, g, away, frames_of, pbs, view, final_path, log, bridge=None) -> list[dict]:
     """Every stretch that could be the finished vlog: frames, cuts, and the
-    playbacks it may not be matched against (its own)."""
+    playbacks it may not be matched against (its own, and any playing at
+    the same time)."""
     out = []
     if final_path:
         from cutgrammar import media
@@ -588,15 +702,19 @@ def _candidates(path, size, g, away, frames_of, pbs, view, final_path, log) -> l
             continue
         src = _to_source(box, size, g.shape[1:], inset=0.0)
         out.append({"source": "shown", "t0": t0, "t1": t1, "frames": read_region(path, src, t0, t1 - t0),
-                    "fps": READ_FPS, "own": set()})
+                    "fps": READ_FPS, "own": _overlapping(pbs, t0, t1)})
     # the timeline playing through: playbacks one after another in one viewer, split only by cuts
-    long = [c for c in _chains(pbs, view)
-            if len(c) >= CHAIN_MIN and (pbs[c[-1]][1] - pbs[c[0]][0]) / READ_FPS >= FINAL_MIN_S]
-    for c in sorted(long, key=lambda c: pbs[c[-1]][1] - pbs[c[0]][0])[-2:]:
+    chains = _chains(pbs, view, bridge)
+    span = lambda c: pbs[c[-1]][1] - pbs[c[0]][0]
+    long = [c for c in chains if len(c) >= CHAIN_MIN and span(c) / READ_FPS >= FINAL_MIN_S]
+    for c in sorted(long, key=span, reverse=True)[:MAX_TIMELINE]:
         k, a, b = view[c[0]], pbs[c[0]][0], pbs[c[-1]][1]
         out.append({"source": "timeline", "t0": a / READ_FPS, "t1": b / READ_FPS, "frames": frames_of(k)[a:b],
-                    "fps": READ_FPS, "own": set(c)})
-    log(f"  {len(out)} stretch{'es' * (len(out) != 1)} that could be the finished vlog")
+                    "fps": READ_FPS, "own": set(c) | _overlapping(pbs, a / READ_FPS, b / READ_FPS)})
+    top = max(chains, key=span) if chains else None
+    log(f"  {len(out)} stretch{'es' * (len(out) != 1)} that could be the finished vlog"
+        + (f" (the longest run of the timeline playing through: {span(top) / READ_FPS:.0f} s, {len(top)} playbacks)"
+           if top else ""))
     return out
 
 
@@ -620,9 +738,10 @@ def read_video(path: str, *, id: str, creator: str, final_path: str | None = Non
     rec["previews"] = [[_r(b[0] / ws), _r(b[1] / hs), _r(b[2] / ws), _r(b[3] / hs)] for b in boxes]
     rec["preview"] = rec["previews"][0]
     mons = read_regions(path, [_to_source(b, (w0, h0), (hs, ws)) for b in boxes], limit_s)
+    aws = [away_at(aw, len(mon)) for mon, aw in zip(mons, aways)]
     pbs, view = [], []
-    for k, (mon, aw) in enumerate(zip(mons, aways)):
-        for a, b in playbacks(mon, away_at(aw, len(mon))):
+    for k, (mon, aw) in enumerate(zip(mons, aws)):
+        for a, b in playbacks(mon, aw):
             pbs.append((a, b))
             view.append(k)
     order = sorted(range(len(pbs)), key=lambda i: (pbs[i][0], view[i]))
@@ -630,15 +749,46 @@ def read_video(path: str, *, id: str, creator: str, final_path: str | None = Non
     fr = lambda i: mons[view[i]][pbs[i][0]:pbs[i][1]]
     rec["playbacks"] = [[_r(a / READ_FPS), _r(b / READ_FPS), *([k] if len(mons) > 1 else [])]
                         for (a, b), k in zip(pbs, view)]
-    log(f"  {len(boxes)} viewer{'s' * (len(boxes) != 1)} at {rec['previews']}, {len(pbs)} playbacks, "
-        f"{100 * rec['away']:.0f}% of the time away")
+    # how the preview was used: how long a play ran, and how much of the time the editor's screen
+    # was up the busiest viewer stood still (paused, or between plays)
+    lens = [(b - a) / READ_FPS for a, b in pbs]
+    inplay = [np.zeros(len(m), bool) for m in mons]
+    for (a, b), k in zip(pbs, view):
+        inplay[k][a:b] = True
+    busiest = int(np.argmax([x.sum() for x in inplay]))
+    up = int((~aws[busiest]).sum())
+    rec["play"] = {"median_s": _r(np.median(lens)) if lens else None, "longest_s": _r(max(lens)) if lens else None,
+                   "still": _r(1 - inplay[busiest].sum() / up) if up else None}
+    log(f"  {len(boxes)} viewer{'s' * (len(boxes) != 1)} at {rec['previews']}, {len(pbs)} playbacks"
+        + (f" (median {rec['play']['median_s']:.1f} s)" if lens else "")
+        + f", {100 * rec['away']:.0f}% of the time away"
+        + (f", the preview still {100 * rec['play']['still']:.0f}% of the time on the editor's screen"
+           if rec["play"]["still"] is not None else ""))
     if not pbs:
         rec["error"] = "nothing played in the preview"
         return rec
     srcs = [P.source(Clip(fr(i), READ_FPS), str(i)) for i in range(len(pbs))]
 
-    best = None
-    for c in _candidates(path, (w0, h0), g, away, lambda k: mons[k], pbs, view, final_path, log):
+    def bridge(p: int, i: int) -> bool:
+        """A short gap between playbacks p and i of one viewer that opens on a cut."""
+        k, b, a = view[p], pbs[p][1], pbs[i][0]
+        if not 0 < a - b <= GAP_S * READ_FPS or b >= len(mons[k]) or aws[k][b:a].any():
+            return False
+        two = P.pictures(mons[k][[b - 1, b]])[:, 0]
+        return float(two[0] @ two[1]) < CUT_SIM
+
+    # what each stretch is checked against: every playback's pictures (whose they are), and the
+    # preview's pictures outside playbacks while the editor's screen was up (when)
+    played = np.concatenate([s.desc for s in srcs])
+    owner = np.concatenate([np.full(len(s.desc), i) for i, s in enumerate(srcs)])
+    still_at, still = [], []
+    for k, mon in enumerate(mons):
+        idx = np.flatnonzero(~aws[k] & ~inplay[k])[::STILL_EVERY]
+        still_at.append(idx)
+        still.append(_pictures(mon[idx], P.SCALES))
+
+    best, tried = None, []
+    for c in _candidates(path, (w0, h0), g, away, lambda k: mons[k], pbs, view, final_path, log, bridge):
         fin = Clip(c["frames"], c["fps"])
         use = [s if int(s.id) not in c["own"] else P.Source(s.id, s.duration, s.times[:0], s.desc[:0])
                for s in srcs]
@@ -649,15 +799,28 @@ def read_video(path: str, *, id: str, creator: str, final_path: str | None = Non
         part = shots[lo:hi + 1]
         span = part[-1]["b"] - part[0]["a"] if part else 0.0
         cov = P.coverage(part) if span >= SPAN_MIN_S else 0.0
+        # how much of it the preview showed at all: not in the playbacks it may be matched against,
+        # not in its own seconds of the recording (a posted vlog has none)
+        mine = (lambda at: np.zeros(len(at), bool)) if c["source"] == "posted" else \
+            (lambda at: (at >= c["t0"] * READ_FPS) & (at < c["t1"] * READ_FPS))
+        sn = how_seen(_probe(c["frames"], c["fps"]), played[~np.isin(owner, list(c["own"]))],
+                  np.concatenate([p[~mine(at)] for at, p in zip(still_at, still)]))
+        tried.append({"source": c["source"], "t0": _r(c["t0"], 1), "t1": _r(c["t1"], 1), "shots": len(shots),
+                      "found": _r(P.coverage(shots)), "cover": _r(cov), **sn})
         log(f"  {c['source']} {c['t0']:.0f}-{c['t1']:.0f} s: {len(shots)} shots, "
             f"{100 * P.coverage(shots):.0f}% found in the playbacks"
-            + (f", {100 * cov:.0f}% of the {span:.0f} s from the first found to the last" if hit else ""))
+            + (f", {100 * cov:.0f}% of the {span:.0f} s from the first found to the last" if hit else "")
+            + f"; its pictures {100 * sn['played']:.0f}% in the playbacks, {100 * sn['preview']:.0f}% in the "
+              f"preview at all, {100 * sn['near']:.0f}% nearly")
         if best is None or cov > best[1]:
             best = (c, cov, shots, lo, hi)
+    rec["tried"] = tried
     if best is None or best[1] < MIN_COVER:
+        code, words = why(tried)
         rec["error"] = "the finished vlog wasn't found in the playbacks"
+        rec["why"] = code
         rec["cover"] = _r(best[1]) if best else 0.0
-        log(f"  {rec['error']}")
+        log(f"  {rec['error']}: {words}")
         return rec
     c, cov, every, lo, hi = best
     off = every[lo]["a"]
@@ -690,7 +853,7 @@ def read_video(path: str, *, id: str, creator: str, final_path: str | None = Non
         cl["grid"] = _grid(fr(pi), rate, cl["length"])
 
     # every time a clip played, on its own clock: a kept clip's clock is its widest playback
-    tl = _back_to_back(pbs, view)
+    tl = _back_to_back(pbs, view, bridge)
     order = sorted(clips)
     ksrc = [srcs[pi] for pi in order]
 
@@ -1074,7 +1237,28 @@ def habits(recs: list[dict]) -> dict:
             "speed_changed": sped, "in_order": share(in_order), "pairs": len(in_order),
             "opens_late": share(opens_late), "returns": returns, "looks": q(looks),
             "looked_again": share([n >= 2 for n in looks]), "watched_back": share(back),
-            "rule_off": q(rule_off), "rule_near": share([x <= 0.5 for x in rule_off]), "windows": len(rule_off)}
+            "rule_off": q(rule_off), "rule_near": share([x <= 0.5 for x in rule_off]), "windows": len(rule_off),
+            "not_read": not_read(recs)}
+
+
+ERRORS = {"no preview window found": "no_preview", "nothing played in the preview": "nothing_played"}
+WHY_SAY = {"never_shown": "its pictures never showed in the preview",
+           "looks_different": "they showed there only roughly (graded or framed differently)",
+           "shown_still": "they showed mostly while the preview stood still",
+           "not_followed": "they played, but not in runs the matcher could follow",
+           "no_stretch": "nothing long enough to be the finished vlog",
+           "no_preview": "no preview window found", "nothing_played": "nothing played in the preview",
+           "unread": "the recording couldn't be read"}
+
+
+def not_read(recs: list[dict]) -> dict[str, int]:
+    """Recordings that gave no clips, by why (WHY_SAY), most first."""
+    out: dict[str, int] = {}
+    for r in recs:
+        if "error" in r:
+            k = r.get("why") or ERRORS.get(r["error"], "unread")
+            out[k] = out.get(k, 0) + 1
+    return dict(sorted(out.items(), key=lambda x: -x[1]))
 
 
 def train(folder: Path | None = None, model_path: Path | None = None, report_path: Path | None = None,
@@ -1105,6 +1289,9 @@ def describe_report(model: dict) -> str:
     rep, h = model.get("report") or {}, model.get("habits") or {}
     lines = [f"# Where editors cut inside a clip, from {h.get('read', 0)} of {h.get('recordings', 0)} "
              f"screen recordings ({model.get('trained', '')})", ""]
+    if h.get("not_read"):
+        lines += ["- Gave nothing to learn from: " + "; ".join(f"{n} ({WHY_SAY.get(k, k)})"
+                                                         for k, n in h["not_read"].items()) + ".", ""]
     if h.get("clips_kept"):
         ks, kw, wh = h.get("kept_share") or [None] * 3, h.get("kept_s") or [None] * 3, h.get("where") or [None] * 3
         lines += [f"- {h['clips_kept']} clips kept, {h['clips_dropped']} played and dropped.",

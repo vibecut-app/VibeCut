@@ -1,0 +1,382 @@
+{
+ "scenes": {
+  "edit_sig": "24ed53dd2ddb",
+  "shots": 24,
+  "timeline_s": 57.839,
+  "critic": 8.35,
+  "net": 7.49,
+  "above_share": 0.52,
+  "board_vs_file": {
+   "plan_score": 0.46,
+   "plan_score_like_file": 0.46,
+   "file_score": 8.35,
+   "read_with": [
+    "motion"
+   ],
+   "plan": {
+    "shots": 27,
+    "seconds": 57.83,
+    "median_s": 1.6,
+    "under_1s": 4,
+    "joins": {
+     "cut": 26
+    }
+   },
+   "file": {
+    "shots": 31,
+    "seconds": 57.83,
+    "median_s": 1.3,
+    "under_1s": 7,
+    "joins": {
+     "cut": 28,
+     "jump": 1,
+     "dissolve": 1
+    }
+   },
+   "differs": [
+    {
+     "feature": "words_caps",
+     "says": "The words are in lower or sentence case (0% here), which counts against it.",
+     "value": 0.0,
+     "typical": null,
+     "effect": -2.984
+    },
+    {
+     "feature": "rhythm_alternation",
+     "says": "Shot lengths change only gradually (+0.47 here, +0.59 in the other version), which helps.",
+     "value": 0.466,
+     "typical": 0.591,
+     "effect": 2.489
+    },
+    {
+     "feature": "music_on",
+     "says": "Music runs under it (100% here), which counts against it.",
+     "value": 1.0,
+     "typical": null,
+     "effect": -2.398
+    },
+    {
+     "feature": "words_shots",
+     "says": "Few shots carry words (19% here), which counts against it.",
+     "value": 0.185,
+     "typical": null,
+     "effect": -1.6
+    },
+    {
+     "feature": "continuity",
+     "says": "Shots jump between unrelated things (+0.31 here, +0.41 in the other version), which counts against it.",
+     "value": 0.314,
+     "typical": 0.414,
+     "effect": -1.457
+    },
+    {
+     "feature": "lengths_on_grid",
+     "says": "Shot lengths are whole beats, like a metronome (41% here, 16% in the other version), which counts against it.",
+     "value": 0.407,
+     "typical": 0.161,
+     "effect": -1.16
+    },
+    {
+     "feature": "words_top",
+     "says": "The words stay off the top (0% here), which counts against it.",
+     "value": 0.0,
+     "typical": null,
+     "effect": -1.091
+    },
+    {
+     "feature": "chapters_per_min",
+     "says": "Many parts a minute (9.3 a minute here), which helps.",
+     "value": 9.337,
+     "typical": null,
+     "effect": 1.044
+    }
+   ]
+  },
+  "hard_fails": []
+ },
+ "scenes-agent": {
+  "edit_sig": "60fdb99ef39c",
+  "shots": 24,
+  "timeline_s": 56.399,
+  "critic": 7.43,
+  "net": 7.64,
+  "above_share": 0.46,
+  "board_vs_file": {
+   "plan_score": 3.26,
+   "plan_score_like_file": 3.26,
+   "file_score": 7.43,
+   "read_with": [
+    "motion"
+   ],
+   "plan": {
+    "shots": 27,
+    "seconds": 56.4,
+    "median_s": 1.6,
+    "under_1s": 4,
+    "joins": {
+     "cut": 26
+    }
+   },
+   "file": {
+    "shots": 32,
+    "seconds": 56.4,
+    "median_s": 1.3,
+    "under_1s": 8,
+    "joins": {
+     "cut": 28,
+     "jump": 2,
+     "dissolve": 1
+    }
+   },
+   "differs": [
+    {
+     "feature": "rhythm_alternation",
+     "says": "Shot lengths change only gradually (+0.44 here, +0.64 in the other version), which helps.",
+     "value": 0.444,
+     "typical": 0.644,
+     "effect": 3.992
+    },
+    {
+     "feature": "words_caps",
+     "says": "The words are in lower or sentence case (0% here), which counts against it.",
+     "value": 0.0,
+     "typical": null,
+     "effect": -2.984
+    },
+    {
+     "feature": "music_on",
+     "says": "Music runs under it (100% here), which counts against it.",
+     "value": 1.0,
+     "typical": null,
+     "effect": -2.398
+    },
+    {
+     "feature": "words_shots",
+     "says": "Few shots carry words (19% here), which counts against it.",
+     "value": 0.185,
+     "typical": null,
+     "effect": -1.6
+    },
+    {
+     "feature": "words_top",
+     "says": "The words stay off the top (0% here), which counts against it.",
+     "value": 0.0,
+     "typical": null,
+     "effect": -1.091
+    },
+    {
+     "feature": "chapters_per_min",
+     "says": "Many parts a minute (9.6 a minute here), which helps.",
+     "value": 9.574,
+     "typical": null,
+     "effect": 1.044
+    },
+    {
+     "feature": "lengths_on_grid",
+     "says": "Shot lengths are whole beats, like a metronome (33% here, 16% in the other version), which counts against it.",
+     "value": 0.333,
+     "typical": 0.156,
+     "effect": -0.834
+    },
+    {
+     "feature": "rhythm_spread",
+     "says": "Shot lengths are all alike (+0.60 here, +0.68 in the other version), which counts against it.",
+     "value": 0.601,
+     "typical": 0.675,
+     "effect": -0.479
+    }
+   ]
+  },
+  "hard_fails": []
+ },
+ "beats": {
+  "edit_sig": "ef5690b46558",
+  "shots": 24,
+  "timeline_s": 54.62,
+  "critic": 3.28,
+  "net": 4.77,
+  "above_share": 0.17,
+  "board_vs_file": {
+   "plan_score": -4.88,
+   "plan_score_like_file": 6.8,
+   "file_score": 3.28,
+   "read_with": [
+    "motion"
+   ],
+   "plan": {
+    "shots": 27,
+    "seconds": 54.63,
+    "median_s": 1.73,
+    "under_1s": 4,
+    "joins": {
+     "cut": 26
+    }
+   },
+   "file": {
+    "shots": 31,
+    "seconds": 54.63,
+    "median_s": 1.5,
+    "under_1s": 7,
+    "joins": {
+     "cut": 28,
+     "jump": 1,
+     "dissolve": 1
+    }
+   },
+   "differs": [
+    {
+     "feature": "rhythm_alternation",
+     "says": "Shot lengths change only gradually (+0.59 here, +0.68 in the other version), which helps.",
+     "value": 0.594,
+     "typical": 0.683,
+     "effect": 1.772
+    },
+    {
+     "feature": "chapters_per_min",
+     "says": "Many parts a minute (7.7 a minute here), which helps.",
+     "value": 7.688,
+     "typical": null,
+     "effect": 1.044
+    },
+    {
+     "feature": "continuity",
+     "says": "Each shot follows on from the one before (+0.30 here, +0.24 in the other version), which helps.",
+     "value": 0.3,
+     "typical": 0.241,
+     "effect": 0.854
+    },
+    {
+     "feature": "order_dur",
+     "says": "Quick and held shots come in the good edits' order (+0.17 here, -0.01 in the other version), which helps.",
+     "value": 0.171,
+     "typical": -0.015,
+     "effect": 0.366
+    },
+    {
+     "feature": "rhythm_spread",
+     "says": "Shot lengths are all alike (+0.55 here, +0.59 in the other version), which counts against it.",
+     "value": 0.546,
+     "typical": 0.595,
+     "effect": -0.365
+    },
+    {
+     "feature": "order_kind",
+     "says": "Talk and b-roll come in the good edits' order (+0.30 here, +0.18 in the other version), which helps.",
+     "value": 0.305,
+     "typical": 0.176,
+     "effect": 0.242
+    },
+    {
+     "feature": "joins_jump",
+     "says": "Few jump cuts (0% here, 3% in the other version), which counts against it.",
+     "value": 0.0,
+     "typical": 0.033,
+     "effect": -0.173
+    },
+    {
+     "feature": "longest_hold",
+     "says": "No shot inside stands out for its length (1.6\u00d7 here, 1.8\u00d7 in the other version), which counts against it.",
+     "value": 0.482,
+     "typical": 0.579,
+     "effect": -0.159
+    }
+   ]
+  },
+  "hard_fails": []
+ },
+ "beats-agent": {
+  "edit_sig": "91c321ee6537",
+  "shots": 25,
+  "timeline_s": 55.238,
+  "critic": 2.62,
+  "net": 1.96,
+  "above_share": 0.13,
+  "board_vs_file": {
+   "plan_score": 0.34,
+   "plan_score_like_file": 11.48,
+   "file_score": 2.62,
+   "read_with": [
+    "motion"
+   ],
+   "plan": {
+    "shots": 31,
+    "seconds": 55.23,
+    "median_s": 1.7,
+    "under_1s": 6,
+    "joins": {
+     "cut": 30
+    }
+   },
+   "file": {
+    "shots": 34,
+    "seconds": 55.23,
+    "median_s": 1.36,
+    "under_1s": 9,
+    "joins": {
+     "cut": 31,
+     "jump": 1,
+     "dissolve": 1
+    }
+   },
+   "differs": [
+    {
+     "feature": "continuity",
+     "says": "Each shot follows on from the one before (+0.49 here, +0.26 in the other version), which helps.",
+     "value": 0.492,
+     "typical": 0.263,
+     "effect": 3.335
+    },
+    {
+     "feature": "rhythm_alternation",
+     "says": "Shot lengths change only gradually (+0.49 here, +0.62 in the other version), which helps.",
+     "value": 0.492,
+     "typical": 0.622,
+     "effect": 2.602
+    },
+    {
+     "feature": "order_kind",
+     "says": "Talk and b-roll come in the good edits' order (+0.43 here, -0.16 in the other version), which helps.",
+     "value": 0.429,
+     "typical": -0.158,
+     "effect": 1.106
+    },
+    {
+     "feature": "chapters_per_min",
+     "says": "Many parts a minute (7.6 a minute here), which helps.",
+     "value": 7.604,
+     "typical": null,
+     "effect": 1.044
+    },
+    {
+     "feature": "order_dur",
+     "says": "Quick and held shots come in the good edits' order (+0.25 here, -0.07 in the other version), which helps.",
+     "value": 0.255,
+     "typical": -0.074,
+     "effect": 0.647
+    },
+    {
+     "feature": "longest_hold",
+     "says": "One shot inside runs far longer than the rest (1.5\u00d7 here, 1.3\u00d7 in the other version), which helps.",
+     "value": 0.374,
+     "typical": 0.235,
+     "effect": 0.47
+    },
+    {
+     "feature": "rhythm_spread",
+     "says": "Shot lengths are all alike (+0.53 here, +0.58 in the other version), which counts against it.",
+     "value": 0.533,
+     "typical": 0.584,
+     "effect": -0.4
+    },
+    {
+     "feature": "grammar_kind",
+     "says": "Talk, faces and b-roll run like the good edits (+1.17 here, +0.45 in the other version), which helps.",
+     "value": 1.173,
+     "typical": 0.447,
+     "effect": 0.239
+    }
+   ]
+  },
+  "hard_fails": []
+ }
+}

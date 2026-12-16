@@ -160,8 +160,10 @@ def words() -> None:
     scene = [c["text"] for c in caps if c["kind"] == "scene"]
     check("scene words are the clock and a phrase from a label the shot has",
           scene == ["8:36 a.m. · coffee run", "8:38 a.m. · work work work"], str(scene))
-    check("the tag runs to the end and the title ends with the hook",
-          caps[1]["end"] == plan.duration and caps[0]["end"] == 1.5, f"{caps[0]['end']} {caps[1]['end']}")
+    # the title stays up past the hook as long as reading it takes (bench 2026-12-06)
+    need = remix.READ_PAD + __import__("web.backend.overlays", fromlist=["x"]).read_time(caps[0]["text"] + " " + caps[0]["sub"])
+    check("the tag runs to the end and the title holds the hook or its reading time",
+          caps[1]["end"] == plan.duration and abs(caps[0]["end"] - max(1.5, need)) < 1e-2, f"{caps[0]['end']} {caps[1]['end']}")
     caps2 = remix.captions(plan, "a day at columbia", "week one")
     check("the creator's own words replace the defaults", caps2[0]["text"] == "a day at columbia"
           and caps2[0]["sub"] == "week one" and caps2[1]["text"] == "a day at columbia", caps2[0]["text"])

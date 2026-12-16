@@ -67,11 +67,15 @@ export type RecentVideo = { n: number; file: string; seconds: number | null; siz
 export type ExportRecord = { job: string; file: string; path: string; at: number; seconds: number; size: { w: number; h: number }
   music: boolean; overlays: number; bytes: number | null
   // launch tracking (backend/launchlog.py): the one question after an export, and what it cost
-  verdict?: { post: boolean; note: string; at: number }; elapsed?: number; default_path?: boolean; undone?: number }
+  verdict?: { post: boolean | null; answer?: 'yes' | 'changes' | 'no'; note: string; at: number }; elapsed?: number; default_path?: boolean; undone?: number }
 export type Brief = { message: string; style: StyleAnswers; said: string; at: number; tempo?: string }
 // What this machine can do -- shown, so nothing is offered that then fails.
 export type Capabilities = { cloud?: boolean; llm: boolean; speech: boolean; vision: string; links: boolean; music_folder: string | null; platform: string
-  chat?: 'openai' | 'claude' | null }
+  chat?: 'openai' | 'claude' | null
+  // a copy on a server (backend hosted.py): clips are uploaded in pieces, what needs this computer's own
+  // files and apps is hidden, and the limits are said before they are hit
+  hosted?: boolean
+  limits?: { upload_mb: number; upload_files: number; user_gb: number; keep_days: number; links: boolean } | null }
 export type ImportError = { path: string | null; error: string }
 
 export type Job = {
@@ -252,7 +256,31 @@ export type Overlays = { items: Overlay[]; style: OverlayStyle; findings: Overla
 // drawn over the footage, anchored like captions. What a piece shows is read
 // from the edit per request: the beat, the camcorder's clock as filmed, the
 // clock's time, the route's stops.
-export type GraphicPiece = 'title' | 'chapter' | 'route' | 'pin' | 'camcorder' | 'clock' | 'stickers' | 'sparkles' | 'circle' | 'progress'
+export type GraphicPiece = 'title' | 'chapter' | 'route' | 'pin' | 'camcorder' | 'clock' | 'stickers' | 'sparkles' | 'circle' | 'progress' | 'asset' | 'motion'
+// A motion design's composition (backend motion.py): data, never code. Layers
+// in units of the frame's short side, from an anchor point on the frame.
+export type MotionLayer = {
+  t: 'text' | 'line' | 'stroke' | 'dot' | 'rect' | 'photo'
+  in?: { move: 'fade' | 'rise' | 'wipe' | 'type' | 'stamp' | 'draw' | 'drop' | 'none'; at: number; dur: number }
+  ink?: string; x?: number; y?: number
+  text?: string; face?: string; size?: number; track?: number; case?: 'upper' | 'lower'; align?: 'left' | 'center' | 'right'
+  rotate?: number; shade?: boolean
+  x1?: number; y1?: number; x2?: number; y2?: number; w?: number; h?: number
+  pts?: [number, number][]; head?: boolean; r?: number
+  fill?: string; stroke?: string; sw?: number; op?: number; tex?: 'tape' | 'paper'
+  still?: { clip: string; t: number }; src?: string; border?: number; foot?: number; paper?: string
+}
+export type MotionComp = { v: number; design: string; at: { x: number; y: number }; align: 'left' | 'center' | 'right' | 'point'; out: number; layers: MotionLayer[] }
+export type MotionParam = { key: string; kind: 'text' | 'colour' | 'choice' | 'point' | 'stills'; label: string; default: unknown; options?: string[]; fresh?: boolean; max?: number }
+export type MotionDesign = { id: string; label: string; line: string; cap: string; cap_label: string; dur: number; hang: string; params: MotionParam[]; sample: MotionComp | null }
+export type MotionCatalogue = {
+  designs: MotionDesign[]; can: Record<string, string | null>; inks: Record<string, string>
+  faces: Record<string, { family: string; weight: number; style: string; label: string }>
+  engine: { ready: boolean; why: string | null }
+  ai: { on: boolean; most?: number; model?: string }
+}
+export type MotionPick = { design: string; start: number; dur: number; why: string; params: Record<string, unknown> }
+export type MotionSuggest = { picks: MotionPick[]; held: MotionPick[]; why: string; budget?: number; ai: { on: boolean; most?: number } }
 export type StickerKind = 'heart' | 'star' | 'smile' | 'sun' | 'flower' | 'bolt' | 'note' | 'sparkle'
 export type Graphic = {
   id: string; piece: GraphicPiece; text: string; sub: string; tint: string
@@ -270,6 +298,14 @@ export type Graphic = {
   clock?: number | null
   /** route: the day's stops on a little map (0..1), the one it's at, the map's width / height */
   stops?: { x: number; y: number; name: string | null }[]; here?: number; aspect?: number
+  /** switched off: kept with all it is, drawn nowhere */
+  off?: boolean
+  /** piece 'asset': which creative asset (creative/registry.json) */
+  asset?: string
+  /** an asset's words and the point it aims at, or a motion design's editable parameters */
+  params?: Record<string, unknown>
+  /** a motion design (motion.py): which, its composition, its name */
+  design?: string; comp?: MotionComp; name?: string
 }
 export type Graphics = { items: Graphic[]; can: Record<GraphicPiece, string | null> }
 export type MusicTrack = {
@@ -345,6 +381,10 @@ export type Session = {
   storyboard?: Storyboard | null
   // a hand edit that would change a locked scene: nothing landed, these are the scenes to ask about
   locked_ask?: string[]
+  // made from the sample footage (backend sample.py), not the creator's own clips
+  sample?: boolean
+  // "Would you actually post this?", answered after watching the cut that is on the board now (null = not yet)
+  verdict?: { answer: 'yes' | 'changes' | 'no'; note: boolean; at: number } | null
   // which state of the project this is: the turn log's ids and which are undone
   version?: { turn: number; turns: number; rev: string }
   // the versions of this video (backend versions.py): which one this is, and the others
@@ -376,7 +416,7 @@ export type ReelTechniques = { state: 'read' | 'unread' | 'reading' | 'error'; e
 
 /** What the browser tells the export it drew, so the finished file can be checked against it. */
 export type ShipTold = {
-  drawn?: { id: string; what: 'words' | 'art'; kind: string; text: string; start: number; end: number
+  drawn?: { id: string; what: 'words' | 'art'; kind: string; name?: string; text: string; start: number; end: number
     box: number[] | null; speech?: boolean; placed?: boolean }[]
   left?: { words?: number; art?: number; music?: boolean }
   safe?: { l: number; t: number; r: number; b: number }
