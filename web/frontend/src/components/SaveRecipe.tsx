@@ -42,21 +42,21 @@ export function SaveRecipe({ onClose, onSaved }: {
             </>}>
       <div className="space-y-3">
         <label className="block">
-          <span className="font-serif text-[15px] text-zinc-200">Name</span>
+          <span className="text-[13px] text-zinc-200">Name</span>
           <input ref={box} value={name} maxLength={40} onChange={(e) => setName(e.target.value)} disabled={!draft || busy}
-                 onKeyDown={(e) => { if (e.key === 'Enter') save() }} className={`mt-1 font-serif text-[16px] ${inputCls}`} />
+                 onKeyDown={(e) => { if (e.key === 'Enter') save() }} className={`mt-1 text-[14px] ${inputCls}`} />
         </label>
-        {same && <p className="font-serif text-[14px] text-amber-200">This replaces your recipe “{same}”.</p>}
+        {same && <p className="text-[13px] text-amber-200">This replaces your recipe “{same}”.</p>}
         {draft ? (
           <div>
-            <p className="font-serif text-[15px] text-zinc-200">It keeps</p>
-            <ul className="mt-1 list-disc space-y-0.5 pl-5 font-serif text-[15px] leading-snug text-zinc-300">
+            <p className="text-[13px] text-zinc-200">It keeps</p>
+            <ul className="mt-1 list-disc space-y-0.5 pl-5 text-[13px] leading-snug text-zinc-300">
               {draft.words.map((w) => <li key={w} className="first-letter:uppercase">{w}</li>)}
             </ul>
-            <p className="mt-2 font-serif text-[14px] text-zinc-400">Only how it's cut and dressed is kept, never your clips. A video made from a recipe is free: AI doesn't plan it.</p>
+            <p className="mt-2 text-[13px] text-zinc-400">Only how it's cut and dressed is kept, never your clips. A video made from a recipe is free: AI doesn't plan it.</p>
           </div>
-        ) : !error && <p className="font-serif text-[14px] text-zinc-400">Reading your edit…</p>}
-        {error && <p className="font-serif text-[14px] text-rose-300">{error}</p>}
+        ) : !error && <p className="text-[13px] text-zinc-400">Reading your edit…</p>}
+        {error && <p className="text-[13px] text-rose-300">{error}</p>}
       </div>
     </Dialog>
   )

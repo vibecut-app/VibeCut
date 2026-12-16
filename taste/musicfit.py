@@ -59,6 +59,7 @@ import numpy as np
 
 HERE = Path(__file__).parent
 OUT = HERE / "music"
+WIDE = HERE / "music-wide"   # vlogs found by search for the chooser alone: music + footage numbers in one record
 DESC = HERE / "descriptions"
 MODEL = HERE / "model" / "music.json"
 REPORT = HERE / "model" / "music-report.md"
@@ -327,6 +328,13 @@ def pairs(folder: Path | None = None, desc: Path | None = None) -> list[dict]:
             continue
         out.append({"id": r["id"], "creator": r.get("creator") or r["id"], "group": r.get("group"),
                     "f": footage_from_desc(d), "m": r["music"]})
+    if folder is None:
+        # the searched vlogs carry their own footage numbers (no description is kept for them)
+        seen = {v["id"] for v in out}
+        for r in load_records(WIDE):
+            if r.get("f") and r["id"] not in seen:
+                out.append({"id": r["id"], "creator": r.get("creator") or r["id"], "group": r.get("group"),
+                            "f": r["f"], "m": r["music"]})
     return out
 
 
@@ -444,8 +452,8 @@ def describe_report(model: dict) -> str:
 
 def train(folder: Path | None = None, model_path: Path | None = None, report_path: Path | None = None,
           desc: Path | None = None, log=print) -> dict | None:
+    vlogs = pairs(folder, desc)      # no folder given: the taste set and the searched vlogs together
     folder, model_path, report_path = folder or OUT, model_path or MODEL, report_path or REPORT
-    vlogs = pairs(folder, desc)
     if not vlogs:
         log(f"no music records with descriptions in {folder}: run `python -m taste.collect --only music` on the Mac first")
         return None

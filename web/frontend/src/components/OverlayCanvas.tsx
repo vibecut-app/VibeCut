@@ -4,6 +4,7 @@ import { phStore } from '../transport'
 import { asTyped, multiline, typable, wordsOf, wordsPatch } from '../captionWords'
 import type { Overlay, OverlayPlace, OverlayStyle } from '../types'
 import { drawGraphics, ensureGraphicFonts } from '../graphicDraw'
+import { warmPictures } from '../motionDraw'
 import type { Graphic } from '../types'
 
 // the graphic animations ride along: drawn under the words, picked and
@@ -99,8 +100,11 @@ export function OverlayCanvas({ view, width, height, edit }: { view: OverlayView
     }
     draw()
     let alive = true
-    ensureFonts(shown.style).then(() => { if (alive) draw() })
-    if (shown.graphics?.length) ensureGraphicFonts().then(() => { if (alive) draw() })
+    ensureFonts(shown.style, shown.items).then(() => { if (alive) draw() })
+    if (shown.graphics?.length) {
+      ensureGraphicFonts().then(() => { if (alive) draw() })
+      warmPictures(shown.graphics, () => { if (alive) draw() })
+    }
     const off = phStore.subscribe(draw)
     return () => { alive = false; off(); cancelAnimationFrame(raf) }
   }, [width, height, drawn, edit?.selected]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -278,14 +282,14 @@ export function OverlayCanvas({ view, width, height, edit }: { view: OverlayView
                                    onChange={(value) => setTyping((t) => (t ? { ...t, value } : t))}
                                    onDone={stopTyping} />}
         {selBox && selArt?.place && !drag && (
-          <div className="absolute text-[10px]" onPointerDown={(e) => e.stopPropagation()}
+          <div className="absolute text-[12px]" onPointerDown={(e) => e.stopPropagation()}
                style={{ left: Math.max(4, Math.min(selBox.x, width - 80)), ...(selBox.y > 64 ? { bottom: height - selBox.y + 8 } : { top: selBox.y + selBox.h + 8 }) }}>
             <button type="button" onClick={(e) => { e.stopPropagation(); edit.onPlace(selArt.id, null) }}
                     className="rounded bg-zinc-900/90 px-2 py-1 text-zinc-300 ring-1 ring-line hover:bg-zinc-800">Reset</button>
           </div>
         )}
         {selBox && sel && !drag && !typing && (
-          <div className="absolute flex flex-wrap gap-1 whitespace-nowrap text-[10px]"
+          <div className="absolute flex flex-wrap gap-1 whitespace-nowrap text-[12px]"
                // on a narrow (vertical) frame the buttons wrap rather than run off it
                style={{ left: Math.max(4, Math.min(selBox.x, width - 290)), maxWidth: width - 8,
                  ...(selBox.y > 64 ? { bottom: height - selBox.y + 8 } : { top: selBox.y + selBox.h + 8 }) }}

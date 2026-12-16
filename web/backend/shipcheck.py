@@ -80,6 +80,7 @@ MATCH = 0.6             # share of a caption's pixels the file must agree with
 MATCH_TOL = 30          # brightness slack for the encoder and the small frame (0-255)
 INK = 0.5               # a caption pixel this opaque is looked at
 MAX_LOOKS = 200         # captions looked for in the file per check
+BRIEF_S = 0.25          # on screen for less than this, nobody sees it: its entrance has barely begun
 OVERLAP = 0.1           # two captions sharing this much of the smaller one overlap
 # effects that change whole frames by design: black, frozen and cut checks skip their shots
 LOUD_FX = {"flash", "strobe", "glitch", "old_film", "disco", "vhs", "shake", "pulse"}
@@ -100,8 +101,9 @@ def _s(n: int) -> str:
 
 def expect(job, drawn: list[dict] | None, left: dict | None, safe: dict | None = None) -> None:
     """What the browser drew, as it reported it at start: each caption and
-    graphic ({id, what: words | art, kind, text, start, end, box: [x, y, w,
-    h] in shares of the frame or None, speech, placed}), what the creator
+    graphic ({id, what: words | art, kind, name (what the app calls a
+    graphic), text, start, end, box: [x, y, w, h] in shares of the frame or
+    None, speech, placed}), what the creator
     switched off for this export (`left`), and the safe area it laid the
     words out in (shares: l, t, r, b)."""
     clean = []
@@ -109,7 +111,7 @@ def expect(job, drawn: list[dict] | None, left: dict | None, safe: dict | None =
         try:
             box = [float(v) for v in d["box"]] if d.get("box") else None
             clean.append({"id": str(d.get("id")), "what": "art" if d.get("what") == "art" else "words",
-                          "kind": str(d.get("kind") or ""), "text": str(d.get("text") or "")[:200],
+                          "kind": str(d.get("kind") or ""), "name": str(d.get("name") or "")[:60], "text": str(d.get("text") or "")[:200],
                           "start": float(d["start"]), "end": float(d["end"]),
                           "box": box if box and len(box) == 4 else None,
                           "speech": bool(d.get("speech")), "placed": bool(d.get("placed"))})
@@ -857,9 +859,23 @@ def _words(o: _Report) -> None:
 
     # 1. is each one in the file?
     found = unsure = 0
+    total = sum(it["frames"] for it in job.items) / FPS
+    short: set[str] = set()
     for lk in looks:
         d = by.get(lk["id"]) or {}
         name = _name(d) if d else "Something drawn on the picture"
+        if d and lk["z"] - lk["a"] < BRIEF_S - 1e-6:
+            # on the edit for a frame or two: whatever the file shows of it, nobody will see it, and
+            # a new export of the same edit would show no more
+            short.add(d["id"])
+            n = max(1, int(round((lk["z"] - lk["a"]) * FPS)))
+            end = lk["z"] >= total - 0.5 / FPS
+            o.note(lk["a"], "words", "words_brief", "bad",
+                   f"{name} {'starts too close to the end' if end else 'is on screen too briefly'} to be seen",
+                   [f"The video ends {n} frame{_s(n)} after it starts." if end else f"It is on screen for {n} frame{_s(n)}."], "edit",
+                   "Move it earlier on the timeline, then export again." if end else "Make it last longer, then export again.",
+                   value=n / FPS, unit="s on screen")
+            continue
         if lk["png"] is None:
             found += 1
             o.note(lk["a"], "missing", "missing_words", "bad", f"{name} isn't in the file",
@@ -887,8 +903,8 @@ def _words(o: _Report) -> None:
     if unsure:
         o.skip("missing_words", f"In the file: couldn't be told for {unsure} of the {len(looks)} {noun} (too fine to see at the "
                                 "size the file is read at, or the same tone as the picture behind)")
-    if looks and not found and len(looks) > unsure:
-        o.ok("missing_words", f"{len(looks) - unsure} of the {len(looks)} {noun} found in the file")
+    if looks and not found and len(looks) > unsure + len(short):
+        o.ok("missing_words", f"{len(looks) - unsure - len(short)} of the {len(looks)} {noun} found in the file")
 
     words = [d for d in drawn if d["what"] == "words"]
     if not drawn:
@@ -947,7 +963,7 @@ def _words(o: _Report) -> None:
     # 3. on screen long enough to read (as the file shows it: the schedule's frames)
     brief = 0
     for d in words:
-        if d["speech"] or d["kind"] == "chapters" or not d["text"].strip():
+        if d["speech"] or d["kind"] == "chapters" or not d["text"].strip() or d["id"] in short:
             continue
         shown = sum(max(0.0, min(s["end"], d["end"]) - max(s["start"], d["start"]))
                     for s in sched if s["frame"] is not None)
@@ -957,7 +973,7 @@ def _words(o: _Report) -> None:
             o.note(d["start"], "words", "words_read", "bad" if shown / need < 0.6 else "warn", f"{_name(d)} is too quick to read",
                    [f"On screen {shown:.1f} s in the file; reading it takes about {need:.1f} s."], "edit",
                    "Hold it longer, or say it in fewer words.", value=shown / need, unit="of the time needed")
-    if words and not brief:
+    if words and not brief and not any(d["id"] in short for d in words):
         o.ok("words_read", "Captions on screen long enough to read")
 
     # 4. two on top of each other
@@ -988,6 +1004,8 @@ def _name(d: dict) -> str:
     what = {"title": "The title", "heading": "The chapter title", "part": "The part label", "chapters": "The chapter list",
             "tag": "The name tag", "date": "The date"}.get(d.get("kind") or "", "The caption")
     if d.get("what") == "art":
+        if d.get("name"):
+            return f"The graphic “{d['name']}”"
         return "A graphic animation" + (f" ({str(d['kind']).replace('_', ' ')})" if d.get("kind") else "")
     return f"{what} “{text}”" if text else what
 

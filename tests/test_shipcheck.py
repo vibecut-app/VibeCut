@@ -420,6 +420,34 @@ def main() -> int:
     check("two captions sharing half their space for a second are found, as half", len(n) == 1 and abs(n[0]["value"] - 0.5) < 0.02
           and abs(n[0]["t"] - 1.0) < 0.01, said(rep))
 
+    # a graphic put on at the very end lasts a frame: the edit's to change, not the file's to export again
+    art = {"id": "g1", "what": "art", "kind": "asset", "name": "Marker arrow", "text": "", "box": None}
+    last = {**art, "start": 9.0 - 1 / 30, "end": 9.0}
+    tail = export.create(edit(), clips, "Ship check tail", None, style=style)
+    export.save_frame(tail, 0, (TMP / "cap.png").read_bytes())
+    shipcheck.expect(tail, [cap, last], {}, SAFE)
+    run(tail, [{"frame": 0, "start": 0.5, "end": 3.5}])
+    rep = shipcheck.check(tail)
+    n = of(rep, "words_brief")
+    check("a graphic one frame before the end is named, and said to be too close to the end",
+          len(n) == 1 and "“Marker arrow”" in n[0]["title"] and "close to the end" in n[0]["title"]
+          and "1 frame after" in n[0]["lines"][0] and abs(n[0]["value"] - 1 / 30) < 0.002, said(rep) + (" | " + n[0]["title"] if n else ""))
+    check("...and exporting again isn't offered for it", not rep["repair"]["can"] and not of(rep, "missing_words")
+          and n and n[0]["whose"] == "edit", str(rep["repair"]))
+    check("...while the caption beside it is still counted as found", any(x["key"] == "missing_words" and x["label"].startswith("1 of the 2")
+          for x in rep["checked"]), ", ".join(x["label"] for x in rep["checked"] if x["key"] == "missing_words"))
+    shipcheck.expect(tail, [cap, {**art, "start": 7.0, "end": 9.0}], {}, SAFE)
+    tail.ship["looks"] = shipcheck._looks(tail)[0]
+    rep = shipcheck.check(tail)
+    n = of(rep, "missing_words")
+    check("the same graphic given two seconds and not drawn is the file's fault, by its name", len(n) == 1 and not of(rep, "words_brief")
+          and n[0]["title"] == "The graphic “Marker arrow” isn't in the file" and rep["repair"]["can"], said(rep) + (" | " + n[0]["title"] if n else ""))
+    shipcheck.expect(tail, [cap, {**art, "start": 5.0, "end": 5.1}], {}, SAFE)
+    tail.ship["looks"] = shipcheck._looks(tail)[0]
+    n = of(shipcheck.check(tail), "words_brief")
+    check("three frames in the middle is too brief, not too close to the end", len(n) == 1 and "too briefly" in n[0]["title"]
+          and "3 frames" in n[0]["lines"][0], n[0]["title"] if n else "nothing")
+
     # ---- missing ------------------------------------------------------------
     print("\nWhat the edit has and the file lacks")
     bare = export.create(edit(), clips, "Ship check bare", None, style=style)

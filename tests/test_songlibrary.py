@@ -143,17 +143,17 @@ def main() -> int:
         print("the bed pools the library with the catalogues")
         real_online, real_fallback = bed.online, bed.fallback
         try:
-            bed.online = lambda pace, progress=None: []
+            bed.online = lambda pace, progress=None, found=None: []
             pool, where = bed.candidates("fast", None)
             check("catalogues empty: the library alone", where == bed.LIBRARY and [x.title for x in pool] == [t.title], where)
             other = t.__class__(path="/ov/x.mp3", duration=200, bpm=120, energy=t.energy, title="x")
-            bed.online = lambda pace, progress=None: [other]
+            bed.online = lambda pace, progress=None, found=None: [other]
             pool, where = bed.candidates("fast", None)
             check("both: pooled", where == bed.BOTH and {x.title for x in pool} == {"x", t.title}, where)
             L.tracks = lambda: []
             pool, where = bed.candidates("fast", None)
             check("catalogues alone, as before", where == bed.ONLINE and [x.title for x in pool] == ["x"], where)
-            bed.online = lambda pace, progress=None: []
+            bed.online = lambda pace, progress=None, found=None: []
             bed.fallback = lambda pace, progress=None: ["pack"]
             pool, where = bed.candidates("fast", None)
             check("neither: the composed pack", where == bed.PACK and pool == ["pack"], where)

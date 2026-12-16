@@ -83,13 +83,35 @@ ENTERS = {"fade": "Fade up", "pop": "Pop", "slide": "Slide in", "stamp": "Stamp"
 # The captions' typeface, picked by hand (the Captions tab). None = the
 # template's or the look's own. Ids of web/frontend/src/captionFonts.ts, whose
 # openly licensed files ship with the app so preview and export match.
-TYPEFACES = {"inter-light": "Inter Light", "inter": "Inter", "montserrat-light": "Montserrat Light", "poppins-light": "Poppins Light",
+class _Faces(dict):
+    """The bundled faces, plus any of the Google Fonts library as `gf:<id>`
+    (fontlib.py, sarah 2026-12-11: "The whole library"): in, get and [] take
+    a library id and name it from the id, so every reader of TYPEFACES keeps working."""
+
+    def __contains__(self, k) -> bool:
+        return dict.__contains__(self, k) or _library(k)
+
+    def __getitem__(self, k):
+        if not dict.__contains__(self, k) and _library(k):
+            return " ".join(w[:1].upper() + w[1:] for w in k[3:].split("-"))
+        return dict.__getitem__(self, k)
+
+    def get(self, k, default=None):
+        return self[k] if k in self else default
+
+
+def _library(k) -> bool:
+    from . import fontlib
+    return fontlib.valid(k)
+
+
+TYPEFACES = _Faces({"inter-light": "Inter Light", "inter": "Inter", "montserrat-light": "Montserrat Light", "poppins-light": "Poppins Light",
              "cormorant-italic": "Cormorant Italic", "nunito": "Nunito", "reenie-beanie": "Reenie Beanie",
              "tiktok-sans": "TikTok Sans", "montserrat": "Montserrat", "poppins": "Poppins",
              "bebas-neue": "Bebas Neue", "anton": "Anton", "archivo-black": "Archivo Black",
              "luckiest-guy": "Luckiest Guy", "bangers": "Bangers", "fredoka": "Fredoka",
              "permanent-marker": "Permanent Marker", "caveat": "Caveat", "pacifico": "Pacifico",
-             "lobster": "Lobster", "playfair-display": "Playfair Display", "courier-prime": "Courier Prime"}
+             "lobster": "Lobster", "playfair-display": "Playfair Display", "courier-prime": "Courier Prime"})
 # The captions' outline, shadow, background box and letter weight, set by
 # hand with sliders (the Captions tab; sarah, 2026-10-18). None = the
 # template's own; a width / opacity of 0 = none at all. Sizes are shares of

@@ -138,8 +138,21 @@ a feature works without a test or a benchmark run behind it.
   job runs it all nightly; her Good / Not good on its top picks is
   Profile › Teach the taste model (`#/taste-review`). The taste work may
   use PyTorch (her decision, 2026-12-03); the app stays numpy. Make
-  doesn't use the network yet. Anything paid (Claude as a teacher) waits
-  for her yes on a price sheet. `tests/test_taste_net.py`.
+  doesn't use the network yet. `tests/test_taste_net.py`. **The paid
+  teacher, pilot first** (sarah 2026-12-07: "Use open ai key pilot
+  first"; `taste/teacher.py`, README section of that name): GPT on her
+  own OpenAI key is asked 50 times which of two cuts is better edited, a
+  pro's real stretch or a damaged copy (contact sheets + the shot list,
+  sides at random), under a $3 cap for the whole pilot that she types yes
+  to in Terminal; nothing of the videos is kept. Her run: 37 of 45 right
+  (82%), every sure answer right, $0.78. **The full run**
+  (`taste/teacher_pairs.py`) asks about two real vlogs instead, each pair
+  both ways; only a pick made both times, sure both times, becomes a
+  lesson (net task `teacher`; `python -m taste.net compare teacher` says
+  whether it helps). Her pick (2026-12-07, "Half price"): 500 pairs on
+  OpenAI's slower half-price lane (`--flex`), ~$8.50, cap $13.
+  `tests/test_taste_teacher.py`,
+  `tests/test_taste_teacher_pairs.py`.
 - `web/` — the app (FastAPI + Vite/React). Built at the user's explicit
   request despite the "no web UI" non-goal below; scope is deliberately one
   path: **Projects → Footage → (style questions) → Story → Export**, the rough trim automatic
@@ -151,9 +164,10 @@ a feature works without a test or a benchmark run behind it.
   middleware saves after every mutating request. A new video starts from
   its clips on the home page (drop or choose, see the row, remove any,
   Create; `drop.handOff` carries them into the project), and asks for no
-  name: it is "New video" until its clips are read, then named from the
-  days they were filmed (`projects.auto_name`, "Sep 22" / "Sep 22–24"; sarah:
-  just the day for now) until the creator renames it. The Footage page is
+  name: it is "Project N", numbered in the order videos were made
+  (`projects.next_number`; sarah, 2026-12-09: "project 1 2 3 4 instead of
+  dates"; older date-named ones are renumbered once at start,
+  `number_unnamed`) until the creator renames it. The Footage page is
   two stacks, Kept / Left out, dealt as clips are read (`Footage.tsx`). Two levels inside Story:
   **Story** (parts and shots, no timecodes) and **Frames** (the precise
   timeline). Select, then act; no jargon in the UI. One design system
@@ -164,6 +178,15 @@ a feature works without a test or a benchmark run behind it.
   "as simple as possible"): "Good morning / afternoon / evening, <profile first name>.", then
   "Start with your clips", "Drag clips / folder here", Add clips + Add folder (a
   browser picker can't take both; a phone version only needs Add clips).
+  **Since 2026-12-10 (Focal plane, see CLAUDE.team.md) Home is the
+  creator's studio**: the newest film with footage shown large on a field
+  of its own picture (blurred and dimmed, a fine point grid over it), held
+  in viewfinder brackets, a line on where it stands, its length / scenes /
+  clips in mono, Continue editing, New film, Add a folder; then "Your
+  films" with a New film tile first. Since 2026-12-16 (Day to night) the
+  film sits in a camcorder frame on a warm night with an amber glow, and
+  "Your films" is a shelf of taped prints on paper. The notes below on the
+  gold look and the serif describe the earlier Home.
   Home wears the landing page's look (sarah, 2026-11-09: it "doesn't match the
   aesthetics of the landing page", then "all five" of five ideas): `.on-video`
   dark with film grain and a gold glow, the greeting as a big serif headline
@@ -351,6 +374,32 @@ a feature works without a test or a benchmark run behind it.
   `style` slot, a borrowed grade included (as it does after Borrow a
   feeling); approving a reel's "hard cuts only" makes the whole style plain;
   the thresholds are priors; not tried on real footage or real learnt reels.
+- **Sample footage** (2026-12-14; `samples/manifest.json`, `samples/footage.py`,
+  `samples/README.md`, `tests/test_sample_footage.py`; the runtime is
+  `web/backend/sample.py`, the activation branch's). What "Try with sample
+  footage" opens is real video from Wikimedia Commons, CC0 and CC BY 2.0 / 3.0 /
+  4.0 only, each clip in the manifest with its page, creator, licence, the
+  sha256 of the original and whether its Commons licence review passed. No
+  footage is in the repo: `python samples/footage.py build` downloads each
+  original, refuses one whose hash differs, cuts it to its seconds and writes
+  .mp4 (Commons serves WebM / Ogg, which VibeCut doesn't read) stamped with a
+  time of day (`filmed`, ours, not the creators'), then writes a manifest
+  beside the files with the built files' hashes, which `sample.py` reads
+  first; `python -m web.backend.sample prepare` then indexes and makes the
+  first cut. Two sets: `day-in-my-life` ("A day out", 17 clips, 154 s) and
+  `nyc-weekend` (11 clips, 111 s; Home offers only the first unless
+  `VIBECUT_SAMPLE_SET`). Excluded on purpose: share-alike, anything whose
+  review is pending, and Pexels / Pixabay / Mixkit direct (their licences
+  don't allow handing out the clips themselves). **Honest gaps**: set one is
+  a day out from several people and places, not one student's day (no
+  getting ready, classroom or friends; 5 of 17 upright); set two is mostly
+  subway; "before the show" found six clips with third-party music and named
+  performers and is not shipped. Team-filmed footage (`Team-owned`) is the
+  fix. On this Mac, 2026-12-14, rules only: Make gave a 51 s wide vlog of 17
+  moments in 4 parts with an Openverse song; the sample opened to a playing
+  editor in 0.5–0.7 s the first time, "Too slow" landed in 0.14 s (51 → 37 s),
+  Undo, export (39 s) and a fresh copy on reopening all worked; `prepare`
+  itself took 12 minutes, most of it the first music fetch.
 - Chat editing rule: a turn applies operations to the working storyboard
   (`web/backend/board.py`), never regenerates it. The LLM only emits ops;
   the diff is computed, not reported by the model. Keep it that way.
@@ -1078,6 +1127,77 @@ a feature works without a test or a benchmark run behind it.
   `Project.events`. Any failure → the rules' edit, and the reply says so.
   urllib only (no SDK on her Mac). `tests/test_story.py` (stand-in replies).
   Not yet run against the live model.
+- **The AI editor** (`web/backend/editorial.py`, `web/backend/prompts/editor.md`;
+  barbie, 2026-12-14: "the system prompt for the model that really makes the
+  cutting decisions each time footage is uploaded; it has to be wired to
+  real timestamps and the video and audio analysis"). On the AI path of Make
+  (same gate as the story editor: `OPENAI_API_KEY`, the AI switch on, this
+  edit's price agreed) this now plans the edit instead of the chapter
+  planner; `VIBECUT_EDITOR=chapters` puts that back (story.py is untouched
+  and `tests/test_story.py` pins it). **Her prompt is a file**, sent word
+  for word as the start of the system prompt: the editor is changed by
+  changing that text, never by code. After it come `editorial.CONTRACT`
+  (only paperwork: what the sheet is, what an answer means, what is
+  checked), `story.VOICE` (sarah's rule for every line on screen) and the
+  creator's taste and talk. **The sheet** is built only from what this
+  computer measured, per *clip*, whole, not per rough-cut moment
+  (`offered`: the rough cut's window is a hint; a dark or soft clip stays
+  and is marked; screenshots and clips left out by hand don't go; over
+  `MAX_CLIPS` 60 the strongest by worth, and it says how many it left off):
+  the time filmed, the stop, the length, labels, which clips look alike;
+  `picture_line` (per stretch: still / moving / busy with the reading, who
+  is in frame, whether they look into the lens: signals + faces.json),
+  `sound_line` (a voice, laughter, singing, music playing: sound.json), the
+  words said with their seconds where a voice is heard (`hear`: the speech
+  cache, else heard now on this Mac for up to `HEAR_MAX` 24 clips), and
+  frames from the index's own samples labelled "C3 @ 4.0 s" (about one every
+  2 s, ≤ 6 a clip, ≤ `MAX_FRAMES` 150). All times are seconds in the clip's
+  own file. **The answer** is sequences of shots as (clip, in, out) in those
+  seconds with a `why`, `sound` (up / under / mute), `join` (auto / hard /
+  lead / trail), a caption and whether it quotes speech; a sequence's title
+  on screen is optional; the video's music feel, and why it opens and ends
+  where it does. **Its timing is the edit** (`sel.Pick.fixed`): `remix.
+  quantise`, `vlog.phrase` and `hold_ending` no longer re-cut such a window
+  to the busiest second or stretch it onto a phrase; `editorial.nudge`
+  moves an out point onto the half-beat only when it is within
+  `BEAT_NUDGE_S` 0.12 s; no ramp, push or flash is added, and the vlog's
+  "Smoother cuts" turn doesn't run after it. A second moment from one take
+  is the same shot again under its own key (`{id}~e{n}`, `remix.board_of`).
+  **Nothing it says is trusted** (`plan_from`, counted in the report and
+  said in the Make reply): a clip it wasn't given, seconds that were never
+  filmed, a window running past the file (held to it), the same seconds
+  twice, the same picture twice (`sel.same_view`: sarah's "no identical
+  shots" outranks the prompt's "unless repetition is deliberate"), a cut
+  inside a word (moved to the word's edge, ≤ `WORD_SNAP_S` 0.35 s), a
+  caption marked as a quote whose words aren't in that clip's speech at
+  those seconds (taken off; so is a quote on a clip whose words were never
+  read), a sound led or trailed between two different stops (refused: one
+  place's sound under another's picture). `sound: up` shots count as
+  talking for the music's ducks; `mute` and the joins land as `set_shot` /
+  `set_join` on the Make turn (`extra_ops`). The report (what was read,
+  each shot's seconds and reason, every correction) is on the `make` event
+  (`ai.editor`). **What leaves the computer changed**: before, one frame a
+  moment and labels; now several frames a clip, the readings and the words
+  heard. The two-picks dialog says so with the price (`/api/make/estimate`:
+  `frames`, worked out from the sheet itself, `editorial.estimate`; about
+  8¢ to plan 8 short clips against 5¢ before, by each one's own estimate). Not built or not true yet: the
+  readings are one a second and frames ~1 s apart, so "a half-second
+  glance" is cut on evidence coarser than the cut; clips the rough cut
+  rejected by its own rules are not offered (only its trims are lifted);
+  the hook, the teaser and a title card are no longer added for it (the
+  first shot is the opening); the music feel only sets the pace asked of
+  the catalogues; the self-check (selfcheck.py) may still shorten or drop
+  its shots afterwards; a cut that runs past the frame's limit is said,
+  not shortened. Every number is a prior. `tests/test_editorial.py`
+  (stand-in replies; each check a pair differing in one respect). Walked
+  through in the app against the stand-in (`design/eval/
+  director_ai_standin.py` now plays the editor too;
+  `design/eval/2026-12-14-ai-editor-{price,made}.jpg`): on six synthetic
+  clips, all one ball on one colour, the look-alike check took five of
+  its seven shots out and said so; the two moments left were from one
+  take and played. **Not
+  run against a live model**: what a real model does with this prompt on
+  real footage is unjudged, and the shell's key has no credit.
 - **AI Edit on the course key** (sarah, 2026-10-18: "Build it" on putting the
   chat on the course key so it shows when AI is on). `llm.chat_provider()`:
   OpenAI (`oai.enabled()`: key + AI switch) else Claude (its key) else
@@ -2384,6 +2504,77 @@ a feature works without a test or a benchmark run behind it.
   redone below 7.5). Sizes, timings and colours are priors.
   `tests/test_graphics.py`, `graphicDraw.test.ts` (safe area, frame
   bounds, purity, export keys).
+- **Motion designs** (2026-12-14, a brief from the Story Director
+  session: HyperFrames as an optional engine for motion graphics;
+  `web/backend/motion.py`, `motion_api.py` `/api/motion…`,
+  `hyperframes.py`, `web/frontend/src/motionDraw.ts`, `MotionDesigns.tsx`
+  in the Graphics panel). A graphic piece `motion` with a `design`: eleven
+  in five kinds, editorial not SaaS (no glow, gradient or bounce): type
+  (Issue cover, Film credit, Chapter mark), notes (Arrow and a note,
+  Doodle), scrapbook (Scrapbook page, Contact sheet: prints of her own
+  frames), callouts (Place callout, Margin note), bookends (Diary intro,
+  Sign-off). A design is **data**: `build(design, params)` gives a
+  composition (layers of text, line, stroke, dot, rect, photo, each with
+  one entrance: fade, rise, wipe, type, stamp, draw, drop), kept on the
+  board with its parameters and a hash, so it is added, edited, switched
+  `off` and removed alone like any graphic, undone by turn. Faces are the
+  bundled OFL fonts only. One TS interpreter draws it for the preview and
+  the export (`graphicDraw` → `drawMotion`, the export's under-layer), kept
+  in the safe area; a still is a frame of her clip (`/api/motion/still`,
+  `recent.clip_still`; a slow one answers 503 and the page asks again).
+  **The director** (`suggest`, free): about one design per `PER_S` 18 s,
+  at most `MAX_PICKS` 5, none under `MIN_LEN_S` 12 s or in the first
+  `FIRST_S` 1.2 s, `GAP_S` 5 s apart, never over a caption: an intro when
+  the video has no title of its own, a sign-off unless the ending is quiet,
+  a chapter mark where a new name starts ≥ `CHAPTER_GAP_H` 1 h later or on
+  another day (numbered by name; a run of parts under one name is one
+  stretch), a scrapbook page from a part with ≥ 3 clips starting in its
+  stillest held shot and kept off faces (`spot_for`: its own spot, the top
+  or the bottom; faces everywhere = no page), a place callout where the day
+  arrives somewhere named unless a caption already says the name, an arrow
+  at one small person in a held shot. "Put these on" = one turn. With AI
+  agreed and priced first (`AI_IN` / `AI_OUT`), the model chooses among
+  those moments and may use only words it was given. **Plain words** on a
+  picked design (`say`): rules first (words, typeface, colour, slower,
+  bigger, top / bottom, another design, off), else the AI only with a
+  price; never a call with AI off. **Saved designs** go to My resources
+  with versions (same name + design = a new version, `VERSIONS_MAX` 20,
+  `revert`; MotionGit's idea, none of its code). **HyperFrames**
+  (Apache 2.0, never fetched by VibeCut): `compile_html` writes the same
+  composition as a sandboxed HTML page (CSP `default-src 'none'`, no
+  network, no other origin; no script of its own and every word escaped;
+  inline scripts allowed only because HyperFrames puts its player into the
+  page that way, without which nothing renders; fonts and images from the
+  folder or as `data:`, which is how HyperFrames hands them back; CSS
+  keyframes, local fonts with their unicode ranges, local stills) and `render` calls a
+  `hyperframes` binary only if one is installed (`VIBECUT_HYPERFRAMES`,
+  PATH or web/frontend's node_modules), with `--refuse-outside-files`, no
+  keys and its usage reports and update check off (`QUIET`), for a
+  transparent PNG sequence, cached by hash; the export does not use those
+  frames. On barbie's yes (2026-12-14) HyperFrames 0.10.44 was installed
+  on this Mac outside the repo (`~/.vibecut-tools`, 125 MB, and its
+  headless Chrome under `~/.cache/hyperframes`, 217 MB): a 4.2 s design at
+  1080 × 1920 rendered as 126 RGBA frames in about 16 s, a scrapbook page
+  with three of her stills (scratch copy) 138 in 31 s. The first real
+  renders found three faults the stand-in couldn't: `script-src 'none'`
+  kept the player out; `font-src 'self'` refused the fonts it inlines, so
+  every word came out in a system font; and a face split into latin /
+  latin-ext files without ranges would have lost its letters to the
+  second file.
+  `VIBECUT_HYPERFRAMES_LIVE=1` renders one design for real, with the page
+  minus its fonts as the control. Tried on the 42-clip shoot's 39 s Short (scratch copy, AI off):
+  the director put on one chapter mark ("02 · Afternoon", 3 h later) and
+  held a scrapbook page and a Barnard College callout for the budget; a
+  scrapbook added by hand at 0:28 moved below the faces. Not tried: every
+  design rendered by HyperFrames beside motionDraw's drawing of it (two
+  were looked at by eye), a HyperFrames render through the app's endpoint,
+  the AI path beyond
+  stand-in replies, a wide video. Known: a design's colour isn't checked
+  against the picture behind it (ink.py reads captions only): in that
+  export the chapter mark sat over a bright projector screen and read
+  faintly. Every number is a prior.
+  `tests/test_motion.py` (each director rule against a control),
+  `motionDraw.test.ts`.
 - **Every cut checked** (`cutgrammar/joins.py`, `web/backend/seams.py`;
   research 08 P2). Report only: per cut, brightness jump, colour change
   (best-frame proxy), same view again, energy step, loudness step, going
@@ -2661,6 +2852,23 @@ a feature works without a test or a benchmark run behind it.
   (Spaced caps, Script, Serif, Bold caps = `look`) are the first tiles, then
   the fonts (`lines.main.typeface`, keeping the design's case and spacing);
   picking a design clears the font.
+  **The whole Google Fonts library** (sarah, 2026-12-11: "font有没有一个库？",
+  then "The whole library"; `web/backend/fontlib.py`, `/api/fonts/library`,
+  `/api/fonts/meta/{id}`, `/api/fonts/file/{id}/{name}`, `FontLibrary.tsx`).
+  Under the font tiles, "More fonts" opens ~1,900 Google families (OFL /
+  Apache / UFL only, from Fontsource's catalogue, sorted by Google's own
+  popular / trending / new; kinds Serif, Sans, Display, Handwriting, Mono,
+  中文), with a "Picked for vlogs" shelf by eye. A pick is `typeface:
+  "gf:<id>"` (`overlays.TYPEFACES` accepts any valid one); the server
+  fetches its woff2 files from jsDelivr the first time and keeps them with
+  their licence under `$VIBECUT_CACHE/fonts/`; the browser registers one face
+  per subset with its unicode range (`captionFonts.registerLibraryFont`), so
+  a Chinese font loads only the pieces a caption's letters use, and
+  `ensureFonts(style, items)` loads them for those letters before the
+  preview or the export draws. The last 8 picked sit beside the tiles
+  (localStorage). Only the font's name and files cross the network; nothing
+  of hers. Offline with nothing cached: the panel says so. Tried in the app
+  on her copy (a caption drawn in Instrument Serif); not in an export.
   **Caption text panel** (sarah, 2026-10-18: "pick different fonts, colors,
   outlining, shadows, backgrounds and adjust how thick they are"; plain
   controls, no video behind them; word art shown on a frame). Captions tab:
@@ -2674,6 +2882,314 @@ a feature works without a test or a benchmark run behind it.
   is drawn the template way from the look's lettering. Picking a word art
   starts it fresh (clears the four). One look for every caption, undoable,
   same drawing in preview, typing box and export. `overlayDress.test.ts`.
+
+- **A real vlog, not a reel** (2026-12-10; sarah: "现在剪出来的视频就不是我的
+  预期", then "就是不smooth 不像一个真正的vlog 各种的 music 然后font都没有美感").
+  Her project was a 35 s Short paced from the popular-reels vibe: words
+  flashed 0.75 s, a hospital's name over her class and a Thai restaurant's
+  over "desk time", a ukulele pop-rock song at 85% over her sound at 12%,
+  the title in Cozy's book serif over her friend's face. Changed:
+  **the frame** (`brief.suggest_format`: a Short only with ≤ `SHORT_MAX_S`
+  of footage; the setup counts the footage, `app._footage_s`, not the edit
+  on the board, which after a Short capped every frame at 51 s); **each view
+  once** (`select.one_view_each` / `same_view`: the same spot at any hour,
+  or cos ≥ `SAME_VIEW` 0.85 anywhere; job and score decide which stays);
+  **an ending that lands** (`make.END_MIN_S` vlog 1.4 / short 0.9, the
+  pros' p25; `hold_ending(least=)`, tastepick offers no shorter `end_k`);
+  **words to read** (`make.readable`: ≥ `READ_MIN_S` 1.5 or
+  `overlays.read_time`, never into the next line); **names that are right**
+  (`places.steady_name`: a name the points around it agree with; a venue
+  only when ≥ `VENUE_SHARE` of the stop's shots show its kind); **a vlog's
+  song** (`songs.fits_vlog` / `vlog_lean`: no club, rock, epic or occasion
+  songs unless also tagged calm; calm ahead, sung behind; on her cache 14 of
+  59 out) and **one song at a time** (`vlog.no_second_song`: a shot whose
+  own sound is music, nobody talking, at `SONG_GAIN` 0.25); **the faces**
+  (`overlayDraw`: with no template or font picked, Make's opening title is
+  the Spaced chapter title and a stop line the Soft caption). Tried in the
+  app on a scratch copy of her cache: a 1:23 vertical vlog, "Brighter Folk",
+  "Columbia University" / "Johnny's Food Truck". Not judged by her yet; the
+  song was never listened to. Also tried and dropped: growing every b-roll
+  shot evenly in `vlog.fill` (scored the same). Priors throughout.
+  `tests/test_one_view.py`, `tests/test_real_vlog.py`, `captionFonts.test.ts`.
+  **Then the joins and the songs** (2026-12-11, sarah: "I don't like these
+  transitions"; the music "isn't what's popular or what vlogs use"; and "don't
+  test, just make it better", so this part was not tested or tried in the
+  app). Of 5840 joins in the 104 pro vlogs (`taste/descriptions`), 95% are
+  cuts; the only blends are dissolves (median 0.79 s, ~2 a video) and a few
+  dips; no swipe, flash or zoom. So Cozy joins parts with a cut (was a
+  0.3 s swipe); a vlog Make fades (`vlog.soft_joins`, 0.8 s) only into a
+  scene ≥ `SOFT_GAP_H` 3 h later or on another day, at most `SOFT_MAX` 2;
+  push-ins and the 2× ramp into the drop only for Hype / Playful shorts;
+  transition sounds only when she switched them on (`defaults` `sfx` "on").
+  Songs: a vlog asks the catalogues for `bed.MOODS["vlog"]` (vlog, lofi,
+  chill, mellow, jazz, dreamy, bossa, coffee, chillout, acoustic; each
+  returned a page that day) instead of the pace's pop / funk / ukulele, the
+  pace still setting the tempo; a track tagged "vlog" leans ahead. Her
+  settings' music folder pointed at VibeCut's own Openverse downloads, so
+  the catalogues were never asked again; a folder inside the cache is no
+  longer read as hers (`musiclib.load_setting`). Trending platform songs
+  still can't go into an export (licences); her own folder or YouTube's
+  Audio Library drop are the way to those.
+  **Trendy vibes** (`web/backend/trendy.py`, same day; sarah: "not what Apple
+  or a Mac's automatic edit makes, I want trendy", then of four offered
+  "implement all and the user can select which kind of vibe they want"). The
+  two-picks popup asks **Which vibe?** first: Classic vlog (the above, the
+  default) or Fast montage (her Template 1's ~0.5 s cuts, flash on the drop
+  and at each scene, push-ins), Digicam (camcorder frame with the date per
+  part, grain, camera flashes, two shots opening on a burst of stills),
+  Aesthetic cinematic (~1.4 s, speed ramps through the middle third of the
+  most moving shots with the length kept, light grain, the Cinematic look)
+  or Stop-motion photo dump (six shots open on four stills, half a beat
+  each, the shot then playing from there so its length holds). A vibe =
+  the reel grammar at its own shot length and cap (`trendy.fingerprint`,
+  `fp["trend"]`; make.ops gives it the 2× into the drop, flash and pushes
+  by vibe) + one turn after Make, "Vibe: <name>", of hand-made ops only
+  (`trendy.ops`; in `app.REDRESS`), so Undo takes the dress off and leaves
+  the cut. Remembered as `defaults` `trend` ("classic" = none); a request
+  without one uses last time's. The look and "Cut it like" are hidden while
+  a vibe is picked. **Not tested and not tried in the app** (her word);
+  every number a prior.
+- **Creative assets** (2026-12-14, branch `feature/creative-assets`, not
+  merged; `web/frontend/src/creative/`, `web/backend/creative.py`,
+  `design/specs/creative-assets.md`). Ten assets in five collections (NYC
+  Editorial, Korean Minimal, Digital Diary, Indie Film, Playful Gen Z), each
+  collection one palette, one pair of bundled faces and one way of moving.
+  Drawn as pure functions of time on a Canvas (`assetDraw.drawAsset`), the
+  same rule as graphicDraw / overlayDraw, so no new renderer or dependency;
+  no image files (the seven-segment date, film border and marker lines are
+  drawn from points). `registry.json` is what a selector reads (parameters,
+  moments, use / not when, never-with, needs, rendering cost, frame shapes);
+  `creative.select / check / place / for_model` is the way in. Gallery:
+  `/creative-gallery.html` on the dev server (stand-in scenes, no footage);
+  stills in `design/creative-assets/previews/`. **In a video since the same
+  day**: one more piece of the Graphic animations layer (`graphics.py` piece
+  `asset`, with `asset` + `params`; `add_graphic` / `edit_graphic {params}`;
+  `POST /api/graphics {piece: "asset", asset, t, params}`), drawn by
+  `graphicDraw` through `drawAsset` for preview and export, keyed by
+  `assetKey`. On the board an asset has no words of its own: a line nobody
+  gave is empty, and one added from the Graphics tab is filled from what the
+  edit knows (`graphics.asset_words`). Nothing selects for a video by itself:
+  the creative director is untouched. `select` doesn't know about captions
+  already on screen. Judged on drawn scenes and synthetic clips only. Priors.
+  `tests/test_creative.py`, `test_creative_board.py`, `creativeAssets.test.ts`.
+- **Photos** (`web/backend/photos.py`, 2026-12-11, sarah: "Yes, add
+  photos"). .jpg / .jpeg / .heic / .heif / .png are taken wherever clips are
+  (drop, pickers, folder, `/api/upload`, `/api/import`; `indexer.MEDIA_EXT`).
+  Each photo is made once into a still clip in `$VIBECUT_CACHE/photos/`
+  (`STILL_S` 5 s, 30 fps, long side ≤ 1920, silent sound, stood upright by
+  ffmpeg from the EXIF orientation) carrying its EXIF time (with its offset,
+  as Apple's `creationdate`) and GPS (ISO 6709 `location`), so the index,
+  Vision, scenes, places, Make and export read it as any clip; the record
+  keeps the original as `photo`. HEIC goes through macOS `sips` (no HEIF in
+  this ffmpeg). In Make a photo gets a slow push, in and out by turns
+  (`make.stills`, `PHOTO_PUSH` 0.07); the photo-dump bursts skip stills.
+  `tests/test_photos.py` (a JPEG with a built EXIF block: its time, place
+  and orientation against controls). A Live Photo's .heic and .mov both come
+  in; the rough cut's look-alike check is what folds them. Not tried on her
+  photos or in the app.
+- **The beta's first run** (2026-12-14, the private beta's brief: activation,
+  first-time experience, feedback; `tests/test_beta.py`). **Home** has two
+  ways to start, "Start with my clips" and "Try with sample footage"; the
+  second shows only when this copy has a prepared sample (`sample.py`,
+  `/api/sample`, `/api/sample/open`): a set listed in a `manifest.json`
+  (the repo's `samples/`, or beside the files in `$VIBECUT_SAMPLE_DIR`),
+  every file with its source and an open or team-owned licence, checked by
+  sha256, read and made once by the real pipeline (`python -m
+  web.backend.sample prepare`, kept as `template.json` beside the files).
+  Opening it gives the visitor a project of their own from that template
+  (event kind `sample`, `session.sample`); an untouched copy is handed back,
+  an edited one stays and a fresh one opens. No footage is in the repo.
+  **One question** before the first video (`WhatMaking.tsx`, `brief.MAKING`,
+  `making` on `/api/make`): A day in my life / Travel diary / Cinematic
+  recap / Talking vlog / Instagram Reel / Surprise me, or Skip; an answer is
+  only picks that exist (frame, look, vibe, pace; a vlog is never squeezed
+  into a Short), never over a pick made by hand. It replaced the automatic
+  jump into the Story workspace on a project with no video yet; the talk
+  and the picks dialog are one click away, and "Make it again" still opens
+  Story. The dialog shows the server's own stages, what each finished step
+  really found (`make.Job.found`: moments and the clips they come from, the
+  song or none, the captions put on it; `firstRun.foundLine`) and, on a
+  failure, the step (`make.Job.failed_at`), that the clips are untouched,
+  and Try again. **Make it without music**: once the song search has run
+  `SLOW_MUSIC_S` 8 s the dialog offers the video now (`POST
+  /api/make/{jid}/skip-music`, `Job.skip_music`); the search runs on a copy
+  of the plan in its own thread (`find_music` in `make.start`), so one left
+  behind can't touch the video and what it fetched stays cached. Found on
+  the walk-through: with a cold music cache on a busy machine the search
+  was still running after 25 minutes with nothing to click.
+  **Quick edits** under a made video (`quick.py`, `POST /api/quick`,
+  `AfterMake.tsx`): Too slow (every non-talking shot to `FASTER` 0.72 of its
+  length around its best moment), Too chaotic (holds ×`SLOWER` 1.4 inside
+  the rough-cut window, busy effects and transitions off), Feels like a
+  slideshow (the smoother's nudge, sound carried inside parts, stills
+  shorter with a slow push), More personality / More talking (moments with
+  a face / someone talking to the lens put back where they were filmed, ≤
+  `ADD_MAX` 3), Less text (every other line, then the last, then all),
+  Change the music (the next ranked song through the song swap), Try
+  another direction (the next of the three stories, look, caption style and
+  music kept). Rules only, one turn each, so one Undo; nothing to change =
+  no turn and it says why, with the sentence AI Edit could try (put in its
+  box, never sent). Priors throughout. **Would you actually post this?**
+  after `WATCHED_S` 8 s (or 60%) has played on the Watch screen: Yes, right
+  now / With a few changes / Probably not + an optional why (`POST
+  /api/verdict`, event `verdict` `where: preview`, `session.verdict` until
+  the next Make); the Export dialog asks the same three unless it was
+  answered (`VerdictReq.answer`; the old `post` bool still lands);
+  `launchlog` counts `answers`, `quick`, `make_failed`, `sample_projects`.
+  **Analytics** (`analytics.py`, `analytics.ts`): one adapter to PostHog's
+  capture endpoint over urllib, no SDK; off without `POSTHOG_KEY` (env or
+  web/.env); the page posts its five events to `/api/analytics` and never
+  talks to PostHog. `EVENTS` is the whole vocabulary: numbers, yes / no and
+  short codes only, anything else dropped (`clean`); never a file name,
+  path, caption, transcript, prompt, note or picture; no session replay, no
+  automatic capture, no person profile, an anonymous id per install. Walked
+  through in the app on drawn clips only (the clips put in through the API:
+  the Browser pane can't drive a file picker); the sample's real footage, a
+  PostHog key and live AI answers are the owner's. Not done: Setup's and the
+  Story workspace's Make don't offer "without music" yet; a first Make that
+  failed leaves the project on "Three ways to tell it" after a reload.
+
+- **The directed cut** (2026-12-14, the beta brief: the output "feels like an
+  Apple Memories slideshow"; branch `feature/creative-intelligence`; audit,
+  measures and limits in `design/specs/creative-intelligence-2026-12-14.md`).
+  What the audit found: Make's unit was one window per clip around its
+  busiest second; the AI story editor saw one still per shot, chose no
+  seconds, and was switched off by any reference, vibe or learnt style
+  (`make.start`), which also switched off the vlog grammar (`is_vlog`); the
+  beat fitter, taste pick and smoother then moved every window. Now:
+  `reading.py` reads a clip over time (sentences with their seconds, laughs,
+  movement starting and settling, looks to the lens, sharp sounds, pauses →
+  `moments`); `cutplan.py` is the edit as one document (scenes → shots with
+  exact in / out, what the shot's sound does, how it joins, words, `punch`,
+  `hold`; the music's entry, exits, drop and level), **checked against the
+  footage and carried out as written** (`check`, `settle`: a free cut may
+  drift ≤ 0.2 s onto the beat, kept sound never moves; `ops`). Three writers
+  of that document: a model (`cutplan.ask`, only with the AI switch and the
+  price agreed; every clip as a timestamped filmstrip + events), anyone
+  (`POST /api/make {cut}`, the package from `GET /api/make/package`), and
+  **the rules** (`direct.py`, free, on this Mac): five *directions* —
+  Personality vlog, Cinematic diary, Day in my life reel, Chaotic Gen Z vlog,
+  Minimal lifestyle — each a conditional strategy (what a talk / laugh /
+  action / hold moment is worth, how it opens and ends, what the music
+  does), never effects at intervals: a punch-in only on a jump cut inside
+  one piece of talk, a frozen frame only after a laugh, a fade only across
+  hours, a burst only where a stop has the movement. They are listed in the
+  Make popup's "Which vibe?" with the trendy vibes (`/api/brief/setup`
+  `trends`, id `dir:<style>`, remembered like a vibe); "Classic vlog" is
+  still the old Make. **References and AI work together**: a reel / vibe /
+  learnt style reaches the director as principles (`cutplan.principles`) and
+  bends a direction's numbers (`direct.strategy`) instead of switching the
+  planner off; an AI that fails hands over to the rules and the reply says
+  so. **The model director has its own price** (2026-12-15): it is another
+  call than the AI editor's (every clip's filmstrip goes; no look at the
+  finished cut follows), so `/api/make/estimate` gives it as `directed` /
+  `directed_frames`, the popup shows and sends that one once a direction is
+  picked, and Make asks the model only for a Make that agreed to it
+  (`cutplan.agreed`; before, it ran under the editor's price). Agreed to
+  less: the rules direct it, free, and the reply and the trace say why. A
+  plan may name the shot its title sits over (`title_at_shot`; 0 = with the
+  music, as before). The screening no longer reads a full stop the
+  recogniser timed as a word cut in two. `knowledge.py` is an optional provider of reference research
+  (`design/specs/creative-knowledge-interface.md`; the Creative Research
+  Engine's seam): absent, the priors stand. A directed Make skips the taste
+  pick, Smoother cuts and From your profile (they would re-cut it), and
+  keeps a trace of what ran (`GET /api/make/trace`). **After the render**:
+  `screening.py` watches the exported file (frames on sheets, the mix's
+  loudness and Apple's classifier on it, against the timeline) and
+  `POST /api/screen/revise` answers what a timeline op can (a repeated
+  picture, a dead long shot, a sentence cut off, an abrupt ending) as one
+  "Screening fixes" turn, one round per export. Also fixed: a clip whose
+  sound failed to read once was remembered as silent for good
+  (`audiomix.decode`; 24 of 42 clips of the real shoot). `tests/test_reading
+  .py`, `test_cutplan.py`, `test_direct.py`, `test_knowledge.py`,
+  `test_screening.py`; `design/eval/creative_eval.py` is the before / after
+  on the real shoot. Not run against a live model (no credit); no frontend
+  for the trace, the screening or the revision yet (API only); the popup
+  hides "Cut it like" while a direction is picked, so a reference meets a
+  direction only through Remix, Your style or the API. Every number is a
+  prior.
+
+- **Hosted beta** (barbie's ask, 2026-12-14; `web/backend/hosted.py`,
+  `gateway.py`, `budget.py`, `sample.py`; `.replit`, `replit.nix`,
+  `Dockerfile`; audit, design, settings and what isn't solved in
+  `design/specs/hosted-beta-audit.md`). One switch, `VIBECUT_HOSTED=1`; off,
+  nothing changes. The app keeps one open project and a lot of state in the
+  process, so a hosted copy doesn't thread an owner through it: a gateway
+  takes an invite code (`VIBECUT_INVITE_CODES`, a signed cookie, no
+  sign-up) and runs **the app itself as one process per person**
+  (`python -m web.backend --worker`, own `VIBECUT_CACHE` / `VIBECUT_EXPORTS`
+  / `TMPDIR` under `<VIBECUT_DATA>/users/<id>/`, a private Unix socket), so
+  another person's project, clip, export or job id doesn't exist where the
+  request is answered. A worker's `hosted.Firewall` refuses any request
+  that names a server file outside the person's folders (anywhere in the
+  JSON or query), the desktop-only endpoints, and links unless
+  `VIBECUT_LINKS=1` (never a private address); every handler that takes a
+  path checks again (`hosted.own`), `board.add_audio` included. Uploads:
+  streamed, in 8 MB pieces (`/api/upload/chunk`), sniffed by their first
+  bytes before ffmpeg opens them (a playlist named .mp4 would make it read
+  other files), capped by size, count and a quota. Every ffmpeg child is
+  killed past `VIBECUT_FFMPEG_TIMEOUT_S` (`hosted.watch_children` wraps
+  Popen once). Keys from the environment only; a worker gets the OpenAI key
+  only with `VIBECUT_HOSTED_AI=1` (the owner's switch: the team rule is AI
+  off on hosted copies), never Claude's. `oai.ask_json` holds the most a
+  call could cost against a per-person and a shared ledger **before** it
+  posts (`budget.hold` / `settle`; $0.50 / $5 by default). Hosted, a failed
+  AI plan fails the Make (`make.AIPlanFailed`, `job.ai_failed`; nothing
+  lands, "Try again, or make it without AI") instead of falling back to the
+  rules, and every AI usage carries `live` / `endpoint` (`GET /api/ai/log`),
+  so a stand-in can't pass for the model. `OPENAI_BASE_URL` points the calls
+  elsewhere for tests. Sample clips (`sample.py`, `POST /api/sample`) are
+  drawn by ffmpeg with hard-edged shapes: a plain field of colour reads as
+  blurred and the rough cut drops it. `tests/test_hosted.py`,
+  `tests/test_hosted_gateway.py` (the real server, two people, a stand-in
+  OpenAI server). **Not deployed.** Open: Replit's published disk isn't
+  durable, all workers are one OS user, Linux has none of the Mac's
+  readings (Vision, sound, speech, places), no queue across people.
+
+- **Speed: work done once** (2026-12-14, barbie's brief for the beta: "minimize
+  time to first useful preview, generation latency, and cost per video";
+  `web/backend/perf.py`, `design/eval/perf_bench.py`, `perf_edits.py`,
+  `perf_export.py`; each writes its record to `design/eval/perf/`, on this Mac only: the repo ignores *.json). Profiled first on her
+  42-clip day (4K60 HLG, 3.9 GB), AI off, $0 spent, on a Mac that was busy
+  the whole time (load 40-180), so only same-process comparisons and CPU
+  seconds are trusted. **What was slow**: the export (491 s for a 79 s
+  video: one ffmpeg a shot, one after another, every one of 60 filmed
+  frames a second scaled and graded before half were dropped); reading the
+  session (every read and every edit rebuilt the stories, replayed the
+  whole turn log and re-picked each caption's colour: 71 ms of CPU, 0.4 s
+  under load); the same files uploaded again were read again (their id is
+  path + size + time). **What changed**, all behind `VIBECUT_PERF=0`
+  (= as it was): (1) `export._run` renders `export.shot_workers()` shots at
+  once (half the cores, at most 4 on a Mac and 2 elsewhere;
+  `VIBECUT_EXPORT_WORKERS`), reversed and steadied shots still one at a
+  time; `fps=30` sits before the per-frame filters (the same frames come
+  out: compared frame by frame in `tests/test_perf.py` and on a real clip);
+  a stopped export kills the ffmpeg it is in. Old and new in turn on one
+  edit (12 shots, 36 s): 205 s -> 85 s, ffmpeg CPU 269 -> 193 s, the same
+  1,070 frames. It holds more memory while it runs (peak 0.9 -> 2.4 GB on
+  the 27-shot export). (2) `perf.Memo` around `_make_proposals`,
+  `_board_before`, `ink.for_board` and `seams.check`, keyed by what they
+  read; `board.Session.add` plays only the new turn and the latest undo /
+  redo restores the board kept from before it, when `bd.STAMP` (the
+  footage and the rough cut, set by app.py) says nothing else moved; any
+  other change replays everything as before. Same session JSON both ways;
+  CPU per read 71 -> 9 ms, edit 100 -> 11, undo 98 -> 9. (3)
+  `indexer.content_key`: a file whose content was read before under
+  another path takes that reading over (`adopt`: thumbnails, samples,
+  Vision, faces, sound, speech; not moments.json): six files uploaded again
+  8.4 s -> 0.1 s. The key reads the head, two middle samples and the tail,
+  not the whole file. (4) the same path asked for by two imports at once
+  is read once (`indexer._reading`); (5) each clip is listened to
+  (`sound.listen`) as soon as it is indexed instead of after all of them.
+  **Not shown**: (5) and the cold read as a whole: four runs gave 63 / 148 s
+  off and 145 / 49 s on, the machine's noise, so no claim. **Still slow**:
+  the cold read (CPU 76 s for 42 clips: keyframe decode, the HDR tone map,
+  JPEGs, per-second signals); the export's per-shot software scale and LUT
+  at 4K (a GPU scale would change pixels: a decision, not done); Make's
+  ~10 s is mostly the place lookups. Not built: proxies for the player,
+  a progressive preview, fewer model tokens (AI stayed off; nothing
+  measured). `tests/test_perf.py`. `tests/test_prefer.py` has two failing
+  checks on main, before this work.
 
 ## The rule that matters most
 

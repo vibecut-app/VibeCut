@@ -62,7 +62,19 @@ MOODS = {
     "fast": ["upbeat", "pop", "funk", "electronic", "happy", "summer"],
     "balanced": ["happy", "ukulele", "indie", "folk", "travel", "uplifting"],
     "calm": ["calm", "acoustic", "piano", "ambient", "relax", "folk"],
+    # A day vlog's song, whatever its pace (2026-12-11, sarah: the songs were
+    # "not what's popular or what vlogs use"). What vlogs run under the day is
+    # lo-fi / chillhop, mellow jazz, bossa, soft acoustic; probed on Openverse
+    # and ccMixter that day, each of these returned a page, "aesthetic" and
+    # "chillhop" (Openverse) did not. Uploaders' own tags [prior].
+    "vlog": ["vlog", "lofi", "chill", "mellow", "jazz", "dreamy", "bossa", "coffee", "chillout", "acoustic"],
 }
+MOODS["trendy"] = ["nudisco", "house", "disco", "groove", "funk", "garage", "indie", "dance", "retro", "hiphop"]
+# A trendy vibe's song (trendy.py; sarah 2026-12-11: "I want trendy"): what short-form
+# edits run on, nu-disco / house / funk / indie / hip hop; probed on Openverse that
+# day, each returned a page, "synthwave", "citypop", "afrobeat" didn't [prior]
+VLOG = "vlog"
+TRENDY = "trendy"
 PER_MOOD = 6          # tracks fetched per mood: a first pick, not a catalogue crawl
 HOOK_S = (1.0, 8.0)   # the drop lands at the end of the first shot, or this far in at most [prior]
 TALK_DUCK = 0.35      # music under talking drops to this share of its gain [prior]
@@ -102,21 +114,33 @@ ONLINE = "the free catalogues (Openverse and ccMixter, credited)"
 LIBRARY = "VibeCut's song library (FreePD, Free Music Archive, Tanner Helland; credited)"
 BOTH = "VibeCut's song library and the free catalogues (credited)"
 PACK = "VibeCut's own songs"
+# how long a Make or the Music switch waits for the online catalogues before the pack [prior]
+ONLINE_WAIT_S = float(os.environ.get("VIBECUT_MUSIC_WAIT", "90"))
+ONLINE_GRACE_S = 6.0      # how much longer the second catalogue gets once the first has songs (a prior)
 
 
-def online(pace: str, progress=None) -> list[mu.Track]:
+def online(pace: str, progress=None, found: list | None = None) -> list[mu.Track]:
     """Every free track fetched for this pace's moods, both catalogues; a
-    catalogue that fails (offline, blocked) just contributes nothing."""
+    catalogue that fails (offline, blocked) just contributes nothing.
+    `found` is filled as each catalogue answers, for a caller that won't wait
+    for both (candidates)."""
     moods = MOODS.get(pace if pace in MOODS else "balanced")
     pool: list[mu.Track] = []
     for src in (ov.OpenverseSource(moods, per_query=PER_MOOD, progress=progress),
                 ccm.CcmixterSource(moods, per_query=PER_MOOD, progress=progress)):
         try:
-            pool += src.list()
+            got = src.list()
         except Exception:  # noqa: BLE001 -- a failed search is what the pack is for
-            pass
-    seen: set[str] = set()
-    return [t for t in pool if not (t.id in seen or seen.add(t.id))]
+            continue
+        pool += got
+        if found is not None:
+            found.extend(got)
+    return _once(pool)
+
+
+def _once(pool: list) -> list:
+    seen: set = set()
+    return [t for t in pool if not ((k := getattr(t, "id", t)) in seen or seen.add(k))]
 
 
 def candidates(pace: str, own: list[mu.Track] | None, progress=None) -> tuple[list[mu.Track], str]:
@@ -124,7 +148,39 @@ def candidates(pace: str, own: list[mu.Track] | None, progress=None) -> tuple[li
     catalogues. Nothing from them (offline, blocked) hands over the pack."""
     if own:
         return list(own), "your music folder"
-    pool = online(pace, progress)
+    # The catalogues get a limited wait (beta QA, 2026-12-14): one stalled
+    # download held "Finding music and its drop…" for 28 minutes with no way
+    # out. Past the wait the fetch carries on in the background for next time
+    # and this video takes the built-in songs.
+    box: dict = {}
+    live = threading.Event()
+    live.set()
+
+    def tell(done: int, total: int) -> None:
+        if progress and live.is_set():
+            progress(done, total)
+
+    found: list = []
+
+    def run() -> None:
+        try:
+            box["pool"] = online(pace, tell, found)
+        except Exception:  # noqa: BLE001 -- offline is what the pack is for
+            box["pool"] = []
+
+    th = threading.Thread(target=run, name=f"bed-online-{pace}", daemon=True)
+    th.start()
+    # once one catalogue has answered with songs, the other gets only a little longer:
+    # songs in hand beat the built-in ones, and nobody should wait the whole time for the slower one
+    end = time.time() + ONLINE_WAIT_S
+    while th.is_alive() and time.time() < end:
+        th.join(0.2)
+        if found:
+            end = min(end, time.time() + ONLINE_GRACE_S)
+            if end <= time.time():
+                break
+    live.clear()
+    pool = box.get("pool") or _once(list(found))
     lib = library(pace, progress)
     if pool and lib:
         return pool + lib, BOTH
@@ -138,14 +194,15 @@ def library(pace: str, progress=None) -> list[mu.Track]:
     (songlibrary.py). Never downloads inside a Make: songlibrary.warm does
     that in the background from the first start, so a Make waits on nothing."""
     try:
-        return songlibrary.LibrarySource(pace, progress=progress, fetch_missing=False).list()
+        lib_pace = "calm" if pace == VLOG else "fast" if pace == TRENDY else pace
+        return songlibrary.LibrarySource(lib_pace, progress=progress, fetch_missing=False).list()
     except Exception:  # noqa: BLE001 -- an unreadable cache is an empty one
         return []
 
 
 def fallback(pace: str | None, progress=None) -> list[mu.Track]:
     """The built-in songs for this pace (rendered once, a few seconds each)."""
-    return songpack.PackSource(pace, progress=progress).list()
+    return songpack.PackSource("calm" if pace == VLOG else "fast" if pace == TRENDY else pace, progress=progress).list()
 
 
 _warming: set[str] = set()
@@ -163,7 +220,8 @@ def prefetch(pace: str | None, others: bool = True) -> None:
     pace = pace if pace in MOODS else "balanced"
     if os.environ.get("VIBECUT_BED", "1") != "0":
         songlibrary.warm(pace)       # the library's songs, this pace first (one run at a time)
-    order = [pace] + [p for p in MOODS if p != pace] if others else [pace]
+    order = ([pace] + ([VLOG] if pace != VLOG else []) + [p for p in MOODS if p not in (pace, VLOG)]
+             if others else [pace])
     with _warm_lock:
         todo = [p for p in order if p not in _warming]
         if not todo:

@@ -387,6 +387,10 @@ def quantise(plan: sel.Plan, clips: dict[str, dict], period: float) -> None:
     """
     for p in plan.picks:
         unit = period if p.role in ("hook", "hero") else period / 2
+        if p.fixed:
+            from . import editorial
+            editorial.nudge(p, period / 2)     # its timing is the edit: onto the grid only when it is nearly there
+            continue
         beats = max(1, int(round(p.duration / unit)))
         if p.role == "hook":
             beats = max(2, beats)
@@ -421,6 +425,8 @@ def pieces_of(p: sel.Pick) -> list[dict]:
     d = p.end - p.start
     lo, hi = getattr(p, "span", None) or (float(p.shot.start), float(p.shot.end))
     n = int(getattr(p, "pieces", 0) or 0)
+    # a second moment from one take (editorial.py) is the same shot again under its own key
+    base, own = p.shot.id.split("~")[0], ({"key": p.shot.id} if "~" in p.shot.id else {})
     if n >= 2 and hi - lo >= d + 1e-3:
         # a run: n equal pieces laid evenly from the clip's first second to its last,
         # the way a pro tells a long walk or a view in a few quick looks
@@ -430,7 +436,7 @@ def pieces_of(p: sel.Pick) -> list[dict]:
         gap = (hi - lo - d) / (n - 1)
         out, t = [], lo
         for i, part in enumerate(parts):
-            e = {"id": p.shot.id, "start": round(t, 3), "end": round(t + part, 3)}
+            e = {"id": base, **own, "start": round(t, 3), "end": round(t + part, 3)}
             if i:
                 e.update(key=f"{p.shot.id}~j{i}", jump=True)
             out.append(e)
@@ -440,10 +446,10 @@ def pieces_of(p: sel.Pick) -> list[dict]:
     if skip > 0 and hi - lo >= d + skip - 1e-3:
         a = max(lo, min(p.start, hi - d - skip))
         half = round(d / 2, 3)
-        return [{"id": p.shot.id, "start": round(a, 3), "end": round(a + half, 3)},
-                {"id": p.shot.id, "key": f"{p.shot.id}~j", "start": round(a + half + skip, 3),
+        return [{"id": base, **own, "start": round(a, 3), "end": round(a + half, 3)},
+                {"id": base, "key": f"{p.shot.id}~j", "start": round(a + half + skip, 3),
                  "end": round(a + d + skip, 3), "jump": True}]
-    return [{"id": p.shot.id, "start": p.start, "end": p.end}]
+    return [{"id": base, **own, "start": p.start, "end": p.end}]
 
 
 def board_of(plan: sel.Plan, fp: dict, name: str) -> dict:
@@ -460,6 +466,7 @@ def board_of(plan: sel.Plan, fp: dict, name: str) -> dict:
     for i, (title, picks) in enumerate(zip(plan.titles, plan.sessions), 1):
         if not picks:
             continue
+        # a second moment from one take (editorial.py) is the same shot again under its own key
         beats.append({"id": f"r{i}", "title": title, "detail": sb.fmt_span([p.shot for p in picks]),
                       "shots": [e for p in picks for e in pieces_of(p)]})
     return {"option": "remix", "name": name,

@@ -7,12 +7,12 @@ import { cx } from '../ui'
 // still work.
 export type Layout = { side: number; inspector: number; timeline: number }
 
-const KEY = 'vibecut.layout.v2'
+const KEY = 'vibecut.layout.v3'   // v3: the Frost Blue editor's narrower panels
 // The preview takes whatever is left, so these defaults are what make it the
 // biggest area: the clip grid and the inspector at the width of three tiles.
-const LAYOUT: Layout = { side: 340, inspector: 360, timeline: 290 }
+const LAYOUT: Layout = { side: 288, inspector: 312, timeline: 264 }
 const LIMITS: Record<keyof Layout, [number, number]> = {
-  side: [240, 600], inspector: [300, 560], timeline: [190, 560],
+  side: [220, 560], inspector: [272, 520], timeline: [180, 560],
 }
 
 const clamp = (k: keyof Layout, v: number) => Math.round(Math.min(LIMITS[k][1], Math.max(LIMITS[k][0], v)))
@@ -94,10 +94,11 @@ export function Handle({ axis, size, grow = 1, max, onSize, label, className, st
          style={style}
          className={cx('group relative z-20 flex shrink-0 touch-none select-none items-center justify-center outline-none',
            x ? 'w-2 cursor-col-resize' : 'h-2 cursor-row-resize', className)}>
-      <span aria-hidden className={cx('absolute bg-line', x ? 'inset-y-0 left-1/2 w-px' : 'inset-x-0 top-1/2 h-px')} />
+      <span aria-hidden className={cx('absolute transition-colors', x ? 'inset-y-0 left-1/2 w-px' : 'inset-x-0 top-1/2 h-px',
+        active ? 'bg-accent' : 'bg-transparent group-hover:bg-accent/50')} />
       <span aria-hidden className={cx('relative rounded-full transition-colors',
-        x ? 'h-10 w-1.5' : 'h-1.5 w-10',
-        active ? 'bg-accent' : 'bg-zinc-600 group-hover:bg-accent group-focus-visible:bg-accent')} />
+        x ? 'h-8 w-1' : 'h-1 w-8',
+        active ? 'bg-accent' : 'bg-zinc-700 group-hover:bg-accent group-focus-visible:bg-accent')} />
     </div>
   )
 }

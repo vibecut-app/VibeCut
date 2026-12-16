@@ -47,5 +47,56 @@ const RETIRED: CaptionFont[] = [
   F('lobster', 'Lobster', 400, 1.08, 'cursive'),
 ]
 
-export const fontById = (id: string | null | undefined): CaptionFont | null =>
-  (id && [...CAPTION_FONTS, ...RETIRED].find((f) => f.id === id)) || null
+export const fontById = (id: string | null | undefined): CaptionFont | null => {
+  if (isLibrary(id)) { registerLibraryFont(id!); return libraryFont(id!) }
+  return (id && [...CAPTION_FONTS, ...RETIRED].find((f) => f.id === id)) || null
+}
+
+// ---- the whole Google Fonts library (fontlib.py; sarah, 2026-12-11) -------
+// A caption's typeface may be `gf:<id>`: its files are fetched by the server
+// the first time and kept on this Mac, then registered here one face per
+// subset with its unicode range, so a Chinese font loads only the pieces a
+// caption's letters need. Preview and export draw through the same faces.
+export const isLibrary = (id: string | null | undefined): boolean => !!id && id.startsWith('gf:')
+const libFamily = (id: string) => `VC GF ${id.slice(3)}`
+const LIB = new Map<string, Promise<void>>()
+const LIB_NAMES = new Map<string, string>()
+const LIB_FALLBACK = new Map<string, string>()
+const title = (fid: string) => fid.split('-').map((w) => w.slice(0, 1).toUpperCase() + w.slice(1)).join(' ')
+const FALLBACK: Record<string, string> = { serif: 'serif', handwriting: 'cursive', monospace: 'monospace', display: 'sans-serif', 'sans-serif': 'sans-serif' }
+
+export function libraryFont(id: string, name?: string, category?: string): CaptionFont {
+  if (name) LIB_NAMES.set(id, name)
+  if (category) LIB_FALLBACK.set(id, FALLBACK[category] ?? 'sans-serif')
+  return { id, name: LIB_NAMES.get(id) ?? title(id.slice(3)), family: `"${libFamily(id)}", ${LIB_FALLBACK.get(id) ?? 'sans-serif'}`,
+           weight: 400, size: 1 }
+}
+
+export function registerLibraryFont(id: string): Promise<void> {
+  if (typeof document === 'undefined' || !document.fonts || typeof FontFace === 'undefined') return Promise.resolve()
+  let p = LIB.get(id)
+  if (!p) {
+    p = (async () => {
+      const r = await fetch(`/api/fonts/meta/${encodeURIComponent(id)}`)
+      if (!r.ok) throw new Error('no such font')
+      const m: { family: string; category: string; faces: { file: string; range: string | null }[] } = await r.json()
+      LIB_NAMES.set(id, m.family)
+      LIB_FALLBACK.set(id, FALLBACK[m.category] ?? 'sans-serif')
+      for (const f of m.faces) {
+        document.fonts.add(new FontFace(libFamily(id), `url(/api/fonts/file/${encodeURIComponent(id)}/${f.file}) format('woff2')`,
+          { weight: '1 1000', style: 'normal', display: 'swap', ...(f.range ? { unicodeRange: f.range } : {}) }))
+      }
+    })()
+    p.catch(() => LIB.delete(id))      // offline now: asked again next time
+    LIB.set(id, p)
+  }
+  return p
+}
+
+/** Library fonts loaded for this text, before a canvas draws with them. */
+export async function loadLibraryFonts(ids: (string | null | undefined)[], text = ''): Promise<void> {
+  const lib = [...new Set(ids.filter(isLibrary))] as string[]
+  if (!lib.length || typeof document === 'undefined' || !document.fonts) return
+  await Promise.all(lib.map((id) => registerLibraryFont(id).catch(() => undefined)))
+  await Promise.all(lib.map((id) => document.fonts.load(`400 40px "${libFamily(id)}"`, text || 'Aa').catch(() => [])))
+}

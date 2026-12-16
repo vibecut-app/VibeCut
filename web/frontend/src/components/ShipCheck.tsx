@@ -56,19 +56,19 @@ export function ShipCheck({ job, after, onAgain }: {
     if (video.current) play(); else requestAnimationFrame(() => requestAnimationFrame(play))
   }
 
-  if (failed) return <p className="mt-2 text-[11px] text-muted">The file couldn’t be checked: {failed}</p>
+  if (failed) return <p className="mt-2 text-[12px] text-muted">The file couldn’t be checked: {failed}</p>
   if (!state || state.stage === 'checking') {
-    return <p className="mt-2 text-[11px] text-muted" role="status">Checking the file that was saved…</p>
+    return <p className="mt-2 text-[12px] text-muted" role="status">Checking the file that was saved…</p>
   }
   if (state.stage === 'error' || !state.report) {
-    return <p className="mt-2 text-[11px] text-amber-200">The file couldn’t be checked: {state.error ?? 'unknown error'}</p>
+    return <p className="mt-2 text-[12px] text-amber-200">The file couldn’t be checked: {state.error ?? 'unknown error'}</p>
   }
   const rep = state.report
   const clean = rep.notes.length === 0
   return (
     <div className="mt-3 rounded-lg border border-line px-2.5 py-2 text-[12px]" aria-label="Check of the saved file">
       <p className="flex items-baseline gap-1.5 leading-snug text-zinc-100">
-        <span className={`shrink-0 rounded px-1 text-[10px] font-semibold uppercase tracking-wider ${clean ? 'bg-emerald-400/15 text-emerald-200' : rep.verdict === 'bad' ? 'bg-rose-400/15 text-rose-200' : 'bg-amber-300/15 text-amber-200'}`}>
+        <span className={`shrink-0 rounded px-1 text-[13px] font-semibold ${clean ? 'bg-emerald-400/15 text-emerald-200' : rep.verdict === 'bad' ? 'bg-rose-400/15 text-rose-200' : 'bg-amber-300/15 text-amber-200'}`}>
           {clean ? 'Checked' : 'Check'}</span>
         <span>{rep.headline}</span>
       </p>
@@ -82,11 +82,11 @@ export function ShipCheck({ job, after, onAgain }: {
           <li key={`${n.check}-${n.t}-${i}`}>
             <button type="button" onClick={() => jump(i, n)} aria-pressed={at === i} title="Play this moment of the saved file"
                     className={`flex w-full gap-2 rounded-md px-1.5 py-1.5 text-left hover:bg-raised ${at === i ? 'bg-raised' : ''}`}>
-              <span className={`mt-px shrink-0 self-start rounded px-1 font-mono text-[11px] tabular-nums ${n.verdict === 'bad' ? 'bg-rose-400/15 text-rose-200' : 'bg-amber-300/15 text-amber-200'}`}>{n.at}</span>
+              <span className={`mt-px shrink-0 self-start rounded px-1 font-mono text-[12px] tabular-nums ${n.verdict === 'bad' ? 'bg-rose-400/15 text-rose-200' : 'bg-amber-300/15 text-amber-200'}`}>{n.at}</span>
               <span className="min-w-0">
                 <span className="block text-zinc-100"><span className="text-muted">{KIND[n.kind]} · </span>{n.title}</span>
                 {n.lines.map((l) => <span key={l} className="mt-0.5 block leading-snug text-zinc-300">{l}</span>)}
-                {n.helps.map((h) => <span key={h} className="mt-0.5 block text-[11px] leading-snug text-muted">Usually helps: {h}</span>)}
+                {n.helps.map((h) => <span key={h} className="mt-0.5 block text-[12px] leading-snug text-muted">Usually helps: {h}</span>)}
               </span>
             </button>
           </li>
@@ -94,22 +94,22 @@ export function ShipCheck({ job, after, onAgain }: {
       </ol>}
       {rep.repair.can && onAgain && (
         <div className="mt-2 rounded-md bg-amber-500/10 px-2 py-1.5">
-          <p className="text-[11px] leading-snug text-amber-100">{rep.repair.why}</p>
+          <p className="text-[12px] leading-snug text-amber-100">{rep.repair.why}</p>
           <button type="button" onClick={onAgain}
                   className="mt-1.5 rounded-md border border-amber-300/40 px-2.5 py-1 text-[12px] text-amber-100 hover:bg-amber-300/10">Export it again</button>
         </div>
       )}
-      {rep.left.length > 0 && <div className="mt-2 text-[11px] leading-snug text-muted">
+      {rep.left.length > 0 && <div className="mt-2 text-[12px] leading-snug text-muted">
         {rep.left.map((l) => <p key={l}>{l}</p>)}
       </div>}
-      {rep.unchecked.length > 0 && <div className="mt-2 border-t border-line pt-1.5 text-[11px] leading-snug text-muted">
+      {rep.unchecked.length > 0 && <div className="mt-2 border-t border-line pt-1.5 text-[12px] leading-snug text-muted">
         <p className="text-zinc-400">Not checked</p>
         {rep.unchecked.map((u) => <p key={u.key + u.label}>{u.label}</p>)}
       </div>}
       <button type="button" onClick={() => setShowAll((v) => !v)} aria-expanded={showAll}
-              className="mt-1.5 text-[11px] text-accent hover:underline">
+              className="mt-1.5 text-[12px] text-accent hover:underline">
         {showAll ? 'Hide what was checked' : `What was checked (${rep.checked.length})`}</button>
-      {showAll && <ul className="mt-1 space-y-0.5 text-[11px] leading-snug text-zinc-400">
+      {showAll && <ul className="mt-1 space-y-0.5 text-[12px] leading-snug text-zinc-400">
         {rep.checked.map((c) => <li key={c.key + c.label}>{c.label}</li>)}
         <li className="pt-1 text-zinc-500">{rep.priors}</li>
       </ul>}

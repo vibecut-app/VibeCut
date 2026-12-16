@@ -719,6 +719,8 @@ def phrase(plan: sel.Plan, clips: dict, period: float, fp: dict | None = None,
         p.end = round(p.start + want, 3)
     loosen_teaser(plan.teaser, period)
     for p in plan.hook:
+        if p.fixed:
+            continue
         beats = max(2, int(round(p.duration / period)))
         p.start, p.end, p.short = sel.window(clips, p.shot, beats * period)
         if abs(p.duration / period - round(p.duration / period)) * period > 0.02:
@@ -726,6 +728,14 @@ def phrase(plan: sel.Plan, clips: dict, period: float, fp: dict | None = None,
             # beats it does have, so the drop still lands (2026-12-06 benchmark)
             p.start, p.end, p.short = sel.window(clips, p.shot, max(1, math.floor(p.duration / period)) * period)
     report = {"scenes": 0, "on_phrase": 0}
+    if any(p.fixed for p in plan.picks):
+        # the AI editor's cut (editorial.py): every window is its own decision on real seconds, so no
+        # scene is stretched onto a phrase; an out point already within a few frames of the grid lands on it
+        from . import editorial
+        for p in plan.picks:
+            if p.fixed and not _talks(p, talking):
+                editorial.nudge(p, period / 2)
+        return report
     # a scene rounds up to its next phrase while the video is short of its length, so
     # the beat fit doesn't take back what was promised (50 s asked, 32 cut, 29 after the fit)
     short = float((fp or {}).get("duration") or 0.0) - plan.duration
@@ -939,6 +949,58 @@ def leave_tails(plan: sel.Plan, clips: dict, talking: set[str] | None = None) ->
             p.end = round(p.end - (TAIL_S - tail), 3)
             moved += 1
     return moved
+
+
+SONG_IN_SHOT = 0.5     # a shot whose own sound is music this share of its seconds (sound.json)...
+SONG_GAIN = 0.25       # ...plays it this low under the vlog's song [prior]
+
+
+def no_second_song(plan: sel.Plan, clips: dict, talking: set[str] | None = None) -> list[dict]:
+    """set_shot gain ops: a shot whose own sound is a song (a cafe's
+    speakers, a store) under the vlog's song is two songs at once; on her
+    day 4 shots of 30, her own sound at full and the song at half. That
+    shot's sound goes down, unless someone talks in it (her voice matters
+    more than the clash)."""
+    from . import tempo
+    out = []
+    for p in (q for sess in plan.sessions for q in sess):
+        rec = (clips or {}).get(p.shot.clip_id) or {}
+        if p.shot.id in (talking or set()):
+            continue
+        music = tempo._secs(rec, "music", p.start, p.end)
+        voice = tempo._secs(rec, "voice", p.start, p.end)
+        if music and np.mean(np.asarray(music) >= 0.45) >= SONG_IN_SHOT and not (voice and np.mean(voice) >= 0.45):
+            out.append({"op": "set_shot", "shot": p.shot.id, "gain": SONG_GAIN})
+    return out
+
+
+# How a vlog joins its pictures (2026-12-11, sarah: "I don't like these
+# transitions", after Cozy's whip swipes, whooshes and beat push-ins). Read
+# from the 104 pro vlogs in taste/descriptions: 5556 of 5840 joins are plain
+# or jump cuts (median video: 98% cuts), the only blends are dissolves (260,
+# median 0.79 s) and a few dips to black; not one swipe, flash or zoom.
+# So a vlog cuts, and fades only where the day jumps ahead.
+SOFT_GAP_H = 3.0     # a jump in the day this long (or a new day) earns a fade [prior]
+SOFT_MAX = 2         # about what a pro vlog has (260 dissolves / 104 vlogs)
+SOFT_S = 0.8         # the pros' median dissolve
+
+
+def soft_joins(plan: sel.Plan) -> list[dict]:
+    """set_transition ops: a slow fade into a scene that starts hours after
+    the last one ended (or on another day), at most SOFT_MAX, the biggest
+    jumps first; every other join stays a cut."""
+    scenes = [s for s in plan.sessions if s]
+    jumps = []
+    for a, b in zip(scenes, scenes[1:]):
+        x, y = a[-1].shot.when, b[0].shot.when
+        if not (x and y):
+            continue
+        gap_h = (y - x).total_seconds() / 3600
+        if gap_h >= SOFT_GAP_H or y.date() != x.date():
+            jumps.append((gap_h, a[-1].shot.id))
+    jumps.sort(reverse=True)
+    return [{"op": "set_transition", "shot": k, "kind": "dissolve", "dur": SOFT_S}
+            for _, k in jumps[:SOFT_MAX]]
 
 
 def carries(plan: sel.Plan) -> list[dict]:
