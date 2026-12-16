@@ -163,7 +163,7 @@ export function HoldToRecord({ record, canHear, compact, send, label = 'Hold to 
                 onPointerDown={(e) => { if (e.button !== 0) return; e.currentTarget.setPointerCapture(e.pointerId); void begin() }}
                 onPointerUp={finish} onPointerCancel={finish} onLostPointerCapture={finish}
                 onContextMenu={(e) => e.preventDefault()}
-                className={cx('flex select-none items-center gap-2 rounded-full border px-4 py-2 font-serif text-[15px] transition-colors',
+                className={cx('flex select-none items-center gap-2 rounded-md border px-4 py-2 text-[13px] transition-colors',
                   on ? 'border-rose-400 bg-rose-500/15 text-rose-100' : state === 'sending' ? 'border-line text-zinc-400'
                     : 'border-line text-zinc-100 hover:border-zinc-500 active:bg-raised')}>
           <span className={cx('inline-block size-3 rounded-full', on ? 'animate-pulse bg-rose-400' : 'bg-rose-500/70')} aria-hidden />
@@ -178,7 +178,7 @@ export function HoldToRecord({ record, canHear, compact, send, label = 'Hold to 
         {!compact && hotkey && <span className="text-[12px] text-zinc-500">or hold R</span>}
       </div>
       {!compact && (
-        <p className="font-serif text-[15px] leading-snug text-zinc-300">
+        <p className="text-[13px] leading-snug text-zinc-300">
           Press and hold: the picture plays from the playhead with its sound low while you talk. Let go to stop.
           {canHear ? ' Each hold is one take; a take over an earlier one replaces that stretch.' : ' Hearing what you said needs macOS 26, so here the take goes under the picture as it is.'}
         </p>
@@ -252,12 +252,12 @@ export function VoiceoverDialog({ canHear, current, locale: locale0, record, onD
             </>}>
       <div className="space-y-4">
         <section className="space-y-2">
-          <h3 className="font-serif text-[17px] text-zinc-100">Say it over the picture</h3>
+          <h3 className="text-[14px] text-zinc-100">Say it over the picture</h3>
           <HoldToRecord record={{ ...record, onDone: (s) => { record.onDone(s); onClose() } }} canHear={canHear} />
         </section>
 
         <section className="space-y-2">
-          <h3 className="font-serif text-[17px] text-zinc-100">Or a recording you made</h3>
+          <h3 className="text-[14px] text-zinc-100">Or a recording you made</h3>
           {canHear ? (
             <>
               <div role="button" tabIndex={0}
@@ -269,9 +269,9 @@ export function VoiceoverDialog({ canHear, current, locale: locale0, record, onD
                    className={cx('grid cursor-pointer place-items-center rounded-xl border border-dashed px-4 py-5 text-center',
                      over ? 'border-accent bg-accent/10' : 'border-zinc-700 hover:border-zinc-500')}>
                 {file ? (
-                  <span className="font-serif text-[16px] text-zinc-100">{file.name} <span className="text-[13px] text-zinc-400">· {(file.size / 1e6).toFixed(1)} MB</span></span>
+                  <span className="text-[14px] text-zinc-100">{file.name} <span className="text-[13px] text-zinc-400">· {(file.size / 1e6).toFixed(1)} MB</span></span>
                 ) : (
-                  <span className="font-serif text-[16px] leading-snug text-zinc-300">
+                  <span className="text-[14px] leading-snug text-zinc-300">
                     Drop the recording here, or click to choose it<br />
                     <span className="text-[13px] text-zinc-500">Voice Memos, your phone, a video of you talking — any sound file</span>
                   </span>
@@ -280,11 +280,11 @@ export function VoiceoverDialog({ canHear, current, locale: locale0, record, onD
               <input ref={pick} type="file" className="hidden" accept="audio/*,video/*,.m4a,.mp3,.wav,.aiff,.caf,.mp4,.mov"
                      onChange={(e) => { take(e.target.files?.[0]); e.target.value = '' }} />
               <div className="flex items-center gap-2">
-                <span className="font-serif text-[15px] text-zinc-300">Spoken in</span>
+                <span className="text-[13px] text-zinc-300">Spoken in</span>
                 {LANGS.map((l) => (
                   <button key={l.id} type="button" aria-pressed={locale === l.id} onClick={() => setLocale(l.id)}
-                          className={cx('rounded-full border px-3 py-1 text-[12px]',
-                            locale === l.id ? 'border-accent bg-accent text-accent-ink' : 'border-line text-zinc-300 hover:border-zinc-500')}>
+                          className={cx('rounded-md border px-3 py-1 text-[12px]',
+                            locale === l.id ? 'border-accent bg-frost text-accent-ink' : 'border-line text-zinc-300 hover:border-zinc-500')}>
                     {l.label}
                   </button>
                 ))}
@@ -297,7 +297,7 @@ export function VoiceoverDialog({ canHear, current, locale: locale0, record, onD
         </section>
 
         <section className="space-y-2">
-          <h3 className="font-serif text-[17px] text-zinc-100">Or the words</h3>
+          <h3 className="text-[14px] text-zinc-100">Or the words</h3>
           <textarea rows={5} value={text} onChange={(e) => { setText(e.target.value); if (e.target.value.trim()) setFile(null) }} disabled={!!busy}
                     placeholder={'1\n00:00:00,000 --> 00:00:03,500\nWe started the morning at the market.\n\n— or just the script —'}
                     className="block w-full resize-y rounded-lg border border-line bg-ink px-3 py-2 font-mono text-[12px] text-zinc-100 outline-none placeholder:text-zinc-600 focus:border-zinc-500" />
@@ -329,12 +329,12 @@ export function VoiceoverRow({ current, canHear, record, onOpen }: {
       <div className="space-y-3">
         <HoldToRecord record={record} canHear={canHear} />
         {current?.takes ? (
-          <p className="font-serif text-[15px] leading-snug text-amber-200">
+          <p className="text-[13px] leading-snug text-amber-200">
             {current.takes} take{current.takes === 1 ? '' : 's'} under the picture, nothing heard in {current.unheard === current.takes ? (current.takes === 1 ? 'it' : 'them') : `${current.unheard} of them`}.
             Type the lines under Add a voiceover… and the picture will follow them.
           </p>
         ) : (
-          <p className="font-serif text-[15px] leading-snug text-zinc-300">
+          <p className="text-[13px] leading-snug text-zinc-300">
             Or bring a recording you made, or the words. The picture is cut to your voice, line by line.
           </p>
         )}
@@ -347,20 +347,20 @@ export function VoiceoverRow({ current, canHear, record, onOpen }: {
   return (
     <div className="space-y-2">
       <HoldToRecord record={record} canHear={canHear} compact />
-      <p className="font-serif text-[16px] leading-snug text-zinc-100">
+      <p className="text-[14px] leading-snug text-zinc-100">
         {current.lines} line{current.lines === 1 ? '' : 's'}, {dur(current.total)} — {how}.
       </p>
       {current.unheard > 0 && (
-        <p className="font-serif text-[15px] leading-snug text-amber-200">
+        <p className="text-[13px] leading-snug text-amber-200">
           Nothing could be heard in {current.unheard} take{current.unheard === 1 ? '' : 's'}; {current.unheard === 1 ? 'it plays' : 'they play'} under the picture as recorded.
         </p>
       )}
       {current.empty_now > 0 ? (
-        <p className="font-serif text-[15px] leading-snug text-amber-200">
+        <p className="text-[13px] leading-snug text-amber-200">
           {current.empty_now} empty space{current.empty_now === 1 ? '' : 's'} on the timeline: nothing you filmed shows what those lines say. Drag a clip from Media onto each.
         </p>
       ) : current.gaps.length > 0 ? (
-        <p className="font-serif text-[15px] leading-snug text-zinc-300">Every empty space is filled.</p>
+        <p className="text-[13px] leading-snug text-zinc-300">Every empty space is filled.</p>
       ) : null}
       {current.gaps.length > 0 && (
         <ul className="space-y-1 text-[12px] text-zinc-400">

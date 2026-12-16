@@ -87,8 +87,8 @@ export function PauseChat({ onApply, busy, items, clipName, who, aiSwitch, aiKey
 
   return (
     <div className="flex min-h-0 flex-col border-t border-line bg-panel">
-      <div className="flex items-center gap-2 px-3 pt-2 text-[11px]">
-        <span className="size-1.5 rounded-full bg-accent" aria-hidden />
+      <div className="flex items-center gap-2 px-3 pt-2 text-[12px]">
+        <span className="size-1.5 rounded-full bg-frost" aria-hidden />
         <span className="truncate font-medium text-zinc-200">{here}</span>
         <span className="ml-auto shrink-0 text-muted">{!info || llm ? '' : 'AI off'}</span>
       </div>
@@ -96,14 +96,14 @@ export function PauseChat({ onApply, busy, items, clipName, who, aiSwitch, aiKey
         <div className="max-h-56 min-h-0 space-y-2 overflow-y-auto px-3 pt-2 text-[12px]">
           {lines.map((l, i) => (
             <div key={i} className={cx('rounded-lg px-2.5 py-1.5', l.who === 'you' ? 'ml-6 bg-zinc-800 text-zinc-100' : 'mr-6 bg-raised text-zinc-200')}>
-              <p className="whitespace-pre-wrap">{l.text}{l.answer?.cost ? <span className="ml-1.5 text-[11px] text-zinc-400" title="What this answer cost">{cents(l.answer.cost)}</span> : null}</p>
+              <p className="whitespace-pre-wrap">{l.text}{l.answer?.cost ? <span className="ml-1.5 text-[12px] text-zinc-400" title="What this answer cost">{cents(l.answer.cost)}</span> : null}</p>
               {l.answer?.preview && l.answer.ops.length > 0 && (
                 <div className="mt-1.5 border-t border-line pt-1.5">
-                  {l.answer.preview.lines.map((x, k) => <p key={k} className="text-[11px] text-zinc-400">· {x}</p>)}
-                  {l.answer.preview.skipped.map((x, k) => <p key={`s${k}`} className="text-[11px] text-amber-200">Can’t do: {x}</p>)}
+                  {l.answer.preview.lines.map((x, k) => <p key={k} className="text-[12px] text-zinc-400">· {x}</p>)}
+                  {l.answer.preview.skipped.map((x, k) => <p key={`s${k}`} className="text-[12px] text-amber-200">Can’t do: {x}</p>)}
                   <div className="mt-1.5 flex items-center gap-2">
                     {l.applied
-                      ? <span className="text-[11px] text-emerald-300">Applied — Undo takes it back</span>
+                      ? <span className="text-[12px] text-emerald-300">Applied — Undo takes it back</span>
                       : <Button size="sm" variant="primary" disabled={busy} onClick={() => { apply(i).catch((e) => setError((e as Error).message)) }}>Apply</Button>}
                   </div>
                 </div>
@@ -112,16 +112,16 @@ export function PauseChat({ onApply, busy, items, clipName, who, aiSwitch, aiKey
                 <div className="mt-1.5 flex flex-wrap gap-1">
                   {l.answer.choices.map((c) => (
                     <button key={c} type="button" disabled={!llm || sending} onClick={() => send(c)}
-                            className="rounded-full border border-line px-2 py-0.5 text-[11px] text-zinc-300 hover:bg-zinc-800">{c}</button>
+                            className="rounded-md border border-line px-2 py-0.5 text-[12px] text-zinc-300 hover:bg-zinc-800">{c}</button>
                   ))}
                 </div>
               ) : null}
             </div>
           ))}
-          {sending && <p className="mr-6 text-[11px] text-muted">Looking at this moment…</p>}
+          {sending && <p className="mr-6 text-[12px] text-muted">Looking at this moment…</p>}
         </div>
       )}
-      {error && <p className="px-3 pt-1.5 text-[11px] text-amber-200">{error}</p>}
+      {error && <p className="px-3 pt-1.5 text-[12px] text-amber-200">{error}</p>}
       {!info ? null : llm ? (
         <form className="flex gap-2 p-3" onSubmit={(e) => { e.preventDefault(); send(draft) }}>
           <input value={draft} onChange={(e) => setDraft(e.target.value)} disabled={sending}
@@ -132,7 +132,7 @@ export function PauseChat({ onApply, busy, items, clipName, who, aiSwitch, aiKey
         </form>
       ) : (
         <div className="flex items-center gap-3 p-3">
-          <p className="min-w-0 flex-1 font-serif text-[15px] text-zinc-300">
+          <p className="min-w-0 flex-1 text-[13px] text-zinc-300">
             {aiKey ? 'Turn AI on to ask about this moment. Each message shows what it costs before it’s sent.'
               : 'There’s no AI key on this Mac, so asking about this moment is off.'}
           </p>

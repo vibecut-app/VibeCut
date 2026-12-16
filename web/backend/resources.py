@@ -61,6 +61,10 @@ def who(client_host: str | None, headers) -> dict:
     owner; anything relayed from elsewhere is a visitor, signed out."""
     if os.environ.get("VIBECUT_PUBLIC") == "1" or headers.get(VISITOR):
         return {"signed_in": False}
+    if os.environ.get("VIBECUT_HOSTED") == "1":
+        # a hosted worker is only ever reached through the gateway, by the person whose
+        # invite code started it (gateway.py): they are signed in, and the folder is theirs
+        return {"signed_in": True, "as": "you"}
     relayed = any(headers.get(h) for h in FORWARDED)
     if client_host in LOOPBACK and not relayed:
         return {"signed_in": True, "as": "this computer"}
@@ -113,15 +117,55 @@ def add(kind: str, value: dict, name: str | None = None) -> dict:
     with _lock:
         items = _read()
         same = next((x for x in items if x["kind"] == kind and x["value"] == value), None)
+        motion_of = (value.get("design") if kind == "graphic" and value.get("piece") == "motion" else None)
+        named = next((x for x in items if motion_of and x["kind"] == kind and x["name"] == name
+                      and (x["value"] or {}).get("design") == motion_of), None) if not same else None
         if same:   # saved twice: one entry, moved to the top
             same["at"] = time.time()
             item = same
+        elif named:
+            # A motion design saved again under its name is its next version,
+            # not a second entry (MotionGit's idea, our own record): the
+            # earlier ones are kept, each with its hash and the one before it.
+            item = named
+            history = item.setdefault("versions", [_version(item["value"], item["at"], None)])
+            item["value"], item["at"] = value, time.time()
+            history.append(_version(value, item["at"], history[-1]["hash"]))
+            del history[:-VERSIONS_MAX]
         else:
             item = {"id": uuid.uuid4().hex[:12], "kind": kind, "name": name, "value": value, "at": time.time()}
             items.append(item)
             mine = sorted((x for x in items if x["kind"] == kind), key=lambda x: x["at"])
             for old in mine[:max(0, len(mine) - LIMIT)]:
                 items.remove(old)
+        _write(items)
+    _sync(item)
+    return item
+
+
+VERSIONS_MAX = 20
+
+
+def _version(value: dict, at: float, parent: str | None) -> dict:
+    import hashlib
+    h = hashlib.sha1(json.dumps(value, sort_keys=True).encode()).hexdigest()[:12]
+    return {"hash": h, "parent": parent, "at": at, "value": copy.deepcopy(value)}
+
+
+def revert(rid: str, to: str) -> dict:
+    """A saved design back to one of its earlier versions, as a new version
+    (nothing is lost: the history only grows)."""
+    with _lock:
+        items = _read()
+        item = next((x for x in items if x["id"] == rid), None)
+        if item is None:
+            raise ResourceError("that's no longer in your resources")
+        old = next((v for v in item.get("versions") or [] if v["hash"] == to), None)
+        if old is None:
+            raise ResourceError("that version isn't in its history")
+        item["value"], item["at"] = copy.deepcopy(old["value"]), time.time()
+        item["versions"].append(_version(item["value"], item["at"], item["versions"][-1]["hash"]))
+        del item["versions"][:-VERSIONS_MAX]
         _write(items)
     _sync(item)
     return item
@@ -236,6 +280,20 @@ def capture(kind: str, board: dict | None, shot: str | None = None, after: str |
         for k in ("sticker", "place", "size"):
             if g.get(k):
                 v[k] = g[k]
+        if g["piece"] == "asset":
+            # which asset and how it is dressed; its words and what it points
+            # at belong to this video, so the next one fills its own
+            from . import creative
+            kept = {q["key"] for q in creative.get(g["asset"])["params"] if q["type"] in ("choice", "bool", "number")}
+            v["asset"], v["params"] = g["asset"], {k: x for k, x in (g.get("params") or {}).items() if k in kept}
+            v.pop("place", None)
+        if g["piece"] == "motion":
+            # a design keeps her own words, colour, face and pace; a date, a
+            # place or her frames belong to this video and are filled anew
+            from . import motion
+            sc = motion.schema(g["design"])
+            v["design"] = g["design"]
+            v["params"] = {k: x for k, x in g["params"].items() if k in sc and not sc[k].get("fresh")}
         return v
     raise ResourceError(f"can't keep a {kind!r}")
 
@@ -277,7 +335,11 @@ def default_name(kind: str, v: dict) -> str:
         return v.get("title") or "A song"
     if kind == "graphic":
         from . import graphics
-        return " · ".join(x for x in (graphics.label(v.get("piece", "")), (v.get("sticker") or "").capitalize()) if x)
+        if v.get("piece") == "motion":
+            from . import motion
+            words = next((x for k, x in (v.get("params") or {}).items() if k in ("name", "line", "words", "title") and x), "")
+            return " · ".join(x for x in (motion.label(v.get("design")), words) if x)
+        return " · ".join(x for x in (graphics.label(v.get("piece", ""), v.get("asset")), (v.get("sticker") or "").capitalize()) if x)
     return "Saved"
 
 

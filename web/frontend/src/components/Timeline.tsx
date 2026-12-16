@@ -4,9 +4,11 @@ import { approaching, DEFAULT_THRESHOLD_PX, snap, type Target, type TargetType }
 import { phStore, snapStore, transport, transportStore, useStore } from '../transport'
 import type { Graphic, JoinInfo, Overlay, SoundStrip, TimelineData } from '../types'
 import { KIND_META } from '../overlayDraw'
-import { PIECES } from '../graphicDraw'
+import { pieceName } from '../graphicDraw'
 import { SHOT_MIME } from './Shelf'
 import { Icon, type IconName } from './icons'
+import type { ShowTool } from '../makeShow'
+import { Brackets } from '../ui'
 import { LABEL_GAP_PX, rulerFps, rulerLabel, rulerMarks, rulerScale, TICK_GAP_PX } from '../ruler'
 import { anchoredScroll, clampZoom, fromSlider, maxZoom, toSlider, wheelFactor } from '../zoom'
 
@@ -55,7 +57,7 @@ function growOf(it: SeqItem, ed: { edge: 'in' | 'out'; to: number }): number {
 export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, onReorder,
   onInsertShot, onFillGap, onClear, onHelp, overlays = [], graphics = [], selectedOverlay = null, onSelectOverlay, onOverlayEdit, onExport, onTrimEdge,
   selectedAudio = null, onSelectAudio, onAudioMove, joins = [], selectedJoin = null, onSelectJoin,
-  music = null, onSelectMusic, onSplit, onDelete, onTap, onRecord, recording = null, height = 290, fit = null, onMarks }: {
+  music = null, onSelectMusic, onSplit, onDelete, onTap, onRecord, recording = null, height = 290, fit = null, onMarks, acting = null }: {
   tl: TimelineData
   marks: Marks
   /** a stretch dragged along the ruler with Shift held (or let go): what AI Edit and the tabs on the right then change */
@@ -106,6 +108,8 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
   /** Watch it edit (makeShow.ts): fitted to the longest the edit gets while it's being put together, so
    *  clips landing and trims shrinking are seen at one scale; back to the edit itself when it's gone */
   fit?: { total: number; count: number } | null
+  /** Watch it edit: the tool in hand and the shot it works on (`aim`: about to, `done`: just did), drawn on that shot */
+  acting?: { tool: ShowTool | null; key?: string | null; phase?: 'aim' | 'done'; move?: string } | null
 }) {
   const ph = useStore(phStore)
   const tr = useStore(transportStore)
@@ -399,8 +403,8 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
   const pills = useMemo(() => [
     ...overlays.map((o) => ({ id: o.id, start: o.start, shown_end: o.shown_end, meta: KIND_META[o.kind], ends: o.kind !== 'chapters',
       text: o.kind === 'chapters' ? 'Chapter bar' : o.text })),
-    ...graphics.map((g) => ({ id: g.id, start: g.start, shown_end: g.shown_end, meta: { ...ART, label: PIECES[g.piece].name }, ends: true,
-      text: PIECES[g.piece].name + (g.text ? ` · ${g.text}` : '') })),
+    ...graphics.map((g) => ({ id: g.id, start: g.start, shown_end: g.shown_end, meta: { ...ART, label: pieceName(g) }, ends: true,
+      text: pieceName(g) + (g.text ? ` · ${g.text}` : '') })),
   ], [overlays, graphics])
   // Moving a caption, as in CapCut: it follows the pointer one to one, and
   // only its edges stick, only to what you'd line it up with (a cut, the
@@ -497,7 +501,7 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
     // with even-width numbers, so times don't jitter; the rest of the app
     // keeps its serif (sarah, 2026-10-18: "a more formal font").
     <section className="flex min-h-0 shrink-0 flex-col font-sans tabular-nums" style={{ height }}>
-      <header className="flex h-12 shrink-0 items-center gap-2.5 border-b border-line px-3">
+      <header className="flex h-10 shrink-0 items-center gap-2 border-b border-line px-2.5">
         <div className="flex items-center gap-1">
           <TB title="Play backwards (J — press again to go faster)" onClick={() => transport.play(rate < 0 ? Math.max(rate * 2, -8) : -1)}>◀◀</TB>
           <TB title="Play / pause (Space)" onClick={() => (tr.playing ? transport.stop() : transport.play(1))} wide>
@@ -506,9 +510,9 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
           <TB title="Play forwards (L — press again to go faster)" onClick={() => transport.play(rate > 0 ? Math.min(rate * 2, 8) : 1)}>▶▶</TB>
           {tr.playing && rate !== 1 && <span className="w-8 text-[11px] tabular-nums text-accent">{rate > 0 ? `${rate}×` : `−${-rate}×`}</span>}
         </div>
-        <span className="h-6 w-px bg-line" aria-hidden />
-        {onSplit && <Tool icon="split" label="Split" title="Split the shot at the playhead (B)" onClick={onSplit} disabled={!items.length} />}
-        {onDelete && <Tool icon="trash" label="Delete" title="Delete the selected shot, or the marked part (Delete)" onClick={onDelete} disabled={!items.length} />}
+        <span className="h-4 w-px bg-line" aria-hidden />
+        {onSplit && <Tool icon="split" label="Split" title="Split the shot at the playhead (B)" onClick={onSplit} disabled={!items.length} lit={acting?.tool === 'split'} />}
+        {onDelete && <Tool icon="trash" label="Delete" title="Delete the selected shot, or the marked part (Delete)" onClick={onDelete} disabled={!items.length} lit={acting?.tool === 'delete'} />}
         {onRecord && (recording ? (
           <button type="button" onClick={onRecord} title="Stop recording (Space). Your voice lands on its own strip where you started."
                   className="flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-rose-600 px-2.5 text-[15px] text-white hover:bg-rose-700">
@@ -519,7 +523,7 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
           <Tool icon="mic" label="Record" disabled={!items.length} onClick={onRecord}
                 title="Record your voice over the video, from the playhead. The video plays while you talk; the music goes quieter under your voice." />
         ))}
-        <span className="h-6 w-px bg-line" aria-hidden />
+        <span className="h-4 w-px bg-line" aria-hidden />
 
         <input
           value={tc ?? smpte(ph, tl.fps)}
@@ -535,9 +539,9 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
             e.stopPropagation()
           }}
           title="Go to a time: type 21.3, 0:21.3 or 00:00:21:09 and press Enter. It goes exactly there."
-          className={`w-[92px] rounded-md border bg-raised px-1.5 py-0.5 font-mono text-[12px] tabular-nums outline-none ${tcBad ? 'border-rose-400 text-rose-200' : 'border-line text-zinc-100 focus:border-zinc-500'}`}
+          className={`h-7 w-[96px] rounded-md border bg-panel px-2 text-[12.5px] tabular-nums outline-none ${tcBad ? 'border-rose-400 text-rose-200' : 'border-transparent text-zinc-100 hover:border-line focus:border-accent'}`}
         />
-        <span className="shrink-0 text-[12px] tabular-nums text-zinc-100" title="What's under the playhead">
+        <span className="hidden shrink-0 text-[12px] tabular-nums text-zinc-400 xl:inline" title="What's under the playhead">
           {items.length ? readout(items, tl.grid, ph) : '—'}
         </span>
 
@@ -549,7 +553,7 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
             {marks.in != null && marks.out != null && marks.out > marks.in ? ` (${(marks.out - marks.in).toFixed(2)}s) · Esc lets it go` : ''}
           </span>
         )}
-        <span className={`flex shrink-0 items-center gap-1.5 text-[11px] ${alt ? 'text-amber-200' : 'text-muted'}`}
+        <span className={`hidden shrink-0 items-center gap-1.5 text-[12px] 2xl:flex ${alt ? 'text-amber-200' : 'text-zinc-400'}`}
               title="The playhead sticks to these moments: a new shot, sound stopping or starting, movement, a music beat. Hold ⌥ (Alt) to place it exactly where you point.">
           {alt ? 'sticking off' : 'sticks to'}
           {!alt && (['shot', 'silence', 'motion', 'beat'] as TargetType[]).map((t) => (
@@ -558,22 +562,22 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
         </span>
         <div className="flex shrink-0 items-center gap-1.5" title="Zoom the timeline. You can also hold ⌘ (or Ctrl) and scroll, or pinch on the trackpad, over the timeline">
           <button type="button" aria-label="Zoom out" onClick={() => zoomTo(zoom / 1.5)}
-                  className="grid size-7 place-items-center rounded-md text-zinc-300 hover:bg-raised"><Icon name="minus" size={18} /></button>
+                  className="grid size-7 place-items-center rounded-md text-zinc-400 hover:bg-raised hover:text-zinc-100"><Icon name="minus" size={16} /></button>
           <input type="range" min={0} max={1} step="any" value={toSlider(zoom, zoomMax)} aria-label="Zoom"
-                 onChange={(e) => zoomTo(fromSlider(Number(e.target.value), zoomMax))} className="w-24 accent-[#1f5f8b]" />
+                 onChange={(e) => zoomTo(fromSlider(Number(e.target.value), zoomMax))} className="w-20 accent-[#f3da74]" />
           <button type="button" aria-label="Zoom in" onClick={() => zoomTo(zoom * 1.5)}
-                  className="grid size-7 place-items-center rounded-md text-zinc-300 hover:bg-raised"><Icon name="plus" size={18} /></button>
+                  className="grid size-7 place-items-center rounded-md text-zinc-400 hover:bg-raised hover:text-zinc-100"><Icon name="plus" size={16} /></button>
           <button type="button" onClick={() => zoomTo(1)} disabled={zoom === 1} title="Fit the whole video (⇧Z)"
-                  className="rounded-md px-1.5 py-1 font-serif text-[13px] text-zinc-300 hover:bg-raised disabled:opacity-40">Fit</button>
+                  className="h-7 rounded-md px-2 text-[12.5px] text-zinc-300 hover:bg-raised disabled:opacity-40">Fit</button>
         </div>
         {onExport && (
           <button type="button" onClick={onExport} disabled={!items.length} title="Render the edit, its captions and its music to one video file"
-                  className="shrink-0 rounded-md bg-accent px-2 py-0.5 text-[11px] font-semibold text-accent-ink disabled:opacity-30">Export…</button>
+                  className="shrink-0 rounded-md bg-frost px-2 py-0.5 text-[11px] font-semibold text-accent-ink disabled:opacity-30">Export…</button>
         )}
         <button type="button" onClick={onHelp} title="Keyboard shortcuts"
-                className="grid size-6 shrink-0 place-items-center rounded-md border border-line text-[12px] text-muted hover:text-zinc-200">?</button>
+                className="grid size-7 shrink-0 place-items-center rounded-md text-[12.5px] text-zinc-400 hover:bg-raised hover:text-zinc-100" aria-label="Keyboard shortcuts">?</button>
         <button type="button" onClick={onClear} disabled={!items.length}
-                className="shrink-0 rounded-md px-1.5 py-1 text-[11px] text-muted hover:text-zinc-200 disabled:opacity-30">Clear</button>
+                title="Take every shot off the timeline (Undo puts them back)" className="h-7 shrink-0 rounded-md px-2 text-[12.5px] text-zinc-400 hover:bg-raised hover:text-zinc-100 disabled:opacity-30">Clear</button>
       </header>
 
       <div className="flex min-h-0 flex-1 overflow-y-auto">
@@ -646,7 +650,7 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
             >
               <svg className="absolute inset-0 h-full" width={geo.end + 2 * PAD}>
                 {inX != null && outX != null && outX > inX && (
-                  <rect x={inX} y={0} width={outX - inX} height={28} fill="#1f5f8b" opacity={0.18} />
+                  <rect x={inX} y={0} width={outX - inX} height={28} fill="#e8843a" opacity={0.22} />
                 )}
                 <g className="text-zinc-300">
                   {ruler.ticks.length > 0 && (
@@ -663,25 +667,25 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
                   <line key={i} x1={xOf(g.t)} x2={xOf(g.t)} y1={28 - TICK_H[g.type]} y2={28}
                         stroke={TICK[g.type]} strokeWidth={g.type === 'shot' ? 1.5 : 1} opacity={g === hl ? 1 : 0.55} />
                 ))}
-                {inX != null && <path d={`M${inX},2 v24 h5`} stroke="#1f5f8b" fill="none" strokeWidth={2} />}
-                {outX != null && <path d={`M${outX},2 v24 h-5`} stroke="#1f5f8b" fill="none" strokeWidth={2} />}
+                {inX != null && <path d={`M${inX},2 v24 h5`} stroke="#f3da74" fill="none" strokeWidth={2} />}
+                {outX != null && <path d={`M${outX},2 v24 h-5`} stroke="#f3da74" fill="none" strokeWidth={2} />}
               </svg>
             </div>
 
             {/* the selected stretch, through every lane: what's said in AI Edit, or picked on the right, changes these seconds */}
             {inX != null && outX != null && outX > inX && (
-              <div data-stretch className="pointer-events-none absolute bottom-0 top-7 z-10 border-x-2 border-[#5aa7d6] bg-[#5aa7d6]/15"
+              <div data-stretch className="pointer-events-none absolute bottom-0 top-7 z-10 border-x-2 border-[#f3da74] bg-[#f3da74]/12"
                    style={{ left: inX, width: outX - inX }} />
             )}
             {/* the Captions and Audio lanes' bands */}
-            <div className="pointer-events-none absolute inset-x-0 rounded-md bg-violet-900/40" style={{ bottom: capBottom, height: capH }} />
+            <div className="pointer-events-none absolute inset-x-0 rounded-md bg-midnight/45" style={{ bottom: capBottom, height: capH }} />
             <div className="pointer-events-none absolute inset-x-0 rounded-md bg-raised/70" style={{ bottom: audioBottom, height: audioH }} />
             {music && (
               <button type="button" onPointerDown={(e) => e.stopPropagation()} onClick={onSelectMusic}
                       title={`${music.title}: click for the music's controls`}
-                      className="absolute flex items-center gap-2 overflow-hidden rounded-md px-2.5 text-[#1d5c46] hover:brightness-95"
+                      className="absolute flex items-center gap-2 overflow-hidden rounded-md px-2.5 text-zinc-100 hover:brightness-110"
                       style={{ left: PAD, width: Math.max(40, still.end), bottom: musicBottom, height: soundH, fontSize: chipText + 2,
-                        background: 'repeating-linear-gradient(90deg, #bfe3d3 0 2px, #cdeadd 2px 5px)' }}>
+                        background: 'repeating-linear-gradient(90deg, #5a4630 0 2px, #3f3326 2px 5px)' }}>
                 <Icon name="music" size={16} />
                 <span className="truncate">{music.title}</span>
               </button>
@@ -797,6 +801,7 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
               return (
                 <div
                   key={it.key}
+                  data-key={it.key}
                   draggable={!edge}
                   onDragStart={(e) => { if (edging.current) { e.preventDefault(); return } e.dataTransfer.setData(TL_MIME, it.key); e.dataTransfer.effectAllowed = 'move' }}
                   onPointerDown={(e) => {
@@ -807,8 +812,8 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
                     onTap?.()
                   }}
                   className={`group absolute cursor-pointer overflow-hidden rounded-md ${it.kind === 'gap'
-                    ? 'bg-[repeating-linear-gradient(45deg,#efebe4,#efebe4_6px,#e2ddd4_6px,#e2ddd4_12px)]' : 'bg-black'} ${
-                    selected === it.key ? 'ring-2 ring-accent' : 'ring-1 ring-zinc-800 hover:ring-zinc-600'}`}
+                    ? 'bg-[repeating-linear-gradient(45deg,#282623,#282623_6px,#33302b_6px,#33302b_12px)]' : 'bg-black'} ${
+                    selected === it.key ? 'ring-1 ring-zinc-50/70' : 'ring-1 ring-zinc-800 hover:ring-zinc-600'}`}
                   style={{
                     top: VIDEO_TOP, bottom: shotsBottom, left: geo.left[k] + PAD, width: w, zIndex: ed ? 5 : undefined,
                     backgroundImage: thumb ? `url(${thumb})` : undefined,
@@ -819,12 +824,15 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
                     : `Shot ${it.n} · ${(it.seq_end - it.seq_start).toFixed(2)}s`}
                 >
                   {mark && <div className={`absolute inset-x-0 top-0 h-1 ${MARK_CLS[mark]}`} />}
+                  {/* the selected shot is held in viewfinder brackets, as everywhere in the app */}
+                  {selected === it.key && <Brackets className="z-[1] text-zinc-50 [inset:4px]" size={10} />}
                   {it.kind === 'gap' && it.beat_title && (
                     // the voiceover line this space is for, so the creator knows what to fill it with
-                    <div className="pointer-events-none absolute inset-x-1.5 top-1 truncate text-stone-600" style={{ fontSize: chipText - 2 }}>“{it.beat_title}”</div>
+                    <div className="pointer-events-none absolute inset-x-1.5 top-1 truncate text-zinc-400" style={{ fontSize: chipText - 2 }}>“{it.beat_title}”</div>
                   )}
                   {handle('in')}
                   {handle('out')}
+                  {acting?.key === it.key && <ActingMark tool={acting.tool} phase={acting.phase} move={acting.move} />}
                   {ed && <div className="pointer-events-none absolute left-1/2 top-1 -translate-x-1/2 rounded bg-black/80 px-1.5 text-[12px] tabular-nums text-zinc-100">{((it.src_end - it.src_start + grow) / sp).toFixed(1)}s</div>}
                   <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-1.5 pb-1 pt-3 tabular-nums text-zinc-200" style={{ fontSize: chipText - 2 }}>
                     {it.kind === 'gap' ? 'gap ' : it.n != null ? `${it.n} · ` : ''}{(it.seq_end - it.seq_start).toFixed(1)}s{it.freeze ? ' · held frame' : ''}{it.reverse ? ' · backwards' : ''}{it.stabilize ? ' · steady' : ''}{sp !== 1 ? ` · ${sp}×` : ''}{it.mute ? ' · muted' : it.gain != null ? ` · ${Math.round(it.gain * 100)}%` : ''}{silent.has(it.key) ? ' · sound below' : ''}
@@ -846,8 +854,8 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
                         onPointerDown={(e) => e.stopPropagation()}
                         onClick={(e) => { e.stopPropagation(); onSelectJoin(it.key) }}
                         className={`absolute z-20 flex size-[22px] -translate-x-1/2 items-center justify-center rounded-full border-2 text-[11px] leading-none shadow ${
-                          on ? 'border-accent bg-accent text-accent-ink ring-4 ring-accent/30'
-                            : styled ? 'border-accent bg-white text-accent' : 'border-stone-300 bg-white text-stone-400 hover:border-accent'}`}
+                          on ? 'border-accent bg-frost text-accent-ink ring-4 ring-accent/30'
+                            : styled ? 'border-accent bg-panel text-accent' : 'border-zinc-600 bg-panel text-zinc-400 hover:border-accent'}`}
                         style={{ left: geo.left[k + 1] + PAD - GAP / 2, top: VIDEO_TOP + 4 }}>
                   {styled ? '✦' : '·'}
                 </button>
@@ -900,7 +908,7 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
             )}
 
             {dropAt != null && (
-              <div className="pointer-events-none absolute w-0.5 rounded bg-accent"
+              <div className="pointer-events-none absolute w-0.5 rounded bg-frost"
                    style={{ top: VIDEO_TOP - 4, bottom: shotsBottom - 4, left: (dropAt < items.length ? geo.left[dropAt] : geo.end + GAP) + PAD - 2 }} />
             )}
 
@@ -927,19 +935,65 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
   )
 }
 
+// What the editor pass is doing to this shot, drawn on it while Watch it edit
+// plays (makeShow.ts): picked up (`aim`) the trim's edge glows, the blade sits
+// where it cuts, a shot to delete goes red; used (`done`) the shot flashes.
+function ActingMark({ tool, phase, move }: { tool: ShowTool | null; phase?: 'aim' | 'done'; move?: string }) {
+  if (phase === 'done') {
+    return <div className="pointer-events-none absolute inset-0 z-20 rounded-md ring-2 ring-emerald-300 motion-safe:animate-pulse" />
+  }
+  const tag = (text: string, cls = 'bg-accent text-zinc-900') => (
+    <div className={`pointer-events-none absolute left-1/2 top-1 z-20 -translate-x-1/2 whitespace-nowrap rounded px-1.5 text-[11px] font-medium ${cls}`}>{text}</div>
+  )
+  switch (tool) {
+    case 'trim': {
+      const right = move !== 'trim_in'
+      return (
+        <>
+          <div className={`pointer-events-none absolute inset-y-0 z-20 w-1.5 bg-accent motion-safe:animate-pulse ${right ? 'right-0 rounded-r-md' : 'left-0 rounded-l-md'}`} />
+          {tag(move === 'extend' ? 'Let it run longer ▸' : right ? 'Trim the end ◂' : '▸ Trim the start')}
+        </>
+      )
+    }
+    case 'split':
+      return (
+        <>
+          <div className="pointer-events-none absolute inset-y-0 left-1/3 z-20 w-0.5 bg-accent" />
+          <div className="pointer-events-none absolute inset-y-0 left-2/3 z-20 w-0.5 bg-accent" />
+          <div className="pointer-events-none absolute inset-y-0 left-1/3 right-1/3 z-10 bg-rose-500/30" />
+          {tag('✂ Cut out the middle')}
+        </>
+      )
+    case 'delete':
+      return (
+        <>
+          <div className="pointer-events-none absolute inset-0 z-10 bg-rose-600/45" />
+          {tag('✕ Delete', 'bg-rose-500 text-white')}
+        </>
+      )
+    case 'move':
+      return <>{tag('Move →')}<div className="pointer-events-none absolute inset-0 z-10 rounded-md ring-2 ring-accent" /></>
+    case 'replace':
+      return <>{tag('⇄ Replace')}<div className="pointer-events-none absolute inset-0 z-10 rounded-md ring-2 ring-accent" /></>
+    default:
+      return null
+  }
+}
+
 function LaneLabel({ icon, style, children }: { icon: IconName; style: React.CSSProperties; children: React.ReactNode }) {
   return (
-    <div className="absolute inset-x-0 flex items-center gap-2 px-3 text-[15px] text-zinc-200" style={style}>
-      <Icon name={icon} size={18} className="shrink-0 text-zinc-400" />{children}
+    <div className="absolute inset-x-0 flex items-center gap-1.5 px-2.5 text-[12px] text-zinc-400" style={style}>
+      <Icon name={icon} size={14} className="shrink-0" />{children}
     </div>
   )
 }
 
-function Tool({ icon, label, title, onClick, disabled }: { icon: IconName; label: string; title: string; onClick: () => void; disabled?: boolean }) {
+function Tool({ icon, label, title, onClick, disabled, lit }: { icon: IconName; label: string; title: string; onClick: () => void; disabled?: boolean; lit?: boolean }) {
   return (
     <button type="button" onClick={onClick} title={title} disabled={disabled}
-            className="flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-[15px] text-zinc-100 hover:bg-raised disabled:opacity-35">
-      <Icon name={icon} size={18} />{label}
+            className={`flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-[13px] transition-colors hover:bg-raised disabled:opacity-35 ${lit
+              ? 'bg-accent text-zinc-900 ring-2 ring-accent/40 motion-safe:animate-pulse' : 'text-zinc-200'}`}>
+      <Icon name={icon} size={16} />{label}
     </button>
   )
 }
@@ -947,7 +1001,7 @@ function Tool({ icon, label, title, onClick, disabled }: { icon: IconName; label
 function TB({ children, onClick, title, wide }: { children: React.ReactNode; onClick: () => void; title: string; wide?: boolean }) {
   return (
     <button type="button" onClick={onClick} title={title}
-            className={`grid h-8 place-items-center rounded-md bg-raised text-[11px] text-zinc-100 hover:bg-zinc-700 ${wide ? 'w-10' : 'w-8'}`}>
+            className={`grid h-7 place-items-center rounded-md text-[10px] text-zinc-300 hover:bg-raised hover:text-zinc-100 ${wide ? 'w-8 text-zinc-100' : 'w-7'}`}>
       {children}
     </button>
   )

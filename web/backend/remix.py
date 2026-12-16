@@ -250,19 +250,7 @@ def continuity(path: str) -> float:
     if path in _CONT:
         return _CONT[path]
     m = load_audio(path)
-    a = m.audio
-    if a.size < AUDIO_SR:
-        return 0.0
-    hop = AUDIO_SR // 4                        # 250 ms: long enough that a drum hit and its
-    n = a.size // hop                          # decay read as one filled window, not a gap
-    rms = np.sqrt(np.mean(a[:n * hop].reshape(n, hop) ** 2, axis=1))
-    # the local ceiling: the loudest window within two seconds either side
-    k = 8
-    ceil = np.array([rms[max(0, i - k):i + k + 1].max() for i in range(n)])
-    playing = ceil >= 0.3 * rms.max()          # sections of the track that are on, gaps included
-    if playing.sum() < 8:
-        return 0.0
-    filled = float(np.mean(rms[playing] >= 0.35 * ceil[playing]))
+    filled = mu.filled(m.audio)
     _CONT[path] = filled
     return filled
 
@@ -352,6 +340,10 @@ def quantise(plan: sel.Plan, clips: dict[str, dict], period: float) -> None:
     """
     for p in plan.picks:
         unit = period if p.role in ("hook", "hero") else period / 2
+        if p.fixed:
+            from . import editorial
+            editorial.nudge(p, period / 2)     # its timing is the edit: onto the grid only when it is nearly there
+            continue
         beats = max(1, int(round(p.duration / unit)))
         if p.role == "hook":
             beats = max(2, beats)
@@ -386,8 +378,10 @@ def board_of(plan: sel.Plan, fp: dict, name: str) -> dict:
     for i, (title, picks) in enumerate(zip(plan.titles, plan.sessions), 1):
         if not picks:
             continue
+        # a second moment from one take (editorial.py) is the same shot again under its own key
         beats.append({"id": f"r{i}", "title": title, "detail": sb.fmt_span([p.shot for p in picks]),
-                      "shots": [{"id": p.shot.id, "start": p.start, "end": p.end} for p in picks]})
+                      "shots": [{"id": p.shot.id.split("~")[0], **({"key": p.shot.id} if "~" in p.shot.id else {}),
+                                 "start": p.start, "end": p.end} for p in picks]})
     return {"option": "remix", "name": name,
             "structure": f"Remix in the style of your references — {describe(fp)}", "beats": beats}
 

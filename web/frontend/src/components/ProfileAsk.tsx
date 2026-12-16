@@ -145,7 +145,7 @@ function AskProfile({ current, style, from, to, keepWhy, onKeep, onDone }: {
 
   return (
     <Dialog title="Your video is done! 🎉" width={760} busy={busy} onClose={skip} id="profile-title"
-            sub={<span className="font-serif text-[16px] text-zinc-300">Make your profile, and your next video starts the way you like it.</span>}
+            sub={<span className="text-[14px] text-zinc-300">Make your profile, and your next video starts the way you like it.</span>}
             footer={<>
               <Button variant="ghost" onClick={skip} disabled={busy}>Not now</Button>
               <Button variant="primary" onClick={save} disabled={busy || !ok}>{busy ? 'Saving…' : 'Save my profile'}</Button>
@@ -153,26 +153,26 @@ function AskProfile({ current, style, from, to, keepWhy, onKeep, onDone }: {
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); save() }}>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block">
-            <span className="mb-1.5 block font-serif text-[17px] text-zinc-100">Your email</span>
+            <span className="mb-1.5 block text-[14px] text-zinc-100">Your email</span>
             <input ref={field} type="email" autoComplete="email" value={email} placeholder="you@example.com" maxLength={254}
                    onChange={(e) => { setEmail(e.target.value); setError(null) }} className={cx(inputCls, 'text-[15px]')} />
           </label>
           <label className="block">
-            <span className="mb-1.5 block font-serif text-[17px] text-zinc-100">Your name</span>
+            <span className="mb-1.5 block text-[14px] text-zinc-100">Your name</span>
             <input type="text" autoComplete="given-name" value={name} placeholder="What should we call you?" maxLength={80}
                    onChange={(e) => setName(e.target.value)} className={cx(inputCls, 'text-[15px]')} />
           </label>
         </div>
-        <p className="font-serif text-[15px] text-zinc-300">Your email names your profile. Nothing is sent to it.</p>
-        {error && <p className="font-serif text-[15px] text-rose-300" role="alert">{error}</p>}
+        <p className="text-[13px] text-zinc-300">Your email names your profile. Nothing is sent to it.</p>
+        {error && <p className="text-[13px] text-rose-300" role="alert">{error}</p>}
         <StartChoices picks={picks} onPick={(p) => setPicks((x) => ({ ...x, ...p }))} style={style} from={from} to={to} />
         {keepable.length > 0 && (
           <div>
-            <div className="mb-1.5 font-serif text-[17px] text-zinc-100">Keep this video’s looks in My resources</div>
+            <div className="mb-1.5 text-[14px] text-zinc-100">Keep this video’s looks in My resources</div>
             <div className="flex flex-wrap gap-2">
               {keepable.map((k) => (
                 <button key={k.kind} type="button" onClick={() => keep(k.kind)} disabled={!!kept[k.kind]}
-                        className={cx('flex items-center gap-1.5 rounded-xl border px-3 py-1.5 font-serif text-[15px]',
+                        className={cx('flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[13px]',
                           kept[k.kind] === 'saved' ? 'border-emerald-400/50 bg-emerald-400/10 text-emerald-200'
                             : 'border-accent/60 bg-accent/6 text-accent hover:bg-accent/12')}>
                   <Icon name={kept[k.kind] === 'saved' ? 'check' : 'plus'} size={16} />
@@ -182,7 +182,7 @@ function AskProfile({ current, style, from, to, keepWhy, onKeep, onDone }: {
             </div>
           </div>
         )}
-        <p className="font-serif text-[15px] text-zinc-300">
+        <p className="text-[13px] text-zinc-300">
           We picked what this video used. Change anything later in your profile, or in the editor: your profile keeps up.
         </p>
       </form>
@@ -207,7 +207,7 @@ function AskAccount({ folder, onDone }: { folder: ResourceFolder | null; onDone:
 function TileRow({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div>
-      <div className="mb-1.5 font-serif text-[17px] text-zinc-100">{title}</div>
+      <div className="mb-1.5 text-[14px] text-zinc-100">{title}</div>
       <div className="flex items-start gap-3 overflow-x-auto pb-1">{children}</div>
     </div>
   )
@@ -216,14 +216,14 @@ function TileRow({ title, children }: { title: string; children: ReactNode }) {
 function Row({ title, picks, value, onPick }: { title: string; picks: Pick[]; value: string | null; onPick: (k: string) => void }) {
   return (
     <div>
-      <div className="mb-1.5 font-serif text-[17px] text-zinc-100">{title}</div>
+      <div className="mb-1.5 text-[14px] text-zinc-100">{title}</div>
       <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={title}>
         {picks.map((p) => (
           <button key={p.key} type="button" role="radio" aria-checked={value === p.key} onClick={() => onPick(p.key)}
                   className={cx('flex w-[96px] flex-col items-center gap-1 rounded-xl border p-1.5 text-center transition-colors',
                     value === p.key ? 'border-accent bg-raised text-zinc-100 ring-1 ring-accent' : 'border-line text-zinc-300 hover:bg-raised')}>
             <span className="grid h-10 w-full place-items-center overflow-hidden rounded-lg" aria-hidden>{p.art}</span>
-            <span className="font-serif text-[15px] leading-tight">{p.label}</span>
+            <span className="text-[13px] leading-tight">{p.label}</span>
           </button>
         ))}
       </div>

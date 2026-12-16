@@ -13,9 +13,9 @@ export function AISwitch({ ai, onToggle, busy }: { ai: AIState | null; onToggle:
     <button type="button" role="switch" aria-checked={on} disabled={!ai.available || busy}
             onClick={() => onToggle(!on)}
             title={!ai.available ? 'No AI key on this Mac' : on ? `AI plans Make my video and answers AI Edit (${ai.model}); each shows its cost before it goes` : 'Turn on for AI to plan your edit and answer AI Edit; you see the cost first'}
-            className={`flex shrink-0 items-center gap-2 rounded-full border px-3 py-1.5 font-serif text-[15px] transition-colors disabled:opacity-40 ${on ? 'border-accent bg-accent/15 text-zinc-100' : 'border-line text-zinc-300 hover:bg-raised'}`}>
-      <span className={`relative h-4 w-7 rounded-full transition-colors ${on ? 'bg-accent' : 'bg-zinc-600'}`} aria-hidden>
-        <span className={`absolute top-0.5 size-3 rounded-full bg-white transition-all ${on ? 'left-3.5' : 'left-0.5'}`} />
+            className={`flex h-8 shrink-0 items-center gap-2 rounded-md px-2 text-[12.5px] transition-colors disabled:opacity-40 ${on ? 'text-zinc-100': 'text-zinc-400 hover:bg-raised hover:text-zinc-100'}`}>
+      <span className={`relative h-4 w-7 rounded-full transition-colors ${on ? 'bg-accent' : 'bg-zinc-700'}`} aria-hidden>
+        <span className={`absolute top-0.5 size-3 rounded-full bg-white shadow-sm transition-all ${on ? 'left-3.5' : 'left-0.5'}`} />
       </span>
       AI {on ? 'on' : 'off'}
     </button>

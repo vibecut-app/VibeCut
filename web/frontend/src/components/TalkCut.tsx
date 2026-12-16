@@ -56,7 +56,7 @@ export function TalkCut({ onApply, onWatch, onClose }: {
           <p className="text-[12px] text-muted">Talking to camera</p>
           <button type="button" onClick={onClose} className="ml-auto text-[12px] text-accent hover:underline">Back to the story</button>
         </div>
-        <h2 className="mt-1 font-serif text-[26px] text-zinc-100">Cut by what you said</h2>
+        <h2 className="mt-1 text-[26px] text-zinc-100">Cut by what you said</h2>
         <p className="mt-1 max-w-2xl text-[13px] text-zinc-400">
           Your clips are transcribed on this Mac. Pauses are cut down to a breath, a sentence you said twice keeps its last take,
           stumbles and filler sounds go — and you see every cut before anything changes.
@@ -79,14 +79,14 @@ export function TalkCut({ onApply, onWatch, onClose }: {
                         placeholder={'Hi everyone, today I want to talk about…\n\nWith a script, takes of the same line are compared and the most complete one stays; lines you never said are listed.'}
                         className="mt-1 block w-full resize-y rounded-lg border border-line bg-panel px-3 py-2 text-[13px] text-zinc-100 outline-none placeholder:text-zinc-600 focus:border-zinc-500" />
             </label>
-            <p className="text-[11px] leading-snug text-muted">
+            <p className="text-[12px] leading-snug text-muted">
               {st?.llm
                 ? 'The transcript’s text (not the audio) goes to Claude to judge retakes and false starts; simple rules are the fallback.'
                 : 'No language model is set up, so simple rules judge retakes. Add ANTHROPIC_API_KEY to web/.env for a second opinion.'}
               {' '}The first time, macOS downloads its speech model for the language.
             </p>
             <div className="flex gap-2">
-              <button type="button" onClick={start} className="rounded-lg bg-accent px-4 py-1.5 text-[13px] font-semibold text-accent-ink">Transcribe & cut</button>
+              <button type="button" onClick={start} className="rounded-lg bg-frost px-4 py-1.5 text-[13px] font-semibold text-accent-ink">Transcribe & cut</button>
               {plan && <button type="button" onClick={() => setRedo(false)} className="rounded-lg px-3 text-[12px] text-muted hover:text-zinc-200">Cancel</button>}
             </div>
           </div>
@@ -95,7 +95,7 @@ export function TalkCut({ onApply, onWatch, onClose }: {
         {running && (
           <div className="mt-4 max-w-2xl rounded-xl border border-line bg-raised px-4 py-3">
             <div className="h-1.5 overflow-hidden rounded-full bg-zinc-800">
-              <div className="h-full rounded-full bg-accent transition-[width]" style={{ width: `${job.stage === 'reviewing' ? 100 : (job.done / Math.max(1, job.total)) * 100}%` }} />
+              <div className="h-full rounded-full bg-frost transition-[width]" style={{ width: `${job.stage === 'reviewing' ? 100 : (job.done / Math.max(1, job.total)) * 100}%` }} />
             </div>
             <p className="mt-1.5 text-[12px] text-muted">
               {job.stage === 'reviewing' ? (st?.llm ? 'Reading the sentences for retakes…' : 'Finding pauses and retakes…')
@@ -108,9 +108,9 @@ export function TalkCut({ onApply, onWatch, onClose }: {
 
         {plan && !showSetup && !running && <>
           <div className="mt-4 rounded-xl border border-line bg-raised px-4 py-3">
-            <div className="font-serif text-[22px] text-zinc-100">{plan.summary.line_en}</div>
+            <div className="text-[22px] text-zinc-100">{plan.summary.line_en}</div>
             {plan.agent_note && <p className="mt-1.5 text-[12px] text-zinc-300">{plan.source === 'agent' ? '✦ ' : ''}{plan.agent_note}</p>}
-            <button type="button" onClick={() => setRedo(true)} className="mt-1.5 text-[11px] text-muted hover:text-zinc-200">Transcribe again (other language or script)…</button>
+            <button type="button" onClick={() => setRedo(true)} className="mt-1.5 text-[12px] text-muted hover:text-zinc-200">Transcribe again (other language or script)…</button>
           </div>
           {plan.unsaid.length > 0 && (
             <div className="mt-3 rounded-xl border border-amber-500/30 px-4 py-2.5 text-[12px]">
@@ -119,9 +119,9 @@ export function TalkCut({ onApply, onWatch, onClose }: {
             </div>
           )}
           {(job?.silent.length ?? 0) > 0 && (
-            <p className="mt-2 text-[11px] text-muted">No speech found in {job!.silent.length} clip(s): {job!.silent.slice(0, 6).join(', ')}{job!.silent.length > 6 ? '…' : ''}</p>
+            <p className="mt-2 text-[12px] text-muted">No speech found in {job!.silent.length} clip(s): {job!.silent.slice(0, 6).join(', ')}{job!.silent.length > 6 ? '…' : ''}</p>
           )}
-          <p className="mt-4 text-[11px] text-muted">Click a sentence to hear it. Struck-through words are cut — click them to put them back. ⏸ marks a pause.</p>
+          <p className="mt-4 text-[12px] text-muted">Click a sentence to hear it. Struck-through words are cut — click them to put them back. ⏸ marks a pause.</p>
           <ol className="mt-2 max-w-3xl space-y-1">
             {plan.items.map((it) => <Row key={it.id} it={it} onToggle={toggle} onWatch={onWatch} />)}
           </ol>
@@ -131,12 +131,12 @@ export function TalkCut({ onApply, onWatch, onClose }: {
       {plan && !showSetup && !running && (
         <div className="flex shrink-0 items-center gap-3 border-t border-line bg-panel px-5 py-3">
           <label className="flex items-center gap-2 text-[12px] text-zinc-200">
-            <input type="checkbox" checked={captions} onChange={(e) => setCaptions(e.target.checked)} className="accent-[#1f5f8b]" />
+            <input type="checkbox" checked={captions} onChange={(e) => setCaptions(e.target.checked)} className="accent-[#35638b]" />
             Add subtitles
           </label>
-          <span className="text-[11px] text-muted">{dur(plan.summary.raw)} → {dur(plan.summary.cut)}</span>
+          <span className="text-[12px] text-muted">{dur(plan.summary.raw)} → {dur(plan.summary.cut)}</span>
           <button type="button" onClick={apply} disabled={applying}
-                  className="ml-auto rounded-lg bg-accent px-4 py-1.5 text-[13px] font-semibold text-accent-ink disabled:opacity-40">
+                  className="ml-auto rounded-lg bg-frost px-4 py-1.5 text-[13px] font-semibold text-accent-ink disabled:opacity-40">
             {applying ? 'Building…' : 'Use this cut'}
           </button>
         </div>
@@ -154,7 +154,7 @@ function Row({ it, onToggle, onWatch }: {
     return (
       <li>
         <button type="button" onClick={() => onToggle(it.id)} title={it.cut ? 'Keep this pause whole' : 'Cut it down to a breath'}
-                className={`ml-14 rounded px-1.5 text-[11px] tabular-nums ${it.cut ? 'text-zinc-500 hover:text-zinc-300' : 'bg-amber-500/10 text-amber-200'}`}>
+                className={`ml-14 rounded px-1.5 text-[12px] tabular-nums ${it.cut ? 'text-zinc-500 hover:text-zinc-300' : 'bg-amber-500/10 text-amber-200'}`}>
           ⏸ {it.len.toFixed(1)}s {it.cut ? `→ ${it.keeps.toFixed(2)}s` : 'kept'}
         </button>
       </li>
@@ -164,21 +164,21 @@ function Row({ it, onToggle, onWatch }: {
     <li className={`group flex gap-3 rounded-lg px-2 py-1.5 ${it.removed ? 'bg-rose-500/5' : 'hover:bg-raised'}`}>
       <button type="button" onClick={() => onWatch(it.clip, Math.max(0, it.start - 0.2), it.end + 0.3, it.id)}
               title={`${it.clip_name} · ${it.start.toFixed(1)}s — play it`}
-              className="w-12 shrink-0 pt-0.5 text-left text-[10px] tabular-nums text-muted hover:text-zinc-200">▶ {Math.floor(it.start / 60)}:{String(Math.floor(it.start % 60)).padStart(2, '0')}</button>
+              className="w-12 shrink-0 pt-0.5 text-left text-[12px] tabular-nums text-muted hover:text-zinc-200">▶ {Math.floor(it.start / 60)}:{String(Math.floor(it.start % 60)).padStart(2, '0')}</button>
       <div className="min-w-0 flex-1">
-        <p className={`font-serif text-[16px] leading-snug ${it.removed ? 'text-zinc-500 line-through decoration-rose-400/70' : 'text-zinc-100'}`}>
+        <p className={` text-[14px] leading-snug ${it.removed ? 'text-zinc-500 line-through decoration-rose-400/70': 'text-zinc-100'}`}>
           {it.parts.map((p, k) => <Part key={k} p={p} sentenceGone={it.removed} onToggle={onToggle} />)}
         </p>
         {(it.code || it.removed) && (
-          <p className="mt-0.5 text-[11px]">
+          <p className="mt-0.5 text-[12px]">
             {it.en && <span className={`mr-1.5 rounded px-1 ${it.removed ? 'bg-rose-500/15 text-rose-200' : 'bg-amber-500/15 text-amber-200'}`}>{it.en}</span>}
             <span className="text-muted">{it.removed && !it.auto ? 'you cut this' : it.why}{it.override && it.auto && !it.removed ? ' — you kept it' : ''}</span>
           </p>
         )}
-        {it.script_line && <p className="text-[10px] text-zinc-600">script line {it.script_line}</p>}
+        {it.script_line && <p className="text-[12px] text-zinc-600">script line {it.script_line}</p>}
       </div>
       <button type="button" onClick={() => onToggle(it.id)}
-              className={`h-6 shrink-0 self-start rounded-md px-2 text-[11px] ${it.removed ? 'bg-zinc-700 text-zinc-100' : 'text-muted opacity-0 hover:text-rose-300 group-hover:opacity-100'}`}>
+              className={`h-6 shrink-0 self-start rounded-md px-2 text-[12px] ${it.removed ? 'bg-zinc-700 text-zinc-100' : 'text-muted opacity-0 hover:text-rose-300 group-hover:opacity-100'}`}>
         {it.removed ? 'Put back' : 'Cut'}
       </button>
     </li>
@@ -189,7 +189,7 @@ function Part({ p, sentenceGone, onToggle }: { p: TalkPart; sentenceGone: boolea
   if (p.kind === 'pause') {
     return (
       <button type="button" onClick={() => onToggle(p.id)} title={p.cut ? `${p.len.toFixed(1)}s pause, cut to a breath — click to keep it` : 'Kept whole — click to cut it'}
-              className={`mx-0.5 rounded px-1 align-middle font-sans text-[10px] no-underline ${p.cut ? 'text-zinc-500' : 'bg-amber-500/10 text-amber-200'}`}>
+              className={`mx-0.5 rounded px-1 align-middle font-sans text-[12px] no-underline ${p.cut ? 'text-zinc-500' : 'bg-amber-500/10 text-amber-200'}`}>
         ⏸{p.len.toFixed(1)}
       </button>
     )

@@ -230,6 +230,25 @@ def brightness(m) -> float | None:
     return round(float(np.median(cents)), 1) if cents else None
 
 
+def filled(a: np.ndarray) -> float:
+    """0..1: how much of the sound's loud part is *filled*. A plucked guitar
+    with air between notes scores low; a driving pop bed scores high
+    (remix.continuity's reading, on any mono 16 kHz array)."""
+    a = np.asarray(a, dtype=np.float32)
+    if a.size < AUDIO_SR:
+        return 0.0
+    hop = AUDIO_SR // 4                        # 250 ms: long enough that a drum hit and its
+    n = a.size // hop                          # decay read as one filled window, not a gap
+    rms = np.sqrt(np.mean(a[:n * hop].reshape(n, hop) ** 2, axis=1))
+    # the local ceiling: the loudest window within two seconds either side
+    k = 8
+    ceil = np.array([rms[max(0, i - k):i + k + 1].max() for i in range(n)])
+    playing = ceil >= 0.3 * rms.max()          # sections of the track that are on, gaps included
+    if playing.sum() < 8:
+        return 0.0
+    return float(np.mean(rms[playing] >= 0.35 * ceil[playing]))
+
+
 def _smooth(x: np.ndarray, n: int) -> np.ndarray:
     if n <= 1 or len(x) < 2:
         return x

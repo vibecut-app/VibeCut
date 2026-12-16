@@ -17,7 +17,7 @@ const TILE_W = 112, TILE_H = 76
 
 export function Tile({ on, label, onClick, children }: { on: boolean; label: string; onClick: () => void; children: React.ReactNode }) {
   return (
-    <button type="button" onClick={onClick} className="flex shrink-0 flex-col items-center gap-1 font-serif text-[15px] text-zinc-100">
+    <button type="button" onClick={onClick} className="flex shrink-0 flex-col items-center gap-1 text-[13px] text-zinc-100">
       <span className={cx('relative block overflow-hidden rounded-lg border-[3px] bg-black',
         on ? 'border-accent' : 'border-transparent hover:border-zinc-500')} style={{ width: TILE_W, height: TILE_H }}>
         {children}
@@ -138,7 +138,7 @@ export function Transitions({ join, before, after, from, to, onPick }: {
           </Tile>
         ))}
       </div>
-      {short && <p className="font-serif text-[15px] text-zinc-100">
+      {short && <p className="text-[13px] text-zinc-100">
         These shots weren't filmed long enough past the cut to blend, so this one stays a cut.</p>}
       <Slider label="Length" value={dur} min={0.2} max={1.5} step={0.1} unit=" s" disabled={!picked || picked === 'cut'}
               onCommit={(v) => picked && onPick({ kind: picked, dur: v, ...(one ? {} : { all: true }) }, `The ${TRANSITION_NAMES[picked].toLowerCase()} now takes ${v} s`)} />

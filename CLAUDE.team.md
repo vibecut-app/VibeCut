@@ -99,9 +99,24 @@ links redirect).
 
 ## Design and product taste
 
-- **Bright UI.** The heading serif for buttons and hints; the timeline uses
-  the system font with tabular numbers. One design system
-  (`web/frontend/src/ui.tsx`).
+- **Day to night** (sarah, 2026-12-16, concept C, after the pitch deck's
+  colours; replaces Focal plane of 2026-12-10). A warm camcorder night for
+  the page, the preview and the timeline (night #1d1c1a, panels #282623),
+  warm paper for what you pick from: Home's films shelf and the editor's
+  side panels (paper #ece4d8, cards #fcfaf5). Cream #f1ece2 for the main
+  action, sun #f3da74 for what is active on night, ink red #c4321f on
+  paper, amber #e8843a labels, recording red #e5382b, blush #f3c3cb.
+  Instrument Serif for headings (italic for the name of a film), Inter for
+  everything you read, Courier Prime as typewriter labels (`.label`) and
+  real numbers (`.mono`), Caveat (`.hand`) only rarely. The `.paper` class
+  turns any screen the other way round (dark words on paper) by remapping
+  the colour tokens, so components have no paper versions of their own.
+  The symbol is a camcorder with a red dot; the wordmark *VibeCut* in the
+  serif. Home: the latest film in a camcorder frame (corners, red dot,
+  battery, timecode), the films below as taped prints. Viewfinder
+  `Brackets` still mark what is selected. Home is a personal studio, never a
+  landing page. The editor stays calm. Tokens in
+  `web/frontend/src/index.css`; mockups in the project's deck-look folder.
 - **No tiny grey hint text**, and no control that only exists as a hidden
   gesture. Every action has something visible to click.
 - The **preview is the biggest thing** on the edit screen; every border

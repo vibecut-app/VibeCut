@@ -8,7 +8,7 @@
 // state at t is computed, never accumulated, which is what lets the export
 // render any frame in any order.
 
-import { fontById } from './captionFonts.ts'
+import { fontById, loadLibraryFonts } from './captionFonts.ts'
 import type { CaptionBackdrop, CaptionEnter, CaptionOutline, CaptionShadow, CaptionTemplate, HeadingLook, LineRole, Motion, Overlay, OverlayKind, OverlayStyle } from './types'
 
 export type Part = { id: string; title: string; start: number; end: number }
@@ -143,10 +143,10 @@ export function busyFrames(items: Overlay[], fps: number, total: number): number
 const FAMILY: Record<OverlayStyle['font'], string> = {
   Clean: 'system-ui, -apple-system, "Helvetica Neue", "PingFang SC", "Hiragino Sans", sans-serif',
   Editorial: '"EB Garamond", "Songti SC", "Hiragino Mincho ProN", serif',
-  Rounded: '"Nunito", "PingFang SC", "Hiragino Maru Gothic ProN", sans-serif',
+  Rounded: '"VC Nunito", "Nunito", "PingFang SC", "Hiragino Maru Gothic ProN", sans-serif',
   // Film's typewriter and Hype's condensed caps, from fonts every Mac has
-  Mono: '"Courier Prime", "Courier New", ui-monospace, Menlo, "PingFang SC", monospace',
-  Condensed: '"Anton", Impact, "Arial Narrow", "Helvetica Neue", "PingFang SC", sans-serif',
+  Mono: '"VC Courier Prime", "Courier Prime", "Courier New", ui-monospace, Menlo, "PingFang SC", monospace',
+  Condensed: '"VC Anton", "Anton", Impact, "Arial Narrow", "Helvetica Neue", "PingFang SC", sans-serif',
 }
 const WEIGHT: Record<OverlayStyle['font'], { bold: number; regular: number }> = {
   Clean: { bold: 700, regular: 500 }, Editorial: { bold: 600, regular: 500 }, Rounded: { bold: 800, regular: 600 },
@@ -158,13 +158,16 @@ const lineFont = (style: OverlayStyle, ln: Line, px = ln.px) =>
   ln.family ? `${ln.italic ? 'italic ' : ''}${ln.weight ?? 700} ${Math.round(px)}px ${ln.family}` : fontCss(style, px, ln.bold)
 
 /** Web fonts must be loaded before a canvas can draw them. */
-export async function ensureFonts(style: OverlayStyle): Promise<void> {
+export async function ensureFonts(style: OverlayStyle, items?: Overlay[]): Promise<void> {
   if (typeof document === 'undefined' || !document.fonts) return
+  // fonts from the library (captionFonts.ts): fetched once, loaded for the letters these captions use
+  await loadLibraryFonts([style.typeface, ...(items ?? []).flatMap((o) => Object.values(o.lines ?? {}).map((l) => l?.typeface))],
+    (items ?? []).map((o) => `${o.text ?? ''}${(o as { sub?: string }).sub ?? ''}`).join(''))
   const tpl = tplFor(style)
   const face = fontById(style.typeface)
   const fonts = [fontCss(style, 40, true), fontCss(style, 40, false), ...(tpl ? [`${tpl.weight} 40px ${tpl.family}`] : []),
     ...Object.values(HEADINGS).flatMap((h) => [`${h.weight} 40px ${h.family}`, `${h.italic ? 'italic ' : ''}${h.sub.weight} 40px ${h.sub.family}`]),
-    ...(face ? [`${face.weight} 40px ${face.family}`] : [])]
+    ...(face ? [`${face.weight} 40px ${face.family}`] : []), `${softFace(style).weight} 40px ${softFace(style).family}`]
   await Promise.all(fonts.map((f) => document.fonts.load(f).catch(() => [])))
 }
 
@@ -329,9 +332,19 @@ const tplFor = (style: OverlayStyle): Tpl | null => style.template ? dress(TEMPL
 // off to one side, so the picture stays the hero). The look's own lettering
 // and the colour ink.py picked so it reads over the frame; anything set by
 // hand (outline, shadow, background) lays over it.
+//
+// The lettering is one of the bundled quiet faces, never the look's system
+// font (sarah, 2026-12-06: "why are the fonts still the ugly default imovie
+// ones": the look's Editorial / Clean families are EB Garamond and the Mac's
+// own sans, which aren't shipped, so the default caption drew in Times or
+// San Francisco while the quiet set sat unused in the picker).
+const SOFT_FACE: Record<OverlayStyle['font'], string> = {
+  Clean: 'inter-light', Editorial: 'inter-light', Rounded: 'nunito', Mono: 'courier-prime', Condensed: 'montserrat-light',
+}
+export const softFace = (style: OverlayStyle) => fontById(SOFT_FACE[style.font] ?? 'inter-light')!
 const SOFT_SHADOW = { color: 'rgba(0,0,0,0.5)', blur: 0.35, dist: 0.04 }
 export const softTpl = (o: Overlay, style: OverlayStyle): Tpl => ({
-  family: FAMILY[style.font], weight: WEIGHT[style.font].regular, size: 0.05, color: o.ink || style.color,
+  family: softFace(style).family, weight: softFace(style).weight, size: 0.05 * softFace(style).size, color: o.ink || style.color,
   case: 'lower', shadow: SOFT_SHADOW, softSub: true, side: 'left',
 })
 
@@ -512,6 +525,18 @@ function groupLines(o: Overlay, style: OverlayStyle, u: number, chars: number): 
     return lettered(templateLines(o, tplFor(style)!, u, chars))
   }
   if (o.kind === 'caption') {
+    return lettered(templateLines(o, dress(softTpl(o, style), style), u, chars))
+  }
+  // With no template picked, the opening title and a stop's line wear the two
+  // quiet faces, not the look's own lettering: sarah (2026-12-10, "font都没有
+  // 美感") saw Cozy's book serif over her friend's face for the title and a
+  // serif line with spaced serif capitals and an ornament at every stop. The
+  // title is a chapter title's Spaced look (thin white capitals she chose,
+  // 2026-10-19), the line is the Soft caption (Inter Light, lowercase, small).
+  if (o.kind === 'title' && !style.template && !style.typeface) {
+    return headingLines({ ...o, look: HEADING_DEFAULT, text: chars < o.text.length ? o.text.slice(0, chars) : o.text }, u)
+  }
+  if (o.kind === 'part' && !style.template && !isDressed(style)) {
     return lettered(templateLines(o, dress(softTpl(o, style), style), u, chars))
   }
   const label = labelTpl(o, style)
@@ -1101,7 +1126,7 @@ export async function renderSchedule(opts: {
   cancelled?: () => boolean
 }): Promise<ScheduleEntry[]> {
   const { items, style, parts, fps, total, w, h, under } = opts
-  await ensureFonts(style)
+  await ensureFonts(style, items)
   const frames = under ? [...new Set([...busyFrames(items, fps, total), ...under.frames])].sort((a, b) => a - b) : busyFrames(items, fps, total)
   const canvas = new OffscreenCanvas(w, h)
   const ctx = canvas.getContext('2d')!

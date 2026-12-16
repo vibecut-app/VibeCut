@@ -16,6 +16,7 @@ import numpy as np
 from cutgrammar import joins
 
 from . import audiomix
+from . import perf
 from . import storyboard as sb
 
 _RMS: dict[str, list[float]] = {}
@@ -60,8 +61,21 @@ def side(it: dict, clips: dict) -> joins.Side | None:
         rms_db=rms)
 
 
+_CHECKS = perf.Memo("cut checks", 8)
+
+
 def check(items: list[dict], clips: dict) -> list[dict]:
-    """One entry per cut: {after, before, at, verdict, findings}. Gaps are skipped."""
+    """One entry per cut: {after, before, at, verdict, findings}. Gaps are skipped.
+    The same timeline over the same clips gives the same report (a session read asks
+    twice, once for the edit and once for the edit before the last turn)."""
+    if not perf.on():
+        return _check(items, clips)
+    recs = [clips[c] for c in sorted({it.get("clip_id") for it in items if it.get("clip_id") in clips})]
+    held = [*recs, *(r.get(k) for r in recs for k in ("shots", "signals", "sound", "faces"))]
+    return _CHECKS.get((perf.digest(items), perf.ident(*held)), lambda: _check(items, clips), pin=tuple(held))
+
+
+def _check(items: list[dict], clips: dict) -> list[dict]:
     sides = [side(it, clips) for it in items]
     out = []
     for k, r in enumerate(joins.report(sides)):

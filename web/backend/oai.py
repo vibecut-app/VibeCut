@@ -28,7 +28,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from . import indexer
+from . import budget, hosted, indexer
 
 ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
 URL = "https://api.openai.com/v1/chat/completions"
@@ -57,6 +57,8 @@ class OAIError(Exception):
 def _env(name: str) -> str | None:
     if os.environ.get(name):
         return os.environ[name]
+    if not hosted.env_files_ok():
+        return None     # a hosted copy takes keys from the environment (the host's secrets) only
     try:
         lines = ENV_FILE.read_text().splitlines()
     except OSError:
@@ -69,7 +71,9 @@ def _env(name: str) -> str | None:
 
 
 def has_key() -> bool:
-    return bool(_env("OPENAI_API_KEY"))
+    """A key AI may be paid from. On a hosted copy that also needs the owner's
+    yes for the deployment (budget.ai_allowed): a key alone is not one."""
+    return bool(_env("OPENAI_API_KEY")) and budget.ai_allowed()
 
 
 def _switch() -> Path:
@@ -80,7 +84,10 @@ def switched_on() -> bool:
     try:
         return bool(json.loads(_switch().read_text()).get("on"))
     except (OSError, ValueError, AttributeError):
-        return False
+        # never set: off on the creator's Mac (her money, her switch). On a hosted copy
+        # where the owner turned AI on for testers it starts on; each edit still shows
+        # its price first and the caps in budget.py hold whatever is pressed.
+        return hosted.on() and budget.ai_allowed()
 
 
 def switch(on: bool) -> None:
@@ -91,6 +98,21 @@ def switch(on: bool) -> None:
 def enabled() -> bool:
     """A key, and the AI switch on. Each edit still shows its cost first."""
     return has_key() and switched_on()
+
+
+def url() -> str:
+    """Where the request goes: OpenAI, unless OPENAI_BASE_URL names another
+    server speaking the same API (a test's stand-in, or a proxy). Whatever
+    answers, every reply's usage says which host it was (`endpoint`) and
+    whether that was OpenAI itself (`live`), so a stand-in can never pass
+    for the real model in a project's record."""
+    base = (os.environ.get("OPENAI_BASE_URL") or "").rstrip("/")
+    return f"{base}/chat/completions" if base else URL
+
+
+def endpoint() -> str:
+    from urllib.parse import urlsplit
+    return urlsplit(url()).hostname or ""
 
 
 def model() -> str:
@@ -112,6 +134,31 @@ def cost(usage: dict, name: str | None = None, tier: str | None = None) -> float
     return ((prompt - cached) * p_in + cached * p_cached + out * p_out) / 1e6
 
 
+# Tokens a picture is billed as, for the hold before a call. [OpenAI's published
+# figures for low detail; a high-detail contact sheet priced at its dearest]
+IMAGE_TOKENS = {"low": 100, "high": 1500}
+
+
+def most(body: dict) -> float:
+    """The most one request could cost: its whole prompt at the uncached
+    price and every token it is allowed to write. Never an estimate that
+    comes out low: text is counted at 3 characters a token."""
+    p_in, _cached, p_out = PRICES.get(body.get("model") or "", DEAREST)
+    chars = pics = 0
+    for m in body.get("messages") or []:
+        c = m.get("content")
+        if isinstance(c, str):
+            chars += len(c)
+            continue
+        for part in c or []:
+            if part.get("type") == "image_url":
+                pics += IMAGE_TOKENS.get((part.get("image_url") or {}).get("detail") or "high", IMAGE_TOKENS["high"])
+            else:
+                chars += len(str(part.get("text") or ""))
+    chars += len(json.dumps(body.get("response_format") or {}))
+    return ((chars / 3.0 + pics) * p_in + float(body.get("max_completion_tokens") or 0) * p_out) / 1e6
+
+
 def image(jpeg: bytes, detail: str = "low") -> dict:
     return image_b64(base64.b64encode(jpeg).decode(), detail)
 
@@ -130,9 +177,9 @@ def ask_json(system: str, content: list[dict], schema: dict, name: str, max_toke
     "flex" asks for the half-price lane; the cost follows the lane the
     reply says it was served on. `post(url, body, headers) -> dict` stands
     in for the network in tests."""
-    key = _env("OPENAI_API_KEY")
+    key = _env("OPENAI_API_KEY") if budget.ai_allowed() else None
     if not key:
-        raise OAIError("no OpenAI key in web/.env")
+        raise OAIError("AI isn't set up for the hosted beta" if hosted.on() else "no OpenAI key in web/.env")
     body = {"model": model(), "max_completion_tokens": max_tokens,
             "messages": [{"role": "system", "content": system}, *(history or []),
                          {"role": "user", "content": content}],
@@ -140,11 +187,26 @@ def ask_json(system: str, content: list[dict], schema: dict, name: str, max_toke
     if tier:
         body["service_tier"] = tier
     headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
-    resp = (post or _post)(URL, body, headers)
-    usage = dict(resp.get("usage") or {})
-    usage["model"] = resp.get("model") or body["model"]
-    usage["tier"] = str(resp.get("service_tier") or tier or "default")
-    usage["cost"] = round(cost(usage, body["model"], usage["tier"]), 4)
+    # a hosted copy sets the most this call could cost aside first, against the person's
+    # allowance and everyone's (budget.py); with no room the model is never asked
+    try:
+        held = budget.hold(most(body))
+    except budget.OverBudget as e:
+        raise OAIError(str(e)) from e
+    spent = 0.0
+    try:
+        resp = (post or _post)(url(), body, headers)
+        usage = dict(resp.get("usage") or {})
+        usage["model"] = resp.get("model") or body["model"]
+        usage["tier"] = str(resp.get("service_tier") or tier or "default")
+        usage["cost"] = round(cost(usage, body["model"], usage["tier"]), 4)
+        spent = usage["cost"]
+    finally:
+        budget.settle(held, spent)
+    # which answer this was, for the record of whether a real model was asked: a stand-in
+    # (`post`) is marked so, and can never be mistaken for one in a project's events
+    usage["endpoint"] = "stand-in" if post is not None else endpoint()
+    usage["live"] = post is None and usage["endpoint"] == "api.openai.com"
     choice = (resp.get("choices") or [{}])[0]
     msg = choice.get("message") or {}
     if msg.get("refusal"):
@@ -169,7 +231,7 @@ def _post(url: str, body: dict, headers: dict) -> dict:
             err = {}
         why, code = str(err.get("message") or ""), str(err.get("code") or err.get("type") or "")
         if e.code == 401:
-            raise OAIError("OpenAI rejected the key in web/.env") from e
+            raise OAIError("OpenAI rejected the key" + ("" if hosted.on() else " in web/.env")) from e
         if e.code == 429:
             # a refused request isn't charged; a rate limit (not an empty
             # budget) passes, so a long run waits and asks again

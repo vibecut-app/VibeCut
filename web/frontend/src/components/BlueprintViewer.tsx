@@ -176,7 +176,7 @@ function TabContent({ blueprint, activeTab }: { blueprint: Blueprint; activeTab:
                     <span>{type}</span>
                     <div className="flex items-center gap-2">
                       <div className="h-2 w-20 rounded-full bg-[#e2dcd2]">
-                        <div className="h-2 rounded-full bg-accent" style={{ width: `${(count / 10) * 100}%` }} />
+                        <div className="h-2 rounded-full bg-frost" style={{ width: `${(count / 10) * 100}%` }} />
                       </div>
                       <span className={labelColor}>×{count}</span>
                     </div>

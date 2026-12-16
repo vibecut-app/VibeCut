@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { compact, dwell, panelOf, showFit, showLength, viewOf, type MakeShow, type ShowKind, type ShowStep } from './makeShow.ts'
+import { AIM_MS, compact, DONE_MS, dwell, panelOf, scoreAt, showFit, showLength, toolOf, viewOf, type MakeShow, type ShowKind, type ShowStep } from './makeShow.ts'
 import type { Session } from './types'
 
 const item = (key: string, a: number, b: number) => ({ key, kind: 'shot', seq_start: a, seq_end: b })
@@ -63,4 +63,28 @@ test('a long edit plays its moves in handfuls, ending on the last of each', () =
   assert.equal(c.filter((x) => x.kind === 'words').pop()!.view, s.filter((x) => x.kind === 'words').pop()!.view)
   assert.equal(c[c.length - 1], s[s.length - 1])
   assert.deepEqual(compact(steps(3, 1, 2)), steps(3, 1, 2))   // a small one plays every move
+})
+
+const at0 = { say: 'x', view: 0, at: 0 }
+test('the editor pass names the tool in hand; the moves before it are the same tools', () => {
+  assert.equal(toolOf({ ...at0, kind: 'lay' }), 'add')
+  assert.equal(toolOf({ ...at0, kind: 'order' }), 'move')
+  assert.equal(toolOf({ ...at0, kind: 'music' }), 'song')
+  assert.equal(toolOf({ ...at0, kind: 'tool', tool: 'split', phase: 'aim' }), 'split')
+  assert.equal(toolOf({ ...at0, kind: 'check' }), null)
+})
+
+test('a change is held long enough to see the tool picked up, then its result', () => {
+  const aim: ShowStep = { ...at0, kind: 'tool', tool: 'trim', phase: 'aim' }
+  const done: ShowStep = { ...aim, phase: 'done' }
+  assert.equal(dwell(aim, [aim, done]), AIM_MS)
+  assert.equal(dwell(done, [aim, done]), DONE_MS)
+})
+
+test('the taste score is a gain on the first cut, and none before the cut is watched back', () => {
+  const ss: ShowStep[] = [{ ...at0, kind: 'lay' }, { ...at0, kind: 'check', score: -2, base: -2 },
+    { ...at0, kind: 'tool', phase: 'done', score: -1.5, base: -2 }, { ...at0, kind: 'tool', phase: 'aim' }]
+  assert.equal(scoreAt(ss, 0), null)
+  assert.equal(scoreAt(ss, 1)?.gain, 0)
+  assert.ok(Math.abs((scoreAt(ss, 3)?.gain ?? 0) - 0.5) < 1e-9)
 })
