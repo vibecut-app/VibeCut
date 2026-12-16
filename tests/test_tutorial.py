@@ -138,7 +138,7 @@ def preview(d: Path, files: dict[str, str]) -> tuple[str, float]:
 
 
 MON = (440, 40, 480, 270)
-HOST_SEED = 7          # the host's gradient (random colours unless seeded)
+HOST_SEED = 7          # a phase in the host's colour wash
 
 
 def recording(d: Path, files: dict[str, str], with_final: bool, name: str,
@@ -154,7 +154,12 @@ def recording(d: Path, files: dict[str, str], with_final: bool, name: str,
           "drawbox=x=284:y=56:w=110:h=62:color=0x505a48:t=fill,drawbox=x=36:y=132:w=110:h=62:color=0x605858:t=fill,"
           "drawbox=x=0:y=330:w=960:h=210:color=0x262626:t=fill,"
           "drawbox=x=0:y=436:w=760:h=30:color=0x3a4a5a:t=fill")
-    host = f"gradients=s={W}x{H}:r={FPS}:speed=0.03:d=20:seed={HOST_SEED},format=yuv420p"
+    # a slow colour wash, drawn small and scaled up; ffmpeg 6's `gradients` gave a
+    # different picture on every run even with a seed (cycle 15: the test failed
+    # on some runs only)
+    host = (f"nullsrc=s=96x54:r={FPS}:d=20,format=gbrp,"
+            f"geq=r='128+70*sin(X/40+T*0.12+{HOST_SEED})':g='128+70*sin(Y/30+T*0.09)':b='128+70*cos((X+Y)/60+T*0.1)',"
+            f"scale={W}:{H},format=yuv420p")
     fc = (f"{ui}[ui];[0:v]setsar=1[mon];[ui][mon]overlay=x={MON[0]}:y={MON[1]}:shortest=1[s1];"
           f"[1:v]setsar=1[strip];[s1][strip]overlay=x='-mod(t*120\\,1500)':y=370:shortest=1[s2];"
           f"[s2]drawbox=x=480:y=356:w=2:h=110:color=white:t=fill[s3];"

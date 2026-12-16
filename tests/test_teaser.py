@@ -155,7 +155,9 @@ def main() -> int:
     caps = remix.captions(plan, "a day in my life", None, phrases=[f"line {i}" for i in range(6)], clock=False)
     title = next(c for c in caps if c["kind"] == "title")
     hook_end = tease + sum(p.duration for p in plan.hook)
-    check("the title comes in when the teaser ends, over the hook", abs(title["start"] - tease) < 1e-3 and abs(title["end"] - hook_end) < 1e-3,
+    check("the title comes in when the teaser ends, over the hook", abs(title["start"] - tease) < 1e-3
+          # held to the hook's end, or as long as it takes to read when the hook is quicker (remix.captions)
+          and abs(title["end"] - max(hook_end, tease + remix.READ_PAD + __import__("web.backend.overlays", fromlist=["x"]).read_time(" ".join(x for x in (title["text"], title["sub"]) if x)))) < 1e-2,
           f"{title['start']}–{title['end']}")
     first_line = next(c for c in caps if c["kind"] == "scene")
     check("the first stop's line sits on the first stop", abs(first_line["start"] - hook_end) < 1e-3, f"{first_line['start']} vs {hook_end}")

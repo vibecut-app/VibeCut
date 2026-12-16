@@ -1,138 +1,101 @@
-"""Does the jump-cut reading tell a jump from movement?
+"""Jump cuts at Make (cycle 26; off by default).
 
-A jump cut keeps the camera and the room and moves the person in one frame.
-The fixtures share that room and that person and differ only in how the
-person gets from one place to the other: in one frame (a jump), smoothly
-walking to and fro, or in quick real movements. Only the first may be
-read as a jump, and it must be found on the frame it was made.
+A long steady b-roll clip can be told in two touching pieces with its slow
+middle left out (vlog.jump_cuts sets Pick.skip; remix.pieces_of lays the
+pieces out). Here: a still clip with footage to spare gets one, as long in
+all as the pick, the second piece exactly `skip` later in the same clip and
+keyed apart; controls: a walking clip, a clip with no footage to spare, a
+talking shot, a montage clip and the switch off get none; a pick the beat
+fit lengthened past what the clip holds falls back to one piece.
 
-    python tests/test_jump_cuts.py
+Run: python tests/test_jump_cuts.py
 """
-
-from __future__ import annotations
-
 import os
-import subprocess
 import sys
 import tempfile
+from pathlib import Path
+from types import SimpleNamespace
 
-import numpy as np
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+os.environ["VIBECUT_CACHE"] = tempfile.mkdtemp(prefix="vc-jump-")
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from web.backend import inner, remix, select as sel, vlog  # noqa: E402
 
-from cutgrammar import media, shots  # noqa: E402
-
-W, H, FPS, SECONDS = 320, 180, 30, 4.0
-N = int(FPS * SECONDS)
-JUMP_AT = 61          # first frame after the jump (t = 2.03 s)
-LEFT, RIGHT = 70, 190  # where the person stands before / after
-
-
-def _room(seed: int = 3) -> np.ndarray:
-    """A still, textured background: blocks of light and dark, softened."""
-    rng = np.random.default_rng(seed)
-    small = rng.integers(40, 220, size=(9, 16, 3)).astype(np.float32)
-    big = np.repeat(np.repeat(small, 20, axis=0), 20, axis=1)
-    k = np.ones(9) / 9
-    for ax in (0, 1):
-        big = np.apply_along_axis(lambda r: np.convolve(r, k, mode="same"), ax, big)
-    return big
+fails = []
 
 
-def _frames(xs: list[float], rate: int = FPS, seed: int = 3) -> np.ndarray:
-    """The room with a person (a tall dark figure with a light face) at x,
-    bobbing a little as someone talking does, plus a touch of sensor noise."""
-    room = _room(seed)
-    rng = np.random.default_rng(seed + 1)
-    out = np.empty((len(xs), H, W, 3), dtype=np.uint8)
-    for i, x in enumerate(xs):
-        f = room.copy()
-        x0 = int(round(x))
-        y0 = 50 + int(round(2 * np.sin(2 * np.pi * i / rate)))
-        f[y0:y0 + 120, x0:x0 + 60] = (35, 30, 60)
-        f[y0 + 5:y0 + 40, x0 + 15:x0 + 45] = (225, 190, 170)
-        f += rng.normal(0, 1.5, f.shape)
-        out[i] = np.clip(f, 0, 255).astype(np.uint8)
-    return out
+def check(ok, what):
+    print(("PASS " if ok else "FAIL ") + what)
+    if not ok:
+        fails.append(what)
 
 
-def _write(frames: np.ndarray, path: str, rate: int = FPS) -> str:
-    p = subprocess.run(
-        ["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24",
-         "-s", f"{W}x{H}", "-r", str(rate), "-i", "-",
-         "-c:v", "libx264", "-preset", "ultrafast", "-crf", "18",
-         "-pix_fmt", "yuv420p", path],
-        input=frames.tobytes(), capture_output=True)
-    if p.returncode != 0:
-        raise RuntimeError(p.stderr.decode()[:400])
-    return path
+def shot(cid, act, a=0.0, b=3.0):
+    return SimpleNamespace(id=f"{cid}:0", clip_id=cid, activity=act, start=a, end=b)
 
 
-def fixtures(d: str) -> dict[str, str]:
-    jump = [LEFT if i < JUMP_AT else RIGHT for i in range(N)]
-    # Pacing: the same room, the person walking to and fro the whole shot.
-    glide = [LEFT + (RIGHT - LEFT) * abs(((i / (N / 8)) % 2) - 1) for i in range(N)]
-    # Real movement: stands, crosses the room in a third of a second, stands.
-    burst = [LEFT + (RIGHT - LEFT) * min(max((i - 55) / 10, 0), 1) for i in range(N)]
-    # Fidgeting: three quick sideways steps and back.
-    fidget = [LEFT + 30 * abs(np.sin(np.pi * i / 8)) if 20 <= i < 44 or 70 <= i < 94
-              else LEFT for i in range(N)]
-    # A 30 fps crossing conformed into a 60 fps file: each picture twice, so
-    # the movement is every other frame changing.
-    walk = [LEFT + (RIGHT - LEFT) * min(max((i - 40) / 20, 0), 1) for i in range(N)]
-    doubled = [x for x in walk for _ in range(2)]
-    return {
-        "jump": _write(_frames(jump), os.path.join(d, "jump.mp4")),
-        "glide": _write(_frames(glide), os.path.join(d, "glide.mp4")),
-        "burst": _write(_frames(burst), os.path.join(d, "burst.mp4")),
-        "fidget": _write(_frames(fidget), os.path.join(d, "fidget.mp4")),
-        "doubled": _write(_frames(doubled, rate=2 * FPS), os.path.join(d, "doubled.mp4"),
-                          rate=2 * FPS),
-    }
+def pick(cid, act, d=2.4, a=0.0, b=3.0):
+    return sel.Pick(shot=shot(cid, act, a, b), role="filler", start=a, end=a + d, score=1.0, why="", job="step")
 
 
-def main() -> int:
-    failures = []
+def main():
+    vlog.forget_motion()
+    # durations as filmed; the rough cut's windows (shot start/end) are shorter
+    clips = {"still": {"duration": 12.0}, "walk": {"duration": 12.0}, "tight": {"duration": 2.5},
+             "talk": {"duration": 12.0}, "mont": {"duration": 12.0}}
+    inner._HELD.clear()
+    for k in clips:
+        inner._HELD[k] = {"fps": 30.0, "cuts": [4.0] if k == "mont" else [], "motion": []}
+    picks = {k: pick(k, 50.0 if k == "walk" else 5.0) for k in clips}
+    plan = sel.Plan(hook=[], sessions=[list(picks.values()) + [pick(f"x{i}", 5.0) for i in range(8)]],
+                    titles=["a"])
+    old = vlog.JUMP_SHARE
+    vlog.JUMP_SHARE = 0.5      # room for every shot that qualifies
 
-    def check(name: str, cond: bool, got: str) -> None:
-        print(f"  {'PASS' if cond else 'FAIL'}  {name}: {got}")
-        if not cond:
-            failures.append(name)
+    check(vlog.jump_cuts(plan, clips, {"talk:0"}) == 0, "off by default: none")
+    os.environ["VIBECUT_JUMP"] = "1"
+    n = vlog.jump_cuts(plan, clips, {"talk:0"})
+    got = {k for k, p in picks.items() if p.skip > 0}
+    check(got == {"still"}, f"only the still clip with spare footage gets one: {sorted(got)} (n={n})")
 
-    with tempfile.TemporaryDirectory() as d:
-        print("building fixtures...")
-        found = {}
-        for name, path in fixtures(d).items():
-            m = media.load(path)
-            sh = shots.detect(m)
-            found[name] = (m, sh, shots.jump_cuts(m, sh))
+    p = picks["still"]
+    es = remix.pieces_of(p)
+    check(len(es) == 2, "two pieces on the board")
+    if len(es) == 2:
+        a, b = es
+        total = (a["end"] - a["start"]) + (b["end"] - b["start"])
+        check(abs(total - p.duration) < 0.01, f"as long in all as the pick ({total:.2f} vs {p.duration:.2f})")
+        check(abs((b["start"] - a["end"]) - p.skip) < 0.01, f"the second piece {p.skip} s later in the clip")
+        check(b["id"] == a["id"] and b.get("key") and b["key"] != a["id"], "same clip, its own key")
+        check(b["end"] <= clips["still"]["duration"] + 1e-6, "inside the clip as filmed")
+    check(len(remix.pieces_of(picks["walk"])) == 1, "control: a walk stays one piece")
 
-        m, sh, j = found["jump"]
-        check("the histogram doesn't call the jump a cut", len(sh) == 1, f"{len(sh)} shots")
-        check("one jump in the jump-cut take", len(j) == 1, f"frames {j}")
-        if j:
-            check("found on the frame it was made (within 1)", abs(j[0] - JUMP_AT) <= 1,
-                  f"frame {j[0]} ({m.t(j[0]):.2f} s) vs {JUMP_AT} ({JUMP_AT / FPS:.2f} s)")
+    p.end = p.start + 11.0       # the beat fit lengthened it past what the clip can give
+    check(len(remix.pieces_of(p)) == 1, "no room left: back to one piece")
 
-        for name, what in (("glide", "walking to and fro"),
-                           ("burst", "a quick real crossing"),
-                           ("fidget", "fidgeting"),
-                           ("doubled", "movement at half the file's rate")):
-            _, sh, j = found[name]
-            check(f"no jump in {what}", j == [], f"{len(sh)} shots, jumps at {j}")
+    # runs (cycle 27, VIBECUT_JUMP=2): quick pieces spread over the whole take
+    for q in picks.values():
+        q.skip, q.span, q.end = 0.0, None, q.start + 2.4
+    check(vlog.jump_runs(plan, clips, {"talk:0"}) == 0, "runs: off unless the switch says 2")
+    os.environ["VIBECUT_JUMP"] = "2"
+    vlog.jump_runs(plan, clips, {"talk:0"})
+    got = {k for k, p in picks.items() if p.pieces}
+    check(got == {"still", "walk"}, f"runs: b-roll with room, moving or not: {sorted(got)}")
+    r = picks["walk"]
+    es = remix.pieces_of(r)
+    check(len(es) == r.pieces >= 2, f"runs: {r.pieces} pieces on the board")
+    total = sum(e["end"] - e["start"] for e in es)
+    check(abs(total - r.duration) < 0.02, f"runs: as long in all as the pick ({total:.2f})")
+    check(abs(es[0]["start"]) < 1e-6 and abs(es[-1]["end"] - 12.0) < 0.02, "runs: from the take's start to its end")
+    check(len({e.get("key", e["id"]) for e in es}) == len(es), "runs: each piece its own key")
 
-        # Keyframe samples can't show a jump; the reading says nothing there.
-        idx = media.load_index(os.path.join(d, "jump.mp4"), audio=False)
-        check("index media gives no reading", shots.jump_cuts(idx, shots.detect(idx)) == [],
-              f"{idx.n_frames} samples")
-
-    print()
-    if failures:
-        print(f"{len(failures)} failed: {', '.join(failures)}")
-        return 1
-    print("all checks passed")
-    return 0
+    os.environ.pop("VIBECUT_JUMP")
+    vlog.JUMP_SHARE = old
+    inner._HELD.clear()
+    print(f"\n{len(fails)} failure(s)" if fails else "\nall passed")
+    return 1 if fails else 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    sys.exit(main())

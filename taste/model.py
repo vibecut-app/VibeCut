@@ -215,7 +215,7 @@ FEATURES = [
      "the last shot is held", "the last shot is cut short"),
     ("longest_hold", "x", "how much longer the longest shot inside the edit runs than its other long shots",
      "one shot inside runs far longer than the rest", "no shot inside stands out for its length"),
-    ("lengths_on_grid", "share", "share of shot lengths in whole beats, as a metronome cuts",
+    ("lengths_on_grid", "share", "share of shot lengths in whole beats above what chance puts there, as a metronome cuts",
      "shot lengths are whole beats, like a metronome", "shot lengths follow the action, not a grid"),
     ("joins_effect", "share", "share of joins that are an effect, not a straight cut",
      "many joins are effects rather than straight cuts", "the joins are straight cuts"),
@@ -796,7 +796,12 @@ def features_of(desc: dict, grammars: dict | None = None) -> dict[str, float]:
     unit = 30.0 / bpm if bpm > 0 else NO_BEAT_GRID      # a half-beat, as remix.quantise cuts filler
     whole = d[:-1] if cutoff and n > 1 else d
     k = np.round(whole / unit)
-    out["lengths_on_grid"] = float(np.mean((k >= 1) & (np.abs(whole - k * unit) <= GRID_TOL)))
+    # above chance, not the raw share: a +-GRID_TOL window on the grid catches 2*GRID_TOL/unit
+    # of lengths that know nothing of it, 16% on the half-second grid (most pros: their tempo
+    # goes unread under talk) but 27% on a 103 BPM half-beat. Raw, a cut that heard its song
+    # read as a metronome beside pros measured on the blind grid (cycle 24).
+    on = float(np.mean((k >= 1) & (np.abs(whole - k * unit) <= GRID_TOL)))
+    out["lengths_on_grid"] = on - min(1.0, 2 * GRID_TOL / unit)
 
     # joins
     kinds = join_kinds(desc)

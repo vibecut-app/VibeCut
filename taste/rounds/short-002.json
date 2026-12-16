@@ -1,0 +1,70 @@
+{
+ "kind": "vibecut-taste-round",
+ "round": 2,
+ "group": "short",
+ "date": "2026-12-07 07:15",
+ "quick": false,
+ "time_s": 109.8,
+ "data": {
+  "videos": 37,
+  "creators": 17,
+  "pairs": {
+   "broken": 679,
+   "likes": 18
+  }
+ },
+ "settings": {
+  "shot_units": 16,
+  "video_units": 16,
+  "learning_rate": 0.01,
+  "epochs": 40,
+  "batch_pairs": 64,
+  "l2": 0.001,
+  "dropout": 0.1,
+  "seeds": 3,
+  "folds": 5,
+  "max_shots": 200,
+  "unseen_damage": true,
+  "eye_dims": 32,
+  "weight": {
+   "broken": 1.0,
+   "likes": 1.0,
+   "ordinary": 1.0,
+   "small": 0.5,
+   "admin": 3.0,
+   "picks": 2.0,
+   "made": 1.0
+  },
+  "likes_min_ratio": 1.15
+ },
+ "scores": {
+  "broken": {
+   "net": 0.85,
+   "today": 0.854,
+   "linear_all": 0.851,
+   "pairs": 679,
+   "low": 0.829,
+   "high": 0.873
+  },
+  "likes": {
+   "net": 0.722,
+   "today": 0.556,
+   "linear_all": 0.5,
+   "pairs": 18,
+   "low": 0.556,
+   "high": 0.889
+  },
+  "unseen_damage": {
+   "net": 0.51,
+   "today": 0.51,
+   "linear_all": 0.427,
+   "pairs": 679
+  }
+ },
+ "previous": 1,
+ "change": {
+  "broken": 0.0,
+  "likes": 0.0,
+  "unseen_damage": 0.061
+ }
+}

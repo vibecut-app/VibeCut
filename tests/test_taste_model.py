@@ -293,6 +293,21 @@ def discrimination_tests() -> None:
           plain([0.5, 0.5, 2.0, 1.0, 1.0, 1.0, 0.5, 0.5, 2.0]), by=1.0)
     moves("lengths_on_grid", plain([1.13, 1.37, 0.71, 1.82, 1.19, 0.93, 1.27, 1.61, 0.88]),
           plain([1.0, 1.5, 0.5, 2.0, 1.0, 1.0, 1.5, 1.5, 1.0]), by=1.0)
+    # above chance, so a tempo that was heard doesn't read as a metronome by itself
+    # (cycle 24: pros' tempo went unread, so they sat on the 0.5 s grid's 16% chance,
+    # an edit whose song was heard on its half-beat's 27%): lengths that know nothing
+    # of either grid read about zero on both
+    rng = np.random.default_rng(0)
+    free = [float(x) for x in rng.uniform(0.8, 3.0, 4000)]
+    blind, heard = plain(free), plain(free)
+    heard["music"] = {"bpm": 102.7, "on": 0.5, "beat": None}
+    a, b = f(blind)["lengths_on_grid"], f(heard)["lengths_on_grid"]
+    check("lengths that know no grid read about zero, tempo heard or not", abs(a) < 0.04 and abs(b) < 0.04,
+          f"{a:+.3f} / {b:+.3f}")
+    on_beat = plain([60 / 102.7 * k for k in (2, 3, 2, 4, 2, 3, 2, 2, 3)])
+    on_beat["music"] = {"bpm": 102.7, "on": 0.5, "beat": None}
+    c = f(on_beat)["lengths_on_grid"]
+    check("every length on the heard beat reads as far above chance", c > 0.7, f"{c:+.3f}")
     fl = plain()          # one of the eight joins a flash
     fl["joins"][3]["kind"], fl["joins"][3]["dur"] = "flash", 0.2
     moves("joins_effect", plain(), fl, by=1 / 8)

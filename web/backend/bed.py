@@ -299,7 +299,8 @@ def ops(board: dict, cat, mx: dict, talking: set[str]) -> tuple[list[dict], dict
     # export alike: unlevelled, the Oct 14 school-day edit came out at -20
     # LUFS against the creator's own -15, and phones play it quiet.
     out.append({"op": "set_music", "track": track.id, "in": mx["in"], "gain": MUSIC_GAIN, "original": 1.0,
-                "fade_out": FADE_OUT_S, "duck": ducks(trial, talking), "sfx": [], "level": True})
+                "fade_out": FADE_OUT_S, "duck": ducks(trial, talking), "sfx": [], "level": True,
+                **({"grid": remix.grid_of(mx)} if remix.grid_of(mx) else {})})
     return out, report
 
 
@@ -307,6 +308,8 @@ def say(mx: dict, report: dict, source: str, talking: int) -> str:
     """The turn's reply: what was done and what it rests on."""
     t: mu.Track = mx["track"]
     parts = [f"Music: {t.title} ({mx['bpm']:.0f} BPM, from {source}), starting so its drop lands at the end of the first shot."]
+    if mx.get("looped"):
+        parts.append("It's shorter than the video, so a stretch of it repeats, cut on its bar lines.")
     if source == PACK:
         parts.append("The free catalogues couldn't be reached, so this is one of VibeCut's own songs.")
     if report.get("shots"):
@@ -329,9 +332,13 @@ class Job:
         self.done, self.total = 0, 0   # tracks read so far (online: fetched + analysed)
         self.started = time.time()
         self.result: dict | None = None
+        # set once on_done has run: the pick is decided a moment before its turn is on the
+        # edit, and a reader told "done" in between saw no music (CI, cycle 26/27)
+        self.landed = False
 
     def public(self) -> dict:
-        return {"stage": self.stage, "why": self.why, "source": self.source,
+        stage = self.stage if self.landed else "looking"
+        return {"stage": stage, "why": self.why, "source": self.source,
                 "done": self.done, "total": self.total,
                 "elapsed": round(time.time() - self.started, 1)}
 
@@ -370,7 +377,10 @@ def start(board: dict, cat, pace: str | None, own: list[mu.Track] | None, need_s
         except Exception as e:  # noqa: BLE001 -- the bed is optional; the edit stands without it
             job.stage, job.why = "error", f"Music skipped: {str(e)[:200]}"
         finally:
-            on_done(job)
+            try:
+                on_done(job)
+            finally:
+                job.landed = True
 
     threading.Thread(target=run, daemon=True).start()
     return job

@@ -1,0 +1,1293 @@
+{
+ "corrupt": {
+  "name": "short_corrupt",
+  "format": "short",
+  "look": "cozy",
+  "clips": 34,
+  "stage": "done",
+  "import_stage": "done",
+  "index_s": 1.9,
+  "make_s": 81.7,
+  "make_stage": "done",
+  "make_reply": null,
+  "timeline_s": 19.9,
+  "shots": 20,
+  "edit_sig": "e622e07ccad4",
+  "overlays": 1,
+  "same_seconds_twice": 0,
+  "teaser_seconds_again": 0,
+  "identical_files_used": 0,
+  "music": {
+   "track": "SUPERARE \u2014 Own It",
+   "bpm": 100.0,
+   "duration": 115.3,
+   "in": 9.06,
+   "looped": false
+  },
+  "cuts_on_beat": {
+   "cuts": 19,
+   "median_ms": 76.0,
+   "within_40ms": 0.368,
+   "half_beat_median_ms": 66.0,
+   "half_beat_within_40ms": 0.368
+  },
+  "scene_changes_on_beat": {
+   "cuts": 6,
+   "median_ms": 0.0,
+   "within_40ms": 1.0,
+   "half_beat_median_ms": 0.0,
+   "half_beat_within_40ms": 1.0
+  },
+  "transitions": {
+   "policy": {
+    "between": "swipe",
+    "within": "cut",
+    "dur": 0.3
+   },
+   "blends": 6,
+   "fades": 0,
+   "fell_back": [],
+   "notes": []
+  },
+  "export_s": 75.2,
+  "file": "/tmp/bench/c36/files/17 days away 2026-12-08 03.04.mp4",
+  "shipcheck": {
+   "verdict": "ok",
+   "headline": "Nothing in the file that shouldn't ship, by 12 checks.",
+   "notes": [],
+   "unchecked": []
+  },
+  "file_measure": {
+   "lufs": -14.1,
+   "true_peak_db": -1.9,
+   "black": [],
+   "frozen": [],
+   "silent": [],
+   "video_s": 19.9,
+   "audio_s": 19.9,
+   "size": [
+    1080,
+    1920
+   ]
+  },
+  "length_error_s": 0.0,
+  "av_gap_s": 0.0,
+  "music_heard": {
+   "song": "fma-superare-own-it.mp3",
+   "heard_share": 1.0,
+   "meant_share": 1.0,
+   "heard_where_meant": 1.0,
+   "median_r": 0.98,
+   "last_window_r": 0.986
+  },
+  "total_s": 169.5,
+  "hard_fails": [],
+  "critic": {
+   "group": "short",
+   "score": 4.35,
+   "net": {
+    "score": 5.07,
+    "above_share_of_pros": 0.34,
+    "pros": [
+     -7.41,
+     7.14,
+     14.28
+    ]
+   },
+   "pros": [
+    -10.73,
+    4.27,
+    13.49
+   ],
+   "above_share_of_pros": 0.52,
+   "n_pros": 50,
+   "read_without": [
+    "vision",
+    "sound classifier"
+   ],
+   "like_for_like": {
+    "have": [
+     "motion"
+    ],
+    "pros": [
+     -8.8,
+     2.08,
+     8.67
+    ],
+    "above_share_of_pros": 0.64
+   },
+   "furthest": [
+    {
+     "reading": "far_joins_dissolve",
+     "ours": 0.05,
+     "pros_middle": 0.003,
+     "pros_middle_half": [
+      0.003,
+      0.013
+     ],
+     "off": 4.37
+    },
+    {
+     "reading": "far_ending_hold",
+     "ours": 2.596,
+     "pros_middle": 0.345,
+     "pros_middle_half": [
+      0.057,
+      0.888
+     ],
+     "off": 2.71
+    },
+    {
+     "reading": "far_joins_effect",
+     "ours": 0.049,
+     "pros_middle": 0.003,
+     "pros_middle_half": [
+      0.003,
+      0.021
+     ],
+     "off": 2.49
+    },
+    {
+     "reading": "joins_dissolve",
+     "ours": 0.045,
+     "pros_middle": 0.0,
+     "pros_middle_half": [
+      0.0,
+      0.028
+     ],
+     "off": 1.64
+    },
+    {
+     "reading": "ending_hold",
+     "ours": -1.274,
+     "pros_middle": 0.141,
+     "pros_middle_half": [
+      -0.169,
+      0.784
+     ],
+     "off": -1.49
+    }
+   ],
+   "board_vs_file": {
+    "plan_score": 1.06,
+    "plan_score_like_file": 5.03,
+    "file_score": 4.35,
+    "read_with": [
+     "motion"
+    ],
+    "plan": {
+     "shots": 23,
+     "seconds": 19.9,
+     "median_s": 0.83,
+     "under_1s": 16,
+     "joins": {
+      "cut": 21,
+      "dissolve": 1
+     }
+    },
+    "file": {
+     "shots": 23,
+     "seconds": 19.9,
+     "median_s": 0.83,
+     "under_1s": 16,
+     "joins": {
+      "cut": 21,
+      "dissolve": 1
+     }
+    },
+    "differs": [
+     {
+      "feature": "chapters_per_min",
+      "says": "Many parts a minute (21.1 a minute here), which helps.",
+      "value": 21.106,
+      "typical": null,
+      "effect": 0.832
+     },
+     {
+      "feature": "continuity",
+      "says": "Shots jump between unrelated things (+0.30 here, +0.35 in the other version), which counts against it.",
+      "value": 0.295,
+      "typical": 0.349,
+      "effect": -0.146
+     },
+     {
+      "feature": "rhythm_alternation",
+      "says": "Neighbouring shots swing between quick and held (+0.89 here, +0.86 in the other version), which counts against it.",
+      "value": 0.89,
+      "typical": 0.861,
+      "effect": -0.013
+     },
+     {
+      "feature": "rhythm_spread",
+      "says": "Shot lengths vary a lot (+0.46 here, +0.45 in the other version), which helps.",
+      "value": 0.457,
+      "typical": 0.452,
+      "effect": 0.012
+     },
+     {
+      "feature": "longest_hold",
+      "says": "No shot inside stands out for its length (1.8\u00d7 here, 1.8\u00d7 in the other version), which counts against it.",
+      "value": 0.579,
+      "typical": 0.58,
+      "effect": -0.003
+     },
+     {
+      "feature": "order_kind",
+      "says": "Talk and b-roll come in the good edits' order (+0.17 here, +0.17 in the other version), which counts against it.",
+      "value": 0.17,
+      "typical": 0.168,
+      "effect": -0.0
+     },
+     {
+      "feature": "grammar_kind",
+      "says": "Talk, faces and b-roll run like the good edits (+0.74 here, +0.74 in the other version), which helps.",
+      "value": 0.739,
+      "typical": 0.738,
+      "effect": 0.0
+     }
+    ]
+   }
+  }
+ },
+ "repeated": {
+  "name": "short_repeated",
+  "format": "short",
+  "look": "cozy",
+  "clips": 36,
+  "stage": "done",
+  "import_stage": "done",
+  "index_s": 0.8,
+  "make_s": 81.7,
+  "make_stage": "done",
+  "make_reply": null,
+  "timeline_s": 19.9,
+  "shots": 20,
+  "edit_sig": "e622e07ccad4",
+  "overlays": 1,
+  "same_seconds_twice": 0,
+  "teaser_seconds_again": 0,
+  "identical_files_used": 0,
+  "music": {
+   "track": "SUPERARE \u2014 Own It",
+   "bpm": 100.0,
+   "duration": 115.3,
+   "in": 9.06,
+   "looped": false
+  },
+  "cuts_on_beat": {
+   "cuts": 19,
+   "median_ms": 76.0,
+   "within_40ms": 0.368,
+   "half_beat_median_ms": 66.0,
+   "half_beat_within_40ms": 0.368
+  },
+  "scene_changes_on_beat": {
+   "cuts": 6,
+   "median_ms": 0.0,
+   "within_40ms": 1.0,
+   "half_beat_median_ms": 0.0,
+   "half_beat_within_40ms": 1.0
+  },
+  "transitions": {
+   "policy": {
+    "between": "swipe",
+    "within": "cut",
+    "dur": 0.3
+   },
+   "blends": 6,
+   "fades": 0,
+   "fell_back": [],
+   "notes": []
+  },
+  "export_s": 72.2,
+  "file": "/tmp/bench/c36/files/17 days away 2026-12-08 03.07.mp4",
+  "shipcheck": {
+   "verdict": "ok",
+   "headline": "Nothing in the file that shouldn't ship, by 12 checks.",
+   "notes": [],
+   "unchecked": []
+  },
+  "file_measure": {
+   "lufs": -14.1,
+   "true_peak_db": -1.9,
+   "black": [],
+   "frozen": [],
+   "silent": [],
+   "video_s": 19.9,
+   "audio_s": 19.9,
+   "size": [
+    1080,
+    1920
+   ]
+  },
+  "length_error_s": 0.0,
+  "av_gap_s": 0.0,
+  "music_heard": {
+   "song": "fma-superare-own-it.mp3",
+   "heard_share": 1.0,
+   "meant_share": 1.0,
+   "heard_where_meant": 1.0,
+   "median_r": 0.98,
+   "last_window_r": 0.986
+  },
+  "total_s": 162.2,
+  "hard_fails": [],
+  "critic": {
+   "group": "short",
+   "score": 4.35,
+   "net": {
+    "score": 5.07,
+    "above_share_of_pros": 0.34,
+    "pros": [
+     -7.41,
+     7.14,
+     14.28
+    ]
+   },
+   "pros": [
+    -10.73,
+    4.27,
+    13.49
+   ],
+   "above_share_of_pros": 0.52,
+   "n_pros": 50,
+   "read_without": [
+    "vision",
+    "sound classifier"
+   ],
+   "like_for_like": {
+    "have": [
+     "motion"
+    ],
+    "pros": [
+     -8.8,
+     2.08,
+     8.67
+    ],
+    "above_share_of_pros": 0.64
+   },
+   "furthest": [
+    {
+     "reading": "far_joins_dissolve",
+     "ours": 0.05,
+     "pros_middle": 0.003,
+     "pros_middle_half": [
+      0.003,
+      0.013
+     ],
+     "off": 4.37
+    },
+    {
+     "reading": "far_ending_hold",
+     "ours": 2.596,
+     "pros_middle": 0.345,
+     "pros_middle_half": [
+      0.057,
+      0.888
+     ],
+     "off": 2.71
+    },
+    {
+     "reading": "far_joins_effect",
+     "ours": 0.049,
+     "pros_middle": 0.003,
+     "pros_middle_half": [
+      0.003,
+      0.021
+     ],
+     "off": 2.49
+    },
+    {
+     "reading": "joins_dissolve",
+     "ours": 0.045,
+     "pros_middle": 0.0,
+     "pros_middle_half": [
+      0.0,
+      0.028
+     ],
+     "off": 1.64
+    },
+    {
+     "reading": "ending_hold",
+     "ours": -1.274,
+     "pros_middle": 0.141,
+     "pros_middle_half": [
+      -0.169,
+      0.784
+     ],
+     "off": -1.49
+    }
+   ],
+   "board_vs_file": {
+    "plan_score": 1.06,
+    "plan_score_like_file": 5.03,
+    "file_score": 4.35,
+    "read_with": [
+     "motion"
+    ],
+    "plan": {
+     "shots": 23,
+     "seconds": 19.9,
+     "median_s": 0.83,
+     "under_1s": 16,
+     "joins": {
+      "cut": 21,
+      "dissolve": 1
+     }
+    },
+    "file": {
+     "shots": 23,
+     "seconds": 19.9,
+     "median_s": 0.83,
+     "under_1s": 16,
+     "joins": {
+      "cut": 21,
+      "dissolve": 1
+     }
+    },
+    "differs": [
+     {
+      "feature": "chapters_per_min",
+      "says": "Many parts a minute (21.1 a minute here), which helps.",
+      "value": 21.106,
+      "typical": null,
+      "effect": 0.832
+     },
+     {
+      "feature": "continuity",
+      "says": "Shots jump between unrelated things (+0.30 here, +0.35 in the other version), which counts against it.",
+      "value": 0.295,
+      "typical": 0.349,
+      "effect": -0.146
+     },
+     {
+      "feature": "rhythm_alternation",
+      "says": "Neighbouring shots swing between quick and held (+0.89 here, +0.86 in the other version), which counts against it.",
+      "value": 0.89,
+      "typical": 0.861,
+      "effect": -0.013
+     },
+     {
+      "feature": "rhythm_spread",
+      "says": "Shot lengths vary a lot (+0.46 here, +0.45 in the other version), which helps.",
+      "value": 0.457,
+      "typical": 0.452,
+      "effect": 0.012
+     },
+     {
+      "feature": "longest_hold",
+      "says": "No shot inside stands out for its length (1.8\u00d7 here, 1.8\u00d7 in the other version), which counts against it.",
+      "value": 0.579,
+      "typical": 0.58,
+      "effect": -0.003
+     },
+     {
+      "feature": "order_kind",
+      "says": "Talk and b-roll come in the good edits' order (+0.17 here, +0.17 in the other version), which counts against it.",
+      "value": 0.17,
+      "typical": 0.168,
+      "effect": -0.0
+     },
+     {
+      "feature": "grammar_kind",
+      "says": "Talk, faces and b-roll run like the good edits (+0.74 here, +0.74 in the other version), which helps.",
+      "value": 0.739,
+      "typical": 0.738,
+      "effect": 0.0
+     }
+    ]
+   }
+  }
+ },
+ "dark": {
+  "name": "short_dark",
+  "format": "short",
+  "look": "cozy",
+  "clips": 31,
+  "stage": "done",
+  "import_stage": "done",
+  "index_s": 0.9,
+  "make_s": 76.7,
+  "make_stage": "done",
+  "make_reply": null,
+  "timeline_s": 19.802,
+  "shots": 16,
+  "edit_sig": "ac2a89e3a628",
+  "overlays": 1,
+  "same_seconds_twice": 0,
+  "teaser_seconds_again": 0,
+  "identical_files_used": 0,
+  "music": {
+   "track": "SUPERARE \u2014 Own It",
+   "bpm": 100.0,
+   "duration": 115.3,
+   "in": 9.06,
+   "looped": false
+  },
+  "cuts_on_beat": {
+   "cuts": 15,
+   "median_ms": 36.0,
+   "within_40ms": 0.533,
+   "half_beat_median_ms": 20.0,
+   "half_beat_within_40ms": 0.667
+  },
+  "scene_changes_on_beat": {
+   "cuts": 6,
+   "median_ms": 0.0,
+   "within_40ms": 1.0,
+   "half_beat_median_ms": 0.0,
+   "half_beat_within_40ms": 1.0
+  },
+  "transitions": {
+   "policy": {
+    "between": "swipe",
+    "within": "cut",
+    "dur": 0.3
+   },
+   "blends": 6,
+   "fades": 0,
+   "fell_back": [],
+   "notes": []
+  },
+  "export_s": 75.1,
+  "file": "/tmp/bench/c36/files/14 days away 2026-12-08 03.10.mp4",
+  "shipcheck": {
+   "verdict": "ok",
+   "headline": "Nothing in the file that shouldn't ship, by 12 checks.",
+   "notes": [],
+   "unchecked": []
+  },
+  "file_measure": {
+   "lufs": -14.1,
+   "true_peak_db": -1.9,
+   "black": [],
+   "frozen": [],
+   "silent": [],
+   "video_s": 19.8,
+   "audio_s": 19.8,
+   "size": [
+    1080,
+    1920
+   ]
+  },
+  "length_error_s": -0.002,
+  "av_gap_s": 0.0,
+  "music_heard": {
+   "song": "fma-superare-own-it.mp3",
+   "heard_share": 1.0,
+   "meant_share": 1.0,
+   "heard_where_meant": 1.0,
+   "median_r": 0.984,
+   "last_window_r": 0.985
+  },
+  "total_s": 160.3,
+  "hard_fails": [],
+  "critic": {
+   "group": "short",
+   "score": 3.39,
+   "net": {
+    "score": 3.08,
+    "above_share_of_pros": 0.26,
+    "pros": [
+     -7.41,
+     7.14,
+     14.28
+    ]
+   },
+   "pros": [
+    -10.73,
+    4.27,
+    13.49
+   ],
+   "above_share_of_pros": 0.4,
+   "n_pros": 50,
+   "read_without": [
+    "vision",
+    "sound classifier"
+   ],
+   "like_for_like": {
+    "have": [
+     "motion"
+    ],
+    "pros": [
+     -8.8,
+     2.08,
+     8.67
+    ],
+    "above_share_of_pros": 0.56
+   },
+   "furthest": [
+    {
+     "reading": "ending_hold",
+     "ours": -0.714,
+     "pros_middle": 0.141,
+     "pros_middle_half": [
+      -0.169,
+      0.784
+     ],
+     "off": -0.9
+    },
+    {
+     "reading": "far_ending_hold",
+     "ours": 0.952,
+     "pros_middle": 0.345,
+     "pros_middle_half": [
+      0.057,
+      0.888
+     ],
+     "off": 0.73
+    },
+    {
+     "reading": "order_kind",
+     "ours": 0.035,
+     "pros_middle": 0.795,
+     "pros_middle_half": [
+      0.112,
+      1.168
+     ],
+     "off": -0.72
+    },
+    {
+     "reading": "grammar_kind",
+     "ours": 0.569,
+     "pros_middle": 1.162,
+     "pros_middle_half": [
+      0.428,
+      1.274
+     ],
+     "off": -0.7
+    },
+    {
+     "reading": "rhythm_alternation",
+     "ours": 1.007,
+     "pros_middle": 0.877,
+     "pros_middle_half": [
+      0.786,
+      1.021
+     ],
+     "off": 0.55
+    }
+   ],
+   "board_vs_file": {
+    "plan_score": 0.33,
+    "plan_score_like_file": 4.75,
+    "file_score": 3.39,
+    "read_with": [
+     "motion"
+    ],
+    "plan": {
+     "shots": 16,
+     "seconds": 19.8,
+     "median_s": 1.23,
+     "under_1s": 5,
+     "joins": {
+      "cut": 14,
+      "jump": 1
+     }
+    },
+    "file": {
+     "shots": 16,
+     "seconds": 19.8,
+     "median_s": 1.23,
+     "under_1s": 5,
+     "joins": {
+      "cut": 14,
+      "jump": 1
+     }
+    },
+    "differs": [
+     {
+      "feature": "chapters_per_min",
+      "says": "Many parts a minute (21.2 a minute here), which helps.",
+      "value": 21.212,
+      "typical": null,
+      "effect": 0.838
+     },
+     {
+      "feature": "lengths_on_grid",
+      "says": "Shot lengths follow the action, not a grid (-8% here, 4% in the other version), which helps.",
+      "value": -0.083,
+      "typical": 0.042,
+      "effect": 0.33
+     },
+     {
+      "feature": "continuity",
+      "says": "Each shot follows on from the one before (+0.29 here, +0.20 in the other version), which helps.",
+      "value": 0.292,
+      "typical": 0.204,
+      "effect": 0.241
+     },
+     {
+      "feature": "grammar_kind",
+      "says": "Talk, faces and b-roll run unlike the good edits (+0.29 here, +0.57 in the other version), which counts against it, most of all the straight cuts (93% of the joins here, 62% in the good shorts).",
+      "value": 0.294,
+      "typical": 0.569,
+      "effect": -0.068
+     },
+     {
+      "feature": "rhythm_spread",
+      "says": "Shot lengths are all alike (+0.40 here, +0.42 in the other version), which counts against it.",
+      "value": 0.403,
+      "typical": 0.416,
+      "effect": -0.046
+     },
+     {
+      "feature": "opening_hold",
+      "says": "The first shot is cut quickly (1.0\u00d7 here, 1.0\u00d7 in the other version), which helps.",
+      "value": 0.013,
+      "typical": 0.033,
+      "effect": 0.02
+     },
+     {
+      "feature": "longest_hold",
+      "says": "One shot inside runs far longer than the rest (2.4\u00d7 here, 2.3\u00d7 in the other version), which helps.",
+      "value": 0.867,
+      "typical": 0.842,
+      "effect": 0.016
+     },
+     {
+      "feature": "order_kind",
+      "says": "Talk and b-roll come in an unusual order (-0.01 here, +0.04 in the other version), which helps.",
+      "value": -0.013,
+      "typical": 0.035,
+      "effect": 0.015
+     }
+    ]
+   }
+  }
+ },
+ "few": {
+  "name": "short_few",
+  "format": "short",
+  "look": "cozy",
+  "clips": 4,
+  "stage": "done",
+  "import_stage": "done",
+  "index_s": 0.8,
+  "make_s": 59.0,
+  "make_stage": "done",
+  "make_reply": null,
+  "timeline_s": 5.917,
+  "shots": 5,
+  "edit_sig": "f133e820e887",
+  "overlays": 3,
+  "same_seconds_twice": 0,
+  "teaser_seconds_again": 0,
+  "identical_files_used": 0,
+  "music": {
+   "track": "HoliznaCC0 \u2014 Make Funk",
+   "bpm": 98.9,
+   "duration": 163.0,
+   "in": 1.145,
+   "looped": false
+  },
+  "cuts_on_beat": {
+   "cuts": 4,
+   "median_ms": 0.4,
+   "within_40ms": 0.75,
+   "half_beat_median_ms": 0.4,
+   "half_beat_within_40ms": 0.75
+  },
+  "scene_changes_on_beat": {
+   "cuts": 2,
+   "median_ms": 0.2,
+   "within_40ms": 1.0,
+   "half_beat_median_ms": 0.2,
+   "half_beat_within_40ms": 1.0
+  },
+  "transitions": {
+   "policy": {
+    "between": "swipe",
+    "within": "cut",
+    "dur": 0.3
+   },
+   "blends": 2,
+   "fades": 0,
+   "fell_back": [],
+   "notes": []
+  },
+  "export_s": 22.7,
+  "file": "/tmp/bench/c36/files/3 days away 2026-12-08 03.11.mp4",
+  "shipcheck": {
+   "verdict": "ok",
+   "headline": "Nothing in the file that shouldn't ship, by 12 checks.",
+   "notes": [],
+   "unchecked": []
+  },
+  "file_measure": {
+   "lufs": -14.0,
+   "true_peak_db": -3.1,
+   "black": [],
+   "frozen": [],
+   "silent": [],
+   "video_s": 5.933333,
+   "audio_s": 5.917,
+   "size": [
+    1080,
+    1920
+   ]
+  },
+  "length_error_s": 0.016,
+  "av_gap_s": 0.016,
+  "music_heard": {
+   "song": "fma-holiznacc0-make-funk.mp3",
+   "heard_share": 1.0,
+   "meant_share": 1.0,
+   "heard_where_meant": 1.0,
+   "median_r": 0.995,
+   "last_window_r": 0.994
+  },
+  "total_s": 85.7,
+  "hard_fails": [],
+  "critic": {
+   "group": "short",
+   "score": -0.29,
+   "net": {
+    "score": 0.15,
+    "above_share_of_pros": 0.18,
+    "pros": [
+     -7.41,
+     7.14,
+     14.28
+    ]
+   },
+   "pros": [
+    -10.73,
+    4.27,
+    13.49
+   ],
+   "above_share_of_pros": 0.28,
+   "n_pros": 50,
+   "read_without": [
+    "vision",
+    "sound classifier"
+   ],
+   "like_for_like": {
+    "have": [
+     "motion"
+    ],
+    "pros": [
+     -8.8,
+     2.08,
+     8.67
+    ],
+    "above_share_of_pros": 0.3
+   },
+   "furthest": [
+    {
+     "reading": "lengths_on_grid",
+     "ours": 0.485,
+     "pros_middle": 0.033,
+     "pros_middle_half": [
+      -0.024,
+      0.084
+     ],
+     "off": 4.19
+    },
+    {
+     "reading": "far_rhythm_spread",
+     "ours": 3.924,
+     "pros_middle": 0.395,
+     "pros_middle_half": [
+      0.046,
+      1.037
+     ],
+     "off": 3.56
+    },
+    {
+     "reading": "rhythm_spread",
+     "ours": 0.189,
+     "pros_middle": 0.542,
+     "pros_middle_half": [
+      0.433,
+      0.666
+     ],
+     "off": -1.52
+    },
+    {
+     "reading": "continuity",
+     "ours": 0.589,
+     "pros_middle": 0.198,
+     "pros_middle_half": [
+      0.068,
+      0.341
+     ],
+     "off": 1.43
+    },
+    {
+     "reading": "grammar_kind",
+     "ours": 0.012,
+     "pros_middle": 1.162,
+     "pros_middle_half": [
+      0.428,
+      1.274
+     ],
+     "off": -1.36
+    }
+   ],
+   "board_vs_file": {
+    "plan_score": -0.25,
+    "plan_score_like_file": 0.95,
+    "file_score": -0.29,
+    "read_with": [
+     "motion"
+    ],
+    "plan": {
+     "shots": 4,
+     "seconds": 5.93,
+     "median_s": 1.52,
+     "under_1s": 0,
+     "joins": {
+      "cut": 3
+     }
+    },
+    "file": {
+     "shots": 4,
+     "seconds": 5.93,
+     "median_s": 1.51,
+     "under_1s": 0,
+     "joins": {
+      "cut": 3
+     }
+    },
+    "differs": [
+     {
+      "feature": "chapters_per_min",
+      "says": "Many parts a minute (30.3 a minute here), which helps.",
+      "value": 30.339,
+      "typical": null,
+      "effect": 1.048
+     },
+     {
+      "feature": "rhythm_spread",
+      "says": "Shot lengths vary a lot (+0.20 here, +0.19 in the other version), which helps.",
+      "value": 0.203,
+      "typical": 0.189,
+      "effect": 0.132
+     },
+     {
+      "feature": "opening_hold",
+      "says": "The first shot is cut quickly (0.7\u00d7 here, 0.7\u00d7 in the other version), which helps.",
+      "value": -0.373,
+      "typical": -0.331,
+      "effect": 0.039
+     },
+     {
+      "feature": "ending_hold",
+      "says": "The last shot is cut short (1.2\u00d7 here, 1.2\u00d7 in the other version), which helps.",
+      "value": 0.184,
+      "typical": 0.195,
+      "effect": 0.011
+     },
+     {
+      "feature": "rhythm_alternation",
+      "says": "Shot lengths change only gradually (+0.81 here, +0.82 in the other version), which helps.",
+      "value": 0.812,
+      "typical": 0.822,
+      "effect": 0.004
+     }
+    ]
+   }
+  }
+ },
+ "slivers": {
+  "name": "short_slivers",
+  "format": "short",
+  "look": "cozy",
+  "clips": 31,
+  "stage": "done",
+  "import_stage": "done",
+  "index_s": 0.8,
+  "make_s": 75.6,
+  "make_stage": "done",
+  "make_reply": null,
+  "timeline_s": 14.67,
+  "shots": 20,
+  "edit_sig": "f492f4c0cb63",
+  "overlays": 3,
+  "same_seconds_twice": 0,
+  "teaser_seconds_again": 0,
+  "identical_files_used": 0,
+  "music": {
+   "track": "SUPERARE \u2014 Own It",
+   "bpm": 100.0,
+   "duration": 115.3,
+   "in": 9.33,
+   "looped": false
+  },
+  "cuts_on_beat": {
+   "cuts": 19,
+   "median_ms": 60.0,
+   "within_40ms": 0.368,
+   "half_beat_median_ms": 44.0,
+   "half_beat_within_40ms": 0.474
+  },
+  "scene_changes_on_beat": {
+   "cuts": 6,
+   "median_ms": 0.0,
+   "within_40ms": 1.0,
+   "half_beat_median_ms": 0.0,
+   "half_beat_within_40ms": 1.0
+  },
+  "transitions": {
+   "policy": {
+    "between": "swipe",
+    "within": "cut",
+    "dur": 0.3
+   },
+   "blends": 3,
+   "fades": 0,
+   "fell_back": [
+    {
+     "at": 0.93,
+     "kind": "swipe",
+     "tail_room_f": 0.1,
+     "head_room_f": 0.0,
+     "speed": [
+      null,
+      null
+     ]
+    },
+    {
+     "at": 6.33,
+     "kind": "swipe",
+     "tail_room_f": 2.4,
+     "head_room_f": 1.3,
+     "speed": [
+      null,
+      null
+     ]
+    },
+    {
+     "at": 9.93,
+     "kind": "swipe",
+     "tail_room_f": 3.7,
+     "head_room_f": 0.0,
+     "speed": [
+      null,
+      null
+     ]
+    }
+   ],
+   "notes": [
+    "3 swipes became cuts: the shot wasn't filmed long enough past the cut to blend"
+   ]
+  },
+  "export_s": 48.1,
+  "file": "/tmp/bench/c36/files/12 days away 2026-12-08 03.13.mp4",
+  "shipcheck": {
+   "verdict": "warn",
+   "headline": "2 things to look at before you post.",
+   "notes": [
+    {
+     "at": "all",
+     "check": "fell_back",
+     "level": "warn",
+     "title": "Some transitions came out as plain cuts",
+     "lines": [
+      "3 swipes became cuts: the shot wasn't filmed long enough past the cut to blend"
+     ]
+    },
+    {
+     "at": "all",
+     "check": "fell_back",
+     "level": "warn",
+     "title": "Some transitions came out as plain cuts",
+     "lines": [
+      "3 sound carries became a cut: the shot wasn't filmed long enough past the cut"
+     ]
+    }
+   ],
+   "unchecked": []
+  },
+  "file_measure": {
+   "lufs": -14.2,
+   "true_peak_db": -1.8,
+   "black": [],
+   "frozen": [],
+   "silent": [],
+   "video_s": 14.666667,
+   "audio_s": 14.666,
+   "size": [
+    1080,
+    1920
+   ]
+  },
+  "length_error_s": -0.003,
+  "av_gap_s": 0.001,
+  "music_heard": {
+   "song": "fma-superare-own-it.mp3",
+   "heard_share": 1.0,
+   "meant_share": 1.0,
+   "heard_where_meant": 1.0,
+   "median_r": 0.982,
+   "last_window_r": 0.941
+  },
+  "total_s": 130.7,
+  "hard_fails": [],
+  "critic": {
+   "group": "short",
+   "score": -0.51,
+   "net": {
+    "score": -3.85,
+    "above_share_of_pros": 0.08,
+    "pros": [
+     -7.41,
+     7.14,
+     14.28
+    ]
+   },
+   "pros": [
+    -10.73,
+    4.27,
+    13.49
+   ],
+   "above_share_of_pros": 0.28,
+   "n_pros": 50,
+   "read_without": [
+    "vision",
+    "sound classifier"
+   ],
+   "like_for_like": {
+    "have": [
+     "motion"
+    ],
+    "pros": [
+     -8.8,
+     2.08,
+     8.67
+    ],
+    "above_share_of_pros": 0.28
+   },
+   "furthest": [
+    {
+     "reading": "far_rhythm_spread",
+     "ours": 4.182,
+     "pros_middle": 0.395,
+     "pros_middle_half": [
+      0.046,
+      1.037
+     ],
+     "off": 3.82
+    },
+    {
+     "reading": "grammar_dur",
+     "ours": 1.21,
+     "pros_middle": 0.242,
+     "pros_middle_half": [
+      -0.041,
+      0.56
+     ],
+     "off": 1.61
+    },
+    {
+     "reading": "rhythm_spread",
+     "ours": 0.177,
+     "pros_middle": 0.542,
+     "pros_middle_half": [
+      0.433,
+      0.666
+     ],
+     "off": -1.57
+    },
+    {
+     "reading": "longest_hold",
+     "ours": 0.14,
+     "pros_middle": 0.647,
+     "pros_middle_half": [
+      0.466,
+      0.866
+     ],
+     "off": -1.27
+    },
+    {
+     "reading": "far_longest_hold",
+     "ours": 1.495,
+     "pros_middle": 0.27,
+     "pros_middle_half": [
+      0.022,
+      1.271
+     ],
+     "off": 0.98
+    }
+   ],
+   "board_vs_file": {
+    "plan_score": 0.3,
+    "plan_score_like_file": 0.68,
+    "file_score": -0.51,
+    "read_with": [
+     "motion"
+    ],
+    "plan": {
+     "shots": 20,
+     "seconds": 14.67,
+     "median_s": 0.73,
+     "under_1s": 20,
+     "joins": {
+      "cut": 19
+     }
+    },
+    "file": {
+     "shots": 20,
+     "seconds": 14.67,
+     "median_s": 0.73,
+     "under_1s": 20,
+     "joins": {
+      "cut": 19
+     }
+    },
+    "differs": [
+     {
+      "feature": "chapters_per_min",
+      "says": "Many parts a minute (28.6 a minute here), which helps.",
+      "value": 28.636,
+      "typical": null,
+      "effect": 1.048
+     },
+     {
+      "feature": "continuity",
+      "says": "Each shot follows on from the one before (+0.19 here, +0.15 in the other version), which helps.",
+      "value": 0.193,
+      "typical": 0.149,
+      "effect": 0.118
+     },
+     {
+      "feature": "longest_hold",
+      "says": "One shot inside runs far longer than the rest (1.2\u00d7 here, 1.2\u00d7 in the other version), which helps.",
+      "value": 0.148,
+      "typical": 0.14,
+      "effect": 0.035
+     },
+     {
+      "feature": "rhythm_spread",
+      "says": "Shot lengths are all alike (+0.17 here, +0.18 in the other version), which counts against it.",
+      "value": 0.175,
+      "typical": 0.177,
+      "effect": -0.023
+     },
+     {
+      "feature": "rhythm_alternation",
+      "says": "Shot lengths change only gradually (+0.95 here, +0.98 in the other version), which helps.",
+      "value": 0.946,
+      "typical": 0.982,
+      "effect": 0.016
+     },
+     {
+      "feature": "order_kind",
+      "says": "Talk and b-roll come in an unusual order (+0.30 here, +0.35 in the other version), which helps.",
+      "value": 0.305,
+      "typical": 0.351,
+      "effect": 0.014
+     },
+     {
+      "feature": "grammar_kind",
+      "says": "Talk, faces and b-roll run unlike the good edits (+1.33 here, +1.37 in the other version), which counts against it, most of all the straight cuts (100% of the joins here, 62% in the good shorts).",
+      "value": 1.328,
+      "typical": 1.374,
+      "effect": -0.011
+     }
+    ]
+   }
+  }
+ }
+}

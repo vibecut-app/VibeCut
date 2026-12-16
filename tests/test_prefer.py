@@ -40,6 +40,10 @@ def _load() -> None:
     """The imports, only when run: the index pool's workers re-import this
     script, and test_tastepick would point them at a cache of their own."""
     global tt, mu, tm, BPM, _track, bed, prefer, tastepick, timeline
+    # the cards are about her layer learning, not the cut: the old every-cut-on-the-grid
+    # short (make.loosen made the held opening win outright on this tiny shoot, so no
+    # card offered it any more)
+    os.environ["VIBECUT_LOOSE"] = "0"
     # the shoot, the track and the tiny model (it points VIBECUT_CACHE at its own temp dir)
     from tests import test_tastepick as tt
     from cutgrammar import music as mu
@@ -218,7 +222,7 @@ def main() -> int:
 # through the API, on real files
 # --------------------------------------------------------------------------
 
-SRCS = ["testsrc2", "mandelbrot", "life=size=640x360:rate=30:mold=10:ratio=0.1", "smptebars", "rgbtestsrc",
+SRCS = ["testsrc2", "mandelbrot", "life=size=640x360:rate=30:mold=10:ratio=0.1:seed=7", "smptebars", "rgbtestsrc",
         "gradients=size=640x360:rate=30:speed=0.05", "testsrc", "cellauto=size=640x360:rate=30",
         "mandelbrot=size=640x360:rate=30:start_scale=1.5", "testsrc2=size=640x360:rate=30:alpha=128"]
 
@@ -226,7 +230,7 @@ SRCS = ["testsrc2", "mandelbrot", "life=size=640x360:rate=30:mold=10:ratio=0.1",
 def _clip(path: Path, d: float, src: str, when: str) -> str:
     src = src if "=" in src else f"{src}=size=640x360:rate=30"
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", src, "-f", "lavfi",
-                    "-i", f"anoisesrc=d={d}:c=pink:r=16000:a=0.02", "-t", str(d), "-metadata", f"creation_time={when}",
+                    "-i", f"anoisesrc=d={d}:c=pink:r=16000:a=0.02:seed=7", "-t", str(d), "-metadata", f"creation_time={when}",
                     "-c:v", "libx264", "-preset", "ultrafast", "-g", "15", "-pix_fmt", "yuv420p", "-c:a", "aac",
                     "-shortest", str(path)], check=True)
     return str(path)

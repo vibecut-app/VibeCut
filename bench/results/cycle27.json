@@ -1,0 +1,701 @@
+{
+ "runs_beats": {
+  "critic": {
+   "group": "long",
+   "score": 4.71,
+   "net": {
+    "score": 3.41,
+    "above_share_of_pros": 0.06,
+    "pros": [
+     0.02,
+     12.92,
+     18.79
+    ]
+   },
+   "pros": [
+    -3.77,
+    8.12,
+    18.51
+   ],
+   "above_share_of_pros": 0.28,
+   "n_pros": 54,
+   "read_without": [
+    "vision",
+    "sound classifier"
+   ],
+   "like_for_like": {
+    "have": [
+     "motion"
+    ],
+    "pros": [
+     -4.44,
+     6.66,
+     16.23
+    ],
+    "above_share_of_pros": 0.28
+   },
+   "furthest": [
+    {
+     "reading": "grammar_kind",
+     "ours": 0.469,
+     "pros_middle": 1.282,
+     "pros_middle_half": [
+      1.214,
+      1.356
+     ],
+     "off": -5.7
+    },
+    {
+     "reading": "rhythm_alternation",
+     "ours": 0.599,
+     "pros_middle": 0.825,
+     "pros_middle_half": [
+      0.763,
+      0.913
+     ],
+     "off": -1.5
+    },
+    {
+     "reading": "lengths_on_grid",
+     "ours": 0.158,
+     "pros_middle": 0.021,
+     "pros_middle_half": [
+      -0.046,
+      0.064
+     ],
+     "off": 1.25
+    },
+    {
+     "reading": "order_kind",
+     "ours": -0.111,
+     "pros_middle": 0.975,
+     "pros_middle_half": [
+      0.607,
+      1.497
+     ],
+     "off": -1.22
+    },
+    {
+     "reading": "run_then_hold",
+     "ours": 0.3,
+     "pros_middle": 0.175,
+     "pros_middle_half": [
+      0.113,
+      0.231
+     ],
+     "off": 1.06
+    }
+   ],
+   "board_vs_file": {
+    "plan_score": -4.49,
+    "plan_score_like_file": 6.38,
+    "file_score": 4.71,
+    "read_with": [
+     "motion"
+    ],
+    "plan": {
+     "shots": 38,
+     "seconds": 54.9,
+     "median_s": 1.1,
+     "under_1s": 14,
+     "joins": {
+      "cut": 31,
+      "jump": 6
+     }
+    },
+    "file": {
+     "shots": 37,
+     "seconds": 54.9,
+     "median_s": 1.17,
+     "under_1s": 13,
+     "joins": {
+      "cut": 31,
+      "jump": 5
+     }
+    },
+    "differs": [
+     {
+      "feature": "chapters_per_min",
+      "says": "Many parts a minute (7.7 a minute here), which helps.",
+      "value": 7.65,
+      "typical": null,
+      "effect": 1.042
+     },
+     {
+      "feature": "rhythm_spread",
+      "says": "Shot lengths vary a lot (+0.63 here, +0.57 in the other version), which helps.",
+      "value": 0.625,
+      "typical": 0.568,
+      "effect": 0.411
+     },
+     {
+      "feature": "rhythm_alternation",
+      "says": "Neighbouring shots swing between quick and held (+0.62 here, +0.60 in the other version), which counts against it.",
+      "value": 0.617,
+      "typical": 0.599,
+      "effect": -0.364
+     },
+     {
+      "feature": "order_kind",
+      "says": "Talk and b-roll come in the good edits' order (+0.05 here, -0.11 in the other version), which helps.",
+      "value": 0.054,
+      "typical": -0.111,
+      "effect": 0.312
+     },
+     {
+      "feature": "continuity",
+      "says": "Each shot follows on from the one before (+0.31 here, +0.29 in the other version), which helps.",
+      "value": 0.307,
+      "typical": 0.288,
+      "effect": 0.273
+     },
+     {
+      "feature": "order_dur",
+      "says": "Quick and held shots come in an unusual order (-0.08 here, +0.05 in the other version), which counts against it, most of all the straight cuts (84% of the joins here, 67% in the good long vlogs).",
+      "value": -0.076,
+      "typical": 0.046,
+      "effect": -0.239
+     },
+     {
+      "feature": "joins_jump",
+      "says": "Jump cuts inside takes (16% here, 14% in the other version), which helps.",
+      "value": 0.162,
+      "typical": 0.139,
+      "effect": 0.121
+     },
+     {
+      "feature": "lengths_on_grid",
+      "says": "Shot lengths follow the action, not a grid (15% here, 16% in the other version), which helps.",
+      "value": 0.147,
+      "typical": 0.158,
+      "effect": 0.055
+     }
+    ]
+   }
+  },
+  "hard_fails": [],
+  "file_measure": {
+   "lufs": -14.1,
+   "true_peak_db": -1.5,
+   "black": [],
+   "frozen": [],
+   "silent": [],
+   "video_s": 54.9,
+   "audio_s": 54.9,
+   "size": [
+    1920,
+    1080
+   ]
+  },
+  "sequence": [
+   [
+    11,
+    "rt",
+    1.17
+   ],
+   [
+    16,
+    "rt",
+    1.17
+   ],
+   [
+    21,
+    "rt",
+    1.17
+   ],
+   [
+    25,
+    "rt",
+    1.17
+   ],
+   [
+    26,
+    "r0",
+    2.34
+   ],
+   [
+    2,
+    "r1",
+    0.88
+   ],
+   [
+    2,
+    "r1",
+    0.88
+   ],
+   [
+    2,
+    "r1",
+    0.88
+   ],
+   [
+    2,
+    "r1",
+    0.88
+   ],
+   [
+    0,
+    "r1",
+    1.64
+   ],
+   [
+    1,
+    "r1",
+    1.98
+   ],
+   [
+    3,
+    "r1",
+    2.22
+   ],
+   [
+    8,
+    "r2",
+    2.19
+   ],
+   [
+    13,
+    "r2",
+    1.02
+   ],
+   [
+    13,
+    "r2",
+    1.02
+   ],
+   [
+    13,
+    "r2",
+    1.02
+   ],
+   [
+    13,
+    "r2",
+    1.02
+   ],
+   [
+    11,
+    "r2",
+    2.5
+   ],
+   [
+    14,
+    "r3",
+    0.88
+   ],
+   [
+    14,
+    "r3",
+    0.88
+   ],
+   [
+    15,
+    "r3",
+    5.29
+   ],
+   [
+    16,
+    "r3",
+    2.89
+   ],
+   [
+    17,
+    "r4",
+    2.78
+   ],
+   [
+    18,
+    "r4",
+    1.81
+   ],
+   [
+    19,
+    "r4",
+    2.28
+   ],
+   [
+    22,
+    "r4",
+    2.01
+   ],
+   [
+    21,
+    "r4",
+    1.62
+   ],
+   [
+    25,
+    "r5",
+    1.73
+   ],
+   [
+    28,
+    "r5",
+    1.52
+   ],
+   [
+    30,
+    "r5",
+    3.47
+   ],
+   [
+    27,
+    "r5",
+    2.63
+   ]
+  ],
+  "music_heard": {
+   "song": "fpd-limit-70.mp3",
+   "heard_share": 0.963,
+   "meant_share": 1.0,
+   "heard_where_meant": 0.963,
+   "median_r": 0.704,
+   "last_window_r": 0.455
+  }
+ },
+ "runs_uneven": {
+  "critic": {
+   "group": "long",
+   "score": 4.34,
+   "net": {
+    "score": 4.84,
+    "above_share_of_pros": 0.06,
+    "pros": [
+     0.02,
+     12.92,
+     18.79
+    ]
+   },
+   "pros": [
+    -3.77,
+    8.12,
+    18.51
+   ],
+   "above_share_of_pros": 0.22,
+   "n_pros": 54,
+   "read_without": [
+    "vision",
+    "sound classifier"
+   ],
+   "like_for_like": {
+    "have": [
+     "motion"
+    ],
+    "pros": [
+     -4.44,
+     6.66,
+     16.23
+    ],
+    "above_share_of_pros": 0.28
+   },
+   "furthest": [
+    {
+     "reading": "grammar_kind",
+     "ours": 0.967,
+     "pros_middle": 1.282,
+     "pros_middle_half": [
+      1.214,
+      1.356
+     ],
+     "off": -2.21
+    },
+    {
+     "reading": "run_then_hold",
+     "ours": 0.0,
+     "pros_middle": 0.175,
+     "pros_middle_half": [
+      0.113,
+      0.231
+     ],
+     "off": -1.49
+    },
+    {
+     "reading": "grammar_role",
+     "ours": 0.947,
+     "pros_middle": 0.008,
+     "pros_middle_half": [
+      -0.32,
+      0.406
+     ],
+     "off": 1.29
+    },
+    {
+     "reading": "grammar_dur",
+     "ours": 0.784,
+     "pros_middle": 0.343,
+     "pros_middle_half": [
+      0.17,
+      0.532
+     ],
+     "off": 1.22
+    },
+    {
+     "reading": "lengths_on_grid",
+     "ours": 0.15,
+     "pros_middle": 0.021,
+     "pros_middle_half": [
+      -0.046,
+      0.064
+     ],
+     "off": 1.18
+    }
+   ],
+   "board_vs_file": {
+    "plan_score": -5.82,
+    "plan_score_like_file": 4.96,
+    "file_score": 4.34,
+    "read_with": [
+     "motion"
+    ],
+    "plan": {
+     "shots": 34,
+     "seconds": 55.8,
+     "median_s": 1.5,
+     "under_1s": 9,
+     "joins": {
+      "cut": 29,
+      "jump": 3,
+      "dissolve": 1
+     }
+    },
+    "file": {
+     "shots": 33,
+     "seconds": 55.8,
+     "median_s": 1.63,
+     "under_1s": 9,
+     "joins": {
+      "cut": 30,
+      "jump": 2
+     }
+    },
+    "differs": [
+     {
+      "feature": "rhythm_alternation",
+      "says": "Neighbouring shots swing between quick and held (+0.75 here, +0.66 in the other version), which counts against it.",
+      "value": 0.748,
+      "typical": 0.658,
+      "effect": -1.797
+     },
+     {
+      "feature": "continuity",
+      "says": "Each shot follows on from the one before (+0.37 here, +0.27 in the other version), which helps.",
+      "value": 0.37,
+      "typical": 0.272,
+      "effect": 1.419
+     },
+     {
+      "feature": "chapters_per_min",
+      "says": "Many parts a minute (7.5 a minute here), which helps.",
+      "value": 7.527,
+      "typical": null,
+      "effect": 1.042
+     },
+     {
+      "feature": "order_kind",
+      "says": "Talk and b-roll come in an unusual order (+0.02 here, +0.22 in the other version), which counts against it, most of all the straight cuts (88% of the joins here, 67% in the good long vlogs).",
+      "value": 0.017,
+      "typical": 0.222,
+      "effect": -0.385
+     },
+     {
+      "feature": "lengths_on_grid",
+      "says": "Shot lengths follow the action, not a grid (8% here, 15% in the other version), which helps.",
+      "value": 0.079,
+      "typical": 0.15,
+      "effect": 0.344
+     },
+     {
+      "feature": "joins_jump",
+      "says": "Jump cuts inside takes (9% here, 6% in the other version), which helps.",
+      "value": 0.091,
+      "typical": 0.062,
+      "effect": 0.147
+     },
+     {
+      "feature": "order_dur",
+      "says": "Quick and held shots come in an unusual order (+0.02 here, +0.07 in the other version), which counts against it, most of all the straight cuts (88% of the joins here, 67% in the good long vlogs).",
+      "value": 0.019,
+      "typical": 0.068,
+      "effect": -0.097
+     },
+     {
+      "feature": "grammar_kind",
+      "says": "Talk, faces and b-roll run unlike the good edits (+0.72 here, +0.97 in the other version), which counts against it, most of all the straight cuts (88% of the joins here, 67% in the good long vlogs).",
+      "value": 0.716,
+      "typical": 0.967,
+      "effect": -0.083
+     }
+    ]
+   }
+  },
+  "hard_fails": [],
+  "file_measure": {
+   "lufs": -14.9,
+   "true_peak_db": -1.5,
+   "black": [],
+   "frozen": [],
+   "silent": [],
+   "video_s": 55.8,
+   "audio_s": 55.789,
+   "size": [
+    1920,
+    1080
+   ]
+  },
+  "sequence": [
+   [
+    11,
+    "rt",
+    1.17
+   ],
+   [
+    16,
+    "rt",
+    1.17
+   ],
+   [
+    21,
+    "rt",
+    1.17
+   ],
+   [
+    25,
+    "rt",
+    1.17
+   ],
+   [
+    26,
+    "r0",
+    2.34
+   ],
+   [
+    2,
+    "r1",
+    2.06
+   ],
+   [
+    2,
+    "r1",
+    0.56
+   ],
+   [
+    2,
+    "r1",
+    1.48
+   ],
+   [
+    0,
+    "r1",
+    1.64
+   ],
+   [
+    1,
+    "r1",
+    1.98
+   ],
+   [
+    3,
+    "r1",
+    2.22
+   ],
+   [
+    8,
+    "r2",
+    2.19
+   ],
+   [
+    13,
+    "r2",
+    2.3
+   ],
+   [
+    13,
+    "r2",
+    0.64
+   ],
+   [
+    13,
+    "r2",
+    1.71
+   ],
+   [
+    11,
+    "r2",
+    3.66
+   ],
+   [
+    14,
+    "r3",
+    1.86
+   ],
+   [
+    14,
+    "r3",
+    0.48
+   ],
+   [
+    15,
+    "r3",
+    5.29
+   ],
+   [
+    16,
+    "r3",
+    2.89
+   ],
+   [
+    17,
+    "r4",
+    2.78
+   ],
+   [
+    18,
+    "r4",
+    1.81
+   ],
+   [
+    19,
+    "r4",
+    2.28
+   ],
+   [
+    22,
+    "r4",
+    2.01
+   ],
+   [
+    21,
+    "r4",
+    1.62
+   ],
+   [
+    25,
+    "r5",
+    1.73
+   ],
+   [
+    28,
+    "r5",
+    1.52
+   ],
+   [
+    30,
+    "r5",
+    2.3
+   ],
+   [
+    27,
+    "r5",
+    1.75
+   ]
+  ],
+  "music_heard": {
+   "song": "fpd-limit-70.mp3",
+   "heard_share": 1.0,
+   "meant_share": 1.0,
+   "heard_where_meant": 1.0,
+   "median_r": 0.734,
+   "last_window_r": 0.32
+  }
+ }
+}

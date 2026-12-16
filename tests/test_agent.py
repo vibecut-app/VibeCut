@@ -14,7 +14,7 @@ Synthetic shoot and tiny taste model as tests/test_tastepick.py. Then:
    opinion changes nothing;
 3. Make with a vlog model and a song runs it as its own stage: the result
    carries the pass, its music dips still sit under the talking after the
-   shots moved; VIBECUT_AGENT=0 gives Make as before;
+   shots moved; VIBECUT_AGENT=0 gives Make as before (on by default since cycle 20);
 4. Watch it edit plays it: the cut watched back, each change as the tool
    picked up then the result with its score, and the last step is exactly
    the edit that landed.
@@ -153,8 +153,34 @@ def main() -> int:
     r4 = agent.run(board, clips, cat, "tall", flat, want)
     check("a model with no opinion changes nothing", not r4["ops"] and not r4["moves"], agent.reply(r4))
 
+    print("a benchmark's try budget (cycle 34): the same result on a slow or fast machine")
+    os.environ["VIBECUT_AGENT_TRIES"] = "7"
+    ra = agent.run(board, clips, cat, "tall", model, want, budget=0.0)
+    rb = agent.run(board, clips, cat, "tall", model, want, budget=1e6)
+    os.environ.pop("VIBECUT_AGENT_TRIES")
+    check("VIBECUT_AGENT_TRIES=7: stops after 7 reads, however little time it has", ra["tried"] == 7, str(ra["tried"]))
+    check("…and the same changes however much time it has", ra["ops"] == rb["ops"] and rb["tried"] == 7,
+          f"{ra['tried']} / {rb['tried']}")
+    r0 = agent.run(board, clips, cat, "tall", model, want, budget=0.0)
+    check("control: no try budget, no time = nothing tried", r0["tried"] == 0, str(r0["tried"]))
+
+    print("scene changes stay on the beat")
+    P = 0.5
+    multi = [bt for bt in board["beats"][:-1] if len(bt["shots"]) > 1 and bd.seq_dur(bt["shots"][-1]) > 2.0]
+    check("the first cut has a scene to trim before the last", bool(multi))
+    if multi:
+        e = multi[0]["shots"][-1]
+        def trimmed(by: float) -> dict:
+            return bd.applied(board, [{"op": "trim", "shot": bd.key(e), "edge": "out", "to": round(e["end"] - by, 3)}], cat, None)
+        check("a whole-beat trim keeps every later scene change on the grid", agent.keeps_grid(board, trimmed(2 * P), P))
+        check("a half-beat trim is refused (control)", not agent.keeps_grid(board, trimmed(1.5 * P), P))
+        check("…and with no song there is no grid to keep", agent.keeps_grid(board, trimmed(1.5 * P), None))
+    rg = agent.run(board, clips, cat, "tall", model, want, period=P)
+    check("the loop with a beat: every scene change moved by whole beats",
+          agent.keeps_grid(board, bd.applied(board, rg["ops"], cat, None), P), agent.reply(rg))
+
     print("in Make, with a song")
-    os.environ.pop("VIBECUT_AGENT", None)
+    os.environ["VIBECUT_AGENT"] = "1"      # the default since cycle 20; said for the test
     tm.save(model, tm.MODEL_DIR / "long.json")
     check("a trusted vlog model is there", tastepick.enabled("tall"))
     job2 = make_job(clips, "tall")

@@ -14,7 +14,7 @@ const FLY_MS = 420
 
 export function flyClip(key: string, ms = FLY_MS): void {
   if (typeof document === 'undefined' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
-  const esc = (x: string) => (window.CSS?.escape ? CSS.escape(x) : x.replace(/"/g, '\\"'))
+  const esc = (x: string) => (typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(x) : x.replace(/"/g, '\\"'))
   const from = document.querySelector<HTMLElement>(`[data-clip="${esc(clipOfKey(key))}"]`)
   const to = document.querySelector<HTMLElement>(`[data-key="${esc(key)}"]`)
   if (!from || !to) return

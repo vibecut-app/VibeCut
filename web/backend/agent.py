@@ -19,8 +19,8 @@ The rules stay the safety limits: the opening (teaser and hook), someone
 talking, a held frame, a shot already sped up or a locked scene are never
 touched; a vlog never falls under vlog.LENGTH_OK of what was promised; no
 shot ends up under MIN_KEEP; a move that would take a caption or graphic off
-the edit is refused. Trims are whole half-beats when there is a song, so the
-later cuts stay on its grid; the music's dips and sounds are moved with the
+the edit is refused. Trims are whole beats when there is a song and no change may move a later
+scene change off the beat (`keeps_grid`); the music's dips and sounds are moved with the
 shots they belong to (`_retime_music`).
 
 Duplicate is not one of its tools: sarah doesn't want the same shot twice in
@@ -30,7 +30,8 @@ Free: no model is called and nothing leaves the computer. The result is one
 turn of its own after Make ("Editor pass"), undone on its own; each kept
 move, the score before and after it and what the model says it gained are
 kept for Watch it edit (show.py), which plays them on the editing page as
-tools being used. `VIBECUT_AGENT=0` turns it off. Every number is a prior.
+tools being used. On by default again since cycle 20 (see `enabled`);
+`VIBECUT_AGENT=0` turns it off. Every number is a prior.
 """
 from __future__ import annotations
 
@@ -46,7 +47,18 @@ from . import board as bd, overlays as ov, timeline
 TEXT = "Editor pass"     # the turn's text
 ROUNDS = 5               # at most this many changes kept [prior]
 MIN_GAIN = 0.05          # as tastepick.MIN_GAIN: a hair's breadth on the model's scale is noise [prior]
-BUDGET_S = 6.0           # the whole pass stops trying past this, keeping what it has [prior]
+BUDGET_S = 15.0          # the whole pass stops trying past this, keeping what it has [prior]
+# A benchmark sets VIBECUT_AGENT_TRIES to stop after that many changes read instead
+# of after BUDGET_S: on time the pass's result moved with the machine's speed (cycle
+# 33: 31 tries after a sandbox restart against 57 before, the same first cut, 6.93 /
+# 7.71 against 7.57 / 8.09). The app keeps the time budget (0 = time).
+def tries_cap_of() -> int:
+    try:
+        return max(0, int(os.environ.get("VIBECUT_AGENT_TRIES", "0")))
+    except ValueError:
+        return 0
+
+
 MAX_TRIES = 36           # changes tried a round at most, cheapest kinds first [prior]
 MIN_KEEP = {"short": 0.5, "tall": 1.2, "wide": 1.2}     # no shot left shorter [prior]
 LONG = 1.3               # a shot held this many times the edit's median is a trim candidate [prior]
@@ -65,11 +77,22 @@ TOOL_OF = {"trim_out": "trim", "trim_in": "trim", "extend": "trim", "middle": "s
 
 
 def enabled() -> bool:
+    # off from cycle 17 to 19: the pass's changes read better on the plan while the
+    # rendered file scored lower. Cycles 18-19 read the plan as the file's reader
+    # does, cycle 20 made that read quick enough (style._SEEN); on the London
+    # benchmark, at 15 s, the file then scored higher on both judges (scene grammar
+    # 9.58 -> 10.60, beat sheet 4.90 -> 6.36). VIBECUT_AGENT=0 turns it off.
     return os.environ.get("VIBECUT_AGENT", "1") != "0"
 
 
 def _talking(e: dict, clips: dict) -> bool:
     c = clips.get((e.get("id") or "").split(":")[0]) or {}
+    if not (c.get("sound") or {}).get("voice"):
+        # no voice reading (the sound classifier is the Mac's): the voiced intervals are
+        # then the level alone, which reads a street or a song as words, and every shot
+        # was protected as talk (cycle 17: 24 of 24 on the London benchmark, so the pass
+        # tried nothing). Make's own talking (tempo.talking) needs the same reading.
+        return False
     for a, b in (c.get("signals") or {}).get("voiced") or []:
         if a < e["end"] and b > e["start"]:
             return True
@@ -117,7 +140,7 @@ def candidates(board: dict, clips: dict, cat, fmt: str, period: float | None,
         return []
     durs = [it["seq_end"] - it["seq_start"] for it in items]
     med = statistics.median(durs)
-    step = period / 2 if period else None
+    step = period if period else None   # whole beats: see keeps_grid
     keep = MIN_KEEP.get(fmt, 1.2)
     hook_keys = set()
     beats = board.get("beats") or []
@@ -255,6 +278,35 @@ def _retime_music(before: dict, after: dict) -> dict | None:
     return {"op": "set_music", **{k: m[k] for k in bd.MUSIC_KEYS if k in m}, "duck": duck, "sfx": sfx}
 
 
+GRID_TOL = 0.02  # a scene change may drift this far off where the beat had it (s) [prior]
+
+
+def _scene_starts(board: dict) -> dict[str, float]:
+    """Where each part starts on the edit's clock."""
+    out: dict[str, float] = {}
+    for it in timeline.layout(board):
+        if it.get("beat_id") is not None and it["beat_id"] not in out:
+            out[it["beat_id"]] = it["seq_start"]
+    return out
+
+
+def keeps_grid(before: dict, after: dict, period: float | None) -> bool:
+    """Make puts every scene change on the song's beat (a short counts from the
+    drop, a vlog's scenes are whole phrases). A change inside one scene moves
+    every later scene change by however much it adds or takes off; that is
+    only allowed in whole beats, or the scene changes leave the beat (cycle 21:
+    half-beat trims took a short's scene changes from 100% on the beat to 50%)."""
+    if not period:
+        return True
+    a, b = _scene_starts(before), _scene_starts(after)
+    for k, t in a.items():
+        if k in b:
+            off = (b[k] - t) / period
+            if abs(off - round(off)) * period > GRID_TOL:
+                return False
+    return True
+
+
 def run(board: dict, clips: dict, cat, fmt: str, model, want_s: float = 0.0, period: float | None = None,
         track=None, budget: float = BUDGET_S, avoid: set[str] | None = None, keep_order: bool = False) -> dict:
     """The editor's loop on a copy of `board`. Returns {"ops" (the turn's,
@@ -265,6 +317,7 @@ def run(board: dict, clips: dict, cat, fmt: str, model, want_s: float = 0.0, per
     filmed (the Story talk's order "time"), so no Move and no Replace, which
     could bring in a take from another hour."""
     t0 = time.time()
+    tries_cap = tries_cap_of()
     keep_min = MIN_KEEP.get(fmt, 1.2)
     total0 = bd._total(board)
     floor = 0.0 if fmt == "short" or not want_s else min(total0 - 0.5, 0.9 * want_s)
@@ -287,7 +340,11 @@ def run(board: dict, clips: dict, cat, fmt: str, model, want_s: float = 0.0, per
         for c in candidates(now, clips, cat, fmt, period, avoid):
             if keep_order and c["move"] in ("move", "replace"):
                 continue
-            if time.time() - t0 > budget:
+            if tries_cap:
+                if tried >= tries_cap:
+                    stopped = "out of time"
+                    break
+            elif time.time() - t0 > budget:
                 stopped = "out of time"
                 break
             got = _apply(now, c["ops"], cat, len(ops))
@@ -295,6 +352,8 @@ def run(board: dict, clips: dict, cat, fmt: str, model, want_s: float = 0.0, per
                 continue
             b, rec = got
             if _words(b) < words or bd._total(b) < floor - 1e-3 or bd._total(b) > ceiling + 1e-3:
+                continue
+            if not keeps_grid(now, b, period):
                 continue
             if any(it["kind"] == "shot" and it["seq_end"] - it["seq_start"] < keep_min - 1e-3
                    for it in timeline.layout(b) if it["key"] in {r.get("shot") for r in rec} | {c["key"]}):

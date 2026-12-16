@@ -1,0 +1,44 @@
+{
+ "scenes": {
+  "critic": 9.58,
+  "net": 8.91,
+  "make_s": 86.2,
+  "edit_sig": "bc0e3631341d",
+  "hard_fails": []
+ },
+ "beats": {
+  "critic": 4.9,
+  "net": 6.45,
+  "make_s": 67.0,
+  "edit_sig": "14903aec4ec5",
+  "hard_fails": []
+ },
+ "scenes-agent-6": {
+  "critic": 9.58,
+  "net": 8.91,
+  "make_s": 88.7,
+  "edit_sig": "bc0e3631341d",
+  "hard_fails": []
+ },
+ "beats-agent-6": {
+  "critic": 5.82,
+  "net": 7.02,
+  "make_s": 70.0,
+  "edit_sig": "a1d342a9f2a6",
+  "hard_fails": []
+ },
+ "scenes-agent-15": {
+  "critic": 10.6,
+  "net": 9.48,
+  "make_s": 92.7,
+  "edit_sig": "8457ef3bc6de",
+  "hard_fails": []
+ },
+ "beats-agent-15": {
+  "critic": 6.36,
+  "net": 7.83,
+  "make_s": 84.2,
+  "edit_sig": "e12bf531b5ef",
+  "hard_fails": []
+ }
+}

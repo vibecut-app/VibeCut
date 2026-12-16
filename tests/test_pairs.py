@@ -24,7 +24,7 @@ from taste import pairs as P  # noqa: E402
 
 failures: list[str] = []
 FPS = 30
-RAW = {"A": "testsrc2", "B": "testsrc", "C": "life=s=640x360:mold=10:r=30:ratio=0.5:death_color=#203040:life_color=#f0c060",
+RAW = {"A": "testsrc2", "B": "testsrc", "C": "life=s=640x360:mold=10:r=30:ratio=0.5:seed=7:death_color=#203040:life_color=#f0c060",
        "D": "cellauto=s=640x360:r=30:rule=110"}
 
 

@@ -17,6 +17,8 @@ into a word is a first guess, uncalibrated, like the rest of cutgrammar.
 
 from __future__ import annotations
 
+import hashlib
+
 import numpy as np
 from numpy.lib.stride_tricks import sliding_window_view
 
@@ -139,6 +141,34 @@ def _dips(b: np.ndarray, fps: float, black: np.ndarray, white: np.ndarray) -> li
     return out
 
 
+# A window's verdict (dissolve? swipe?) depends only on its own frames, so it
+# is kept by their content: the editor pass reads dozens of copies of one
+# edit that differ in one shot, and the rest of the video's windows are the
+# same pixels, only moved (cycle 20). The same answer as reading it again.
+_SEEN: dict = {}
+SEEN_MAX = 200_000
+
+
+def _frame_ids(frames: np.ndarray) -> list[bytes]:
+    """One short digest per frame, so a window's key is its frames' digests."""
+    flat = np.ascontiguousarray(frames).reshape(len(frames), -1)
+    return [hashlib.blake2b(r.tobytes(), digest_size=12).digest() for r in flat]
+
+
+def _seen_key(kind: str, ids: list[bytes], i: int, L: int, fps: float, shape: tuple) -> tuple:
+    return (kind, L, round(float(fps), 6), shape, b"".join(ids[i:i + L + 1]))
+
+
+def _seen(key: tuple, work):
+    if key in _SEEN:
+        return _SEEN[key]
+    got = work()
+    if len(_SEEN) >= SEEN_MAX:
+        _SEEN.clear()
+    _SEEN[key] = got
+    return got
+
+
 def _same_picture(a: np.ndarray, b: np.ndarray) -> bool:
     """Do two flattened 48x27 RGB frames show the same layout of light and dark?"""
     ya = a.reshape(-1, 3) @ grade.LUMA
@@ -195,6 +225,12 @@ def _blend(f: np.ndarray, y: np.ndarray, i: int, L: int, fps: float) -> dict | N
             "_whole": bool(alpha.min() < 0.1 and alpha.max() > 0.9)}
 
 
+def _absolute(rel: dict, i: int, fps: float) -> dict:
+    """A blend read from its window's own first frame, placed back at frame i."""
+    a, b = rel["_span"]
+    return {**rel, "t": round((round(rel["t"] * fps) + i) / fps, 3), "_span": (a + i, b + i)}
+
+
 def _dissolves(frames: np.ndarray, fps: float, dark: np.ndarray) -> list[dict]:
     """Cross-dissolves: windows whose middle frames are blends of their ends.
 
@@ -208,6 +244,7 @@ def _dissolves(frames: np.ndarray, fps: float, dark: np.ndarray) -> list[dict]:
     if n < 8:
         return []
     f = frames.reshape(n, -1).astype(np.float32)
+    ids = _frame_ids(frames)
     y = f.reshape(n, -1, 3) @ grade.LUMA.astype(np.float32)
     found = []
     for secs in DISSOLVE_S:
@@ -219,9 +256,12 @@ def _dissolves(frames: np.ndarray, fps: float, dark: np.ndarray) -> list[dict]:
         # Handheld footage changes this much almost everywhere, so a run
         # of candidates can hold several dissolves: every window is judged.
         for i in np.flatnonzero((change > DISSOLVE_MIN_DIFF) & ~blacks)[:: max(1, L // 4)]:
-            hit = _blend(f, y, int(i), L, fps)
-            if hit:
-                found.append(hit)
+            i = int(i)
+            # kept relative to the window (absolute times rebuilt below)
+            rel = _seen(_seen_key("dissolve", ids, i, L, fps, frames.shape[1:]),
+                        lambda: _blend(f[i:i + L + 1], y[i:i + L + 1], 0, L, fps))
+            if rel:
+                found.append(_absolute(rel, i, fps))
     # The same dissolve fits several windows. One shorter than the dissolve
     # sees only part of it, so the longest measured span wins.
     found.sort(key=lambda x: x["_fit"], reverse=True)
@@ -235,6 +275,76 @@ def _dissolves(frames: np.ndarray, fps: float, dark: np.ndarray) -> list[dict]:
         near = [x for x in found if abs(x["t"] - k["t"]) <= k["dur"] / 2]
         whole = [x["dur"] for x in near if x["_whole"]] or [x["dur"] for x in near]
         k["dur"] = round(float(np.median(whole)), 3)
+    return sorted(keep, key=lambda x: x["t"])
+
+
+WIPE_S = (0.2, 0.3, 0.45)   # window lengths a swipe is looked for in (an export's swipe is 0.25-0.6 s)
+WIPE_FIT = 0.45             # the slid frames must explain the middle this much better than "A or B differ" [prior]
+WIPE_GAIN = 0.6             # ...and better than either end held still, on most middle frames [prior]
+
+
+def _wipe_at(f: np.ndarray, L: int, W: int) -> tuple[int, int, float] | None:
+    """Is the window f[0] .. f[L] a swipe? (first, last moving frame, fit), else None."""
+    A, B = f[0], f[L]
+    apart = float(np.abs(A - B).mean())
+    # every split: A slid left by s columns, B's first s columns entering on the right
+    preds = np.stack([np.concatenate([A[:, s_:], B[:, :s_]], axis=1) for s_ in range(W + 1)])
+    mids = f[1:L]
+    err = np.abs(mids[:, None] - preds[None]).mean(axis=(2, 3, 4))        # (L-1, W+1)
+    best = err.argmin(axis=1)
+    fit = err[np.arange(len(best)), best]
+    still = np.minimum(np.abs(mids - A).mean(axis=(1, 2, 3)), np.abs(mids - B).mean(axis=(1, 2, 3)))
+    moving = (best > 0) & (best < W)
+    if moving.sum() < max(2, (L - 1) // 2):
+        return None
+    if float(fit[moving].mean()) > WIPE_FIT * apart:
+        return None
+    if float((fit[moving] < WIPE_GAIN * still[moving]).mean()) < 0.5:
+        return None
+    sm = best[moving]
+    if np.any(np.diff(sm) < -2) or sm[-1] - sm[0] < W // 3:
+        return None           # the split has to travel one way across the frame
+    lo = 1 + int(np.flatnonzero(moving)[0])
+    hi = 1 + int(np.flatnonzero(moving)[-1])
+    return lo, hi, apart / max(float(fit[moving].mean()), 1e-6)
+
+
+def _wipes(frames: np.ndarray, fps: float, dark: np.ndarray) -> list[dict]:
+    """Swipes: windows whose middle frames are the first picture slid out to
+    the left and the second slid in from the right, the split moving across
+    (export's `slideleft`, and a whip pan that ends on a new picture).
+
+    The shot detector misses them (the change is spread over a few frames)
+    and the dissolve model doesn't fit them (no frame is a blend of the
+    two), so a swipe used to vanish and its two shots read as one
+    (bench 2026-12-07: 3 of 5 swipes missed in a wide export). Read as a
+    plain cut at the swipe's middle, which is how a reel's slide was always
+    meant to read (taste/describe.READ_BLENDS)."""
+    n = len(frames)
+    if n < 8:
+        return []
+    f = frames.astype(np.float32)
+    ids = _frame_ids(frames)
+    W = f.shape[2]
+    found = []
+    for secs in WIPE_S:
+        L = int(round(secs * fps))
+        if L < 4 or L >= n - 1:
+            continue
+        change = np.abs(f[L:] - f[:-L]).reshape(n - L, -1).mean(axis=1)
+        blacks = sliding_window_view(dark, L + 1).any(axis=1)[: len(change)]
+        for i in np.flatnonzero((change > DISSOLVE_MIN_DIFF) & ~blacks)[:: max(1, L // 4)]:
+            i = int(i)
+            rel = _seen(_seen_key("swipe", ids, i, L, fps, frames.shape[1:]), lambda: _wipe_at(f[i:i + L + 1], L, W))
+            if rel:
+                lo, hi, fit = rel
+                found.append({"kind": "cut", "via": "swipe", "t": round((lo + hi + 1 + 2 * i) / 2 / fps, 3),
+                              "dur": 0.0, "_span": (lo - 1 + i, hi + 1 + i), "_fit": fit})
+    found.sort(key=lambda x: x["_fit"], reverse=True)
+    keep: list[dict] = []
+    for x in found:
+        if all(abs(x["t"] - k["t"]) > 0.3 for k in keep):
+            keep.append(x)
     return sorted(keep, key=lambda x: x["t"])
 
 
@@ -254,7 +364,10 @@ def transitions(media: Media, shot_list: list[shots_mod.Shot] | None = None) -> 
         # any two shots look like the same picture.
         top, bottom = letterbox(media.frames)
         pic = media.frames[:, top:media.frames.shape[1] - bottom]
-        special += _dissolves(pic, fps, dark)
+        wipes = _wipes(pic, fps, dark)
+        special += [x for x in _dissolves(pic, fps, dark)
+                    if not any(w["_span"][0] / fps - 0.1 <= x["t"] <= w["_span"][1] / fps + 0.1 for w in wipes)]
+        special += wipes
 
     def inside(t: float, x: dict) -> bool:
         if "_span" not in x:

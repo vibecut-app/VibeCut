@@ -141,11 +141,28 @@ def main() -> int:
     check("…which a clean break doesn't do", energy(mono_k, 880, 1.6, 1.95) < 0.01)
 
     print("no footage past the cut")
-    it = items(a_range=(4.0, 6.0))    # A runs to the end of its file
+    it = items(a_range=(4.0, 6.0))    # A runs to the end of its file, B has footage before its in point
     buf, notes = am.render(it, clips)
-    check("the carry falls back to a cut", energy(buf[:, 0], 440, 2.05, 2.3) < 0.01)
+    check("the L cut turns into a J cut: A stops at the cut", energy(buf[:, 0], 440, 2.05, 2.3) < 0.01)
+    early = energy(buf[:, 0], 880, 2.0 - am.CARRY_S * 0.6, 1.95) / full
+    check("…and B's sound arrives early instead", early > 0.4, f"{early:.2f} of its level")
+    check("…which says nothing (the place still carries over)", not notes, str(notes))
+    # ...but not when the sound that would arrive early is much louder than the
+    # shot it lands on (a loud street pre-lapped over a quiet room)
+    Q = TMP / "q.mov"
+    ff("-f", "lavfi", "-i", "color=c=gray:s=320x180:r=30:d=6", "-f", "lavfi",
+       "-i", "sine=f=440:d=6:sample_rate=48000,volume=0.05", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+       "-c:a", "pcm_s16le", "-shortest", str(Q))
+    qclips = dict(clips, A={**clips["A"], "path": str(Q)})
+    buf, notes = am.render(items(a_range=(4.0, 6.0)), qclips)
+    check("a loud next shot isn't pre-lapped over a quiet one: a cut, said",
+          energy(buf[:, 0], 880, 1.6, 1.95) < 0.01 and any("became a cut" in n for n in notes), str(notes))
+    it = items(a_range=(4.0, 6.0), b_range=(0.0, 2.0))    # and B starts at the start of its file
+    buf, notes = am.render(it, clips)
+    check("no footage either side: a cut", energy(buf[:, 0], 440, 2.05, 2.3) < 0.01 and energy(buf[:, 0], 880, 1.6, 1.95) < 0.01)
     check("…and says so", any("became a cut" in n for n in notes), str(notes))
-    check("…and the join reports it can't carry", not am.fits(it, clips, 0, "carry_out") and am.fits(items(), clips, 0, "carry_out"))
+    check("…and the join reports it can't carry", not am.fits(it, clips, 0, "carry_out") and am.fits(items(), clips, 0, "carry_out")
+          and am.fits(items(a_range=(4.0, 6.0)), clips, 0, "carry_out"))
 
     print("music")
     it = items()
