@@ -181,6 +181,8 @@ import type { SeqItem } from './sequence'
 import type { Trans } from './joinView'
 import type { Target } from './snap'
 export type TimelineData = { fps: number; total: number; items: SeqItem[]; targets: Target[]; grid: { bpm: number; phase: number } | null
+  /** the creator's markers (board add_marker): edit seconds, a name */
+  markers?: { id: string; at: number; name: string }[]
   frame?: { w: number; h: number }
   // Sound taken off shots onto its own strips (backend board.extract_audio): where each
   // sits in the edit, its level, and which shots now play silent.
@@ -190,7 +192,9 @@ export type SoundStrip = { id: string; at: number; dur: number; gain: number; mu
   // taken off a shot (clip_id, shot, n), the creator's own file (name; role 'voice' = the music ducks under it),
   // or (voice) a take recorded with the Record button
   clip_id?: string | null; shot?: string | null; src_start?: number; n: number | null; fade_in: number; fade_out: number
-  voice?: boolean; name?: string | null; role?: string | null }
+  voice?: boolean; name?: string | null; role?: string | null
+  // how far each end can be dragged back out (seconds of the edit): to the sound it was taken from
+  room_in?: number; room_out?: number }
 
 // Words on screen. Anchored to the edit, its end, a part or a shot; the
 // server resolves each to sequence time (start/end) for drawing.
@@ -307,9 +311,11 @@ export type Graphics = { items: Graphic[]; can: Record<GraphicPiece, string | nu
 export type MusicTrack = {
   id: string; title: string; duration: number; bpm: number | null; audio: string; credit?: string | null
   volume?: number   // the Volume slider: 1 = as placed, up to 2
+  fade_in?: number; fade_out?: number   // seconds: the fade handles on the music strip
   // a trending sound read as a guide (trend.py): plays here, never exported; add it in the app from start_at
   guide?: boolean; start_at?: number | null
   sfx?: number   // transition sounds on the bed (sfx.py)
+  start?: number   // seconds into the song at the edit's first second (slid on its strip)
   yt_only?: boolean   // a YouTube Audio Library song on its standard licence: YouTube only (ytlib.py)
 }
 // My resources: a caption look, animation, transition, effect, shot settings

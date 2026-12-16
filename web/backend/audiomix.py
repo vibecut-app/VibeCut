@@ -474,9 +474,7 @@ def render(items: list[dict], clips: dict, *, joins: list[dict] | None = None,
             bed[:len(got)] = got
             gain = float(m.get("gain", MUSIC_GAIN))
             env = np.full(n, gain, np.float32) * duck_envelope(n, list(m.get("duck") or []) + talk)
-            fd = int(round(float(m.get("fade_out", 2.0)) * SR))
-            if 0 < fd <= n:
-                env[n - fd:] *= np.linspace(1, 0, fd, dtype=np.float32)
+            env *= music_fades(n, m)
             layer = bed * env[:, None]
             out += layer
             if stems is not None:
@@ -490,6 +488,25 @@ def render(items: list[dict], clips: dict, *, joins: list[dict] | None = None,
             if z > at:
                 out[at:z] += snd[:z - at] * float(fx.get("gain", 0.5))
     return out, notes
+
+
+def music_fades(n: int, m: dict) -> np.ndarray:
+    """The music's own fade in at the start of the edit and fade out at its
+    end (the handles on the music strip), as a gain per sample. Linear, like
+    iMovie's and CapCut's fade handles. No `fade_out` on the board = the 2 s
+    every edit has always had; no `fade_in` = none. When the two would
+    overlap (a short edit, long fades) each is cut to half the edit, so the
+    music never jumps."""
+    env = np.ones(n, np.float32)
+    fi = int(round(max(0.0, float(m.get("fade_in") or 0.0)) * SR))
+    fo = int(round(max(0.0, float(m.get("fade_out", 2.0))) * SR))
+    if fi + fo > n:
+        fi, fo = min(fi, n // 2), min(fo, n - min(fi, n // 2))
+    if fi > 0:
+        env[:fi] *= np.linspace(0, 1, fi, endpoint=False, dtype=np.float32)
+    if fo > 0:
+        env[n - fo:] *= np.linspace(1, 0, fo, dtype=np.float32)
+    return env
 
 
 # A song shorter than the video (2026-12-06, the autonomous-editor audit: a
@@ -604,6 +621,10 @@ def _voice(out: np.ndarray, v: dict) -> list:
     q0 = int(round(float(v["at"]) * SR))
     if snd is None or v["gain"] <= 0 or q0 >= len(out):
         return []
+    # a take trimmed or split plays only its own seconds of the recording
+    k0 = int(round(float(v.get("skip") or 0.0) * SR))
+    k1 = k0 + int(round(float(v["dur"]) * SR)) if v.get("dur") else len(snd)
+    snd = snd[k0:k1]
     seg = np.array(snd[:len(out) - q0], np.float32)
     f = min(len(seg) // 2, int(round(MICRO_S * SR)))
     if f:
@@ -644,6 +665,7 @@ def strips_of(board: dict | None) -> dict | None:
             st["duck"] = TALK_DUCK   # music under the creator's voice, as under talking in a shot
         return st
     return {"voice": [{"path": str(mic.path_of(x["file"])), "at": x["at"], "gain": float(x.get("gain", 1.0)),
+                       "skip": float(x.get("skip") or 0.0), "dur": float(x["dur"]),
                        "fades": (float(x.get("fade_in") or 0.0), float(x.get("fade_out") or 0.0))}
                       for x in snd.get("voice") or [] if not x.get("mute")],
             "off": list(snd.get("off") or []),

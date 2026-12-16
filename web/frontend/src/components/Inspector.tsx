@@ -64,6 +64,10 @@ export function Inspector(p: {
   captionsMode: CaptionsMode
   /** subtitles with words the recogniser wasn't sure of, in time order */
   captionsToCheck: Overlay[]
+  /** any caption with words in the video: they can be saved as .srt */
+  hasCaptions: boolean
+  /** a subtitle file (.srt / .vtt) picked: its lines become captions */
+  onCaptionsFile: (file: File) => void
   captionThumb: string | null
   captionSample: string
   /** the caption clicked on the picture or the timeline */
@@ -116,6 +120,8 @@ export function Inspector(p: {
   onExtract: () => void
   onStrip: (patch: Patch, label: string) => void
   onStripDelete: () => void
+  /** split the picked sound strip at the playhead */
+  onStripSplit: () => void
   onCaptions: (mode: CaptionsMode) => void
   onCaptionStyle: (patch: CaptionStylePatch, label: string) => void
   /** one line of the picked group (a title and the line under it), null = the whole group */
@@ -224,6 +230,7 @@ export function Inspector(p: {
             <span className="flex-1" />
             <Value>{shot.rotate ?? 0}°</Value>
           </Line>
+          <PlaceLines shot={shot} onFix={p.onFix} />
           <Line label="Mirror">
             <Segmented options={[['off', 'Off'], ['on', 'Mirrored']]} value={shot.mirror ? 'on' : 'off'}
                        onPick={(v) => (v === 'on') !== !!shot.mirror && p.onFix({ mirror: v === 'on' }, `You ${v === 'on' ? 'mirrored' : 'unmirrored'} shot ${shot.n}`)} />
@@ -275,6 +282,17 @@ export function Inspector(p: {
               </Section>
             ) : <Hint>Subtitles of what's said, heard on this Mac. Every word was heard clearly.</Hint>)}
             <Button onClick={p.onCaptionAdd}>{st ? `+ Add a caption over ${st.name}` : '+ Add a caption at the playhead'}</Button>
+            <label className="inline-flex w-fit cursor-pointer items-center rounded-md border border-line px-3 py-2 text-[14px] text-zinc-100 transition-colors hover:bg-raised"
+                   title="Each timed line becomes a caption at its time">
+              Add captions from a subtitle file (.srt)
+              <input type="file" accept=".srt,.vtt,application/x-subrip,text/vtt" className="hidden"
+                     onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) p.onCaptionsFile(f) }} />
+            </label>
+            {p.hasCaptions && (
+              <a href="/api/captions.srt" download title="For YouTube's subtitle upload, or another editor"
+                 className="inline-flex w-fit items-center rounded-md border border-line px-3 py-2 text-[14px] text-zinc-100 transition-colors hover:bg-raised">
+                Save the captions as a subtitle file (.srt)</a>
+            )}
           </>}
           {cap && grouped && (
             <Line label="Change">
@@ -343,19 +361,25 @@ export function Inspector(p: {
 
         {p.tab === 'audio' && (p.strip?.voice ? (
           <Section title="Your voice">
-            <Hint>Recorded over your video. The music goes quieter while you talk. Drag the strip on the timeline to move it.</Hint>
+            <Hint>Recorded over your video. The music goes quieter while you talk. Drag the strip on the timeline to move it, or drag an end to trim it.</Hint>
             <SoundLines gain={p.strip.gain} mute={p.strip.mute} fadeIn={p.strip.fade_in ?? 0} fadeOut={p.strip.fade_out ?? 0}
                         onFix={(x, what) => p.onStrip(x, `You ${what} on your voice`)} />
-            <div className="pt-1"><Chip danger onClick={p.onStripDelete}><Icon name="trash" size={17} /> Delete this recording</Chip></div>
+            <div className="flex flex-wrap gap-2 pt-1">
+              <Chip onClick={p.onStripSplit}><Icon name="split" size={17} /> Split at the playhead</Chip>
+              <Chip danger onClick={p.onStripDelete}><Icon name="trash" size={17} /> Delete this recording</Chip>
+            </div>
           </Section>
         ) : p.strip ? (
           <Section title={p.strip.name ?? `Sound of shot ${p.strip.n ?? ''}`}>
             <Hint>{p.strip.role === 'voice'
-              ? 'Your recording, as it is, on its own strip under the picture; the music sits under it. Drag the strip on the timeline to move it.'
-              : 'It sits on its own strip under the picture. Drag the strip on the timeline to move it.'}</Hint>
+              ? 'Your recording, as it is, on its own strip under the picture; the music sits under it. Drag the strip on the timeline to move it, or drag an end to trim it.'
+              : 'It sits on its own strip under the picture. Drag the strip on the timeline to move it, or drag an end to trim it.'}</Hint>
             <SoundLines gain={p.strip.gain} mute={p.strip.mute} fadeIn={p.strip.fade_in ?? 0} fadeOut={p.strip.fade_out ?? 0}
                         onFix={(x, what) => p.onStrip(x, `You ${what} on ${p.strip!.name ? p.strip!.name.toLowerCase() : `the sound of shot ${p.strip!.n ?? ''}`}`)} />
-            <div className="pt-1"><Chip danger onClick={p.onStripDelete}><Icon name="trash" size={17} /> {p.strip.role === 'voice' ? 'Take the voiceover off' : 'Delete this sound'}</Chip></div>
+            <div className="flex flex-wrap gap-2 pt-1">
+              <Chip onClick={p.onStripSplit}><Icon name="split" size={17} /> Split at the playhead</Chip>
+              <Chip danger onClick={p.onStripDelete}><Icon name="trash" size={17} /> {p.strip.role === 'voice' ? 'Take the voiceover off' : 'Delete this sound'}</Chip>
+            </div>
           </Section>
         ) : shot ? (
           <Section title={`Sound of shot ${shot.n}`}>
@@ -710,6 +734,29 @@ function IconChip({ icon, label, onClick }: { icon: IconName; label: string; onC
 }
 
 /** A labelled slider with its value beside it; one turn when let go. */
+/** Where the shot's picture sits in the frame (board transform; CapCut's
+ *  Transform): size, left / right, up / down and a free angle, each one turn
+ *  when let go, and back to as filmed. */
+function PlaceLines({ shot, onFix }: { shot: SeqItem; onFix: (x: Record<string, unknown>, label: string) => void }) {
+  const t = shot.transform ?? {}
+  const set = (k: 'x' | 'y' | 'scale' | 'angle', v: number, label: string) => onFix({ transform: { ...t, [k]: v } }, label)
+  return <>
+    <Slider label="Size" value={Math.round((t.scale ?? 1) * 100)} min={10} max={400} step={5} unit="%"
+            onCommit={(v) => set('scale', v / 100, `Shot ${shot.n} at ${v}% of its size`)} />
+    <Slider label="Left / right" value={Math.round((t.x ?? 0) * 100)} min={-100} max={100} step={1} unit=""
+            show={(v) => (v ? `${Math.abs(v)}% ${v > 0 ? 'right' : 'left'}` : 'Middle')}
+            onCommit={(v) => set('x', v / 100, `You moved shot ${shot.n}'s picture ${v ? `${Math.abs(v)}% ${v > 0 ? 'right' : 'left'}` : 'back to the middle'}`)} />
+    <Slider label="Up / down" value={Math.round((t.y ?? 0) * 100)} min={-100} max={100} step={1} unit=""
+            show={(v) => (v ? `${Math.abs(v)}% ${v > 0 ? 'down' : 'up'}` : 'Middle')}
+            onCommit={(v) => set('y', v / 100, `You moved shot ${shot.n}'s picture ${v ? `${Math.abs(v)}% ${v > 0 ? 'down' : 'up'}` : 'back to the middle'}`)} />
+    <Slider label="Angle" value={Math.round(t.angle ?? 0)} min={-180} max={180} step={1} unit="°"
+            onCommit={(v) => set('angle', v, `You turned shot ${shot.n}'s picture to ${v}°`)} />
+    {shot.transform && (
+      <div><Chip onClick={() => onFix({ transform: null }, `Shot ${shot.n}'s picture is back in the middle, at its own size`)}>Back to as filmed</Chip></div>
+    )}
+  </>
+}
+
 export function Slider({ label, value, min, max, step, unit, disabled, show, onCommit }: {
   label: string; value: number; min: number; max: number; step: number; unit: string; disabled?: boolean
   /** how the value reads beside it, when not the number and its unit */

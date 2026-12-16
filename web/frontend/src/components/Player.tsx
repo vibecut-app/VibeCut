@@ -4,6 +4,22 @@ import { dur } from '../format'
 import { hideStill, settleStill, swapSource } from '../hold'
 import { OverlayCanvas, type OverlayEdit, type OverlayView } from './OverlayCanvas'
 import { FxDefs } from './Effects'
+import { phStore, transportStore, useStore } from '../transport'
+import { baseRect, movedBy, placedBox, placeLine, settled, sizedBy, type Place } from '../placeView'
+
+/** The clicked shot's picture, to move and size on the preview by hand. */
+export type PlaceEdit = {
+  n: number
+  transform: Place | null
+  rotate: number
+  fill: boolean
+  /** the shot's seconds in the edit: the handles show while the playhead is on it */
+  from: number
+  to: number
+  onLive: (t: Place | null) => void
+  onCommit: (t: Place | null, label: string) => Promise<boolean>
+}
+type PlaceDrag = { mode: 'move' | 'size'; x0: number; y0: number; d0: number; start: Place | null; moved: boolean; last: Place | null }
 
 // One <video> element. Two drivers share it: a preview (a span or a queue
 // of spans from the shelf or a storyboard card, via `segment`) and the
@@ -13,7 +29,7 @@ import { FxDefs } from './Effects'
 // When the transport drives it, the picture sits in a stage with the
 // export's shape (scaled to fit and padded, as the export does) and the
 // words on screen are drawn over it -- so the preview is the export.
-export function Player({ videoRef, backRef, veilRef, bars, segment, label, gap, onTime, onEnd, onPlayingChange, overlay, frame, overlayEdit, dark, controls }: {
+export function Player({ videoRef, backRef, veilRef, bars, segment, label, gap, onTime, onEnd, onPlayingChange, overlay, frame, overlayEdit, dark, controls, place }: {
   videoRef: RefObject<HTMLVideoElement | null>
   // the next shot, waiting (transport.ts), and the dip/flash veil -- the join as the export renders it
   backRef?: RefObject<HTMLVideoElement | null>
@@ -31,6 +47,7 @@ export function Player({ videoRef, backRef, veilRef, bars, segment, label, gap, 
   /** the edit screen: the picture on black, with `controls` under it instead of the label */
   dark?: boolean
   controls?: React.ReactNode
+  place?: PlaceEdit | null
 }) {
   const seg = useRef<Segment | null>(null)
   const box = useRef<HTMLDivElement>(null)
@@ -86,9 +103,77 @@ export function Player({ videoRef, backRef, veilRef, bars, segment, label, gap, 
     stage = { left: (room.w - w) / 2, top: (room.h - h) / 2, w, h }
   }
 
+  // Her hands on the clicked shot's picture (CapCut's Transform): drag it to
+  // move it, drag a corner to make it bigger or smaller; one turn when let go.
+  const ph = useStore(phStore)
+  const tr = useStore(transportStore)
+  const [, setLoaded] = useState(0)
+  const [live, setLive] = useState<Place | null | undefined>(undefined)
+  const pdrag = useRef<PlaceDrag | null>(null)
+  const placeKey = JSON.stringify(place?.transform ?? null) + (place?.n ?? '')
+  useEffect(() => { setLive(undefined) }, [placeKey])
+  const handles = staged && !!place && !segment && !gap && !tr.playing && ph >= place.from - 1e-3 && ph < place.to - 1e-3
+  const vid = videoRef.current
+  const base = baseRect(stage.w, stage.h, vid?.videoWidth ?? 0, vid?.videoHeight ?? 0, place?.rotate ?? 0, place?.fill ?? false)
+  const cur = live !== undefined ? live : place?.transform ?? null
+  const pb = placedBox(stage.w, stage.h, base, cur)
+  const at = (e: { clientX: number; clientY: number }) => {
+    const r = box.current!.getBoundingClientRect()
+    return { x: e.clientX - r.left - stage.left, y: e.clientY - r.top - stage.top }
+  }
+  const placeDown = (e: React.PointerEvent, mode: 'move' | 'size') => {
+    if (!handles || !place || e.button !== 0) return
+    const p = at(e)
+    if (mode === 'move') {
+      // only on the picture itself (its box, turned back by its angle)
+      const a = -pb.angle * Math.PI / 180, dx = p.x - pb.cx, dy = p.y - pb.cy
+      const u = dx * Math.cos(a) - dy * Math.sin(a), w = dx * Math.sin(a) + dy * Math.cos(a)
+      if (Math.abs(u) > pb.w / 2 || Math.abs(w) > pb.h / 2) return
+    }
+    e.stopPropagation()
+    e.preventDefault()
+    pdrag.current = { mode, x0: p.x, y0: p.y, d0: Math.hypot(p.x - pb.cx, p.y - pb.cy), start: cur, moved: false, last: cur }
+    // the window follows the hand until it lets go (a capture on the stage was dropped mid-drag)
+    const mv = (ev: PointerEvent) => moveRef.current(ev)
+    const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); upRef.current() }
+    window.addEventListener('pointermove', mv)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
+  }
+  const placeMove = (e: { clientX: number; clientY: number }) => {
+    const d = pdrag.current
+    if (!d || !place) return
+    const p = at(e)
+    if (!d.moved && Math.hypot(p.x - d.x0, p.y - d.y0) < 3) return
+    d.moved = true
+    const c = placedBox(stage.w, stage.h, base, d.start)
+    const next = settled(d.mode === 'move'
+      ? movedBy(d.start, p.x - d.x0, p.y - d.y0, stage.w, stage.h)
+      : sizedBy(d.start, d.d0, Math.hypot(p.x - c.cx, p.y - c.cy)))
+    d.last = next
+    setLive(next)
+    place.onLive(next)
+  }
+  const placeUp = async () => {
+    const d = pdrag.current
+    pdrag.current = null
+    if (!d?.moved || !place) return
+    if (JSON.stringify(d.last) === JSON.stringify(place.transform ?? null)) return
+    if (!(await place.onCommit(d.last, placeLine(place.n, place.transform, d.last)))) {
+      setLive(undefined)
+      place.onLive(place.transform)
+    }
+  }
+
+  const moveRef = useRef(placeMove)
+  const upRef = useRef(placeUp)
+  moveRef.current = placeMove
+  upRef.current = placeUp
+
   return (
     <div className={`flex min-h-0 flex-1 flex-col ${dark ? 'bg-canvas' : 'bg-raised'}`}>
-      <div ref={box} className={`relative min-h-0 flex-1 ${dark ? 'm-4 mb-2' : ''}`}>
+      <div ref={box} className={`relative min-h-0 flex-1 ${dark ? 'm-4 mb-2' : ''}`}
+           onPointerDown={handles ? (e) => placeDown(e, 'move') : undefined}>
         <div className="absolute overflow-hidden bg-black" style={staged
           ? { left: stage.left, top: stage.top, width: stage.w, height: stage.h }
           : { inset: 0 }}>
@@ -98,6 +183,7 @@ export function Player({ videoRef, backRef, veilRef, bars, segment, label, gap, 
             ref={videoRef}
             className={`absolute inset-0 size-full object-contain ${gap ? 'invisible' : ''}`}
             playsInline preload="auto"
+            onLoadedData={() => setLoaded((n) => n + 1)}
             onTimeUpdate={(e) => {
               const s = seg.current
               if (!s) return
@@ -132,6 +218,23 @@ export function Player({ videoRef, backRef, veilRef, bars, segment, label, gap, 
           {gap && <div className="absolute inset-0 grid place-items-center text-[12px] text-zinc-700">gap</div>}
           {staged && overlay && (overlay.items.length > 0 || !!overlay.graphics?.length) && <OverlayCanvas view={overlay} width={stage.w} height={stage.h} edit={overlayEdit} />}
         </div>
+        {handles && base.w > 0 && (
+          <div data-place className="pointer-events-none absolute z-[7] outline outline-1 outline-accent/80"
+               style={{ left: stage.left + pb.cx - pb.w / 2, top: stage.top + pb.cy - pb.h / 2, width: pb.w, height: pb.h,
+                        transform: pb.angle ? `rotate(${pb.angle}deg)` : undefined, cursor: 'move' }}>
+            {([['-left-1.5 -top-1.5', 'nwse-resize'], ['-right-1.5 -top-1.5', 'nesw-resize'],
+               ['-bottom-1.5 -left-1.5', 'nesw-resize'], ['-bottom-1.5 -right-1.5', 'nwse-resize']] as const).map(([c, cursor]) => (
+              <i key={c} data-place-corner aria-label="Drag to make the picture bigger or smaller"
+                 className={`pointer-events-auto absolute block size-3 rounded-sm border border-accent bg-zinc-900 ${c}`}
+                 style={{ cursor }} onPointerDown={(e) => placeDown(e, 'size')} />
+            ))}
+            {live !== undefined && pdrag.current && (
+              <span className="mono absolute left-1/2 top-2 -translate-x-1/2 rounded bg-zinc-900/90 px-2 py-0.5 text-[13px] text-zinc-100">
+                {Math.round(((live?.scale) ?? 1) * 100)}%
+              </span>
+            )}
+          </div>
+        )}
       </div>
       {controls ?? (
         <div className="flex h-7 shrink-0 items-center justify-between border-t border-line bg-panel px-3 text-[12px] text-muted">

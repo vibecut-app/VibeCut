@@ -59,3 +59,20 @@ test('a swipe uses the dissolve window but slides: out to the left, in from the 
   assert.deepEqual(swipeAt(d, d.to), { outX: -1, inX: 0, smear: false })
   assert.equal(dissolveAfter(items, 0, tr, FPS)!.swipe, false, 'a dissolve stays a dissolve')
 })
+
+test('start at cut: all of the blend after the cut, from the outgoing shot\'s spare footage', () => {
+  const one = byKey([{ key: 'a:0', head: 0, tail: 16, fade_in: null, fade_out: null, blend: 'slide_up' },
+    { key: 'b:0', head: 0, tail: 0, fade_in: null, fade_out: null }])
+  const d = dissolveAfter(items, 0, one, FPS)!
+  assert.ok(d.from === 2 && Math.abs(d.to - (2 + 16 / 30)) < 1e-9, 'it begins on the cut')
+  assert.equal(d.inFrom, 4, 'the incoming shot starts at its own first frame')
+  assert.equal(d.blend, 'slide_up')
+})
+
+test('end at cut: all of the blend before the cut, from the incoming shot\'s footage before its start', () => {
+  const one = byKey([{ key: 'a:0', head: 0, tail: 0, fade_in: null, fade_out: null, blend: 'dissolve' },
+    { key: 'b:0', head: 16, tail: 0, fade_in: null, fade_out: null }])
+  const d = dissolveAfter(items, 0, one, FPS)!
+  assert.ok(Math.abs(d.from - (2 - 16 / 30)) < 1e-9 && d.to === 2, 'it ends on the cut')
+  assert.ok(Math.abs(d.inFrom - (4 - 16 / 30)) < 1e-9)
+})

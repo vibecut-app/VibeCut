@@ -1,3 +1,4 @@
+import { ACCEPT } from '../drop'
 import { useEffect, useRef, useState } from 'react'
 import type { Clip, ImportError } from '../types'
 import { dur, when } from '../format'
@@ -29,7 +30,7 @@ function flipAction(c: Clip): Decide {
 
 type View = 'all' | Side
 
-export function Footage({ clips, importing, errors, vision, onPick, onRetry, onDecide, onNext, canContinue, briefDone }: {
+export function Footage({ clips, importing, errors, vision, onPick, onRetry, onDecide, onNext, onByHand, canContinue, briefDone }: {
   clips: Clip[]
   importing: Importing
   errors: ImportError[]
@@ -39,6 +40,8 @@ export function Footage({ clips, importing, errors, vision, onPick, onRetry, onD
   /** keep / reject a clip the rough cut left out, or 'auto' to give the call back */
   onDecide: (clip: Clip, action: Decide) => void | Promise<unknown>
   onNext: () => void
+  /** skip the story: an empty timeline to put the clips in by hand (only before there is a cut) */
+  onByHand?: () => void
   canContinue: boolean
   briefDone: boolean
 }) {
@@ -74,7 +77,7 @@ export function Footage({ clips, importing, errors, vision, onPick, onRetry, onD
       {/* @ts-expect-error -- non-standard but supported everywhere that matters */}
       <input ref={folder} type="file" className="hidden" webkitdirectory="" multiple
              onChange={(e) => { if (e.target.files) onPick(e.target.files); e.target.value = '' }} />
-      <input ref={files} type="file" className="hidden" multiple accept=".mp4,.mov,.jpg,.jpeg,.heic,.heif,.png,video/mp4,video/quicktime,image/jpeg,image/heic,image/png"
+      <input ref={files} type="file" className="hidden" multiple accept={ACCEPT}
              onChange={(e) => { if (e.target.files) onPick(e.target.files); e.target.value = '' }} />
     </>
   )
@@ -178,6 +181,12 @@ export function Footage({ clips, importing, errors, vision, onPick, onRetry, onD
                   onClick={async () => { const u = moved.undo; setMoved(null); for (const x of u) { const c = clips.find((y) => y.id === x.clip.id); if (c) await onDecide(c, flipAction(c)) } }}>Undo</button></>
               : !clips.length ? 'Add some clips to begin.' : `${kept.length} kept, ${out.length} left out by the rough cut. Click a clip to look at it.`}
           </div>
+        )}
+        {onByHand && (
+          <Button variant="ghost" size="lg" disabled={!canContinue} onClick={onByHand}
+                  title="Open an empty timeline and put your clips in yourself. Nothing is made for you.">
+            Edit it myself
+          </Button>
         )}
         <Button variant="primary" size="lg" disabled={!canContinue} onClick={onNext}
                 title={briefDone ? 'On to the story' : 'One optional question, then your video is made'}>

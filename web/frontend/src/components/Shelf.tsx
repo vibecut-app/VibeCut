@@ -1,3 +1,4 @@
+import { ACCEPT } from '../drop'
 import { useRef, useState } from 'react'
 import type { Clip } from '../types'
 import { dur } from '../format'
@@ -13,12 +14,17 @@ type Tab = 'all' | 'kept' | 'out'
 // is the dark red of Footage. Clicking a clip plays it and offers the move
 // (no note on why it is out; sarah, 2026-10-20). A move changes the video as
 // one undoable turn. A clip can also be dragged onto the timeline.
-export function Shelf({ clips, inEdit, onPreview, onMove, onPick, busy }: {
+export function Shelf({ clips, inEdit, onPreview, onMove, onAdd, onPick, busy, byHand = false }: {
   clips: Clip[]
   /** ids of the clips the edit uses */
   inEdit: Set<string>
   onPreview: (clip: Clip) => void
-  onMove: (clip: Clip, into: boolean) => Promise<void>
+  /** in or out of the video by the rough cut's window (needs a cut); none = no cut yet */
+  onMove?: (clip: Clip, into: boolean) => Promise<void>
+  /** put the clip on the timeline by hand, after the shot under the playhead */
+  onAdd?: (clip: Clip) => void
+  /** a cut put together by hand: a clip not in it was never left out by anyone, it just isn't in yet */
+  byHand?: boolean
   onPick: (files: FileList) => void
   busy: boolean
 }) {
@@ -33,7 +39,7 @@ export function Shelf({ clips, inEdit, onPreview, onMove, onPick, busy }: {
   const shown = tab === 'kept' ? kept : tab === 'out' ? out : clips
   const pick = clips.find((c) => c.id === chosen) ?? null
 
-  const tabs: [Tab, string, number | null][] = [['all', 'All', null], ['kept', 'Kept', kept.length], ['out', 'Left out', out.length]]
+  const tabs: [Tab, string, number | null][] = [['all', 'All', null], ['kept', 'Kept', kept.length], ['out', byHand ? 'Not in yet' : 'Left out', out.length]]
 
   return (
     <section className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -51,7 +57,7 @@ export function Shelf({ clips, inEdit, onPreview, onMove, onPick, busy }: {
             </div>
           )}
         </div>
-        <input ref={fileInput} type="file" className="hidden" multiple accept=".mp4,.mov,.jpg,.jpeg,.heic,.heif,.png,video/mp4,video/quicktime,image/jpeg,image/heic,image/png"
+        <input ref={fileInput} type="file" className="hidden" multiple accept={ACCEPT}
                onChange={(e) => { if (e.target.files) onPick(e.target.files); e.target.value = '' }} />
         {/* @ts-expect-error -- non-standard but supported everywhere that matters */}
         <input ref={folderInput} type="file" className="hidden" webkitdirectory="" multiple
@@ -71,7 +77,7 @@ export function Shelf({ clips, inEdit, onPreview, onMove, onPick, busy }: {
           {tabs.map(([id, name, n]) => (
             <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
                     className={cx('flex h-7 flex-1 items-center justify-center gap-1.5 rounded-[5px] text-[12.5px]',
-                      tab === id ? 'bg-panel text-accent shadow-sm' : id === 'out' ? 'text-rose-200 hover:bg-panel/60' : 'text-zinc-300 hover:bg-panel/60')}>
+                      tab === id ? 'bg-panel text-accent shadow-sm' : id === 'out' && !byHand ? 'text-rose-200 hover:bg-panel/60' : 'text-zinc-300 hover:bg-panel/60')}>
               {name}
               {n != null && <span className="text-[12px] tabular-nums text-zinc-400">{n}</span>}
             </button>
@@ -98,7 +104,7 @@ export function Shelf({ clips, inEdit, onPreview, onMove, onPick, busy }: {
                       {first && <img src={first.thumb} alt="" loading="lazy" draggable={false} className="size-full object-cover" />}
                       {used
                         ? <span aria-label="In the video" className="absolute right-1 top-1 grid size-4 place-items-center rounded-full bg-frost text-ink shadow-sm"><svg width="10" height="10" viewBox="0 0 16 16" aria-hidden><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg></span>
-                        : <><span className="absolute inset-0 bg-[#5a1420]/45" /><span className="absolute left-1 top-1 rounded-[3px] bg-[#7a1f2b] px-1 text-[12px] font-medium text-white">Out</span></>}
+                        : <>{!byHand && <span className="absolute inset-0 bg-[#5a1420]/45" />}{!byHand && <span className="absolute left-1 top-1 rounded-[3px] bg-[#7a1f2b] px-1 text-[12px] font-medium text-white">Out</span>}</>}
                       <span className="absolute bottom-1 right-1 rounded-[3px] bg-black/60 px-1 text-[12px] font-medium tabular-nums text-white">{dur(c.duration)}</span>
                     </button>
                   )
@@ -111,16 +117,22 @@ export function Shelf({ clips, inEdit, onPreview, onMove, onPick, busy }: {
           <div className="flex shrink-0 flex-col gap-2 border-t border-line px-4 py-3">
             <div className="flex items-baseline gap-2">
               <span className="min-w-0 flex-1 truncate text-[14px] text-zinc-100">{pick.name}</span>
-              <span className={cx('shrink-0 text-[13px]', inEdit.has(pick.id) ? 'text-accent' : 'text-rose-200')}>
-                {inEdit.has(pick.id) ? 'In the video' : 'Left out'}</span>
+              <span className={cx('shrink-0 text-[13px]', inEdit.has(pick.id) ? 'text-accent' : byHand ? 'text-zinc-300' : 'text-rose-200')}>
+                {inEdit.has(pick.id) ? 'In the video' : byHand ? 'Not in the video yet' : 'Left out'}</span>
             </div>
-            <Button variant="primary" disabled={moving}
-                    onClick={async () => {
-                      setMoving(true)
-                      try { await onMove(pick, !inEdit.has(pick.id)); setChosen(null) } finally { setMoving(false) }
-                    }}>
-              {moving ? 'Moving…' : `Move to ${inEdit.has(pick.id) ? 'Left out' : 'Kept'}`}
-            </Button>
+            {onAdd && (
+              <Button variant={onMove ? 'secondary' : 'primary'} onClick={() => onAdd(pick)}
+                      title="Put this clip on the timeline after the shot under the playhead">Add to the timeline</Button>
+            )}
+            {onMove && (
+              <Button variant="primary" disabled={moving}
+                      onClick={async () => {
+                        setMoving(true)
+                        try { await onMove(pick, !inEdit.has(pick.id)); setChosen(null) } finally { setMoving(false) }
+                      }}>
+                {moving ? 'Moving…' : `Move to ${inEdit.has(pick.id) ? 'Left out' : 'Kept'}`}
+              </Button>
+            )}
           </div>
         ) : null}
       </>}

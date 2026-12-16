@@ -141,6 +141,70 @@ def main() -> int:
           and abs(energy(mix(), 440, 0.2, 1.8) / full - 1) < 0.02)
     s.toggle(t.id, cat, mk)
 
+    print("split and trim a strip (iteration 6)")
+    pre = mix()
+    full = energy(pre, 440, 0.2, 1.8)    # at the strip's level now (it was turned up above)
+    sp = s.add({"kind": "direct", "text": "split", "ops": [{"op": "split_audio", "audio": sid, "at": 1.2}]}, cat, mk)
+    a1, a2 = s.board["sound"]["strips"][0], s.board["sound"]["strips"][1]
+    check("split: two strips, the shot's seconds shared at the cut",
+          (a1["at"], a1["start"], a1["end"], a2["at"], a2["start"], a2["end"]) == (0.0, 1.0, 2.2, 1.2, 2.2, 3.0), f"{a1} {a2}")
+    x = mix()
+    check("…and sounds as before, the cut only a micro-fade", abs(energy(x, 440, 0.2, 1.8) / full - 1) < 0.02
+          and float(np.abs(x - pre)[:int(1.1 * SR)].max()) < 1e-4 and float(np.abs(x - pre)[int(1.3 * SR):].max()) < 1e-4,
+          f"{energy(x, 440, 0.2, 1.8) / full:.3f}")
+    check("the turn says it was split, not taken off again", [x["text"] for x in sp.lines] == ["Split a sound strip in two"],
+          str([x["text"] for x in sp.lines]))
+    bad = s.add({"kind": "direct", "text": "edge", "ops": [{"op": "split_audio", "audio": sid, "at": 1.15}]}, cat, mk)
+    check("a split at its very end is refused", bool(bad.skipped), str(bad.skipped))
+    s.toggle(bad.id, cat, mk)
+    mv2 = s.add({"kind": "direct", "text": "move", "ops": [{"op": "edit_audio", "audio": a2["id"], "at": 3.5}]}, cat, mk)
+    x = mix()
+    check("the second piece moves alone: silent where it was, heard at 3.5 s",
+          energy(x, 440, 1.3, 2.9) < 0.01 and abs(energy(x, 440, 3.6, 4.2) / full - 1) < 0.05 and energy(x, 440, 0.2, 1.1) / full > 0.95,
+          f"{energy(x, 440, 1.3, 2.9):.3f} {energy(x, 440, 3.6, 4.2) / full:.3f}")
+    s.toggle(mv2.id, cat, mk)
+    s.toggle(sp.id, cat, mk)
+    check("undo: one strip again", len(s.board["sound"]["strips"]) == 1)
+    tr = s.add({"kind": "direct", "text": "trim", "ops": [{"op": "edit_audio", "audio": sid, "from_at": 0.5}]}, cat, mk)
+    st = s.board["sound"]["strips"][0]
+    x = mix()
+    check("the turn says trimmed", [y["text"] for y in tr.lines] == ["Trimmed a sound strip to 1.50s"], str([y["text"] for y in tr.lines]))
+    check("trim the start to 0.5 s: it starts there with the same seconds under it",
+          (st["at"], st["start"]) == (0.5, 1.5) and energy(x, 440, 0.05, 0.45) < 0.01 and abs(energy(x, 440, 0.6, 1.8) / full - 1) < 0.03,
+          f"{st} {energy(x, 440, 0.05, 0.45):.3f}")
+    s.add({"kind": "direct", "text": "open", "ops": [{"op": "edit_audio", "audio": sid, "from_at": -3, "to_at": 9}]}, cat, mk)
+    st = s.board["sound"]["strips"][0]
+    check("dragged far out, it stops at the sound it was taken from", (st["at"], st["start"], st["end"]) == (0.0, 1.0, 3.0), str(st))
+    s.add({"kind": "direct", "text": "end", "ops": [{"op": "edit_audio", "audio": sid, "to_at": 1.0}]}, cat, mk)
+    lane = timeline.build(s.board, {}, None)["audio"]["strips"][0]
+    check("trim the end: 1 s long, with room to open it again", abs(lane["dur"] - 1.0) < 1e-3 and lane["room_out"] == 1.0
+          and lane["room_in"] == 0.0, str(lane))
+    check("…and silent after it", energy(mix(), 440, 1.1, 1.9) < 0.01)
+    s.toggle(tr.id, cat, mk)
+    for t2 in list(s.turns)[-2:]:
+        s.toggle(t2.id, cat, mk)
+
+    print("split a recorded take")
+    from web.backend import mic
+    mic.DIR.mkdir(parents=True, exist_ok=True)
+    vid = "ab12cd34ef56"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=f=660:d=3:sample_rate=48000",
+                    str(mic.path_of(vid))], check=True)
+    s.add({"kind": "direct", "text": "rec", "ops": [{"op": "add_voice", "voice": vid, "at": 0.0, "dur": 3.0}]}, cat, mk)
+    vo = s.board["sound"]["voice"][0]
+    vfull = energy(mix(), 660, 0.2, 2.8)
+    s.add({"kind": "direct", "text": "vs", "ops": [{"op": "split_audio", "audio": vo["id"], "at": 1.0}]}, cat, mk)
+    v1, v2 = s.board["sound"]["voice"]
+    check("two takes: the second skips the first second of the file", (v1["dur"], v2.get("skip"), v2["dur"], v2["at"]) == (1.0, 1.0, 2.0, 1.0),
+          f"{v1} {v2}")
+    s.add({"kind": "direct", "text": "vm", "ops": [{"op": "edit_audio", "audio": v2["id"], "at": 2.0}]}, cat, mk)
+    x = mix()
+    check("…moved, its own seconds play later and nothing plays in the hole",
+          energy(x, 660, 1.1, 1.9) < 0.01 and abs(energy(x, 660, 2.1, 3.9) / vfull - 1) < 0.05,
+          f"{energy(x, 660, 1.1, 1.9):.3f} {energy(x, 660, 2.1, 3.9) / vfull:.3f}")
+    for t2 in list(s.turns)[-3:]:
+        s.toggle(t2.id, cat, mk)
+
     print("a cut through a silenced shot")
     s.add({"kind": "direct", "text": "cut", "ops": [{"op": "split", "shot": "A:0", "at": 2.0}]}, cat, mk)
     s.add({"kind": "direct", "text": "mute", "ops": [{"op": "edit_audio", "audio": sid, "mute": True}]}, cat, mk)

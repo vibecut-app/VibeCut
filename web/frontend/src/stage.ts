@@ -21,6 +21,8 @@ export type StageInput = {
 export function deriveStage(s: StageInput): Stage {
   if (s.clips === 0) return 'footage'
   if (s.workflow === 'intake' || s.workflow === 'indexing' || s.workflow === 'rough-cut') return 'footage'
+  // a cut put together by hand ("Edit it myself") is an edit, whatever the rough cut's gate says
+  if (s.board) return 'story'
   if (s.workflow === 'cut-review') return s.brief ? 'cut' : 'brief'
   // approved: the story exists once the brief has been turned into proposals
   if (s.proposals || s.board) return 'story'

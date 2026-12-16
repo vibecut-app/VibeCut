@@ -24,7 +24,7 @@ from . import overlays as ov
 FPS = 30
 FRAME = 1 / FPS
 # Tie-break when two targets sit within a frame of each other.
-PRIORITY = {"shot": 4, "silence": 3, "beat": 2, "motion": 1, "word": 3}
+PRIORITY = {"marker": 5, "shot": 4, "silence": 3, "beat": 2, "motion": 1, "word": 3}
 
 
 def layout(board: dict | None) -> list[dict]:
@@ -145,8 +145,14 @@ def build(board: dict | None, clips: dict[str, dict], track: music.Track | None)
             it["src_min"], it["src_max"] = it["src_start"] - bd.FREEZE_MAX, it["src_start"] + bd.FREEZE_MAX
     total = items[-1]["seq_end"] if items else 0.0
     music_in = float(((board or {}).get("music") or {}).get("in") or 0.0)
-    return {"fps": FPS, "total": round(total, 4), "items": items,
-            "targets": targets(items, clips, track, music_in), "grid": grid_of(track, music_in),
+    markers = [m for m in (board or {}).get("markers", []) if m["at"] <= total + 1e-6]
+    tg = targets(items, clips, track, music_in)
+    # the creator's own markers are snap targets too, stronger than a cut
+    if markers:
+        mt = [{"t": m["at"], "type": "marker", "label": m["name"] or "Marker"} for m in markers]
+        tg = sorted([x for x in tg if all(abs(x["t"] - m["t"]) >= FRAME / 2 for m in mt)] + mt, key=lambda x: x["t"])
+    return {"fps": FPS, "total": round(total, 4), "items": items, "markers": markers,
+            "targets": tg, "grid": grid_of(track, music_in),
             "audio": audio_lane(board, items)}
 
 
@@ -168,6 +174,12 @@ def audio_lane(board: dict | None, items: list[dict]) -> dict:
     voice = [{"id": x["id"], "at": x["at"], "dur": x["dur"], "gain": x["gain"], "mute": x["mute"], "n": i + 1,
               "voice": True, "fade_in": x.get("fade_in", 0.0), "fade_out": x.get("fade_out", 0.0)}
              for i, x in enumerate(snd.get("voice") or [])]
+    # how far each end may be dragged out again (edit seconds): to the sound it was taken from
+    for row, x in zip(strips + voice, (snd.get("strips") or []) + (snd.get("voice") or [])):
+        lo, hi = bd._strip_src(x)
+        bl, bh = bd._strip_bounds(x)
+        sp = float(x.get("speed") or 1.0)
+        row["room_in"], row["room_out"] = round(max(0.0, lo - bl) / sp, 3), round(max(0.0, bh - hi) / sp, 3)
     return {"strips": strips, "voice": voice, "off": [k for k in snd.get("off") or [] if k in num]}
 
 

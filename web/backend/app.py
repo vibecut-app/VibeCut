@@ -21,7 +21,7 @@ import time
 import uuid
 from pathlib import Path
 from typing import Callable
-from urllib.parse import unquote
+from urllib.parse import quote, unquote
 
 from contextlib import asynccontextmanager
 
@@ -37,6 +37,7 @@ from cutgrammar import grade
 from cutgrammar import music as mu
 
 from . import board as bd
+from . import peaks
 from . import perf
 from . import chrono
 from . import direct
@@ -925,12 +926,17 @@ def _music_of(b: dict | None, t) -> dict | None:
             "bpm": t.bpm, "audio": f"/api/music/audio/{t.id}",
             # the Volume slider: 1 = as it was placed (board.set_music volume)
             "volume": float(m.get("volume", 1.0)),
+            # the fade handles on the music strip (board.set_music fade_in / fade_out)
+            "fade_in": round(float(m.get("fade_in") or 0.0), 2),
+            "fade_out": round(float(m.get("fade_out", 2.0)), 2),
             # the licence's credit line, for the caption (pasted with it on Save);
             # a trending sound (trend.py) has none: it isn't in the file
             "credit": None if guide else _credit_line(lic),
             # a song from YouTube's Audio Library on its standard licence: YouTube only (ytlib.py)
             "yt_only": ytlib.yt_only(lic),
             "guide": guide, "start_at": round(float(m.get("in") or 0.0), 2) if guide else None,
+            # where in the song the edit's first second is (slid under the edit on its strip)
+            "start": round(float(m.get("in") or 0.0), 3),
             "sfx": len(m.get("sfx") or [])}
 
 
@@ -1016,6 +1022,70 @@ def _picture_at(b: dict, plan: list[dict], i: int, k: str) -> dict:
     pick = one or b.get("picture_all") or {}
     return {"picture": shown, "picked": pick.get("kind"), "picked_dur": pick.get("dur"),
             "picked_all": bool(pick) and not one}
+
+
+@app.get("/api/peaks")
+def api_peaks() -> dict:
+    """The sound waves the timeline draws: every shot's own sound, the
+    sound strips, recorded takes and the music, in edit time (peaks.py)."""
+    b = SESSION.board
+    if not b:
+        return {"per_s": peaks.PER_S, "shots": {}, "strips": {}, "voice": {}, "music": None}
+    t = _track()
+    items = timeline.build(b, CLIPS, t)["items"]
+    return peaks.lanes(b, items, CLIPS, t.path if t else None)
+
+
+@app.get("/api/captions.srt")
+def api_captions_srt() -> Response:
+    """The captions as a subtitle file (.srt), named after the video: for
+    YouTube's subtitle upload, or another editor."""
+    b = SESSION.board
+    text = overlays.srt(b) if b else ""
+    if not text:
+        raise HTTPException(404, "this video has no captions to save")
+    pr = PROJECT["p"]
+    name = ((pr.name if pr else "") or (b or {}).get("name") or "Captions").replace('"', "'").replace("/", "-")
+    return Response(text, media_type="application/x-subrip; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="{name}.srt"; filename*=UTF-8\'\'{quote(name)}.srt'})
+
+
+class CaptionsSrtReq(BaseModel):
+    text: str               # the subtitle file's words (.srt / .vtt)
+    name: str = ""          # its file name, for the turn's line
+
+
+@app.post("/api/captions/srt")
+def api_captions_srt_in(req: CaptionsSrtReq) -> dict:
+    """A subtitle file brought in as captions (Premiere's and CapCut's
+    import): each cue a caption at its time, as long as it was, hanging off
+    the shot under it. One undoable turn; cues past the video's end are
+    left out and said."""
+    parsed = voiceover.parse(req.text or "")
+    if parsed["source"] != "subtitles" or not parsed["lines"]:
+        raise HTTPException(400, "That isn't a subtitle file: no timed lines (00:00:01,000 --> 00:00:03,000) in it.")
+    with LOCK:
+        b = SESSION.board
+        if not b or not timeline.layout(b):
+            raise HTTPException(409, "Put a shot on the timeline first: captions hang off the video.")
+        total = bd._total(b)
+        ops, past = [], 0
+        for ln in parsed["lines"]:
+            a, z = float(ln["start"]), min(float(ln["end"]), total)
+            if a >= total - 0.05:
+                past += 1
+                continue
+            if z - a < 0.1:
+                continue
+            ops.append({"op": "add_overlay", "kind": "caption", "text": ln["text"][:200], "start": round(a, 3),
+                        "dur": round(z - a, 3)})
+        if not ops:
+            raise HTTPException(400, "Every line in that file starts after the video ends.")
+        name = Path(req.name).name or "a subtitle file"
+        text = f"{len(ops)} caption{'s' if len(ops) != 1 else ''} from {name}"
+        reply = text + "." + (f" {past} line{'s' if past != 1 else ''} after the video's end left out." if past else "")
+        SESSION.add({"kind": "direct", "text": text, "ops": ops, "reply": reply}, CATALOG["cat"], _make_proposals)
+        return _session()
 
 
 @app.get("/api/mix/{name}")
@@ -1320,7 +1390,7 @@ def api_import(req: ImportReq) -> dict:
         with LOCK:
             pr.import_errors = [e for e in pr.import_errors if e.get("path") not in {g["path"] for g in gone}] + gone
     if not paths:
-        raise HTTPException(400, "no .mp4 or .mov files" if not gone else gone[0]["error"] + ": " + Path(gone[0]["path"]).name)
+        raise HTTPException(400, "no videos or photos" if not gone else gone[0]["error"] + ": " + Path(gone[0]["path"]).name)
     # Adding to a session: only what isn't on the shelf already gets indexed.
     fresh = [p for p in paths if indexer.clip_id(p) not in CLIPS]
 
@@ -4168,6 +4238,69 @@ def api_music_volume(req: MusicVolumeReq) -> dict:
         return _session()
 
 
+class MusicFadesReq(BaseModel):
+    fade_in: float | None = None    # seconds; None = leave it
+    fade_out: float | None = None
+
+
+MUSIC_FADE_MAX = 10.0   # the longest fade the handles and sliders give
+
+
+@app.post("/api/music/fades")
+def api_music_fades(req: MusicFadesReq) -> dict:
+    """The music's fade in / fade out, dragged on its strip or typed in the
+    Audio tab: one undoable turn, the rest of the bed as it was. Each fade
+    is at most half the edit, so the two never cross."""
+    with LOCK:
+        b = SESSION.board
+        m = (b or {}).get("music") or {}
+        if not b or not m.get("track"):
+            raise HTTPException(409, "There's no music under this video.")
+        half = max(0.0, bd._total(b) / 2)
+        new = dict(m)
+        said = []
+        for k, v, name in (("fade_in", req.fade_in, "in"), ("fade_out", req.fade_out, "out")):
+            if v is None:
+                continue
+            v = round(max(0.0, min(MUSIC_FADE_MAX, half, float(v))), 2)
+            new[k] = v
+            said.append(f"fade {name} {v:g} s" if v else f"no fade {name}")
+        if not said:
+            return _session()
+        text = "Music " + ", ".join(said)
+        SESSION.add({"kind": "direct", "text": text, "ops": [{"op": "set_music", **new}],
+                     "reply": text + "."}, CATALOG["cat"], _make_proposals)
+        return _session()
+
+
+class MusicStartReq(BaseModel):
+    at: float    # seconds into the song that play at the edit's first second
+
+
+@app.post("/api/music/start")
+def api_music_start(req: MusicStartReq) -> dict:
+    """Slide the song under the edit (Premiere's slip, CapCut's drag of the
+    music clip's content): which part of it plays, the cuts left where they
+    are. One undoable turn; at least a second of song stays under the edit."""
+    with LOCK:
+        b = SESSION.board
+        m = (b or {}).get("music") or {}
+        t = _track()
+        if not b or not m.get("track") or t is None:
+            raise HTTPException(409, "There's no music under this video.")
+        v = round(max(0.0, min(float(req.at), max(0.0, float(t.duration) - 1.0))), 3)
+        if abs(v - float(m.get("in") or 0.0)) < 1e-3:
+            return _session()
+        mm, ss = divmod(v, 60)
+        text = f"The music starts {int(mm)}:{ss:05.2f} into the song"
+        reply = text + ". The cuts stay where they are, so they may no longer sit on its beat."
+        if float(t.duration) - v < bd._total(b) - 0.05:
+            reply += " The song ends before the video does."
+        SESSION.add({"kind": "direct", "text": text, "ops": [{"op": "set_music", **{**m, "in": v}}],
+                     "reply": reply}, CATALOG["cat"], _make_proposals)
+        return _session()
+
+
 @app.get("/api/brief/guess")
 def api_brief_guess() -> dict:
     """What the video is, read from the footage (no model, no cost)."""
@@ -5163,9 +5296,11 @@ def api_export(req: ExportReq) -> dict:
             raise HTTPException(400, "frame is tall or wide")
         try:
             # Named after what the video says it is: its title, else the story.
-            title = next((o["text"] for o in SESSION.board.get("overlays", []) if o["kind"] == "title"), None) \
-                or SESSION.board.get("name", "")
             pr = PROJECT["p"]
+            # a cut put together by hand has no story name of its own: the video's name ("Project 3")
+            hand = SESSION.board.get("option") == "manual" and pr is not None and pr.name
+            title = next((o["text"] for o in SESSION.board.get("overlays", []) if o["kind"] == "title"), None) \
+                or (pr.name if hand else SESSION.board.get("name", ""))
             if pr is not None and not versions.is_original(pr):
                 title += " · " + versions.name_of(pr)      # two versions' files side by side in one folder
             if req.frame:

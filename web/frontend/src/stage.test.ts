@@ -19,3 +19,8 @@ test('the steps already passed stay reachable', () => {
   assert.deepEqual(reached({ ...base, brief: true }), ['footage', 'brief', 'cut'])
   assert.deepEqual(reached({ ...base, workflow: 'story', board: true }), ['footage', 'brief', 'cut', 'story'])
 })
+
+test('a cut put together by hand is an edit, even before the rough cut was approved', () => {
+  assert.equal(deriveStage({ clips: 3, workflow: 'cut-review', brief: false, proposals: false, board: true }), 'story')
+  assert.equal(deriveStage({ clips: 3, workflow: 'indexing', brief: false, proposals: false, board: true }), 'footage')
+})

@@ -49,6 +49,8 @@ def clip_dir(cid: str) -> Path:
 
 
 def find_videos(folder: str) -> list[str]:
+    """The clips in a folder: its videos, and its photos (photos.py) except a
+    Live Photo's still, whose video beside it is the moment."""
     out = []
     for root, dirs, files in os.walk(folder):
         dirs[:] = [d for d in dirs if not d.startswith(".")]

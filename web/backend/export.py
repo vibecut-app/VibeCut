@@ -603,7 +603,8 @@ BACKDROP_DIM = 0.8      # ...and darkened, so the picture in front reads first [
 
 def _fit(size: dict, style: dict | None = None, fades: str = "", fill: bool = False,
          at: list[float] | None = None, adjust: str = "", backdrop: str | None = None,
-         matched: dict | None = None, mood: dict | None = None, colour: dict | None = None) -> str:
+         matched: dict | None = None, mood: dict | None = None, colour: dict | None = None,
+         transform: dict | None = None) -> str:
     """`colour` (colour_of the file being read): the shot is brought to ONE
     as it is scaled, so every filter after it works on the same kind of
     pixels. None leaves the clip's own description (an all-HDR shoot)."""
@@ -640,12 +641,27 @@ def _fit(size: dict, style: dict | None = None, fades: str = "", fill: bool = Fa
     # colourist would, and the part's own lean of the look (moods.py) comes last,
     # just before the look itself. The player draws the same three in the same order.
     from . import match, moods
-    chain = (f"{fit},{match.ffmpeg(matched)}{adjust}{moods.ffmpeg(mood)}{fades}{grade}"
+    chain = (f"{fit},{match.ffmpeg(matched)}{adjust}{moods.ffmpeg(mood)}{fades}{grade}{_placed(w, h, transform)}"
              f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:black,setsar=1,fps={FPS}")
     bar = _bar(size, style)
     if bar:
         chain += f",drawbox=x=0:y=0:w={w}:h={bar}:color=black:t=fill,drawbox=x=0:y={h - bar}:w={w}:h={bar}:color=black:t=fill"
     return chain + "," + last
+
+
+def _placed(w: int, h: int, t: dict | None) -> str:
+    """A shot's own position, size and angle in the frame (board transform):
+    the fitted picture sized about its centre, turned, and laid on black with
+    its centre moved by shares of the frame. The player draws the same as a
+    CSS translate / rotate / scale of the same picture."""
+    if not t:
+        return ""
+    k, a = float(t.get("scale", 1.0)), float(t.get("angle", 0.0))
+    x, y = float(t.get("x", 0.0)), float(t.get("y", 0.0))
+    turn = f",rotate={a:.4f}*PI/180:ow=rotw({a:.4f}*PI/180):oh=roth({a:.4f}*PI/180):c=black" if a else ""
+    return (f"split[tfa][tfb];[tfa]scale={w}:{h},setsar=1,drawbox=x=0:y=0:w={w}:h={h}:color=black:t=fill[tfbg];"
+            f"[tfb]scale='max(2,trunc(iw*{k:.4f}/2)*2)':'max(2,trunc(ih*{k:.4f}/2)*2)':flags=bicubic,setsar=1{turn}[tff];"
+            f"[tfbg][tff]overlay=x='(W-w)/2+{x:.4f}*W':y='(H-h)/2+{y:.4f}*H',")
 
 
 def _esc(path: str) -> str:
@@ -884,7 +900,7 @@ def _shot(job: Job, it: dict, out: Path, tr: dict | None = None) -> None:
             assume + head + turn + retime
             + _fit(size, job.style, vfade, bool(it.get("fill")), it.get("aim"),
                    adjust=tone.chain(it), backdrop=it.get("backdrop"),
-                   matched=it.get("tone"), mood=it.get("mood"), colour=colour)
+                   matched=it.get("tone"), mood=it.get("mood"), colour=colour, transform=it.get("transform"))
             + effects.chain(it.get("effect"), float(it.get("effect_amount") or 1.0), size, tr["head"] / FPS, it["frames"], FPS)
             + punch
             + f",tpad=stop_mode=clone:stop_duration={d + 1 if it.get('freeze') else 1:.4f}" + tagged, *common]
@@ -1034,6 +1050,7 @@ def music_spec(path: str | None, mix: dict | None) -> dict | None:
     return {"path": path, "in": float(m.get("in") or 0.0),
             "gain": float(m.get("gain", MUSIC_GAIN)) * float(m.get("volume", 1.0)),
             "original": float(m["original"]) if m.get("original") is not None else 1.0,
+            "fade_in": float(m.get("fade_in") or 0.0),
             "fade_out": float(m.get("fade_out", 2.0)), "duck": m.get("duck") or [],
             "sfx": m.get("sfx") or [], "level": bool(m.get("level")), "grid": m.get("grid")}
 

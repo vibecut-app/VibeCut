@@ -96,3 +96,10 @@ test('the push over a shot: the scale at a moment, as export renders it', () => 
   assert.equal(pushAt({ ...shot(0.08), kind: 'gap' }, 3), 1)
   assert.equal(pushAt(null, 3), 1)
 })
+
+test('a shot moved, sized and turned is drawn as export lays it: sized and turned about its centre, then moved', async () => {
+  const { placeCss } = await import('./sequence.ts')
+  assert.equal(placeCss(null), '')
+  assert.equal(placeCss({ scale: 0.5, x: 0.25 }), 'translate(25%, 0%) scale(0.5)')
+  assert.equal(placeCss({ angle: 90 }), 'rotate(90deg)')
+})

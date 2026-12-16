@@ -1,6 +1,7 @@
 import type { SetupData } from './components/Setup'
 import type { FaceArea } from './overlayDraw'
 import type { MakeShow } from './makeShow'
+import type { Peaks } from './waves'
 import type { MotionCatalogue, MotionSuggest, FamilyFull, VersionCompare, VersionMoment, VersionScene, CaptionVoice, Habit, Capabilities, GraphicPiece, ProfileStart, StickerKind, Resource, ResourceFolder, ResourceKind, StartPicks, CutData, CutReport, ExportJob, ShipCheckState, ShipTold, ReelTechniques, Job, LengthSlider, LookFit, PrefClass, Project, ProjectMeta, RefCard, RefJob, RefSummary, Session, StyleAnswers, StyleQuestion, TalkState } from './types'
 
 // songs to swap between (songs.py), transition sounds (sfx.py), a trending sound as a guide (trend.py)
@@ -315,6 +316,8 @@ export const api = {
   brief: (message: string | null, style?: StyleAnswers, said?: string) =>
     j<Session>(post('/api/project/brief', { message, style: style ?? null, said: said ?? '' })),
   project: () => j<Project>(fetch('/api/project')),
+  // the sound waves the timeline draws (peaks.py), in edit time
+  peaks: () => j<Peaks>(fetch('/api/peaks')),
   clear: () => j<Project>(fetch('/api/project', { method: 'DELETE' })),
   locate: (files: { name: string; size: number; mtime: number; relpath: string }[]) =>
     j<{ resolved: Record<string, string>; missing: string[] }>(post('/api/locate', { files })),
@@ -432,6 +435,9 @@ export const api = {
   trend: (source: string) => j<TrendJob>(post('/api/music/trend', { source })),
   trendStatus: (id: string) => j<TrendJob & { session: Session | null }>(fetch(`/api/music/trend/${id}`)),
   musicVolume: (volume: number) => j<Session>(post('/api/music/volume', { volume })),   // 1 = as placed
+  captionsFromSrt: (text: string, name: string) => j<Session>(post('/api/captions/srt', { text, name })),   // a subtitle file in as captions
+  musicStart: (at: number) => j<Session>(post('/api/music/start', { at })),   // seconds into the song
+  musicFades: (f: { fade_in?: number; fade_out?: number }) => j<Session>(post('/api/music/fades', f)),   // seconds
   // a song the creator downloaded from YouTube's Audio Library, with the licence the library showed
   musicLibrary: (file: File, title: string, creator: string, licence: LibraryLicence) =>
     j<Session>(fetch('/api/music/library', {

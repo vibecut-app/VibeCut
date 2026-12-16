@@ -5,14 +5,14 @@
 // never a pass over the whole list, because this runs on every pointer move
 // and every frame, against thousands of targets.
 
-export type TargetType = 'shot' | 'silence' | 'beat' | 'motion' | 'word'
+export type TargetType = 'shot' | 'silence' | 'beat' | 'motion' | 'word' | 'marker'
 export type Target = { t: number; type: TargetType; label: string }
 
 // How hard each kind pulls, as a multiple of the base threshold. A cut
 // between shots is the edit point people aim for most, so it reaches
 // furthest; motion onsets are only as precise as the index (±0.5s), so they
 // pull least.
-export const WEIGHT: Record<TargetType, number> = { shot: 1.5, silence: 1.0, word: 1.0, beat: 0.9, motion: 0.6 }
+export const WEIGHT: Record<TargetType, number> = { marker: 1.5, shot: 1.5, silence: 1.0, word: 1.0, beat: 0.9, motion: 0.6 }
 const MAX_WEIGHT = 1.5
 
 export type SnapOptions = {

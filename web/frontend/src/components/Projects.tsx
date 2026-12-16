@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api, type SampleInfo } from '../api'
 import { track } from '../analytics'
-import { fromDataTransfer, fromInput, handOff, handOffPaths, handOffRefs, mergePicked, type Picked } from '../drop'
+import { ACCEPT, fromDataTransfer, fromInput, handOff, handOffPaths, handOffRefs, mergePicked, type Picked } from '../drop'
 import { bytes, dur } from '../format'
 import { loadProfile } from '../profile'
 import { go } from '../router'
@@ -101,6 +101,9 @@ export function Projects() {
   // Read the list now: the input is reset right after, which empties the same
   // FileList, and React may run the updater only later (the picker then did nothing).
   const pick = (fl: FileList | null) => { if (fl) { const more = fromInput(fl); setPicked((p) => mergePicked(p, more)) } }
+  // what was picked is shown below the hero: bring it into view
+  const newRef = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (picked.length) newRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }) }, [picked.length])
 
   // The whole page takes a drop, not just one box.
   const [dragging, setDragging] = useState(false)
@@ -133,7 +136,7 @@ export function Projects() {
   return (
     <div className="relative flex h-full flex-col overflow-hidden bg-ink text-zinc-100">
       {/* A browser's picker takes clips or a folder, never both, so two buttons. */}
-      <input ref={files} type="file" className="hidden" multiple accept=".mp4,.mov,.jpg,.jpeg,.heic,.heif,.png,video/mp4,video/quicktime,image/jpeg,image/heic,image/png"
+      <input ref={files} type="file" className="hidden" multiple accept={ACCEPT}
              onChange={(e) => { pick(e.target.files); e.target.value = '' }} />
       {/* @ts-expect-error -- non-standard but supported everywhere that matters */}
       <input ref={folder} type="file" className="hidden" webkitdirectory="" multiple onChange={(e) => { pick(e.target.files); e.target.value = '' }} />
@@ -161,6 +164,7 @@ export function Projects() {
         <div className="mx-auto max-w-[1360px] px-6 pb-16 lg:px-10">
           {error && <Notice tone="bad" className="mt-6">{error} <button type="button" className="underline" onClick={load}>Try again</button></Notice>}
 
+          <div ref={newRef} />
           {picked.length > 0 && (
             <NewVideo picked={picked} creating={creating} links={links} onLinks={setLinks}
                     onMore={() => files.current?.click()}

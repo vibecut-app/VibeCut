@@ -47,7 +47,7 @@ OPS = LLM_OPS + ("split", "trim", "drop_range", "overlay_style", "apply_style", 
 # How the sound crosses a cut (audiomix.py): hard, carried out (L), carried in (J).
 JOIN_SOUNDS = ("cut", "carry_out", "carry_in", "default")
 # What set_music may record about the bed under the edit (export and preview mix it the same).
-MUSIC_KEYS = ("track", "in", "gain", "original", "level", "fade_out", "duck", "sfx", "guide", "volume", "grid")
+MUSIC_KEYS = ("track", "in", "gain", "original", "level", "fade_in", "fade_out", "duck", "sfx", "guide", "volume", "grid")
 # grid: the track's own {bpm, phase} (track seconds), so a song shorter than the
 # video is carried on by whole bars (audiomix.extend), preview and export alike
 # volume: the music's own Volume slider, on top of the level it was placed at (1 = as placed, up to 2)
@@ -62,7 +62,7 @@ OVERLAY_OPS = ("add_overlay", "edit_overlay", "drop_overlay", "overlay_style")
 # way (edit_audio / drop_audio). From the Record button, never chat.
 # add_audio: a sound file of the creator's own (their voiceover) on a strip of
 # its own; `role: "voice"` makes the music duck under it (audiomix).
-SOUND_OPS = ("extract_audio", "edit_audio", "drop_audio", "add_voice", "add_audio")
+SOUND_OPS = ("extract_audio", "edit_audio", "drop_audio", "add_voice", "add_audio", "split_audio")
 OPS = OPS + SOUND_OPS
 # An empty space (a voiceover line nothing matched) filled by hand from
 # Media: the shot takes the gap's seconds, so the voice's timing holds.
@@ -94,20 +94,28 @@ OPS = OPS + ("duplicate_shot", "freeze_frame")
 # A mood: the video's one look leaned a little for the whole video, a part or
 # a shot (moods.py). From the Adjust tab or a note said while watching.
 OPS = OPS + ("set_mood",)
+# Markers on the timeline (Premiere's M, CapCut's marker): a named moment in
+# the edit, for coming back to and for the playhead to stick to. Edit time,
+# not tied to a shot (a sequence marker): moving shots leaves them where they
+# are. From the timeline, never chat.
+MARKER_OPS = ("add_marker", "edit_marker", "drop_marker")
+OPS = OPS + MARKER_OPS
 FREEZE_S = 3.0        # a freeze frame's length when none is asked for (CapCut's default)
 FREEZE_MAX = 30.0
 SPEEDS = (0.25, 4.0)           # the slowest and fastest a shot may play
 SHOT_FX = ("speed", "gain", "mute", "rotate", "fill", "mirror", "fade_in", "fade_out",
            "punch", "effect", "effect_amount", "reverse", "aim", "backdrop",
            # the Adjust tab's three sliders (tone.py) and Stabilise (stable.py)
-           "brightness", "contrast", "saturation", "stabilize")
+           "brightness", "contrast", "saturation", "stabilize",
+           # position, size and angle of the picture in the frame (CapCut's Transform, Premiere's Motion)
+           "transform")
 # backdrop: "blur" = the whole picture over a blurred, enlarged copy of itself, where filling the frame
 # would cut a face off (Make, aim.cuts_face); no bars, nothing cut. None = bars, as before.
 # aim: where a filled shot's crop centres, [x, y] as shares of its turned picture (aim.py); None = the middle.
 # Set by Make for shots filmed the other way to the frame, so the crop keeps the people (preview and export alike).
 PUNCH_MAX = 0.25     # a push into (or out of) the frame over the shot, as a share of its size
 # effect: one of effects.KINDS (Shake, Glitch, VHS...), picked in the Effects tab
-FX_PLAIN = {"aim": None, "backdrop": None, "speed": 1.0, "gain": 1.0, "mute": False, "rotate": 0, "fill": False, "mirror": False,
+FX_PLAIN = {"transform": None, "aim": None, "backdrop": None, "speed": 1.0, "gain": 1.0, "mute": False, "rotate": 0, "fill": False, "mirror": False,
             "fade_in": 0.0, "fade_out": 0.0, "punch": 0.0, "effect": None, "effect_amount": 1.0,
             "reverse": False, "brightness": 0.0, "contrast": 0.0, "saturation": 0.0, "stabilize": 0.0}
 FADE_MAX = 5.0   # a shot's own sound fading in or out, seconds
@@ -454,7 +462,14 @@ def play_offset(e: dict, at: float) -> float:
 
 
 def _insert_at(beat: dict, entry: dict, op: dict) -> None:
-    """Insert before `op.before` (a shot id) if given, else at `op.to_index`, else at the end."""
+    """Insert before `op.before` (a shot id) if given, after `op.after`, else
+    at `op.to_index`, else at the end."""
+    if op.get("after"):
+        for i, s in enumerate(beat["shots"]):
+            if key(s) == op["after"]:
+                beat["shots"].insert(i + 1, entry)
+                return
+        raise OpError(f"shot {op['after']} is not in beat {beat['id']}")
     if op.get("before"):
         for i, s in enumerate(beat["shots"]):
             if key(s) == op["before"]:
@@ -517,6 +532,8 @@ def _shot_fx(b: dict, op: dict) -> None:
         e["aim"] = None if a is None else [round(min(1.0, max(0.0, float(v))), 4) for v in a]
     elif ("rotate" in op or "mirror" in op) and e.get("aim"):
         e["aim"] = None   # the point was found on the picture as it was turned; turned again, it's wrong
+    if "transform" in op:
+        e["transform"] = _transform(op["transform"])
     for f in ("fade_in", "fade_out"):
         if f in op:
             e[f] = round(max(0.0, min(FADE_MAX, float(op[f]))), 2)
@@ -551,6 +568,54 @@ def _shot_fx(b: dict, op: dict) -> None:
             del e[f]
 
 
+# Where a shot's picture sits in the frame (CapCut's Transform, Premiere's
+# Motion): x / y move its centre by shares of the frame's width / height,
+# scale sizes it against how it fits, angle turns it freely (degrees).
+TRANSFORM = {"x": (-1.0, 1.0, 0.0), "y": (-1.0, 1.0, 0.0), "scale": (0.1, 4.0, 1.0), "angle": (-180.0, 180.0, 0.0)}
+
+
+def _transform(t) -> dict | None:
+    if t is None:
+        return None
+    if not isinstance(t, dict) or set(t) - set(TRANSFORM):
+        raise OpError("a shot's position is x, y, scale and angle")
+    out = {}
+    for k, (lo, hi, plain) in TRANSFORM.items():
+        v = round(min(hi, max(lo, float(t.get(k, plain)))), 4)
+        if abs(v - plain) > 1e-4:
+            out[k] = v
+    return out or None
+
+
+def _marker_op(b: dict, op: dict, new_id) -> None:
+    """add_marker {at, name?}; edit_marker {marker, at?, name?}; drop_marker
+    {marker}. Kept sorted by time; the id is written back onto the op so a
+    replay makes the same marker."""
+    ms = b.setdefault("markers", [])
+    kind = op["op"]
+    if kind == "add_marker":
+        at = float(op.get("at", -1))
+        if at < 0:
+            raise OpError("a marker needs a time in the video")
+        mid = op.get("id") or f"m{new_id()}"
+        op["id"] = mid
+        ms.append({"id": mid, "at": round(at, 3), "name": str(op.get("name") or "")[:60]})
+    else:
+        m = next((x for x in ms if x["id"] == op.get("marker")), None)
+        if m is None:
+            raise OpError("that marker isn't on the timeline any more")
+        if kind == "drop_marker":
+            ms.remove(m)
+        else:
+            if op.get("at") is not None:
+                m["at"] = round(max(0.0, float(op["at"])), 3)
+            if op.get("name") is not None:
+                m["name"] = str(op["name"])[:60]
+    ms.sort(key=lambda x: x["at"])
+    if not ms:
+        del b["markers"]
+
+
 def _freeze(b: dict, op: dict) -> None:
     """Hold the frame at source time `at` of a shot for `dur` seconds, cut in
     where it plays (CapCut's Freeze). The held frame keeps the shot's turn,
@@ -581,6 +646,21 @@ def _freeze(b: dict, op: dict) -> None:
     beat["shots"].insert(pos, hold)
 
 
+def _transform_line(t: dict | None) -> str:
+    if not t:
+        return "Shot back in the middle of the frame, at its own size"
+    bits = []
+    if "scale" in t:
+        bits.append(f"{round(t['scale'] * 100)}% of its size")
+    if "x" in t or "y" in t:
+        bits.append("moved " + " and ".join(w for w in (
+            ("right" if t.get("x", 0) > 0 else "left") if t.get("x") else "",
+            ("down" if t.get("y", 0) > 0 else "up") if t.get("y") else "") if w))
+    if "angle" in t:
+        bits.append(f"turned {t['angle']:g}°")
+    return "Shot's picture " + ", ".join(bits)
+
+
 def _tone_line(f: str, y: float) -> str:
     from . import tone
     return tone.describe(f, y)
@@ -589,6 +669,45 @@ def _tone_line(f: str, y: float) -> str:
 def _effect_name(k) -> str:
     from . import effects
     return effects.describe(k)
+
+
+MIN_STRIP_S = 0.1   # the shortest a sound strip may be cut to (seconds)
+
+
+def _strip_src(x: dict) -> tuple[float, float]:
+    """The seconds of its sound a strip plays: a recorded take keeps `skip`
+    (where in the file it starts) and `dur`; the others `start` and `end`."""
+    if "file" in x:
+        s = float(x.get("skip") or 0.0)
+        return s, s + float(x["dur"])
+    return float(x["start"]), float(x["end"])
+
+
+def _strip_set_src(x: dict, lo: float, hi: float) -> None:
+    if "file" in x:
+        x.setdefault("len", round(float(x.get("skip") or 0.0) + float(x["dur"]), 3))
+        if lo > 1e-4:
+            x["skip"] = round(lo, 3)
+        else:
+            x.pop("skip", None)
+        x["dur"] = round(hi - lo, 3)
+    else:
+        x.setdefault("min", x["start"])
+        x.setdefault("max", x["end"])
+        x["start"], x["end"] = round(lo, 3), round(hi, 3)
+
+
+def _strip_bounds(x: dict) -> tuple[float, float]:
+    """How far a trim may open a strip back out: the sound it first had."""
+    if "file" in x:
+        return 0.0, float(x.get("len") or (float(x.get("skip") or 0.0) + float(x["dur"])))
+    return float(x.get("min", x["start"])), float(x.get("max", x["end"]))
+
+
+def _strip_span(x: dict) -> tuple[float, float]:
+    """Where a strip sits in the edit (seconds)."""
+    lo, hi = _strip_src(x)
+    return float(x["at"]), float(x["at"]) + (hi - lo) / float(x.get("speed") or 1.0)
 
 
 def _sound_op(b: dict, op: dict, kind: str, new_id) -> None:
@@ -668,6 +787,43 @@ def _sound_op(b: dict, op: dict, kind: str, new_id) -> None:
         # Like any editor: deleting the strip leaves the shot silent. Undo brings it back.
         (voice if strip in voice else snd["strips"]).remove(strip)
         return
+    if kind == "split_audio":
+        # Split a sound strip at a moment of the edit (CapCut / Premiere's
+        # razor on an audio clip): two strips, each its own seconds of the
+        # same sound, at their places; the fades stay at the outer ends.
+        at = float(op.get("at", -1))
+        a0, a1 = _strip_span(strip)
+        if not (a0 + MIN_STRIP_S <= at <= a1 - MIN_STRIP_S):
+            raise OpError("put the playhead inside the sound strip, not at its ends")
+        lo, hi = _strip_src(strip)
+        cut = lo + (at - a0) * float(strip.get("speed") or 1.0)
+        two = dict(strip)
+        two["id"] = op.get("id2") or new_id()
+        op["id2"] = two["id"]
+        two["at"] = round(at, 3)
+        _strip_set_src(strip, lo, cut)
+        _strip_set_src(two, cut, hi)
+        strip.pop("fade_out", None)
+        two.pop("fade_in", None)
+        lane = voice if strip in voice else snd["strips"]
+        lane.insert(lane.index(strip) + 1, two)
+        return
+    if "from_at" in op or "to_at" in op:
+        # Trim a strip's start or end by dragging it, in edit seconds: never
+        # past the sound it was taken from (the shot's seconds, the file).
+        sp = float(strip.get("speed") or 1.0)
+        a0, a1 = _strip_span(strip)
+        lo, hi = _strip_src(strip)
+        bl, bh = _strip_bounds(strip)
+        if op.get("from_at") is not None:
+            want = float(op["from_at"])
+            nlo = min(max(bl, lo + (want - a0) * sp), hi - MIN_STRIP_S * sp)
+            strip["at"] = round(max(0.0, a0 + (nlo - lo) / sp), 3)
+            lo = nlo
+        if op.get("to_at") is not None:
+            want = float(op["to_at"])
+            hi = max(min(bh, hi + (want - a1) * sp), lo + MIN_STRIP_S * sp)
+        _strip_set_src(strip, lo, hi)
     if "gain" in op:
         strip["gain"] = round(max(0.0, min(AUDIO_GAIN_MAX, float(op["gain"]))), 3)
     if "mute" in op:
@@ -911,7 +1067,7 @@ def _apply(board: dict | None, op: dict, cat: Catalog, proposals: dict | None,
     op = {k: v for k, v in op.items() if v is not None or (k in ("dur", "place") and kind in OVERLAY_OPS + GRAPHIC_OPS)
           or (k in ("template", "enter", "text_color", "typeface", "outline", "shadow", "backdrop", "thick")
               and kind == "overlay_style")   # None = back to the look's own
-          or (k in ("effect", "tone") and kind == "set_shot")}   # None = no effect / the shot as filmed
+          or (k in ("effect", "tone", "transform") and kind == "set_shot")}   # None = no effect / the shot as filmed / back in the middle
 
     if kind == "choose_option":
         snap = op.get("snapshot")
@@ -1000,6 +1156,10 @@ def _apply(board: dict | None, op: dict, cat: Catalog, proposals: dict | None,
             raise OpError(str(e)) from e
         return b, op
 
+    if kind in MARKER_OPS:
+        _marker_op(b, op, new_id)
+        return b, op
+
     if kind == "duplicate_shot":
         # the shot again, right after itself, with everything done to it
         beat, i = _where(b, op.get("shot"))
@@ -1008,7 +1168,13 @@ def _apply(board: dict | None, op: dict, cat: Catalog, proposals: dict | None,
             raise OpError("an empty space has nothing to copy")
         dup = {**copy.deepcopy(e), "key": op.get("key") or _fresh_key(b, key(e))}
         op["key"] = dup["key"]
-        beat["shots"].insert(i + 1, dup)
+        # Paste (⌘C then ⌘V): the copy goes before / after another shot
+        # instead of right after itself; nothing else on the board moves.
+        if op.get("before") or op.get("after"):
+            where, j = _where(b, op.get("before") or op.get("after"))
+            where["shots"].insert(j if op.get("before") else j + 1, dup)
+        else:
+            beat["shots"].insert(i + 1, dup)
         _sound_follows(b, key(e), dup["key"])
         return b, op
 
@@ -1270,9 +1436,12 @@ def _apply(board: dict | None, op: dict, cat: Catalog, proposals: dict | None,
         elif b["beats"]:
             target = b["beats"][-1]
         else:
-            target = {"id": new_id(), "title": "New", "detail": "", "shots": []}
+            # The first shot of a cut put together by hand opens its first part.
+            # Its id comes from the turn and the op's place in it, so a replay
+            # opens the same part; it isn't written on the op, which would make
+            # a replay look for a part that doesn't exist yet.
+            target = {"id": new_id(), "title": "Part 1", "detail": "", "shots": []}
             b["beats"].append(target)
-            op["beat"] = target["id"]
         _insert_at(target, entry, op)
         _prune(b)
 
@@ -1564,6 +1733,17 @@ def describe(d: dict, a: dict | None, b: dict | None, ops: list[dict] | None = N
     lines += ov.describe(a, b)
     lines += restyle.describe(a, b)
     lines += _describe_sound(a, b)
+    ma = {m["id"]: m for m in (a or {}).get("markers", [])}
+    mb = {m["id"]: m for m in (b or {}).get("markers", [])}
+    clk = lambda t: f"{int(t // 60)}:{t % 60:05.2f}"  # noqa: E731
+    for i in mb.keys() - ma.keys():
+        lines.append({"kind": "marker", "text": f"Marker at {clk(mb[i]['at'])}" + (f" “{mb[i]['name']}”" if mb[i]["name"] else "")})
+    for i in ma.keys() - mb.keys():
+        lines.append({"kind": "marker", "text": f"Marker at {clk(ma[i]['at'])} removed"})
+    for i in ma.keys() & mb.keys():
+        if ma[i] != mb[i]:
+            lines.append({"kind": "marker", "text": f"Marker moved to {clk(mb[i]['at'])}" if ma[i]["at"] != mb[i]["at"]
+                          else f"Marker renamed “{mb[i]['name']}”"})
     from . import looks
     lines += looks.describe(a, b)
     from . import transitions
@@ -1625,6 +1805,7 @@ def _describe_sound(a: dict | None, b: dict | None) -> list[dict]:
                         "rotate": lambda: f"Turned a shot to {y}°",
                         "fill": lambda: "Shot fills the frame (edges cropped)" if y else "Shot shows its whole picture",
                         "aim": lambda: "Shot's crop follows the people in it" if y else "Shot's crop back to the middle",
+                        "transform": lambda: _transform_line(y),
                         "backdrop": lambda: "Shot shows its whole picture over a blur of itself" if y else "Shot's blur behind it taken away",
                         "mirror": lambda: "Mirrored a shot" if y else "Shot no longer mirrored",
                         "fade_in": lambda: f"Shot's sound fades in over {y:g}s" if y else "Shot's sound starts without a fade",
@@ -1651,8 +1832,15 @@ def _describe_sound(a: dict | None, b: dict | None) -> list[dict]:
                               if t else "A shot is back to how it was filmed"})
     sa = {x["id"]: x for x in (a.get("sound") or {}).get("strips", [])}
     sb_ = {x["id"]: x for x in (b.get("sound") or {}).get("strips", [])}
+    def _halves(new: dict, old: dict, now: dict) -> bool:
+        # a strip split in two (split_audio): the new piece starts where a strip it came from now ends
+        src = lambda x: (x.get("shot"), x.get("path"), x.get("file"))  # noqa: E731
+        return any(src(new) == src(o) and abs(_strip_src(o)[1] - _strip_src(new)[0]) < 1e-3
+                   for k, o in now.items() if k in old and k != new["id"])
     for i in sb_.keys() - sa.keys():
-        if sb_[i].get("path"):
+        if _halves(sb_[i], sa, sb_):
+            lines.append({"kind": "sound", "text": "Split a sound strip in two"})
+        elif sb_[i].get("path"):
             lines.append({"kind": "sound", "text": f"Your voiceover is on its own strip under the picture ({sb_[i].get('name', '')})"
                           if sb_[i].get("role") == "voice" else f"Added a sound ({sb_[i].get('name', '')}) on its own strip"})
         else:
@@ -1670,11 +1858,18 @@ def _describe_sound(a: dict | None, b: dict | None) -> list[dict]:
             if x.get(f, 0) != y.get(f, 0):
                 lines.append({"kind": "sound", "text": f"Sound strip fades {word} over {y.get(f, 0):g}s"
                               if y.get(f) else f"Sound strip no longer fades {word}"})
-        if x["at"] != y["at"]:
+        if _strip_src(x) != _strip_src(y):
+            d = (_strip_src(y)[1] - _strip_src(y)[0]) / float(y.get("speed") or 1.0)
+            if not any(_halves(sb_[k], sa, sb_) for k in sb_.keys() - sa.keys()):
+                lines.append({"kind": "sound", "text": f"Trimmed a sound strip to {d:.2f}s"})
+        elif x["at"] != y["at"]:
             lines.append({"kind": "sound", "text": f"Moved a sound strip {'later' if y['at'] > x['at'] else 'earlier'} by {abs(y['at'] - x['at']):.2f}s"})
     va = {x["id"]: x for x in (a.get("sound") or {}).get("voice", [])}
     vb = {x["id"]: x for x in (b.get("sound") or {}).get("voice", [])}
     for i in vb.keys() - va.keys():
+        if _halves(vb[i], va, vb):
+            lines.append({"kind": "sound", "text": "Split a recording of your voice in two"})
+            continue
         lines.append({"kind": "sound", "text": f"Recorded {vb[i]['dur']:.1f}s of your voice at {int(vb[i]['at'] // 60)}:{int(vb[i]['at'] % 60):02d}"})
     for i in va.keys() - vb.keys():
         lines.append({"kind": "sound", "text": "Deleted a recording of your voice"})
@@ -1688,11 +1883,22 @@ def _describe_sound(a: dict | None, b: dict | None) -> list[dict]:
             if x.get(f, 0) != y.get(f, 0):
                 lines.append({"kind": "sound", "text": f"Your voice fades {word} over {y.get(f, 0):g}s"
                               if y.get(f) else f"Your voice no longer fades {word}"})
-        if x["at"] != y["at"]:
+        if _strip_src(x) != _strip_src(y):
+            if not any(_halves(vb[k], va, vb) for k in vb.keys() - va.keys()):
+                lines.append({"kind": "sound", "text": f"Trimmed your voice to {float(y['dur']):.2f}s"})
+        elif x["at"] != y["at"]:
             lines.append({"kind": "sound", "text": f"Moved your voice {'later' if y['at'] > x['at'] else 'earlier'} by {abs(y['at'] - x['at']):.2f}s"})
     if (a.get("music") or None) != (b.get("music") or None):
         m, m0 = b.get("music") or {}, a.get("music") or {}
         only_volume = {k: v for k, v in m.items() if k != "volume"} == {k: v for k, v in m0.items() if k != "volume"}
+        fades = ("fade_in", "fade_out")
+        if m and m0 and {k: v for k, v in m.items() if k not in fades} == {k: v for k, v in m0.items() if k not in fades}:
+            for f, word, d in (("fade_in", "in", 0.0), ("fade_out", "out", 2.0)):
+                x, y = float(m0.get(f, d) or 0), float(m.get(f, d) or 0)
+                if x != y:
+                    lines.append({"kind": "sound", "text": f"Music fades {word} over {y:g}s (was {x:g}s)"
+                                  if y else f"Music no longer fades {word}"})
+            return lines
         lines.append({"kind": "sound", "text": f"Music volume {round(float(m0.get('volume', 1)) * 100)}% → "
                                               f"{round(float(m.get('volume', 1)) * 100)}%" if only_volume and m
                       else "Music taken off the edit" if "track" in m and not m["track"]

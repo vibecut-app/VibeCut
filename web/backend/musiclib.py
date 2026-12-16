@@ -104,6 +104,9 @@ def sections(board: dict, cat: bd.Catalog) -> list[music.Section]:
     return out
 
 
+MAX_LISTED = 40   # tracks offered when none can be matched to the edit's shape
+
+
 def suggest(board: dict | None, cat: bd.Catalog) -> dict:
     out = public()
     if board is None or STATE["status"] != "ready":
@@ -115,6 +118,16 @@ def suggest(board: dict | None, cat: bd.Catalog) -> dict:
         "bpm": s.track.bpm, "score": s.score, "reason": s.reason,
         "audio": f"/api/music/audio/{s.track.id}",
     } for s in r["suggestions"]]
+    if not out["suggestions"]:
+        # Nothing to match a shape to (a cut built by hand is often one part) or
+        # no track as long as the edit: the folder is still the creator's own
+        # music, so every track is offered, as any editor's audio library does.
+        edit = float(r.get("edit_seconds") or 0.0)
+        out["suggestions"] = [{
+            "id": t.id, "title": t.title, "duration": round(t.duration, 1), "bpm": t.bpm, "score": 0.0,
+            "reason": "From your folder" + (" · shorter than the edit, so its end is quiet" if t.duration < edit else ""),
+            "audio": f"/api/music/audio/{t.id}",
+        } for t in sorted(STATE["tracks"], key=lambda t: t.title.lower())[:MAX_LISTED]]
     return out
 
 

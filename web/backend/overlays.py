@@ -854,3 +854,34 @@ def check(board: dict | None, cat=None) -> list[dict]:
             seen.add(k)
             uniq.append(x)
     return uniq
+
+
+# --------------------------------------------------------------------------
+# captions as a subtitle file (.srt), the way every editor saves them
+# --------------------------------------------------------------------------
+
+def _srt_time(t: float) -> str:
+    ms = int(round(max(0.0, t) * 1000))
+    h, ms = divmod(ms, 3_600_000)
+    m, ms = divmod(ms, 60_000)
+    s, ms = divmod(ms, 1000)
+    return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
+
+
+def srt(board: dict | None) -> str:
+    """Every caption with words, in time order, as SubRip: the times the
+    video shows them (cut at the video's end), the lines as drawn. A place
+    name sits above a caption's line and a title's line under it, as on
+    screen. Chapter strips and empty captions have nothing to read."""
+    if not board:
+        return ""
+    out = []
+    for o in resolve(board):
+        main, sub = str(o.get("text") or "").strip(), str(o.get("sub") or "").strip()
+        lines = [main, sub] if o.get("kind") in ("title", "heading", "end") else [sub, main]
+        text = "\n".join(x for x in lines if x)
+        a, z = float(o["start"]), float(o["shown_end"])
+        if not text or z - a < FRAME / 2:
+            continue
+        out.append(f"{len(out) + 1}\n{_srt_time(a)} --> {_srt_time(z)}\n{text}\n")
+    return "\n".join(out)
