@@ -157,7 +157,7 @@ export function Projects() {
                 limits={hosted ? caps?.limits ?? null : null} onClips={hosted && !sample?.ready ? tryClips : undefined} sampling={sampling} />
 
         {/* below the camcorder night, the paper: what's picked and every film, as taped prints */}
-        <div className={cx((picked.length > 0 || !!error || (signedIn === true && !empty)) && 'paper min-h-[48vh] bg-paper pt-2')}>
+        <div className={cx((picked.length > 0 || !!error || (signedIn === true && !empty)) && 'paper min-h-[48vh] bg-paper')}>
         <div className="mx-auto max-w-[1360px] px-6 pb-16 lg:px-10">
           {error && <Notice tone="bad" className="mt-6">{error} <button type="button" className="underline" onClick={load}>Try again</button></Notice>}
 
@@ -175,7 +175,7 @@ export function Projects() {
               {[0, 1, 2].map((i) => <div key={i} className="aspect-[9/16] rounded-[3px] bg-panel" />)}
             </div>
           ) : empty ? null : (
-            <section className="mt-12" aria-labelledby="recent-title">
+            <section className="pt-8" aria-labelledby="recent-title">
               <h2 id="recent-title" className="label pt-2 text-[14px] text-accent">Your films · <span className="tabular-nums">{String(fams.length).padStart(2, '0')}</span></h2>
               <div className="mt-8 grid grid-cols-2 gap-x-7 gap-y-10 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
                 <button type="button" onClick={newFilm}
@@ -271,14 +271,14 @@ function Studio({ hello, latest, loading, signedIn, onOpen, onNew, onFolder, sam
     <section aria-label="Your studio" className="relative -mt-16 overflow-hidden pt-16">
       {/* the deck's warm glow, as if a lamp were on behind the camera */}
       <div aria-hidden className="pointer-events-none absolute -right-[12%] -top-[45%] aspect-square w-[min(70vw,1000px)] rounded-full bg-[radial-gradient(circle,rgb(214_140_80/.36),rgb(120_50_30/.14)_40%,transparent_70%)]" />
-      <div className="relative mx-auto flex max-w-[1360px] items-center gap-10 px-6 pb-12 pt-10 lg:px-10">
+      <div className="relative mx-auto flex max-w-[1360px] items-center gap-10 px-6 pb-14 pt-4 lg:px-10">
         <div className="min-w-0 flex-1">
           <div className="label text-[14px] text-amber">{hello.replace(/\.$/, '')}</div>
-          <h1 className="mt-4 max-w-[680px] font-display text-[56px] font-normal leading-[1] tracking-[-0.01em] text-zinc-50 lg:text-[76px]">
+          <h1 className="mt-4 max-w-[680px] font-display text-[52px] font-normal leading-[1] tracking-[-0.01em] text-zinc-50 lg:text-[66px]">
             {loading ? '\u00a0' : latest ? STAGE_LINE[latest.stage](<i>{latest.name}</i>) : <>What did you <i>film?</i></>}
           </h1>
           {latest ? (
-            <p className="label mt-6 text-[14px] tracking-[0.08em] text-zinc-300">{facts.join(' · ')}</p>
+            <p className="label mt-5 text-[14px] tracking-[0.08em] text-zinc-300">{facts.join(' · ')}</p>
           ) : !loading && (
             <p className="mt-5 max-w-[480px] text-[16px] leading-relaxed text-zinc-300">Drop the clips from a day, a trip or a weekend. VibeCut cuts them into a film you'd want to share. {limits ? 'Your clips are uploaded to this beta’s server so it can edit them. Only you can open them.' : 'Your clips stay on this computer.'}</p>
           )}
@@ -306,7 +306,7 @@ function Studio({ hello, latest, loading, signedIn, onOpen, onNew, onFolder, sam
           <LittleFrames className="hidden h-[480px] w-[460px] shrink-0 md:block lg:mr-6" />
         ) : latest ? (
           <button type="button" onClick={onOpen} aria-label={`Open ${latest.name}`}
-                  className="group relative hidden aspect-[4/5] w-[380px] shrink-0 text-zinc-50 md:block lg:mr-12">
+                  className="group relative hidden aspect-[16/10] w-[440px] shrink-0 text-zinc-50 md:block lg:w-[560px]">
             <span className="absolute inset-0 overflow-hidden rounded-md bg-zinc-900 shadow-2xl shadow-black/50">
               {pic ? <img src={pic} alt="" onError={() => setMiss((m) => m + 1)} className="size-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.02]" />
                 : <span className="grid size-full place-items-center text-[14px] text-zinc-300">{latest.clips ? 'Reading clips…' : 'No clips yet'}</span>}
