@@ -23,7 +23,12 @@ taken for the preview): the host talking most of the time, a source
 viewer and a program viewer side by side, a mouse wandering over them,
 the clips filmed flat and the vlog graded, the host's outro running
 straight into the finished vlog. The reader must find the source viewer,
-leave the host out of the finished vlog, and read the same cuts. The replay page
+leave the host out of the finished vlog, and read the same cuts. Then one
+with the vlog neither shown nor posted: the timeline played through at 1x
+after the editing at 2x is all there is, with a nearly still clip, a shot
+too short to read as play and a still title card in it; the reader must
+follow it across them. A posted vlog whose clips never played must not be
+matched, and the record must say its pictures never showed. The replay page
 must draw each clip in the order it was played and each shot from its
 clip. Then the learner: on made-up records where editors cut in as the
 camera settles, it must beat Make's rule on creators it never saw, and
@@ -133,13 +138,15 @@ def preview(d: Path, files: dict[str, str]) -> tuple[str, float]:
 
 
 MON = (440, 40, 480, 270)
+HOST_SEED = 7          # the host's gradient (random colours unless seeded)
 
 
-def recording(d: Path, files: dict[str, str], with_final: bool, name: str) -> str:
-    prev, pdur = preview(d, files)
+def recording(d: Path, files: dict[str, str], with_final: bool, name: str,
+              prev: tuple[str, float] | None = None) -> str:
+    prev, pdur = prev or preview(d, files)
     strip = str(d / "strip.png")
     if not (d / "strip.png").exists():
-        _ff(["-f", "lavfi", "-i", "cellauto=s=3000x50:rule=90:scroll=0:start_full=1", "-frames:v", "1", strip])
+        _ff(["-f", "lavfi", "-i", "cellauto=s=3000x50:rule=90:scroll=0:start_full=1:seed=7", "-frames:v", "1", strip])
     ui = (f"color=c=0x1e1e1e:s={W}x{H}:r={FPS}:d={pdur},"
           "drawbox=x=0:y=0:w=960:h=28:color=0x2c2c2c:t=fill,"
           "drawbox=x=20:y=40:w=390:h=270:color=0x303030:t=fill,"
@@ -147,7 +154,7 @@ def recording(d: Path, files: dict[str, str], with_final: bool, name: str) -> st
           "drawbox=x=284:y=56:w=110:h=62:color=0x505a48:t=fill,drawbox=x=36:y=132:w=110:h=62:color=0x605858:t=fill,"
           "drawbox=x=0:y=330:w=960:h=210:color=0x262626:t=fill,"
           "drawbox=x=0:y=436:w=760:h=30:color=0x3a4a5a:t=fill")
-    host = f"gradients=s={W}x{H}:r={FPS}:speed=0.03:d=20,format=yuv420p"
+    host = f"gradients=s={W}x{H}:r={FPS}:speed=0.03:d=20:seed={HOST_SEED},format=yuv420p"
     fc = (f"{ui}[ui];[0:v]setsar=1[mon];[ui][mon]overlay=x={MON[0]}:y={MON[1]}:shortest=1[s1];"
           f"[1:v]setsar=1[strip];[s1][strip]overlay=x='-mod(t*120\\,1500)':y=370:shortest=1[s2];"
           f"[s2]drawbox=x=480:y=356:w=2:h=110:color=white:t=fill[s3];"
@@ -262,6 +269,116 @@ def replay_page(rec: dict, label: str) -> None:
         r = subprocess.run([node, "--check", f.name], capture_output=True, text=True)
         os.unlink(f.name)
         check(f"{label}: replay page's script parses", r.returncode == 0, r.stderr[-300:])
+
+
+# --------------------------------------------------------------------------
+# the timeline played through, a shot too short and a title card too still to read as play
+# --------------------------------------------------------------------------
+
+# (clip, in, out, speed in the edit), or a flash / a still title card of so many seconds
+TIMELINE = [("A", 2.0, 6.0, 1.0), ("B", 3.0, 8.0, 1.0), ("flash", 0.6), ("C", 1.0, 7.0, 2.0), ("card", 1.5),
+            ("E", 2.0, 9.0, 1.0), ("A", 9.0, 13.0, 1.0)]
+
+
+def preview_tl(d: Path, files: dict[str, str]) -> tuple[str, float]:
+    """The preview: each raw clip whole with a pause after it, sped up
+    REC_SPEED as the editing is, then the timeline played through at the
+    recording's own speed (TIMELINE) and a pause. No finished vlog is shown
+    or posted: the timeline is all there is."""
+    out = str(d / "previewtl.mp4")
+    ins, parts, n = [], [], 0
+    for i, c in enumerate("ABCDE"):
+        ins += ["-i", files[c]]
+        lead = ":start_mode=clone:start_duration=2" if i == 0 else ""
+        parts.append(f"[{len(ins) // 2 - 1}:v]setpts=PTS/{REC_SPEED},fps={FPS},tpad=stop_mode=clone:"
+                     f"stop_duration=1.5{lead},setsar=1,format=yuv420p[p{n}]")
+        n += 1
+    for j, item in enumerate(TIMELINE):
+        tail = ",tpad=stop_mode=clone:stop_duration=2" if j == len(TIMELINE) - 1 else ""
+        if item[0] == "flash":
+            parts.append(f"color=c=0xc04040:s=480x270:r={FPS}:d={item[1]},setsar=1,format=yuv420p[p{n}]")
+        elif item[0] == "card":
+            parts.append(f"color=c=0x202030:s=480x270:r={FPS}:d={item[1]},"
+                         f"drawbox=x=140:y=110:w=200:h=50:color=0xe0e0e0:t=fill,setsar=1,format=yuv420p[p{n}]")
+        else:
+            c, a, b, sp = item
+            ins += ["-i", files[c]]
+            parts.append(f"[{len(ins) // 2 - 1}:v]trim={a}:{b},setpts=(PTS-STARTPTS)/{sp},fps={FPS}{tail},"
+                         f"setsar=1,format=yuv420p[p{n}]")
+        n += 1
+    fc = ";".join(parts) + ";" + "".join(f"[p{i}]" for i in range(n)) + f"concat=n={n}:v=1:a=0[v]"
+    _ff([*ins, "-filter_complex", fc, "-map", "[v]", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "14", out])
+    dur = 2 + sum(LENGTH[c] / REC_SPEED + 1.5 for c in "ABCDE") + sum(
+        x[1] if len(x) == 2 else (x[2] - x[1]) / x[3] for x in TIMELINE) + 2
+    return out, dur
+
+
+def timeline_only(rec: dict) -> None:
+    label = "timeline only"
+    fin = rec.get("final") or {}
+    tl_at = 20 + 2 + sum(LENGTH[c] / REC_SPEED + 1.5 for c in "ABCDE")
+    check(f"{label}: the finished vlog is the timeline played through, across the flash and the title card",
+          fin.get("source") == "timeline" and abs(fin.get("t0", 0) - tl_at) <= 1.0 and fin.get("cover", 0) >= 0.8,
+          str(fin or rec.get("error")))
+    check(f"{label}: the editing's speed against the timeline's", abs(rec.get("rate", 0) - 1 / REC_SPEED) <= 0.03,
+          str(rec.get("rate")))
+    names = dict(zip("ABCE", rec.get("clips") or []))
+    for c, a, b, sp in [x for x in TIMELINE if len(x) == 4]:
+        cl = names.get(c)
+        got = min(cl["kept"], key=lambda k: abs(k["in"] - a)) if cl else None
+        ok = got is not None and abs(got["in"] - a) <= 0.3 and abs(got["out"] - b) <= 0.3
+        check(f"{label}: clip {c} {a:g}-{b:g} s kept", ok, "" if got is None else f"{got['in']}-{got['out']}")
+    drop = rec.get("dropped") or []
+    check(f"{label}: clip D played and dropped, once", len(drop) == 1 and abs(drop[0]["length"] - LENGTH["D"]) <= 0.6,
+          str([(x["t0"], x["length"]) for x in drop]))
+    t = (rec.get("tried") or [{}])[0]
+    check(f"{label}: the record says how much of each stretch the preview showed",
+          t.get("source") == "timeline" and t.get("played", 0) >= 0.8 and t.get("preview", 0) >= t.get("played", 0),
+          str(rec.get("tried")))
+
+
+def chain_rules() -> None:
+    """The timeline playing through, from playbacks alone."""
+    # viewer 0 plays the timeline through while viewer 1 starts and stops beside it
+    pbs = [(0, 50), (20, 40), (50, 90), (60, 80), (90, 130)]
+    view = [0, 1, 0, 1, 0]
+    c = T._chains(pbs, view)
+    check("chains: a viewer's run isn't broken by another viewer playing at the same time",
+          [0, 2, 4] in c and [1] in c and [3] in c, str(c))
+    check("chains: each viewer's own run counts as the timeline", T._back_to_back(pbs, view) == {0, 2, 4}, "")
+    # a gap that opens on a cut (a flash, a title card) carries the run; one that opens on a pause doesn't
+    pbs = [(0, 50), (56, 90), (110, 150)]
+    cut = {0: True, 1: False}
+    c = T._chains(pbs, [0, 0, 0], lambda p, i: cut[p])
+    check("chains: across a gap that opens on a cut, not one that opens on a pause", c == [[0, 1], [2]], str(c))
+    check("chains: no gap is bridged without being asked", T._chains(pbs, [0, 0, 0]) == [[0], [1], [2]], "")
+
+
+def readout() -> None:
+    """How much of a stretch the preview showed, and why it wasn't the finished vlog."""
+    rng = np.random.default_rng(1)
+    unit = lambda x: (x / np.linalg.norm(x, axis=-1, keepdims=True)).astype(np.float32)
+    pics, other = unit(rng.normal(size=(40, 336))), unit(rng.normal(size=(20, 336)))
+    bank = np.stack([pics] * 3, axis=1)
+    none = np.zeros((0, 3, 336), np.float32)
+    s1, s2 = T.how_seen(pics[:20], bank, none), T.how_seen(pics[:20], none, bank)
+    s3 = T.how_seen(other, bank, bank)
+    s4 = T.how_seen(unit(pics[:20] + other), none, bank)       # the same moments, graded or reframed (0.71 alike)
+    check("readout: pictures played", s1 == {"played": 1.0, "preview": 1.0, "near": 1.0}, str(s1))
+    check("readout: pictures shown only while the preview stood still", s2["played"] == 0 and s2["preview"] == 1, str(s2))
+    check("readout: pictures never shown", s3 == {"played": 0.0, "preview": 0.0, "near": 0.0}, str(s3))
+    check("readout: pictures shown only roughly", s4["preview"] == 0 and s4["near"] == 1, str(s4))
+    row = lambda **k: {"played": 0.0, "preview": 0.0, "near": 0.0, "found": 0.0, **k}
+    cases = [([], "no_stretch"), ([row()], "never_shown"), ([row(near=0.7, preview=0.1)], "looks_different"),
+             ([row(preview=0.9, near=0.9, played=0.1)], "shown_still"),
+             ([row(), row(preview=0.9, near=0.9, played=0.8, found=0.1)], "not_followed")]
+    got = [T.why(t)[0] for t, _ in cases]
+    check("readout: why, from the stretch the preview showed most of", got == [w for _, w in cases], str(got))
+    h = T.habits([{"error": "the finished vlog wasn't found in the playbacks", "why": "never_shown"},
+                  {"error": "no preview window found"}, {"error": "the finished vlog wasn't found in the playbacks",
+                                                         "why": "never_shown"}])
+    check("readout: the report counts the recordings not read, by why",
+          h["not_read"] == {"never_shown": 2, "no_preview": 1}, str(h["not_read"]))
 
 
 # --------------------------------------------------------------------------
@@ -514,6 +631,23 @@ def main() -> int:
         path4, final_at, d_at = davinci(d, files)
         rec4 = T.read_video(path4, id="T903", creator="someone", log=lambda s: print("   ", s))
         two_viewers(rec4, final_at, d_at)
+        print("the timeline played through is all there is, a flash and a title card in it")
+        path5 = recording(d, files, False, "rec5.mp4", prev=preview_tl(d, files))
+        rec5 = T.read_video(path5, id="T904", creator="someone", log=lambda s: print("   ", s))
+        timeline_only(rec5)
+        print("a posted vlog whose clips never played in the preview")
+        other = str(d / "other.mp4")
+        _ff(["-f", "lavfi", "-i", f"life=s=480x270:mold=10:r={FPS}:ratio=0.1:seed=3:death_color=#203040:"
+             "life_color=#c0a060", "-f", "lavfi", "-i", f"cellauto=s=480x270:rule=110:r={FPS}:seed=3",
+             "-f", "lavfi", "-i", f"life=s=480x270:r={FPS}:ratio=0.3:seed=5:death_color=#402020:life_color=#80d0f0",
+             "-filter_complex",
+             "[0:v]trim=0:8,setpts=PTS-STARTPTS,format=yuv420p[a];[1:v]trim=0:8,setpts=PTS-STARTPTS,format=yuv420p[b];"
+             "[2:v]trim=0:8,setpts=PTS-STARTPTS,format=yuv420p[c];[a][b][c]concat=n=3:v=1:a=0[v]",
+             "-map", "[v]", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "18", other])
+        rec6 = T.read_video(path2, id="T905", creator="someone", final_path=other, log=lambda s: print("   ", s))
+        check("a vlog never played: not matched, and the record says its pictures never showed",
+              "error" in rec6 and rec6.get("why") == "never_shown" and not rec6.get("clips"),
+              f"{rec6.get('why')} {rec6.get('tried')}")
         print("a video that isn't a screen recording")
         rec3 = T.read_video(files["A"], id="T902", creator="someone", log=lambda s: None)
         check("no editor's screen, no record of moves", "error" in rec3 and not rec3.get("clips"), rec3.get("error", ""))
@@ -528,6 +662,9 @@ def main() -> int:
     check("never the tutorial itself, and nothing when nothing's named",
           final_link("this vlog https://youtu.be/pzj0Ijk_nTk", "https://www.youtube.com/watch?v=pzj0Ijk_nTk") is None
           and final_link("subscribe https://youtu.be/abcdefghijk", "x") is None)
+    print("the timeline's runs, and the readout")
+    chain_rules()
+    readout()
     print("the learner")
     learner()
     print(f"\n{len(failures)} failed" if failures else "\nall passed")

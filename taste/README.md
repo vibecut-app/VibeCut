@@ -483,3 +483,175 @@ show` draws the replay. Known: many recordings
 skim clips rather than play them, or never show the finished vlog, and
 those give nothing. The picture is read once a second on the clip's clock,
 as in Make, so the scorer can't place a window more finely than its readings.
+
+## A network that keeps learning (2026-12-03, `net.py`, `eye.py`, `review.py`, `nightly.py`)
+
+sarah, 2026-12-03: a model "that actively searches ... and then learns",
+by gradient descent, with metrics that improve and can be tuned; "once in a
+while it asks me (admin) which videos they scored as high to be actually
+good"; and "I don't think our own trained model would be good enough on a
+small sample size". So the picture is read by a public image model already
+trained on millions of pictures, and only a small judge on top learns from
+our pairs. No public model judges an edit (the research thread looked).
+
+**The eye** (`eye.py`): Google's SigLIP 2 (base, patch 16, 224 px,
+Apache-2.0, ~375 MB, downloaded once). For each shot of a description, 3
+stills from one ffmpeg decode at 4 fps become one vector of 768 numbers,
+saved as `taste/eyes/<id>.npz` (float16, the model's name). It never scores
+anything. Runs on her Mac while the collector has the video (PyTorch +
+transformers, Apple's GPU); numbers only, the video is deleted as before.
+`python -m taste.eye check` says whether it can run.
+
+**The judge** (`net.py`, numpy): each shot is ~40 readings (length, join,
+movement, face, voice, music, laugh, words, labels...) plus the eye's 32 main
+directions (`eye_dims`, PCA on the training shots; NaN + "no picture" when a
+video has none), with the change to the next shot. A shared layer reads
+every shot (`shot_units`), the video is its mean and max, a second layer
+adds the 54 readings of today's model (`video_units`), and a straight path
+on those readings keeps today's model inside it. About 3,000 weights at 16
++ 16 without the eye. Trained by Adam on pairs (better over worse, logistic
+loss), with dropout, L2 and `seeds` networks averaged. Pairs, each with a
+weight in `net-settings.json`:
+
+| Pair | Where from | Weight |
+| --- | --- | --- |
+| broken | a pro's real cut over a copy the computer broke | 1 |
+| likes | a creator's vlog with more likes per view over their other one (≥ 1.15×) | 1 |
+| ordinary | a creator's best over their own weakest (collector: verdict `ordinary`) | 1 |
+| small | a pro's vlog over a small account's (search: verdict `small`) | 0.5 |
+| admin | what she marked Good over what she marked Not good | 3 |
+| picks | the version she picked on the cards after Make | 2 |
+| made | a pro's cut over one VibeCut made | 1 |
+
+**Rounds**: `python -m taste.net train` tests on creators it never saw
+(`folds` creator-grouped folds), against today's linear model on the same
+folds, plus damage it was never shown; then trains on everything and saves
+`taste/model/<group>-net.json`. Each round is `taste/rounds/<group>-NNN.json`
+and a plain-words `<group>-latest.md` with the change since the last round.
+Change a knob in `net-settings.json`, train, and the scorecard says whether
+it helped. Make doesn't use the network yet: once it beats today's model on
+her marks it takes over in `tastepick.py`.
+
+Round one (2026-12-03, no eye yet): level with today's model where today's
+is good, a little better on damage it never saw, both still under a coin
+toss there.
+
+| | long: network | long: today | shorts: network | shorts: today |
+| --- | --- | --- | --- | --- |
+| real cut over a broken copy | 91% | 93% | 85% | 85% |
+| breakage never shown | 48% | 40% | 45% | 38% |
+| better liked of a creator's two (37 / 18 pairs) | 54% | 57% | 72% | 56% |
+
+**Collecting by itself** (`collect.py`): `--search` reads YouTube's search
+(a few of `QUERIES` a day, in turn): a channel over 100k followers is a new
+creator to learn from, a vlog from one under 5k is a `small` row; nothing
+is downloaded to decide. Each creator discovered also gets their weakest
+recent vlog listed as `ordinary` (`weakest`: fewest likes per view among
+those watched ≥ 0.3 of the middle one); `--only ordinary` lists it for
+creators found before. `--eye` reads the eye while a video is downloaded;
+`--only eye` catches up on vlogs described before.
+
+**Every night** (`nightly.py`, launchd at 02:30 on her Mac): sync, search,
+discover, weaker vlogs, download + measure + describe + eye (new downloads
+stop after 5 h), the eye's backlog (40 a night), a training round for both
+groups, the review queue. Keeps the Mac awake while it works, never two at
+once, a step that fails never loses the others; logs in
+`taste/nightly/<date>.log`. `install` / `uninstall` / `status`.
+
+**Her review** (`review.py`, the app's Profile › Teach the taste model,
+`#/taste-review`, `/api/taste/review`): after each round, the 8 vlogs it
+rates highest per group that she hasn't answered, and the 2 nearest the
+line between the pros and the rest (they teach it most). The platform's own
+thumbnail and link; Good / Not good / Can't tell (never learnt from). Her
+marks are `taste/review/marks.csv`, on her Mac only like the eye's numbers
+and the logs (`.gitignore`); the next round learns from them at weight 3 and
+says how often it agrees with her on creators it never saw.
+
+Free: the eye, the judge, the collector and the review run on her Mac with
+no AI call. `tests/test_taste_net.py`.
+
+## A paid teacher, pilot first (2026-12-07, `teacher.py`)
+
+sarah, 2026-12-07: "Use open ai key pilot first" (her own OpenAI key in
+web/.env, not the course key). Before a model labels pairs the judge can't
+label itself, it has to pass a question whose answer is known: shown a
+stretch of a pro's real vlog (its first 32 shots, `window`) and the same
+stretch damaged by one of model.py's breakers, does it pick the real one?
+One request a question: for cut A and cut B the AI editor's numbered
+contact sheets (a still from the middle of each shot, its length under it;
+the damaged cut's stills moved with its shots through `_src`) and the list
+of what was measured per shot. Which side is real is drawn at random; the
+prompt only asks which is better edited (`SYSTEM`), and the answer is A /
+B / can't tell, how sure, what differed, a why of at most 30 words. Only
+damage the stills and the list can show is asked about (`KINDS`: order,
+lengths, opening, ending, a repeated shot, talk left running, joins); the
+stills carry the creator's own words and no sound is sent, so the words
+and music breakers are left out. One vlog per creator, long and short in
+turn, five damages each, the least used first (`plan`).
+
+On her Mac: each vlog is fetched (480p, a long one's first five minutes),
+its stills taken, its questions asked, and the video and stills deleted.
+Kept in `taste/teacher/` (not committed): the answers and a ledger of what
+each call cost, written before it is sent at its most and after at its
+real cost; the cap ($3) is for the whole pilot, earlier runs included, and
+a call is made only when its most still fits. It asks "Type yes" in
+Terminal first. `report` says how often it picked the real cut, by damage,
+group and side. About 3.4¢ a question on gpt-6.1-sol, about $1.70 for the
+50. The full run (pairs only a teacher can label) is priced after she has
+seen the pilot. `repeat_shot` now carries `_src`, so the eye and the
+teacher see the repeated picture. `tests/test_taste_teacher.py`.
+
+    ../repo/.venv/bin/python -m taste.teacher pilot --env ../repo/web/.env
+    ../repo/.venv/bin/python -m taste.teacher report
+
+**What the pilot showed** (her run, 2026-12-07): the real cut picked in 37
+of 45 (82%), can't tell 0; $0.78 in all, $0.017 a question (half the
+estimate). By damage: order 7/8, lengths 7/8, opening 5/10, ending 3/4,
+repeat 5/5, talk 3/3, joins 7/7; long 17/20, shorts 20/25. Sure answers
+were all right (high 34/34; medium 3 of 9, low 0 of 2). It leaned to the
+first cut shown (real as A 21/23, as B 16/22). The network, on damage
+kinds it was never shown, scores 51–58%; the teacher was shown none.
+
+### The full run: two real vlogs (`teacher_pairs.py`)
+
+The damaged copies teach the network for free; what it can't learn from
+them is which of two *real* edits is better. So the full run shows the
+opening stretch of two different vlogs of one kind (`window`, the pilot's
+sheets and list) and asks which is better edited, judging only what the
+editor did with the footage (`SYSTEM`). Every pair is asked twice, the
+two swapped (the lean to A), and becomes a lesson only when both answers
+pick the same vlog, both sure (`KEEP_SURE` high; `labels`). Pairs, long
+and short in turn, the kinds in turn (`CYCLE`): a pro against a weaker
+vlog (the creator's weakest, a small account's; the pro expected, so it
+also checks the teacher), two vlogs of one creator, two pros of two; no
+vlog in more than `max_uses` pairs. The order is fixed by the seed and
+not by how many are asked, so 500 pairs are the first half of 1,000 and a
+second run carries on. On her Mac each vlog is fetched once, its stills
+taken and the video deleted at once; the stills sit in one temporary
+folder while the questions are asked (`WORKERS` 3 at a time) and are
+deleted when the run ends, however it ends. Its own answers
+(`teacher/pairs.jsonl`) and ledger (`pairs-spend.jsonl`), one cap over
+every run of it; the price line is read from what questions really cost.
+A rate limit (OpenAI's 429, never charged) is waited out
+(`RETRIES`, `WAIT_MIN`–`WAIT_MAX`); an empty budget stops the run.
+
+In the network the lessons are task `teacher` (weight 1): pairs of the
+two stretches the teacher saw, each counted as its creator's for the
+folds. `python -m taste.net compare teacher` runs the same round twice,
+once only tested on the lessons and once learning from them, so whether
+they help is read on the other rows, on creators never seen. Priced
+2026-12-07 at the pilot's $0.017: 500 pairs (1,000 questions) about $17,
+cap $25; 1,000 pairs about $34, cap $45. She asked for something that
+spends half as much and picked **Half price** (2026-12-07): the same model
+on OpenAI's slower "flex" lane (`--flex`, `service_tier: flex`), half the
+price per token, so 500 pairs about $8.50, cap $13. Answers may take
+minutes (`oai.FLEX_TIMEOUT_S`), a busy model turns a question away for
+free and it is asked again for up to about an hour
+(`teacher.FLEX_RETRIES`); each answer keeps the lane it was served on and
+is priced by it. Cheaper models (gpt-6.1-terra at half, gpt-6-luna at a
+twentieth) were offered as a 20-question test and not taken: nobody has
+checked they can judge editing. `tests/test_taste_teacher_pairs.py`.
+
+    ../repo/.venv/bin/python -m taste.teacher pairs --pairs 500 --cap 13 --flex --env ../repo/web/.env
+    ../repo/.venv/bin/python -m taste.teacher pairs-report
+    ../repo/.venv/bin/python -m taste.net compare teacher

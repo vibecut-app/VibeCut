@@ -35,6 +35,13 @@ design/mockups/assets/
 !taste/fingerprints/*.json
 !taste/descriptions/*.json
 !taste/model/*.json
+!taste/rounds/*.json
+!taste/net-settings.json
+# on her Mac only: the eye's picture numbers, her review marks, the teacher's answers, the nightly logs
+taste/eyes/
+taste/review/
+taste/teacher/
+taste/nightly/
 !taste/music/*.json
 !taste/music-wide/*.json
 

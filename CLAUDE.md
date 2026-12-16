@@ -92,8 +92,46 @@ The promise to a user is therefore *not* "this will be beautiful." It is
   picture changes all at once inside a still frame, up to three viewers
   (source + program), "away" per viewer, the host's talk trimmed off a
   shown vlog, and a description's "final vlog" link tried as the posted
-  vlog (`collect.final_link`).
+  vlog (`collect.final_link`). Her rerun (2026-12-01, 40 of 43 fetched)
+  gave clips from 4 only; most said the finished vlog wasn't found. Record
+  version 4: the timeline played through is followed in each viewer on its
+  own and across a gap that opens on a cut (a shot too short or too still
+  to read as play, `GAP_S`), a still shot with something moving in 3% of
+  it is play, not a pause (`MOVE_SHARE`), the six longest runs are tried, playbacks
+  shown at the same time are never matched to each other, slower speeds
+  are tried (a recording sped up up to 8x), and every stretch tried is
+  checked for how much of it the preview showed (`how_seen`: in the
+  playbacks / at all / nearly), so a failure says why (`why`, also counted
+  in the report). Recordings are downloaded whole (the ffmpeg-cut
+  download stalled on YouTube and failed on Bilibili), and
+  `taste.collect --only tutorials --ids T001,T006` re-reads chosen ones.
   `tests/test_tutorial.py`.
+  **A network that keeps learning** (sarah 2026-12-03, "Build"; `taste/
+  net.py`, `eye.py`, `review.py`, `nightly.py`; README section of that
+  name): a pretrained eye (SigLIP 2 on her Mac, numbers per shot only)
+  under a small judge trained by gradient descent on pairs (broken, likes,
+  ordinary, small, her review marks ×3, her card picks, VibeCut's own
+  edits), knobs in `taste/net-settings.json`, each round scored on unseen
+  creators against today's model in `taste/rounds/`. The collector
+  searches YouTube itself and lists each creator's weakest vlog; a launchd
+  job runs it all nightly; her Good / Not good on its top picks is
+  Profile › Teach the taste model (`#/taste-review`). The taste work may
+  use PyTorch (her decision, 2026-12-03); the app stays numpy. Make
+  doesn't use the network yet. `tests/test_taste_net.py`. **The paid
+  teacher, pilot first** (sarah 2026-12-07: "Use open ai key pilot
+  first"; `taste/teacher.py`, README section of that name): GPT on her
+  own OpenAI key is asked 50 times which of two cuts is better edited, a
+  pro's real stretch or a damaged copy (contact sheets + the shot list,
+  sides at random), under a $3 cap for the whole pilot that she types yes
+  to in Terminal; nothing of the videos is kept. Her run: 37 of 45 right
+  (82%), every sure answer right, $0.78. **The full run**
+  (`taste/teacher_pairs.py`) asks about two real vlogs instead, each pair
+  both ways; only a pick made both times, sure both times, becomes a
+  lesson (net task `teacher`; `python -m taste.net compare teacher` says
+  whether it helps). Her pick (2026-12-07, "Half price"): 500 pairs on
+  OpenAI's slower half-price lane (`--flex`), ~$8.50, cap $13.
+  `tests/test_taste_teacher.py`,
+  `tests/test_taste_teacher_pairs.py`.
 - `web/` — the app (FastAPI + Vite/React). Built at the user's explicit
   request despite the "no web UI" non-goal below; scope is deliberately one
   path: **Projects → Footage → (style questions) → Story → Export**, the rough trim automatic

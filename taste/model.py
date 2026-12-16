@@ -1332,6 +1332,8 @@ def repeat_shot(desc: dict, rng) -> dict | None:
     out = copy.deepcopy(desc)
     for key in CONTENT:
         out["shots"][j][key] = copy.deepcopy(shots[i].get(key))
+    if "_src" in shots[i]:     # the picture comes back too (the eye, the teacher's stills)
+        out["shots"][j]["_src"] = shots[i]["_src"]
     return out
 
 

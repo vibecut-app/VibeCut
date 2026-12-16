@@ -607,6 +607,9 @@ _NOT_SAVED += ("/api/templates/learn",)
 # and what VibeCut knows about the creator, with their answers (dna.py)
 _NO_PROJECT_OK += ("/api/dna",)
 _NOT_SAVED += ("/api/dna",)
+# and her review of what the taste network rates highest (taste/review.py): no video's state
+_NO_PROJECT_OK += ("/api/taste/review",)
+_NOT_SAVED += ("/api/taste/review",)
 
 
 @app.middleware("http")
@@ -6566,6 +6569,11 @@ app.include_router(dna_api.router)
 from . import versions, versions_api  # noqa: E402
 
 app.include_router(versions_api.router)
+
+# her review of what the taste network rates highest (taste/review.py, taste_review_api.py)
+from . import taste_review_api  # noqa: E402
+
+app.include_router(taste_review_api.router)
 
 # motion designs over the footage: the director, plain-word changes, HyperFrames (motion.py, motion_api.py)
 from . import motion_api  # noqa: E402
