@@ -4,7 +4,7 @@ import { approaching, DEFAULT_THRESHOLD_PX, snap, type Target, type TargetType }
 import { phStore, snapStore, transport, transportStore, useStore } from '../transport'
 import type { Graphic, JoinInfo, Overlay, SoundStrip, TimelineData } from '../types'
 import { KIND_META } from '../overlayDraw'
-import { PIECES } from '../graphicDraw'
+import { pieceName } from '../graphicDraw'
 import { SHOT_MIME } from './Shelf'
 import { Icon, type IconName } from './icons'
 import { Brackets } from '../ui'
@@ -400,8 +400,8 @@ export function Timeline({ tl, marks, marksOf, selected, flash, alt, onSelect, o
   const pills = useMemo(() => [
     ...overlays.map((o) => ({ id: o.id, start: o.start, shown_end: o.shown_end, meta: KIND_META[o.kind], ends: o.kind !== 'chapters',
       text: o.kind === 'chapters' ? 'Chapter bar' : o.text })),
-    ...graphics.map((g) => ({ id: g.id, start: g.start, shown_end: g.shown_end, meta: { ...ART, label: PIECES[g.piece].name }, ends: true,
-      text: PIECES[g.piece].name + (g.text ? ` · ${g.text}` : '') })),
+    ...graphics.map((g) => ({ id: g.id, start: g.start, shown_end: g.shown_end, meta: { ...ART, label: pieceName(g) }, ends: true,
+      text: pieceName(g) + (g.text ? ` · ${g.text}` : '') })),
   ], [overlays, graphics])
   // Moving a caption, as in CapCut: it follows the pointer one to one, and
   // only its edges stick, only to what you'd line it up with (a cut, the

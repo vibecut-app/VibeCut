@@ -2,10 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import { api } from '../api'
 import { bytes, dur } from '../format'
 import { renderSchedule, safe, type Part, type UnderLayer } from '../overlayDraw'
-import { drawGraphics, ensureGraphicFonts, graphicFrames, graphicsKey } from '../graphicDraw'
+import { drawGraphics, ensureGraphicFonts, graphicFrames, graphicsKey, pieceName } from '../graphicDraw'
+import { ensureMotionPictures } from '../motionDraw'
 import type { BoardStyle, ExportJob, ExportRecord, Graphic, Overlays, TimelineData } from '../types'
 import { ago, Button } from '../ui'
 import { SharePanel } from './SharePanel'
+import { POST_ANSWERS } from '../firstRun'
+import { track } from '../analytics'
 import { ShipCheck } from './ShipCheck'
 
 type Phase = { kind: 'ready' } | { kind: 'drawing'; done: number; of: number } | { kind: 'rendering'; job: ExportJob }
@@ -15,7 +18,9 @@ type Phase = { kind: 'ready' } | { kind: 'drawing'; done: number; of: number } |
 // words are drawn here, by the same code as the preview, then composited
 // by the server -- so the file shows exactly what the player showed.
 // Past exports of this project are listed underneath (they're on the project).
-export function Export({ tl, overlays, graphics = [], parts, music, credit, style, history = [], onClose, onFinished }: {
+export function Export({ tl, overlays, graphics = [], parts, music, credit, style, history = [], onClose, onFinished, answered = false }: {
+  /** "would you actually post this?" was already answered after watching this cut */
+  answered?: boolean
   tl: TimelineData
   overlays: Overlays
   /** the graphic animations, drawn under the captions by the same code as the preview */
@@ -64,10 +69,10 @@ export function Export({ tl, overlays, graphics = [], parts, music, credit, styl
       let moved = 0
       let boxes: Record<string, number[]> = {}
       const words = withWords ? overlays.items : []
-      const art = withArt ? graphics : []
+      const art = withArt ? graphics.filter((g) => !g.off) : []
       if (words.length || art.length) {
         setPhase({ kind: 'drawing', done: 0, of: 1 })
-        if (art.length) await ensureGraphicFonts()
+        if (art.length) await Promise.all([ensureGraphicFonts(), ensureMotionPictures(art)])
         const under: UnderLayer | undefined = art.length ? {
           frames: graphicFrames(art, tl.fps, job.total),
           key: (t) => graphicsKey(art, t, tl.fps),
@@ -89,7 +94,7 @@ export function Export({ tl, overlays, graphics = [], parts, music, credit, styl
         drawn: [
           ...words.map((o) => ({ id: o.id, what: 'words' as const, kind: o.kind, text: [o.text, o.sub].filter(Boolean).join(' '),
             start: o.start, end: o.shown_end, box: boxes[o.id] ?? null, speech: !!o.heard, placed: !!o.place })),
-          ...art.map((g) => ({ id: g.id, what: 'art' as const, kind: g.piece, text: g.text ?? '', start: g.start, end: g.shown_end, box: null })),
+          ...art.map((g) => ({ id: g.id, what: 'art' as const, kind: g.piece, name: pieceName(g), text: g.text ?? '', start: g.start, end: g.shown_end, box: null })),
         ],
         left: { words: withWords ? 0 : overlays.items.length, art: withArt ? 0 : graphics.length, music: !!music && !withMusic },
         safe: { l: m.l / job.size.w, r: m.r / job.size.w, t: m.t / job.size.h, b: m.b / job.size.h },
@@ -116,6 +121,8 @@ export function Export({ tl, overlays, graphics = [], parts, music, credit, styl
   }
 
   const [verdict, setVerdict] = useState<null | 'sending' | 'sent'>(null)
+  const done = phase.kind === 'done'
+  useEffect(() => { if (done && !answered) track('feedback_asked', { where: 'export' }) }, [done]) // eslint-disable-line react-hooks/exhaustive-deps
   const [note, setNote] = useState('')
   // The caption to paste: the title line, and the music credit its licence asks for
   const title = overlays.items.find((o) => o.kind === 'title')?.text ?? ''
@@ -186,19 +193,20 @@ export function Export({ tl, overlays, graphics = [], parts, music, credit, styl
                          onAgain={() => go(phase.job.alt ? (phase.job.size.h > phase.job.size.w ? 'tall' : 'wide') : undefined, phase.job.id)} />
             )}
             {phase.kind === 'done' && <SharePanel job={phase.job} caption={caption} onOther={(f) => go(f)} />}
-            {phase.kind === 'done' && !phase.job.alt && (
-              // The one question that is the launch metric: would you post this?
+            {phase.kind === 'done' && !phase.job.alt && !answered && (
+              // The one question that is the launch metric: would you actually post this? Asked here only when it
+              // wasn't already answered after watching this cut (AfterMake.tsx asks the same three)
               <div className="mt-4 rounded-lg border border-line px-3 py-3">
-                {verdict === 'sent' ? <p className="text-[12px] text-zinc-300">Noted — thank you.</p> : <>
-                  <p className="text-[14px] font-semibold text-zinc-100">Would you post this?</p>
-                  <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="One line on what's wrong or right (optional)"
+                {verdict === 'sent' ? <p className="text-[13px] text-zinc-200">Thanks, noted.</p> : <>
+                  <p className="text-[14px] font-semibold text-zinc-100">Would you actually post this?</p>
+                  <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} aria-label="Why? (optional)" placeholder="Why? (optional)"
                          className="mt-2 h-8 w-full rounded-md border border-line bg-panel px-2.5 text-[13px] text-zinc-100 outline-none focus:border-accent" />
-                  <div className="mt-1.5 flex gap-1.5">
-                    {([['yes', 'Yes, as it is'], ['no', 'Not yet']] as const).map(([k, label]) => (
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {POST_ANSWERS.map(({ id: k, label }) => (
                       <button key={k} type="button" disabled={verdict === 'sending'}
                               onClick={async () => {
                                 setVerdict('sending')
-                                try { await api.exportVerdict(base.current + made.length, k === 'yes', note); setVerdict('sent') }
+                                try { await api.exportVerdict(base.current + made.length, k, note); setVerdict('sent') }
                                 catch { setVerdict(null) }
                               }}
                               className={`h-8 rounded-md px-3 text-[13px] ${k === 'yes' ? 'bg-frost font-medium text-accent-ink hover:bg-frost-hover' : 'border border-line text-zinc-200 hover:bg-zinc-900'}`}>{label}</button>

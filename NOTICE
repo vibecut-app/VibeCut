@@ -120,3 +120,49 @@ Regular 2026-11-24), are
 licensed under the SIL Open Font License 1.1; Luckiest Guy and
 Permanent Marker under the Apache License 2.0. Files from Fontsource
 (https://fontsource.org), unmodified; each folder carries its licence.
+
+HyperFrames — https://github.com/heygen-com/hyperframes
+Copyright HeyGen. Licensed under the Apache License 2.0.
+An optional render engine, NOT included and NOT installed by VibeCut: when a
+creator has installed its command-line tool themselves,
+web/backend/hyperframes.py writes each motion design as a small HTML
+composition in its format (data-composition-id, data-start, data-duration)
+and asks that tool for a transparent PNG sequence. No HyperFrames code,
+scripts or assets are copied into VibeCut, and its compositions are written
+without GSAP or any network asset. The motion designs themselves use only
+the caption fonts above.
+
+MotionGit — idea only, from its reusable motion templates: a design is
+saved under a name with every earlier version kept (hash,
+parent, time) -> web/backend/resources.py (_version, revert). No MotionGit
+code, service or file format is used or depended on.
+
+Sample footage (samples/manifest.json; fetched by samples/footage.py, never in this repo)
+------------------------------------------------------------------------------------
+Clips from Wikimedia Commons, each under its own licence, cut and converted to .mp4.
+
+A day out:
+- “Sunday Morning Espresso Routine - Grind + distribute + tamp + extraction (15-Second Abridged Version).webm” by Scott Schiller, CC-BY-2.0 (https://creativecommons.org/licenses/by/2.0), https://commons.wikimedia.org/wiki/File:Sunday_Morning_Espresso_Routine_-_Grind_%2B_distribute_%2B_tamp_%2B_extraction_(15-Second_Abridged_Version).webm
+- “Macro Espresso Process.webm” by Scott Schiller, CC-BY-2.0 (https://creativecommons.org/licenses/by/2.0), https://commons.wikimedia.org/wiki/File:Macro_Espresso_Process.webm
+- “Drop In Donuts - March 2024 - Sarah Stierch 06.webm” by Sarah Stierch (Missvain), CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0), https://commons.wikimedia.org/wiki/File:Drop_In_Donuts_-_March_2024_-_Sarah_Stierch_06.webm
+- “Intersection of Wilshire Blvd and S Figueroa St - February 2024 - Sarah Stierch.webm” by Sarah Stierch (Missvain), CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0), https://commons.wikimedia.org/wiki/File:Intersection_of_Wilshire_Blvd_and_S_Figueroa_St_-_February_2024_-_Sarah_Stierch.webm
+- “Hunt and peck typing — Monkeytype benchmark.webm” by C40115, CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0), https://commons.wikimedia.org/wiki/File:Hunt_and_peck_typing_%E2%80%94_Monkeytype_benchmark.webm
+- “A boston public library minute.webm” by Rob Van, CC-BY-3.0 (https://creativecommons.org/licenses/by/3.0), https://commons.wikimedia.org/wiki/File:A_boston_public_library_minute.webm
+- “Loveski Deli - Febraury 2024 - Sarah Stierch 07.webm” by Sarah Stierch (Missvain), CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0), https://commons.wikimedia.org/wiki/File:Loveski_Deli_-_Febraury_2024_-_Sarah_Stierch_07.webm
+- “Yuca Mami - February 2024 - Sarah Stierch.webm” by Sarah Stierch (Missvain), CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0), https://commons.wikimedia.org/wiki/File:Yuca_Mami_-_February_2024_-_Sarah_Stierch.webm
+- “Mitote Food Park - February 2024 - Sarah Stierch.webm” by Sarah Stierch (Missvain), CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0), https://commons.wikimedia.org/wiki/File:Mitote_Food_Park_-_February_2024_-_Sarah_Stierch.webm
+- “Walking along a rural riverside path in Japan June2025.webm” by Shironsilentpond, CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0), https://commons.wikimedia.org/wiki/File:Walking_along_a_rural_riverside_path_in_Japan_June2025.webm
+- “Sunset seen from the window of the John Bull pub, Moscow.webm” by Ben Sutherland, CC-BY-2.0 (https://creativecommons.org/licenses/by/2.0), https://commons.wikimedia.org/wiki/File:Sunset_seen_from_the_window_of_the_John_Bull_pub,_Moscow.webm
+- “Christmas lights - December 2023 - Sarah Stierch.webm” by Sarah Stierch (Missvain), CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0), https://commons.wikimedia.org/wiki/File:Christmas_lights_-_December_2023_-_Sarah_Stierch.webm
+- CC0 clips by Coverr, Pittigrilli, Sarah Stierch (Missvain), Vjatseslav Robtsenkov (slavikfi) (no credit required; listed with thanks).
+
+NYC weekend:
+- “8 Street station entrance vc.ogv” by rym (Flickr), CC-BY-2.0 (https://creativecommons.org/licenses/by/2.0), https://commons.wikimedia.org/wiki/File:8_Street_station_entrance_vc.ogv
+- “Lexington 53 Escalator video vc.ogv” by Erika Herzog (Flickr), CC-BY-2.0 (https://creativecommons.org/licenses/by/2.0), https://commons.wikimedia.org/wiki/File:Lexington_53_Escalator_video_vc.ogv
+- “50 Street video vc.ogv” by lodekka (Flickr), CC-BY-2.0 (https://creativecommons.org/licenses/by/2.0), https://commons.wikimedia.org/wiki/File:50_Street_video_vc.ogv
+- “New York Subway - from W4 Street to 14th street (3D sound).webm” by Ride84XL, CC-BY-3.0 (https://creativecommons.org/licenses/by/3.0), https://commons.wikimedia.org/wiki/File:New_York_Subway_-_from_W4_Street_to_14th_street_(3D_sound).webm
+- “Manhattan Bridge N train vc.ogv” by Jason Eppink (Flickr), CC-BY-2.0 (https://creativecommons.org/licenses/by/2.0), https://commons.wikimedia.org/wiki/File:Manhattan_Bridge_N_train_vc.ogv
+- “Williamsburg Bridge J train vc.webm” by Jaysin Trevino, CC-BY-2.0 (https://creativecommons.org/licenses/by/2.0), https://commons.wikimedia.org/wiki/File:Williamsburg_Bridge_J_train_vc.webm
+- “NYC Tries Out 4 Measly Small Open-Streets So People Can Get More Social Distancing.webm” by Streetfilms, CC-BY-3.0 (https://creativecommons.org/licenses/by/3.0), https://commons.wikimedia.org/wiki/File:NYC_Tries_Out_4_Measly_Small_Open-Streets_So_People_Can_Get_More_Social_Distancing.webm
+- “Union Sq Broadway mezzanine vc.ogv” by rym (Flickr), CC-BY-2.0 (https://creativecommons.org/licenses/by/2.0), https://commons.wikimedia.org/wiki/File:Union_Sq_Broadway_mezzanine_vc.ogv
+- CC0 clips by Burkouri, Doorknob747, Gary Clairmont (no credit required; listed with thanks).

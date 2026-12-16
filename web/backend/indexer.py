@@ -11,11 +11,12 @@ import hashlib
 import json
 import multiprocessing
 import os
+import shutil
 import threading
 import time
 import traceback
 import uuid
-from concurrent.futures import ProcessPoolExecutor, as_completed
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -30,6 +31,7 @@ VIDEO_EXT = {".mp4", ".mov"}
 MEDIA_EXT = VIDEO_EXT | photos.PHOTO_EXT   # what a shoot is read from: videos and photos (photos.py)
 INDEX_VERSION = 4  # 3: per-second signals + sampled frames for reject/trim; 4: HDR thumbnails tone-mapped
 WORKERS = max(2, min(6, (os.cpu_count() or 4) - 2))
+LISTENERS = 2   # clips listened to at once while others are still being indexed (sound.listen)
 if os.environ.get("VIBECUT_HOSTED") == "1":
     # every person's worker has its own pool: a few people indexing at once must not
     # start six processes each on a small VM
@@ -56,6 +58,91 @@ def find_videos(folder: str) -> list[str]:
     return sorted(out)
 
 
+# --------------------------------------------------------------------------
+# The same footage under another path. A clip's id names a path (with its
+# size and time), which is what projects keep. A file that is uploaded again,
+# moved, or copied to another folder is a new path over the same pictures and
+# sound, and it used to be decoded, looked at and listened to all over again
+# (measured 2026-12-14: 6 real clips sent a second time took as long to read
+# as the first time). Here a clip is also named by what is in it, and a new
+# path whose content was read before takes that reading over.
+# --------------------------------------------------------------------------
+
+CONTENT_HEAD, CONTENT_TAIL, CONTENT_MID = 1 << 20, 2 << 20, 256 << 10
+# Everything in a clip's folder that is read from its pictures and sound alone. Not
+# moments.json: its entries are named by the clip's id.
+CARRIED = ("vision.json", "faces.json", "faceboxes.json", "bodyboxes.json", "sound.json", "tones.npy")
+
+
+def content_key(path: str) -> str:
+    """A name for what a file holds: its size, its first megabyte, its last
+    two (an iPhone clip's own description, with its date and place, sits at
+    the end) and two samples between. Not the whole file: a shoot is several
+    gigabytes and this is asked for every new path. Two different recordings
+    of the same length that agree in all of those are not something a camera
+    produces."""
+    size = os.path.getsize(path)
+    h = hashlib.sha256(f"{size}|{INDEX_VERSION}|".encode())
+    with open(path, "rb") as fh:
+        if size <= CONTENT_HEAD + CONTENT_TAIL + 2 * CONTENT_MID:
+            h.update(fh.read())
+        else:
+            h.update(fh.read(CONTENT_HEAD))
+            for k in (1, 2):
+                fh.seek(size * k // 3)
+                h.update(fh.read(CONTENT_MID))
+            fh.seek(size - CONTENT_TAIL)
+            h.update(fh.read(CONTENT_TAIL))
+    return h.hexdigest()[:24]
+
+
+def _known(key: str) -> Path:
+    return CACHE / "content" / key
+
+
+def adopt(path: str, cid: str, key: str) -> dict | None:
+    """The reading of the same content under another path, taken over for this
+    one: its index with this clip's id, path and name, its thumbnails and
+    samples, and what Vision and the sound classifier read. None when that
+    content hasn't been read (or its reading has been cleared since)."""
+    try:
+        old = _known(key).read_text().strip()
+        src = clip_dir(old)
+        rec = json.loads((src / "index.json").read_text())
+    except (OSError, ValueError):
+        return None
+    if old == cid or "signals" not in rec or "samples" not in rec or rec.get("photo"):
+        return None
+    d = clip_dir(cid)
+    tmp = d.with_name(d.name + ".adopting")
+    shutil.rmtree(tmp, ignore_errors=True)
+    try:
+        (tmp / "samples").mkdir(parents=True)
+        for name in [s["thumb"] for s in rec["shots"]] + list(rec["samples"]["files"]):
+            shutil.copyfile(src / name, tmp / name)
+        for name in CARRIED:
+            if (src / name).exists():
+                shutil.copyfile(src / name, tmp / name)
+        if (src / "speech").is_dir():
+            shutil.copytree(src / "speech", tmp / "speech")
+        rec = {**rec, "id": cid, "path": path, "name": os.path.basename(path), "reused_from": old, "index_seconds": 0.0}
+        (tmp / "index.json").write_text(json.dumps(rec))       # last: a folder with an index is a whole one
+        shutil.rmtree(d, ignore_errors=True)
+        os.replace(tmp, d)
+    except OSError:
+        shutil.rmtree(tmp, ignore_errors=True)
+        return None
+    return rec
+
+
+def remember(key: str, cid: str) -> None:
+    try:
+        _known(key).parent.mkdir(parents=True, exist_ok=True)
+        _known(key).write_text(cid)
+    except OSError:
+        pass        # only a shortcut is lost
+
+
 def index_clip(path: str) -> dict:
     """Worker: one file -> index.json + one thumbnail per shot."""
     cid = clip_id(path)
@@ -63,6 +150,15 @@ def index_clip(path: str) -> dict:
     done = d / "index.json"
     if done.exists():
         return json.loads(done.read_text())
+    key = None
+    if not photos.is_photo(path) and os.environ.get("VIBECUT_PERF", "1") != "0":
+        try:
+            key = content_key(path)
+        except OSError:
+            key = None
+        got = adopt(path, cid, key) if key else None
+        if got is not None:
+            return got
     d.mkdir(parents=True, exist_ok=True)
 
     t0 = time.time()
@@ -130,6 +226,8 @@ def index_clip(path: str) -> dict:
         ],
     }
     done.write_text(json.dumps(rec))
+    if key:
+        remember(key, cid)
     return rec
 
 
@@ -315,6 +413,43 @@ def pool() -> ProcessPoolExecutor:
     return _pool
 
 
+_inflight: dict[str, object] = {}
+_inflight_lock = threading.Lock()
+
+
+def _reading(path: str):
+    """The read of a file that is under way, or a new one. The same file asked
+    for twice at once (the folder dropped again while it is still being read,
+    a second tab) is decoded once and both imports get its record."""
+    with _inflight_lock:
+        f = _inflight.get(path)
+        if f is None or f.done():
+            f = pool().submit(index_clip, path)
+            _inflight[path] = f
+
+            def forget(done, path=path) -> None:
+                with _inflight_lock:
+                    if _inflight.get(path) is done:
+                        del _inflight[path]
+            f.add_done_callback(forget)
+        return f
+
+
+def plain_error(e: Exception, path: str) -> str:
+    """Why a file couldn't be read, for the person who picked it. The raw
+    ffprobe line named the server's folders and a memory address; a first-time
+    user saw three lines of it for three bad files (beta QA, 2026-12-14)."""
+    raw = str(e)
+    try:
+        if Path(path).stat().st_size == 0:
+            return "this file is empty"
+    except OSError:
+        return "the file is no longer there"
+    if "ffprobe" in raw or "Invalid data" in raw or "moov atom" in raw:
+        return "not a video VibeCut can open (the file may be damaged or unfinished)"
+    return raw.replace(str(Path(path).parent) + "/", "")[:300]
+
+
 def start(paths: list[str], on_done, known: int = 0) -> Job:
     job = Job(id=uuid.uuid4().hex[:8], paths=paths, known=known)
     JOBS[job.id] = job
@@ -322,15 +457,31 @@ def start(paths: list[str], on_done, known: int = 0) -> Job:
     def run() -> None:
         try:
             job.stage = "indexing"
-            futs = {pool().submit(index_clip, p): p for p in paths}
+            futs = {_reading(p): p for p in paths}
+            # Each clip is listened to as soon as it is indexed, a few at a time, while the
+            # rest are still being read and while Vision looks at the pictures: the classifier
+            # needs only the file. It used to wait for both and then take as long again
+            # (2026-12-14, 42 clips: 119 s reading, then 88 s of looking and listening).
+            ears = ThreadPoolExecutor(max_workers=LISTENERS) if os.environ.get("VIBECUT_PERF", "1") != "0" else None
+            heard = []
             for f in as_completed(futs):
                 try:
-                    job.clips.append(f.result())
+                    rec = f.result()
+                    job.clips.append(rec)
+                    if ears is not None:
+                        heard.append(ears.submit(sound.listen, rec))
                 except Exception as e:  # noqa: BLE001
-                    job.errors.append({"path": futs[f], "error": str(e)[:300]})
+                    job.errors.append({"path": futs[f], "error": plain_error(e, futs[f])})
                 job.done += 1
             job.stage = "looking"
             job.vision = add_vision(job.clips)
+            if ears is not None:
+                for h in heard:
+                    try:
+                        h.result()
+                    except Exception:  # noqa: BLE001 -- add_sound below listens to whatever is still missing
+                        pass
+                ears.shutdown()
             sound.add_sound(job.clips)
             on_done(job)
             job.stage = "done"

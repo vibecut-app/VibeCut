@@ -4,6 +4,7 @@ import { phStore } from '../transport'
 import { asTyped, multiline, typable, wordsOf, wordsPatch } from '../captionWords'
 import type { Overlay, OverlayPlace, OverlayStyle } from '../types'
 import { drawGraphics, ensureGraphicFonts } from '../graphicDraw'
+import { warmPictures } from '../motionDraw'
 import type { Graphic } from '../types'
 
 // the graphic animations ride along: drawn under the words, picked and
@@ -100,7 +101,10 @@ export function OverlayCanvas({ view, width, height, edit }: { view: OverlayView
     draw()
     let alive = true
     ensureFonts(shown.style, shown.items).then(() => { if (alive) draw() })
-    if (shown.graphics?.length) ensureGraphicFonts().then(() => { if (alive) draw() })
+    if (shown.graphics?.length) {
+      ensureGraphicFonts().then(() => { if (alive) draw() })
+      warmPictures(shown.graphics, () => { if (alive) draw() })
+    }
     const off = phStore.subscribe(draw)
     return () => { alive = false; off(); cancelAnimationFrame(raf) }
   }, [width, height, drawn, edit?.selected]) // eslint-disable-line react-hooks/exhaustive-deps

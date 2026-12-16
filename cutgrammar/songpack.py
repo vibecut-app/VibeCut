@@ -430,7 +430,11 @@ def ensure(song: Song, folder: Path) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
     x = render(song)
     pcm = (np.clip(x.T, -1, 1) * 32767).astype("<i2").tobytes()
-    part = f.with_suffix(".part.m4a")
+    # Each render writes its own file: the background warm-up and a Make that
+    # needs the pack now (or two workers sharing one cache) can compose the same
+    # song at once, and with one shared name the slower one's rename found
+    # nothing to rename and the Make lost its music (beta QA, 2026-12-14).
+    part = f.with_name(f"{song.id}.{os.getpid()}-{threading.get_ident()}.part.m4a")
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "s16le", "-ar", str(SR), "-ac", "2", "-i", "-",
                     "-c:a", "aac", "-b:a", BITRATE,
                     "-metadata", f"title={song.title}", "-metadata", "artist=VibeCut",

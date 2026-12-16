@@ -314,8 +314,8 @@ def run(root: Path, data: Path, server: subprocess.Popen, log: Path) -> int:
 
     print("upload")
     os.environ["VIBECUT_SHARED_CACHE"] = str(root / "made")
-    from web.backend import sample
-    clips = sample.ensure()
+    from web.backend import sample_clips
+    clips = sample_clips.ensure()
     js("POST", "/api/projects", ana, {"name": "Ana's day"})
     paths = []
     for i, src in enumerate(clips):
