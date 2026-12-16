@@ -29,7 +29,7 @@ const display = 'font-display font-normal tracking-[-0.035em]'
 const label = 'text-[13px] font-medium text-muted'
 
 // The playback palette (charcoal, as the player over footage) and the app's one light blue
-const ACCENT = '#b8cde2'
+const ACCENT = '#f3da74'
 
 export function Landing() {
   const [scrolled, setScrolled] = useState(false)
@@ -114,11 +114,12 @@ export function Btn({ children, onClick, ghost, small, className }: {
 /** The symbol: three frames in sequence, the newest in front (time,
  *  layered). Also public/favicon.svg. */
 export function Mark({ className }: { className?: string }) {
+  // the camcorder from the pitch deck: a body, its lens hood, the red recording dot
   return (
-    <svg viewBox="0 0 30 24" className={cx('shrink-0', className)} aria-hidden>
-      <rect x="1" y="9" width="17" height="12.5" fill="none" stroke="#7595B5" strokeWidth="1.5" />
-      <rect x="6" y="5.5" width="17" height="12.5" fill="none" stroke="#B8CDE2" strokeWidth="1.5" />
-      <rect x="11.5" y="2" width="17.5" height="12.5" fill="#F3F5F7" />
+    <svg viewBox="0 0 30 22" className={cx('shrink-0', className)} aria-hidden>
+      <rect x="1.5" y="3" width="20" height="16" rx="3" fill="none" stroke="#F1ECE2" strokeWidth="2" />
+      <path d="M21.5 9l7-4v12l-7-4z" fill="#F1ECE2" />
+      <circle cx="7" cy="8.5" r="2.4" fill="#E5382B" />
     </svg>
   )
 }

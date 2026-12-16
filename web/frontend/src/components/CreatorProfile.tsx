@@ -118,7 +118,7 @@ export function CreatorProfile({ onClose }: { onClose: () => void }) {
         <form id="creator-form" onSubmit={e => { e.preventDefault(); store() }} className="mx-auto grid max-w-[1000px] gap-8 px-6 py-8 lg:grid-cols-[minmax(0,1fr)_300px]">
           <div className="min-w-0 space-y-8">
             <div>
-              <h1 ref={heading} tabIndex={-1} className="text-[30px] font-semibold leading-tight tracking-tight text-zinc-100 outline-none">A little more you</h1>
+              <h1 ref={heading} tabIndex={-1} className="font-display text-[44px] font-normal leading-none text-zinc-50 outline-none">A little more <i>you</i></h1>
               <p className="mt-1 text-[13px] text-zinc-400">What stays the same from video to video: your name on screen, your caption style, the videos you look up to.</p>
             </div>
             {error && <Notice tone="bad">{error}</Notice>}
