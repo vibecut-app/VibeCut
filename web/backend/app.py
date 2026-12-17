@@ -823,6 +823,7 @@ def _session() -> dict:
         "brief": PROJECT["p"].brief if PROJECT["p"] else None,
         "exports": list(PROJECT["p"].exports) if PROJECT["p"] else [],
         "import_errors": list(PROJECT["p"].import_errors) if PROJECT["p"] else [],
+        "reading": _reading(),
         "capabilities": _capabilities(),
         # the sample project (sample.py), and "would you post this?" answered about this cut
         "sample": sample.is_sample(PROJECT["p"]),
@@ -1430,7 +1431,24 @@ def api_import(req: ImportReq) -> dict:
         if pr is not None and pr is PROJECT["p"]:
             _save()
 
-    return indexer.start(fresh, done, known=len(paths) - len(fresh)).public()
+    job = indexer.start(fresh, done, known=len(paths) - len(fresh))
+    if pr is not None:
+        READING[pr.id] = job.id      # a reload while it reads picks the progress back up (session "reading")
+    return job.public()
+
+
+# The import job each project is reading right now, by project id: the page
+# asks for it again after a reload instead of showing an empty Clips page.
+READING: dict[str, str] = {}
+
+
+def _reading() -> dict | None:
+    pr = PROJECT["p"]
+    jid = READING.get(pr.id) if pr is not None else None
+    job = indexer.JOBS.get(jid) if jid else None
+    if job is None or job.stage in ("done", "error"):
+        return None
+    return job.public()
 
 
 @app.get("/api/jobs/{job_id}")

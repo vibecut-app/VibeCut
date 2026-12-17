@@ -395,6 +395,7 @@ export type Session = {
   brief: Brief | null
   exports: ExportRecord[]
   import_errors: ImportError[]
+  reading?: Job | null          // an import still being read on the server (so a reload can pick it up)
   capabilities: Capabilities
 }
 
