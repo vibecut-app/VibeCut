@@ -36,7 +36,7 @@ Status: done (with test) / open / needs sarah.
 
 ## W04 Black Watch on arrival — open (P2)
 ## W06 Two meanings of "Left out" — needs sarah (wording she chose)
-## W07 Must-use / never-use / favourite clips — needs sarah (changes what Make picks; see ALGORITHM_COMPATIBILITY.md)
+## W07 Must-use / never-use / favourite clips — sarah: Not now (2026-12-17). Make stays as it is; Kept / Left out on Clips is the way.
 ## W08 Export file name and frame — open (P2)
 ## W09 Home "Continue editing" on an empty film — open (P2)
 ## W10 Phone width, AI Edit double send — open (from 12-14 QA)
