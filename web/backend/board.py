@@ -233,6 +233,34 @@ def locked(board: dict | None) -> list[str]:
     return [i for i in (board or {}).get("locked") or [] if i in have]
 
 
+SHOT_FIELDS = ("shot", "with", "with_shot")
+
+
+def hand_touched(turns: list) -> tuple[set[str], set[str]]:
+    """What the creator changed with their own hand in the live turns: the
+    shots (by shot id, so both halves of a cut count) and the captions. A
+    rule that re-cuts the whole video (a quick edit, the length slider)
+    plans around these, as it does around a locked scene: one tap on "too
+    slow" must not quietly undo a trim she made a minute ago."""
+    shots: set[str] = set()
+    words: set[str] = set()
+    for t in turns:
+        if t.undone or not getattr(t, "hand", False):
+            continue
+        for o in t.ops:
+            op = o.get("op", "")
+            if op in ("add_overlay", "edit_overlay", "drop_overlay"):
+                if o.get("overlay") or o.get("id"):
+                    words.add(str(o.get("overlay") or o.get("id")))
+                continue
+            if op in ("choose_option", "set_look", "overlay_style", "set_music", "set_transition") and not o.get("shot"):
+                continue
+            for f in SHOT_FIELDS:
+                if isinstance(o.get(f), str) and o[f]:
+                    shots.add(o[f].split("~")[0])
+    return shots, words
+
+
 def locked_keys(board: dict | None) -> set[str]:
     """Entry keys inside locked parts: what a feature should plan around."""
     lk = set(locked(board))
@@ -1924,6 +1952,7 @@ class Turn:
     at: float = field(default_factory=time.time)
     cost: float | None = None       # dollars, when an AI answered this turn
     sheets: list[str] = field(default_factory=list)   # contact sheets the AI looked at (selfcheck.py)
+    hand: bool = False              # made by the creator's own hand on the timeline / inspector (/api/ops)
     # filled by replay
     skipped: list[str] = field(default_factory=list)
     diff: dict | None = None

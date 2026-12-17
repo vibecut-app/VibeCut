@@ -4380,7 +4380,8 @@ def api_length_set(req: LengthReq) -> dict:
         if not SESSION.board:
             raise HTTPException(409, "Pick a story first.")
         target = max(5.0, float(req.seconds))
-        ops, said = brief.length_ops(SESSION.board, CATALOG["cat"], _pool(), target, VISION_USED["value"])
+        ops, said = brief.length_ops(SESSION.board, CATALOG["cat"], _pool(), target, VISION_USED["value"],
+                                     mine=bd.hand_touched(SESSION.turns)[0])
         if ops:
             SESSION.add({"kind": "direct", "text": f"Make it about {brief.say_length(target)}", "ops": ops,
                          "reply": said}, CATALOG["cat"], _make_proposals)
@@ -4861,7 +4862,7 @@ def api_ops(req: OpsReq) -> dict:
                 if hit:
                     return {**_session(), "locked_ask": hit}
         before = {o["id"]: o for o in overlays.resolve(SESSION.board)} if SESSION.board else {}
-        SESSION.add({"kind": "direct", "text": req.label, "ops": req.ops},
+        SESSION.add({"kind": "direct", "text": req.label, "ops": req.ops, "hand": True},
                     CATALOG["cat"], _make_proposals)
         _caption_memory(req.ops, before)
         for o in req.ops:   # picks made by hand follow the creator to the next video
@@ -6797,6 +6798,7 @@ def api_analytics_event(req: AnalyticsReq) -> dict:
 
 class QuickReq(BaseModel):
     action: str
+    sure: bool = False     # "Try another direction" over changes made by hand: her yes, once she was told
 
 
 def _next_story(b: dict) -> dict | None:
@@ -6889,6 +6891,15 @@ def api_quick(req: QuickReq) -> dict:
         talk = tempo.talking(list(CLIPS.values()), pool)
         vis = VISION_USED["value"]
         changed, wait, ops = False, False, []
+        quick.HAND = bd.hand_touched(SESSION.turns)
+        mine = quick.spared(b).strip()
+        if req.action == "direction" and mine and not req.sure:
+            # another story replaces the whole cut: what her hand did goes with it, so she is asked first
+            n = mine.split(" you changed")[0].removeprefix("The ")
+            return {**_session(), "quick": {"action": req.action, "label": label, "changed": False, "wait": False, "ask": None,
+                                            "confirm": True,
+                                            "said": f"This tells your clips another way and replaces the whole cut, "
+                                                    f"including the {n} you changed by hand. Undo would bring them back."}}
         if req.action == "music":
             changed, said, wait = _another_song(b)
         else:
@@ -6912,7 +6923,7 @@ def api_quick(req: QuickReq) -> dict:
                 if t.skipped and not changed:
                     said = "Couldn't: " + t.skipped[0]
                 else:
-                    t.reply = said = said + quick.lengths(b, SESSION.board) + " Undo puts it back."
+                    t.reply = said = said + quick.lengths(b, SESSION.board) + (quick.spared(b) if req.action != "direction" else "") + " Undo puts it back."
                 if changed and req.action == "direction":
                     PREFER["deck"] = None      # the cards were cut from the other story
         pr = PROJECT["p"]

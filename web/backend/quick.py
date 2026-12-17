@@ -54,10 +54,31 @@ BUSY_FX = ("shake", "pulse", "flash", "strobe", "glitch", "disco")
 BUSY_JOINS = ("flash", "zoom", "slide_up", "blur", "light_leak")
 
 
+# Shot ids and caption ids the creator changed by hand (board.hand_touched),
+# set by the caller for the one quick edit it runs (under the app's lock).
+# A quick edit is a whole-video rule: it plans around what her hand did, as
+# it does around a locked scene, and says so (`spared`).
+HAND: tuple[set[str], set[str]] = (set(), set())
+
+
 def _entries(board: dict) -> list[tuple[dict, dict]]:
     held = bd.locked_keys(board)      # a locked scene stays exactly as she left it
+    mine = HAND[0]
     return [(bt, e) for bt in board.get("beats", []) for e in bt["shots"]
-            if not bd.is_gap(e) and not e.get("freeze") and e.get("id") and bd.key(e) not in held]
+            if not bd.is_gap(e) and not e.get("freeze") and e.get("id") and bd.key(e) not in held
+            and e["id"] not in mine]
+
+
+def spared(board: dict) -> str:
+    """The sentence that says what a quick edit left alone because her hand had been there."""
+    on = {e.get("id") for bt in board.get("beats", []) for e in bt["shots"]}
+    n = len(HAND[0] & on)
+    w = len(HAND[1] & {o.get("id") for o in board.get("overlays") or []})
+    parts = [f"{n} shot{'s' * (n != 1)}" if n else "", f"{w} caption{'s' * (w != 1)}" if w else ""]
+    parts = [p for p in parts if p]
+    if not parts:
+        return ""
+    return f" The {' and '.join(parts)} you changed by hand stayed as you left {'it' if n + w == 1 else 'them'}."
 
 
 def _len(board: dict) -> float:
@@ -161,8 +182,8 @@ def slideshow(board: dict, cat, clips: dict, nudge: list[dict]) -> tuple[list[di
     cut. So: cuts moved onto movement (`nudge`, the smoother's own ops), the
     sound carried across the cuts inside a part, stills held shorter and
     given a slow push so the picture never sits dead."""
-    ops = list(nudge)
-    moved = {o["shot"] for o in nudge if o.get("shot")}
+    ops = [o for o in nudge if str(o.get("shot", "")).split("~")[0] not in HAND[0]]
+    moved = {o["shot"] for o in ops if o.get("shot")}
     stills = pushed = 0
     k = 0
     for _bt, e in _entries(board):
@@ -185,7 +206,8 @@ def slideshow(board: dict, cat, clips: dict, nudge: list[dict]) -> tuple[list[di
         for e, nxt in zip(bt["shots"], bt["shots"][1:]):
             if bd.is_gap(e) or bd.is_gap(nxt) or e.get("freeze") or nxt.get("freeze") or bd.key(e) in joins:
                 continue
-            if (e.get("speed") or 1) != 1 or (nxt.get("speed") or 1) != 1 or e.get("mute") or bd.key(e) in bd.locked_keys(board):
+            if (e.get("speed") or 1) != 1 or (nxt.get("speed") or 1) != 1 or e.get("mute") or bd.key(e) in bd.locked_keys(board) \
+                    or e["id"] in HAND[0] or nxt["id"] in HAND[0]:
                 continue
             ops.append({"op": "set_join", "shot": bd.key(e), "sound": "carry_out"})
             carried += 1
@@ -271,7 +293,7 @@ def less_text(board: dict) -> tuple[list[dict], str]:
     """Fewer captions: of the lines for moments and stops, every other one
     goes; with one or none left, they all go and the title stays; with only
     a title, that goes too."""
-    ovs = board.get("overlays") or []
+    ovs = [o for o in board.get("overlays") or [] if o.get("id") not in HAND[1]]   # lines she wrote stay
     lines = [o for o in ovs if o.get("kind") in ("caption", "part")]
     if len(lines) >= 2:
         gone = lines[1::2]

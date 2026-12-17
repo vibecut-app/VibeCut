@@ -189,7 +189,7 @@ export type SampleInfo = { ready: boolean; name: string | null; line: string; cl
 // One tap on what's wrong with the video (backend quick.py): what it did, in words; `ask` is what the chat could
 // try when the rules had nothing to change; `wait` = it is looking (a song search)
 export type QuickAction = 'too_slow' | 'too_chaotic' | 'slideshow' | 'personality' | 'talking' | 'less_text' | 'music' | 'direction'
-export type QuickSaid = { action: QuickAction; label: string; changed: boolean; said: string; wait: boolean; ask: string | null }
+export type QuickSaid = { action: QuickAction; label: string; changed: boolean; said: string; wait: boolean; ask: string | null; confirm?: boolean }
 export type PostAnswer = 'yes' | 'changes' | 'no'
 // "What are we making?" (backend brief.MAKING); 'skipped' = asked and passed over
 export type Making = 'day' | 'travel' | 'cinematic' | 'talking' | 'reel' | 'surprise' | 'skipped'
@@ -399,7 +399,7 @@ export const api = {
   // the beta's first run (sample.py, quick.py, analytics.py)
   sample: () => j<SampleInfo>(fetch('/api/sample')),
   sampleOpen: () => j<Opened & { fresh: boolean }>(post('/api/sample/open', {})),
-  quick: (action: QuickAction) => j<Session & { quick: QuickSaid }>(post('/api/quick', { action })),
+  quick: (action: QuickAction, sure = false) => j<Session & { quick: QuickSaid }>(post('/api/quick', { action, sure })),
   postVerdict: (answer: PostAnswer, note: string) => j<Session>(post('/api/verdict', { answer, note })),
   // Your style (dna.py)
   style: () => j<StylePage>(fetch('/api/dna')),
