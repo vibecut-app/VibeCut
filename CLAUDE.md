@@ -3191,6 +3191,88 @@ a feature works without a test or a benchmark run behind it.
   measured). `tests/test_perf.py`. `tests/test_prefer.py` has two failing
   checks on main, before this work.
 
+- **Connections between shots** (2026-12-17, barbie's brief "Creative
+  Connection Engine": unrelated shots joined in ways that are surprising
+  and visually convincing; `connections/`, CLI `python -m connections
+  --footage <folder> [--render <way>] [--music <file>]`,
+  `tests/test_connections.py`). A new top-level package like `taste/`;
+  nothing in the app calls it yet and no screen changed. It reads only
+  what the index already has, plus one small reel per shot. **Rules of the
+  package**: nothing is claimed that two frames don't show (every
+  connection carries the measurement, on which frames, and what it had to
+  beat); a plain cut is always a candidate and wins unless a connection
+  beats it by `plan.MARGIN`; only what the export can draw is called
+  possible (`can` / `near` / `cannot`, and a `near` says what is drawn
+  instead). **Each shot** (`shot.Rep`, `shot.describe`): objects and
+  subjects (Vision labels, faces), framing from face and body boxes,
+  actions and the camera's move, how it opens and closes (`flow.py`: phase
+  correlation on a 3 × 3 grid, giving slide, push and turn), geometry and
+  shapes (`shape.py`: evenly spaced lines with angle and spacing, lines
+  running to a point, a horizon, one thing on an even ground, a rectangle
+  inside the frame, a 4-direction edge picture), colours, place, anchors,
+  what it leans towards, its job in a story. **Not read, and said so in
+  the record**: depth (only whether lines meet), limbs (only boxes), what
+  a moment means (only leanings of the measurements), per-pixel flow.
+  **Shortlist** (`search.py`): every ordered pair is scored from the
+  index's once-a-second samples in seven ways (lines, masses, the Vision
+  vector, people, movement, colour, the same kind of thing), each ranked
+  within the shoot; `BUDGET` 320 pairs + each shot's best `PER_SHOT` 3 go
+  on. The same view twice never pairs (`same_view`: Make's rule, the same
+  footage read twice, and a take stopped and started again within
+  `CONTINUED_S` a minute on the same spot), except a photograph and its
+  scene. **Close look** (`frames.reel`: 12 fps, 128 px, ≤ 45 s, cached
+  beside the clip's index as `connect/reel1_*.npz`, only for shortlisted
+  shots; `propose.measure` / `ideas`): each measurement must beat a plain
+  floor and what 95% of ~120 random pairs of the same shoot reach
+  (`propose.Null`), so what is common on a shoot is not a connection
+  there. Ideas: graphic match (one frame laid on the other at a found push
+  and slide), lines into lines, figure match, frame within a frame, person
+  in the same place, a movement carried across, cut on a pan, cut on a
+  push, travel into the next place, the photograph comes alive, colour
+  bridge, contrast, and callbacks between far-apart shots of the same kind
+  of thing; each with its two seconds, evidence, what has to be done, a
+  fallback and what the renderer needs. **Graph** (`graph.build`,
+  `Graph.top`): a kind of connection is worth less the more pairs of the
+  shoot have it (`graph.COMMON`: half at a tenth of the pairs looked at),
+  so what handheld footage does all the time doesn't outrank a real find. **Planner** (`plan.sequence`, beam search): six ways of
+  telling (chronological, thematic, parallel, callbacks, contrasts,
+  transformation), scored on worth, continuity, surprise, the energy arc
+  (a song's when given), variety and the way's own rule; a kind used again
+  soon is worth less and costs (`REPEAT`, `REPEAT_COST`), drawn
+  transitions are held to `DRAWN_SHARE` of the joins; a connection's two
+  seconds never move, only free cuts go onto a beat. **Render**
+  (`render.ops` / `export`): the plan becomes ordinary board ops (one
+  `choose_option` snapshot, `set_transition`, `set_shot punch`) and goes
+  through the app's own export; the export can't slide a picture, push
+  off-centre, morph, or swipe any way but left, and connections that would
+  need those say so. **Report** (`report.write`): the top 30 with the
+  before and after frames at their exact seconds, the two laid on each
+  other as claimed, the measurement drawn on them, and every planned
+  sequence beside the same search with plain cuts only; written under
+  `out/` (ignored by git: the frames are the creator's, never commit it).
+  **On the real shoot** (sarah's day, 42 clips, 50 shots, all vertical, no
+  photos; this Mac, 2026-12-17): 2,362 pairs scored in 0.1 s, 310 (13%)
+  looked at closely, 136 connections between 103 pairs in about 12 s once
+  the reels are kept (the first read of 50 reels took minutes on a busy
+  machine); by kind mostly cuts on a push (56) and on a pan (32), then
+  people (14), colour (14), movement (12), graphic matches (7), lines (3:
+  the staircase's steps into the crosswalk's stripes among them); 133
+  drawable, 3 near. Ranked with the rarity rule, the movement and face
+  matches and the staircase lead and the pushes fall to the bottom. A
+  12-shot sequence used a connection at 6–8 of 11 joins, most of them cuts
+  placed on the two matching frames, and exported at its planned length. Found on the way: the index holds most clips
+  twice (the same file read again), and the strongest "match" was a clip
+  cut to itself until `shot._one_each` kept one reading per piece of
+  footage; then a window filmed twice eight seconds apart, hence the
+  carried-on-take rule. **Honest limits**: that shoot is one day of
+  selfies and walks, so the brief's showpieces (a plane into a bird, a
+  road into another place, a photograph coming alive) are proven only on
+  drawn pictures in the tests; the lines-to-a-point reader fired on none
+  of the real frames (a staircase and a selfie read alike at 128 px);
+  "cut on a push" is common on handheld footage and may be over-offered;
+  no model names an idea (rules only, free); nothing is judged by a person
+  yet beyond one look at the report's frames. Every number is a prior.
+
 ## The rule that matters most
 
 **Do not build the fixer until the thresholds are calibrated against real
