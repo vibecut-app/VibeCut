@@ -38,6 +38,10 @@ export function Export({ tl, overlays, graphics = [], parts, music, credit, styl
   const [withMusic, setWithMusic] = useState(!!music)
   const [withWords, setWithWords] = useState(overlays.items.length > 0)
   const [withArt, setWithArt] = useState(graphics.length > 0)
+  // the file's name: the video's own until she types another
+  const [name, setName] = useState('')
+  const suggested = useRef('')
+  useEffect(() => { api.exportName().then((r) => { suggested.current = r.name; setName((n) => n || r.name) }).catch(() => {}) }, [])
   const cancelled = useRef(false)
   const jobId = useRef<string | null>(null)
   const frame = tl.frame ?? { w: 1920, h: 1080 }
@@ -63,7 +67,7 @@ export function Export({ tl, overlays, graphics = [], parts, music, credit, styl
     cancelled.current = false
     if (phase.kind === 'done') setMade((m) => [...m, phase.job])
     try {
-      const job = await api.exportCreate(withMusic, other)
+      const job = await api.exportCreate(withMusic, other, name.trim() !== suggested.current ? name.trim() : undefined)
       jobId.current = job.id
       let schedule: { frame: number | null; start: number; end: number }[] = []
       let moved = 0
@@ -148,6 +152,12 @@ export function Export({ tl, overlays, graphics = [], parts, music, credit, styl
           One MP4 in <span className="text-zinc-300">Movies/VibeCut</span>. Your original clips are only read.
           {frame.h > frame.w ? ' Vertical, because most of this edit was filmed that way.' : ''}
         </p>}
+
+        {phase.kind !== 'done' && <label className="mt-4 block text-[13px] text-zinc-300">
+          File name
+          <input value={name} onChange={(e) => setName(e.target.value)} disabled={busy} maxLength={80} aria-label="File name"
+                 className="mt-1 block w-full rounded-md border border-line bg-zinc-900 px-3 py-2 text-[14px] text-zinc-100 focus:border-accent focus:outline-none" />
+        </label>}
 
         {phase.kind !== 'done' && <div className="mt-5 space-y-2.5 text-[13px]">
           <Toggle on={withWords} disabled={!overlays.items.length || busy} onChange={setWithWords}

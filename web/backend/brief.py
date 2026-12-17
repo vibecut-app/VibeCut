@@ -563,7 +563,8 @@ def shape(options: list, style: dict | None, best: dict[str, float], keep: set |
             o.summary = f"{o.summary} Shaped to your answers: {said}.".strip()
 
 
-def length_ops(board: dict | None, cat, pool: list, target: float, vision: bool) -> tuple[list[dict], str]:
+def length_ops(board: dict | None, cat, pool: list, target: float, vision: bool,
+               mine: set[str] | frozenset = frozenset()) -> tuple[list[dict], str]:
     """An edit that already exists, brought to about `target` seconds (the
     length slider in Frames): shorter by the same rule `shape` uses (weakest
     shots first, every part keeps its best; then whole parts, never a hook),
@@ -590,8 +591,9 @@ def length_ops(board: dict | None, cat, pool: list, target: float, vision: bool)
     imp = worth.importance([cat.shots[e["id"]] for bt in beats for e in bt["shots"] if e["id"] in cat.shots], where)
     if total > target + tol:
         while total > target + tol:
+            # a shot she changed by hand (`mine`, board.hand_touched) is hers: the slider takes others first
             spare = [(rank(e["id"]), bi, e) for bi, bt in enumerate(beats) if len(bt["shots"]) > 1 and not bt["locked"]
-                     for e in bt["shots"] if not e["gap"] and e["id"] in cat.shots]
+                     for e in bt["shots"] if not e["gap"] and e["id"] in cat.shots and e["id"] not in mine]
             if not spare:
                 break
             left = Counter(where.get(x["id"], -1) for bt in beats for x in bt["shots"] if x["id"])
@@ -600,7 +602,8 @@ def length_ops(board: dict | None, cat, pool: list, target: float, vision: bool)
             ops.append({"op": "drop_shot", "shot": e["key"]})
             total -= e["len"]
         while total > target + tol and len(beats) - hook > 1:
-            free = [i for i in range(hook, len(beats)) if not beats[i]["locked"]]
+            free = [i for i in range(hook, len(beats)) if not beats[i]["locked"]
+                    and not any(e["id"] in mine for e in beats[i]["shots"])]
             if not free:
                 break
             bi = min(free, key=lambda i: max(

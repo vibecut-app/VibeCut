@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 import time
@@ -82,7 +83,7 @@ class Case:
 
 
 def run(case: Case, pw) -> None:
-    b = pw.chromium.launch(headless=not A.headed, args=["--autoplay-policy=no-user-gesture-required"])
+    b = pw.chromium.launch(headless=not A.headed, executable_path=os.environ.get("VC_CHROME") or None, args=["--autoplay-policy=no-user-gesture-required"])
     ctx = b.new_context(viewport={"width": 1440, "height": 900}, accept_downloads=True)   # fresh: no storage, no cookies
     page = ctx.new_page()
     page.on("console", lambda m: case.console.append(f"[{m.type}] {m.text[:300]}") if m.type == "error" else None)

@@ -29,11 +29,11 @@ export function QuickEdits({ onSession, onUndo, canAsk, onAsk, note }: {
 }) {
   const [busy, setBusy] = useState<QuickAction | null>(null)
   const [said, setSaid] = useState<(QuickSaid & { turn: number | null }) | null>(null)
-  const tap = async (action: QuickAction) => {
+  const tap = async (action: QuickAction, sure = false) => {
     if (busy) return
     setBusy(action); setSaid(null)
     try {
-      const r = await api.quick(action)
+      const r = await api.quick(action, sure)
       const { quick, ...s } = r
       onSession(s as Session, false)
       setSaid({ ...quick, turn: quick.changed ? (s.turns.at(-1)?.id ?? null) : null })
@@ -60,6 +60,10 @@ export function QuickEdits({ onSession, onUndo, canAsk, onAsk, note }: {
           {said.turn != null && (
             <> <button type="button" className="font-medium text-accent hover:underline"
                        onClick={() => { onUndo(said.turn!); setSaid(null) }}>Undo</button></>
+          )}
+          {said.confirm && (
+            <> <button type="button" className="font-medium text-accent hover:underline" onClick={() => tap(said.action, true)}>Replace it</button>
+              {' '}<button type="button" className="text-zinc-300 hover:text-zinc-50 hover:underline" onClick={() => setSaid(null)}>Keep my cut</button></>
           )}
           {!said.changed && said.ask && (canAsk
             ? <> <button type="button" className="font-medium text-accent hover:underline" onClick={() => { onAsk(said.ask!); setSaid(null) }}>Ask AI Edit instead</button></>

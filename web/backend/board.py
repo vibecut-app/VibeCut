@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import copy
 import os
+import re
 import time
 from dataclasses import dataclass, field
 
@@ -231,6 +232,47 @@ def locked(board: dict | None) -> list[str]:
     """Ids of the locked parts that are still on the board."""
     have = {bt["id"] for bt in (board or {}).get("beats", [])}
     return [i for i in (board or {}).get("locked") or [] if i in have]
+
+
+HAND_ALL_JOINS = "*joins"  # in the words set: she set one transition for every cut
+SHOT_FIELDS = ("shot", "with", "with_shot", "from_shot", "to_shot")
+
+
+def shot_of_key(k: str) -> str:
+    """The shot id a board key names: a cut half `{id}~ms`, a held frame
+    `{id}#ms` and a copy `{id}.2` are all that shot."""
+    return re.sub(r"\.\d+$", "", re.split(r"[~#]", k, 1)[0])
+
+
+def hand_touched(turns: list) -> tuple[set[str], set[str]]:
+    """What the creator changed with their own hand in the live turns: the
+    shots (by shot id, so both halves of a cut count) and the captions. A
+    rule that re-cuts the whole video (a quick edit, the length slider)
+    plans around these, as it does around a locked scene: one tap on "too
+    slow" must not quietly undo a trim she made a minute ago."""
+    shots: set[str] = set()
+    words: set[str] = set()
+    live = [t for t in turns if not t.undone]
+    # a new cut (a Make, another story) starts over: only her edits since count
+    last = max((i for i, t in enumerate(live) if any(o.get("op") == "choose_option" for o in t.ops)), default=-1)
+    for t in live[last + 1:]:
+        if not getattr(t, "hand", False):
+            continue
+        for o in t.ops:
+            op = o.get("op", "")
+            if op in ("add_overlay", "edit_overlay", "drop_overlay"):
+                if o.get("overlay") or o.get("id"):
+                    words.add(str(o.get("overlay") or o.get("id")))
+                continue
+            if op == "set_transition" and o.get("all"):
+                words.add(HAND_ALL_JOINS)
+                continue
+            if op in ("choose_option", "set_look", "overlay_style", "set_music", "set_transition") and not o.get("shot"):
+                continue
+            for f in SHOT_FIELDS:
+                if isinstance(o.get(f), str) and o[f]:
+                    shots.add(shot_of_key(o[f]))
+    return shots, words
 
 
 def locked_keys(board: dict | None) -> set[str]:
@@ -1924,6 +1966,7 @@ class Turn:
     at: float = field(default_factory=time.time)
     cost: float | None = None       # dollars, when an AI answered this turn
     sheets: list[str] = field(default_factory=list)   # contact sheets the AI looked at (selfcheck.py)
+    hand: bool = False              # made by the creator's own hand on the timeline / inspector (/api/ops)
     # filled by replay
     skipped: list[str] = field(default_factory=list)
     diff: dict | None = None

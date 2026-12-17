@@ -34,6 +34,7 @@ from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel
 
 from cutgrammar import grade
+from cutgrammar import media
 from cutgrammar import music as mu
 
 from . import board as bd
@@ -120,6 +121,8 @@ def _open_project(pid: str) -> pj.Project:
     pr = pj.load(pid)
     with LOCK:
         clips, missing = pj.restore_clips(pr)
+        MISSING.clear()
+        MISSING.update({m["id"]: {"path": m["path"], "rec": m.pop("rec")} for m in missing if m.get("id")})
         # Clips indexed before the voice reading existed get it once, here.
         sound.add_sound(list(clips.values()))
         ink.fill(list(clips.values()))
@@ -139,6 +142,7 @@ def _open_project(pid: str) -> pj.Project:
         # A project whose files went missing since it was saved says so on
         # the footage screen; it never pretends they are there.
         if missing:
+            missing = [{"path": m["path"], "error": m["error"]} for m in missing]
             pr.import_errors = missing + [e for e in pr.import_errors
                                           if e.get("path") not in {m["path"] for m in missing}]
         if not CLIPS and WORKFLOW.state != "intake":
@@ -182,6 +186,7 @@ def _close_project() -> None:
     with LOCK:
         PROJECT["p"] = None
         CLIPS.clear()
+        MISSING.clear()
         SESSION = bd.Session()
         WORKFLOW = Workflow()
         PLAN["plan"] = None
@@ -196,7 +201,9 @@ def _save() -> None:
     if pr is None:
         return
     with LOCK:
+        # a clip whose file is missing stays on the project until it is found again (MISSING)
         pj.capture(pr, CLIPS, SESSION, WORKFLOW, PLAN["plan"], PREFS)
+        pr.clips.update({cid: m["path"] for cid, m in MISSING.items() if cid not in pr.clips})
     pj.save(pr)
 
 
@@ -823,6 +830,8 @@ def _session() -> dict:
         "brief": PROJECT["p"].brief if PROJECT["p"] else None,
         "exports": list(PROJECT["p"].exports) if PROJECT["p"] else [],
         "import_errors": list(PROJECT["p"].import_errors) if PROJECT["p"] else [],
+        "reading": _reading(),
+        "missing": _missing(),
         "capabilities": _capabilities(),
         # the sample project (sample.py), and "would you post this?" answered about this cut
         "sample": sample.is_sample(PROJECT["p"]),
@@ -1398,6 +1407,7 @@ def api_import(req: ImportReq) -> dict:
         with LOCK:
             for c in job.clips:
                 CLIPS[c["id"]] = c
+                MISSING.pop(c["id"], None)  # found again by adding it once more
             VISION_USED["value"] = vision.status() == "ready"
             _refresh_catalog()
             if pr is not None:
@@ -1430,7 +1440,100 @@ def api_import(req: ImportReq) -> dict:
         if pr is not None and pr is PROJECT["p"]:
             _save()
 
-    return indexer.start(fresh, done, known=len(paths) - len(fresh)).public()
+    job = indexer.start(fresh, done, known=len(paths) - len(fresh))
+    if pr is not None:
+        READING[pr.id] = job.id      # a reload while it reads picks the progress back up (session "reading")
+    return job.public()
+
+
+def _missing() -> list[dict]:
+    """Clips whose file isn't where it was read (moved, renamed, a drive not
+    plugged in): named on the page with a way to point at the file again,
+    instead of a black picture and nothing said. `in_edit` = a shot of it is
+    in the video, so the preview and the export are what it costs. Those
+    found missing when the video was opened wait in MISSING, kept on the
+    project; one that vanishes while it is open is still in CLIPS."""
+    on = {e.get("id", "").split(":")[0] for bt in (SESSION.board or {}).get("beats", []) for e in bt["shots"] if e.get("id")}
+    out = []
+    for cid, m in MISSING.items():
+        if cid in CLIPS:
+            continue
+        rec = m.get("rec") or {}
+        out.append({"id": cid, "name": rec.get("name") or Path(m["path"]).name, "path": m["path"], "in_edit": cid in on,
+                    "can": rec != {}})
+    for cid, c in CLIPS.items():
+        p = c.get("path") or ""
+        if c.get("photo") or os.path.isfile(p):
+            continue
+        out.append({"id": cid, "name": c.get("name") or Path(p).name, "path": p, "in_edit": cid in on, "can": True})
+    if hosted.on():  # a hosted copy never shows its own file paths
+        for m in out:
+            m["path"] = ""
+    return out
+
+
+# Clips of the open project whose file was gone when it was opened: their
+# path and reading, by id, until the file is pointed at again (/relink).
+MISSING: dict[str, dict] = {}
+
+
+class RelinkReq(BaseModel):
+    path: str
+
+
+@app.post("/api/clips/{cid}/relink")
+def api_relink(cid: str, req: RelinkReq) -> dict:
+    """The file of a clip that went missing, pointed at again. Only the same
+    clip is taken: as long, the same size of picture (a copy, or the file
+    moved). Its reading, the edit and everything made from it stay as they
+    are; only where the file lives changes."""
+    path = hosted.own(req.path, "That clip") if hosted.on() else req.path
+    with LOCK:
+        c = CLIPS.get(cid) or (MISSING.get(cid) or {}).get("rec")
+        if c is None:
+            raise HTTPException(404, "That clip isn't in this video, or its reading is gone: add the file again.")
+        if not os.path.isfile(path):
+            raise HTTPException(400, f"Can't find {Path(path).name} on this computer.")
+        try:
+            info = media.probe(path)
+        except Exception:  # noqa: BLE001 -- not a file ffprobe can read
+            raise HTTPException(400, f"{Path(path).name} isn't a video VibeCut can open.") from None
+        v = next((st for st in info.get("streams", []) if st.get("codec_type") == "video"), None)
+        dur = float(info.get("format", {}).get("duration") or 0)
+        want = float(c.get("duration") or 0)
+        dims = {(int(v.get("width") or 0), int(v.get("height") or 0))} if v else set()
+        same = v is not None and abs(dur - want) <= max(0.15, want * 0.01) and \
+            (int(c.get("width") or 0), int(c.get("height") or 0)) in dims | {(h, w) for w, h in dims}
+        if not same:
+            raise HTTPException(409, f"{Path(path).name} isn't the same clip: it is {dur:.1f} s long and "
+                                     f"{c.get('name') or 'the missing one'} was {want:.1f} s. Pick the file it was copied or moved to.")
+        was = (MISSING.get(cid) or {}).get("path") or c.get("path")
+        c["path"] = path
+        pr = PROJECT["p"]
+        if pr is not None:   # the footage screen's "has moved" line for it goes too
+            pr.import_errors = [e for e in pr.import_errors if e.get("path") != was]
+        if cid in MISSING:
+            MISSING.pop(cid)
+            CLIPS[cid] = c
+            PLAN["plan"] = cut.compute(CLIPS, PLAN["plan"])
+            _refresh_catalog()
+            SESSION.replay(CATALOG["cat"], _make_proposals)
+    _save()
+    return _session()
+
+
+# The import job each project is reading right now, by project id: the page
+# asks for it again after a reload instead of showing an empty Clips page.
+READING: dict[str, str] = {}
+
+
+def _reading() -> dict | None:
+    pr = PROJECT["p"]
+    jid = READING.get(pr.id) if pr is not None else None
+    job = indexer.JOBS.get(jid) if jid else None
+    if job is None or job.stage in ("done", "error"):
+        return None
+    return job.public()
 
 
 @app.get("/api/jobs/{job_id}")
@@ -1453,6 +1556,7 @@ def api_clear() -> dict:
     global SESSION, WORKFLOW
     with LOCK:
         CLIPS.clear()
+        MISSING.clear()
         SESSION = bd.Session()
         PREFS.new_project()
         WORKFLOW = Workflow()
@@ -4380,7 +4484,8 @@ def api_length_set(req: LengthReq) -> dict:
         if not SESSION.board:
             raise HTTPException(409, "Pick a story first.")
         target = max(5.0, float(req.seconds))
-        ops, said = brief.length_ops(SESSION.board, CATALOG["cat"], _pool(), target, VISION_USED["value"])
+        ops, said = brief.length_ops(SESSION.board, CATALOG["cat"], _pool(), target, VISION_USED["value"],
+                                     mine=bd.hand_touched(SESSION.turns)[0])
         if ops:
             SESSION.add({"kind": "direct", "text": f"Make it about {brief.say_length(target)}", "ops": ops,
                          "reply": said}, CATALOG["cat"], _make_proposals)
@@ -4861,7 +4966,7 @@ def api_ops(req: OpsReq) -> dict:
                 if hit:
                     return {**_session(), "locked_ask": hit}
         before = {o["id"]: o for o in overlays.resolve(SESSION.board)} if SESSION.board else {}
-        SESSION.add({"kind": "direct", "text": req.label, "ops": req.ops},
+        SESSION.add({"kind": "direct", "text": req.label, "ops": req.ops, "hand": True},
                     CATALOG["cat"], _make_proposals)
         _caption_memory(req.ops, before)
         for o in req.ops:   # picks made by hand follow the creator to the next video
@@ -4962,7 +5067,7 @@ def api_range(req: RangeReq) -> dict:
             if held:
                 raise HTTPException(409, held)     # said before anything is cut: a half-applied stretch helps nobody
         was = SESSION.board
-        turn = SESSION.add({"kind": "direct", "text": (req.label or f"You changed {stretch.name(over)}")[:160], "ops": ops},
+        turn = SESSION.add({"kind": "direct", "text": (req.label or f"You changed {stretch.name(over)}")[:160], "ops": ops, "hand": True},
                            CATALOG["cat"], _make_proposals)
         turn.reply = " ".join(stretch.reach(was, SESSION.board, over["a"], over["b"]))
         return {**_session(), "stretch": stretch.after(was, SESSION.board, over["a"], over["b"])}
@@ -5282,6 +5387,28 @@ class ExportReq(BaseModel):
     # platforms (the Share box's "make a vertical version too"); the
     # project's own frame is unchanged. None = the frame picked up front.
     frame: str | None = None
+    # the file's name as she typed it in the Export dialog; None / "" = the
+    # video's own (_export_title). Made safe for a file name by export.create.
+    name: str | None = None
+
+
+def _export_title() -> str:
+    """What a file is called unless she names it: what the video says it is
+    (its title), else the story; a cut put together by hand has no story
+    name of its own, so the video's name ("Project 3")."""
+    pr = PROJECT["p"]
+    b = SESSION.board or {}
+    hand = b.get("option") == "manual" and pr is not None and pr.name
+    return next((o["text"] for o in b.get("overlays", []) if o["kind"] == "title"), None) \
+        or (pr.name if hand else b.get("name", "")) or (pr.name if pr else "")
+
+
+@app.get("/api/export/name")
+def api_export_name() -> dict:
+    """The name the next export's file gets unless she types another, for the
+    Export dialog's File name box."""
+    with LOCK:
+        return {"name": _export_title()}
 
 
 @app.post("/api/export")
@@ -5295,12 +5422,8 @@ def api_export(req: ExportReq) -> dict:
         if req.frame not in (None, "tall", "wide"):
             raise HTTPException(400, "frame is tall or wide")
         try:
-            # Named after what the video says it is: its title, else the story.
             pr = PROJECT["p"]
-            # a cut put together by hand has no story name of its own: the video's name ("Project 3")
-            hand = SESSION.board.get("option") == "manual" and pr is not None and pr.name
-            title = next((o["text"] for o in SESSION.board.get("overlays", []) if o["kind"] == "title"), None) \
-                or (pr.name if hand else SESSION.board.get("name", ""))
+            title = (req.name or "").strip()[:80] or _export_title()
             if pr is not None and not versions.is_original(pr):
                 title += " · " + versions.name_of(pr)      # two versions' files side by side in one folder
             if req.frame:
@@ -6797,6 +6920,7 @@ def api_analytics_event(req: AnalyticsReq) -> dict:
 
 class QuickReq(BaseModel):
     action: str
+    sure: bool = False     # "Try another direction" over changes made by hand: her yes, once she was told
 
 
 def _next_story(b: dict) -> dict | None:
@@ -6889,6 +7013,15 @@ def api_quick(req: QuickReq) -> dict:
         talk = tempo.talking(list(CLIPS.values()), pool)
         vis = VISION_USED["value"]
         changed, wait, ops = False, False, []
+        quick.HAND = bd.hand_touched(SESSION.turns)
+        mine = quick.spared(b).strip()
+        if req.action == "direction" and mine and not req.sure:
+            # another story replaces the whole cut: what her hand did goes with it, so she is asked first
+            n = mine.split(" you changed")[0].removeprefix("The ")
+            return {**_session(), "quick": {"action": req.action, "label": label, "changed": False, "wait": False, "ask": None,
+                                            "confirm": True,
+                                            "said": f"This tells your clips another way and replaces the whole cut, "
+                                                    f"including the {n} you changed by hand. Undo would bring them back."}}
         if req.action == "music":
             changed, said, wait = _another_song(b)
         else:
@@ -6912,7 +7045,7 @@ def api_quick(req: QuickReq) -> dict:
                 if t.skipped and not changed:
                     said = "Couldn't: " + t.skipped[0]
                 else:
-                    t.reply = said = said + quick.lengths(b, SESSION.board) + " Undo puts it back."
+                    t.reply = said = said + quick.lengths(b, SESSION.board) + (quick.spared(b) if req.action != "direction" else "") + " Undo puts it back."
                 if changed and req.action == "direction":
                     PREFER["deck"] = None      # the cards were cut from the other story
         pr = PROJECT["p"]

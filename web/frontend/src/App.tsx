@@ -69,7 +69,8 @@ import { deriveStage, reached, type Stage } from './stage'
 import { dress, phStore, snapStore, transport, transportStore, useStore } from './transport'
 import { Button, Confirm, cx, Spinner } from './ui'
 import { Mark } from './components/Landing'
-import type { Capabilities, Clip, Msg, Option, Overlay, OverlayKind, Overlays as OverlayData, ProfileStart, Resource, ResourceFolder, ResourceKind, Segment, Session, StyleAnswers, StyleQuestion, TimelineData } from './types'
+import { MissingClips } from './components/MissingClips'
+import type { Capabilities, Clip, Job, Msg, Option, Overlay, OverlayKind, Overlays as OverlayData, ProfileStart, Resource, ResourceFolder, ResourceKind, Segment, Session, StyleAnswers, StyleQuestion, TimelineData } from './types'
 
 const hello: Msg = {
   id: 'hello', role: 'app', at: 0,
@@ -902,8 +903,10 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
   }
 
   // ---- import ----------------------------------------------------------------
-  const runImport = useCallback(async (paths: string[], picked: number, sizeText: string) => {
-    let job = await api.import(paths)
+  // Follow a reading job to its end, saying where it is. Also used after a
+  // reload, when the server is still reading clips the page asked for before.
+  const follow = useCallback(async (first: Job, sizeText: string) => {
+    let job = first
     while (job.stage !== 'done' && job.stage !== 'error') {
       const frac = job.stage === 'looking' ? 0.95 : 0.3 + 0.6 * (job.done / Math.max(1, job.total))
       setImporting({ frac, text: job.stage === 'looking'
@@ -912,11 +915,27 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
       await new Promise((r) => setTimeout(r, 250))
       job = await api.job(job.id)
     }
+    return job
+  }, [])
+
+  const runImport = useCallback(async (paths: string[], picked: number, sizeText: string) => {
+    const job = await follow(await api.import(paths), sizeText)
     await refresh()
     const added = job.total - job.errors.length
     if (job.stage === 'error') throw new Error(job.errors.at(-1)?.error ?? 'The import failed.')
     return { added, known: job.known, errors: job.errors.length, picked }
-  }, [refresh])
+  }, [refresh, follow])
+
+  // A reload while clips are being read: the server is still reading them, so the
+  // progress comes back instead of an empty Clips page (it used to need a second reload).
+  const resumed = useRef<string | null>(null)
+  useEffect(() => {
+    const r = session?.reading
+    if (!r || importing || resumed.current === r.id) return
+    resumed.current = r.id
+    setImporting({ frac: 0.3, text: `Reading clip ${Math.min(r.done + 1, r.total)} of ${r.total}…` })
+    follow(r, '').then(() => refresh()).catch(() => {}).finally(() => setImporting(null))
+  }, [session?.reading, importing, follow, refresh])
 
   const importPicked = useCallback(async (picked: Picked[]) => {
     if (!picked.length) { note('No videos or photos in that drop.'); return }
@@ -2256,7 +2275,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                               onClose={() => { if (!firstMake.busy) setFirstMake(null) }} />}
     {asking && <StyleQuestions questions={asking.questions} tailored={asking.tailored}
                                onDone={answered} onCancel={() => setAsking(null)} />}
-    <div className="grid h-full grid-rows-[48px_1fr] bg-ink">
+    <div className="grid h-full grid-rows-[48px_auto_1fr] bg-ink">
       <header className="relative flex items-center gap-1.5 border-b border-line bg-panel px-3">
         <button type="button" onClick={() => go({ kind: 'projects' })} title="All videos" aria-label="All videos"
                 className="flex h-8 items-center gap-1 rounded-md pl-1 pr-1.5 text-zinc-400 hover:bg-raised hover:text-zinc-100">
@@ -2331,6 +2350,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
           <Icon name="export" size={16} />Export
         </Button>
       </header>
+      <div><MissingClips missing={session?.missing ?? []} hosted={isHosted()} onSession={(s) => setSession(s)} /></div>
 
       <div className={cx('relative grid min-h-0', cols)}>
         {directing && (

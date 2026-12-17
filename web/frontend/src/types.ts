@@ -395,6 +395,8 @@ export type Session = {
   brief: Brief | null
   exports: ExportRecord[]
   import_errors: ImportError[]
+  missing?: { id: string; name: string; path: string; in_edit: boolean }[]   // clips whose file has moved since it was read
+  reading?: Job | null          // an import still being read on the server (so a reload can pick it up)
   capabilities: Capabilities
 }
 

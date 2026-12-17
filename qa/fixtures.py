@@ -8,6 +8,7 @@ no real footage, no downloads. Re-running skips files that already exist.
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -17,7 +18,13 @@ SRCS = ["testsrc2", "mandelbrot", "life=mold=10:ratio=0.1", "smptebars", "rgbtes
         "gradients=speed=0.05", "cellauto=rule=110", "testsrc"]
 
 
+MAC = sys.platform == "darwin"
+# Off a Mac there is no VideoToolbox: the same pictures go through the software encoders.
+SOFT = {"h264_videotoolbox": "libx264", "hevc_videotoolbox": "libx265"}
+
+
 def ff(*a: str) -> None:
+    a = tuple(a) if MAC else tuple(SOFT.get(x, x) for x in a)
     subprocess.run(["ffmpeg", "-v", "error", "-y", *a], check=True)
 
 
@@ -61,6 +68,10 @@ def speech(path: Path, text: str) -> str:
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
         aiff = path.with_suffix(".aiff")
+        if shutil.which("say") is None:  # no macOS voice: a talking-paced tone stands in
+            ff("-f", "lavfi", "-i", "sine=f=180:d=9:r=48000", "-af",
+               "volume='0.1+0.9*gt(sin(2*PI*3*t),0)':eval=frame", str(path))
+            return str(path)
         subprocess.run(["say", "-o", str(aiff), text], check=True)
         ff("-i", str(aiff), "-ar", "48000", str(path))
         aiff.unlink()
@@ -136,7 +147,7 @@ def edge() -> dict[str, str]:
         f[f"photo_{ext}"] = str(p)
     p = e / "photo.heic"
     if not p.exists():
-        subprocess.run(["sips", "-s", "format", "heic", f["photo_jpg"], "--out", str(p)], capture_output=True)
+        shutil.which("sips") and subprocess.run(["sips", "-s", "format", "heic", f["photo_jpg"], "--out", str(p)], capture_output=True)
     if p.exists():
         f["photo_heic"] = str(p)
     return f
