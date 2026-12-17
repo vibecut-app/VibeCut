@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import copy
 import os
+import re
 import time
 from dataclasses import dataclass, field
 
@@ -233,7 +234,14 @@ def locked(board: dict | None) -> list[str]:
     return [i for i in (board or {}).get("locked") or [] if i in have]
 
 
-SHOT_FIELDS = ("shot", "with", "with_shot")
+HAND_ALL_JOINS = "*joins"  # in the words set: she set one transition for every cut
+SHOT_FIELDS = ("shot", "with", "with_shot", "from_shot", "to_shot")
+
+
+def shot_of_key(k: str) -> str:
+    """The shot id a board key names: a cut half `{id}~ms`, a held frame
+    `{id}#ms` and a copy `{id}.2` are all that shot."""
+    return re.sub(r"\.\d+$", "", re.split(r"[~#]", k, 1)[0])
 
 
 def hand_touched(turns: list) -> tuple[set[str], set[str]]:
@@ -244,8 +252,11 @@ def hand_touched(turns: list) -> tuple[set[str], set[str]]:
     slow" must not quietly undo a trim she made a minute ago."""
     shots: set[str] = set()
     words: set[str] = set()
-    for t in turns:
-        if t.undone or not getattr(t, "hand", False):
+    live = [t for t in turns if not t.undone]
+    # a new cut (a Make, another story) starts over: only her edits since count
+    last = max((i for i, t in enumerate(live) if any(o.get("op") == "choose_option" for o in t.ops)), default=-1)
+    for t in live[last + 1:]:
+        if not getattr(t, "hand", False):
             continue
         for o in t.ops:
             op = o.get("op", "")
@@ -253,11 +264,14 @@ def hand_touched(turns: list) -> tuple[set[str], set[str]]:
                 if o.get("overlay") or o.get("id"):
                     words.add(str(o.get("overlay") or o.get("id")))
                 continue
+            if op == "set_transition" and o.get("all"):
+                words.add(HAND_ALL_JOINS)
+                continue
             if op in ("choose_option", "set_look", "overlay_style", "set_music", "set_transition") and not o.get("shot"):
                 continue
             for f in SHOT_FIELDS:
                 if isinstance(o.get(f), str) and o[f]:
-                    shots.add(o[f].split("~")[0])
+                    shots.add(shot_of_key(o[f]))
     return shots, words
 
 

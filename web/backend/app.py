@@ -186,6 +186,7 @@ def _close_project() -> None:
     with LOCK:
         PROJECT["p"] = None
         CLIPS.clear()
+        MISSING.clear()
         SESSION = bd.Session()
         WORKFLOW = Workflow()
         PLAN["plan"] = None
@@ -1406,6 +1407,7 @@ def api_import(req: ImportReq) -> dict:
         with LOCK:
             for c in job.clips:
                 CLIPS[c["id"]] = c
+                MISSING.pop(c["id"], None)  # found again by adding it once more
             VISION_USED["value"] = vision.status() == "ready"
             _refresh_catalog()
             if pr is not None:
@@ -1454,6 +1456,8 @@ def _missing() -> list[dict]:
     on = {e.get("id", "").split(":")[0] for bt in (SESSION.board or {}).get("beats", []) for e in bt["shots"] if e.get("id")}
     out = []
     for cid, m in MISSING.items():
+        if cid in CLIPS:
+            continue
         rec = m.get("rec") or {}
         out.append({"id": cid, "name": rec.get("name") or Path(m["path"]).name, "path": m["path"], "in_edit": cid in on,
                     "can": rec != {}})
@@ -1462,6 +1466,9 @@ def _missing() -> list[dict]:
         if c.get("photo") or os.path.isfile(p):
             continue
         out.append({"id": cid, "name": c.get("name") or Path(p).name, "path": p, "in_edit": cid in on, "can": True})
+    if hosted.on():  # a hosted copy never shows its own file paths
+        for m in out:
+            m["path"] = ""
     return out
 
 
@@ -1549,6 +1556,7 @@ def api_clear() -> dict:
     global SESSION, WORKFLOW
     with LOCK:
         CLIPS.clear()
+        MISSING.clear()
         SESSION = bd.Session()
         PREFS.new_project()
         WORKFLOW = Workflow()
@@ -5059,7 +5067,7 @@ def api_range(req: RangeReq) -> dict:
             if held:
                 raise HTTPException(409, held)     # said before anything is cut: a half-applied stretch helps nobody
         was = SESSION.board
-        turn = SESSION.add({"kind": "direct", "text": (req.label or f"You changed {stretch.name(over)}")[:160], "ops": ops},
+        turn = SESSION.add({"kind": "direct", "text": (req.label or f"You changed {stretch.name(over)}")[:160], "ops": ops, "hand": True},
                            CATALOG["cat"], _make_proposals)
         turn.reply = " ".join(stretch.reach(was, SESSION.board, over["a"], over["b"]))
         return {**_session(), "stretch": stretch.after(was, SESSION.board, over["a"], over["b"])}

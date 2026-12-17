@@ -148,12 +148,12 @@ def too_chaotic(board: dict, cat, windows: dict, talk: set[str]) -> tuple[list[d
             ops.append({"op": "set_shot", "shot": bd.key(e), **fx})
             calmed += 1
     plain = 0
-    if (board.get("picture_all") or {}).get("kind") in BUSY_JOINS:
+    if (board.get("picture_all") or {}).get("kind") in BUSY_JOINS and bd.HAND_ALL_JOINS not in HAND[1]:
         ops.append({"op": "set_transition", "all": True, "kind": "cut"})
         plain += 1
     else:
         for k, v in (board.get("picture_joins") or {}).items():
-            if (v or {}).get("kind") in BUSY_JOINS:
+            if (v or {}).get("kind") in BUSY_JOINS and bd.shot_of_key(k) not in HAND[0]:
                 ops.append({"op": "set_transition", "shot": k, "kind": "cut"})
                 plain += 1
     dropped = 0

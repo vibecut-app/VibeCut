@@ -169,6 +169,29 @@ def main() -> int:
               str([(t.text, t.hand) for t in backend.SESSION.turns]))
         check("...and machine turns never do", not any(t.hand for t in backend.SESSION.turns if t.text.startswith("Made your video")))
 
+        print("a transition she set")
+        keys = [i["key"] for i in c.get("/api/session").json()["timeline"]["items"]]
+        hs = bd.hand_touched(backend.SESSION.turns)[0]
+        free = [k for k in keys if bd.shot_of_key(k) not in hs]
+        mk = free[0]
+        other = next(k for k in free if bd.shot_of_key(k) != bd.shot_of_key(mk))
+        c.post("/api/ops", json={"ops": [{"op": "set_transition", "shot": mk, "kind": "flash"}], "label": "Flash"})
+        backend.SESSION.add({"kind": "direct", "text": "machine flash", "ops": [{"op": "set_transition", "shot": other, "kind": "flash"}]},
+                            backend.CATALOG["cat"], backend._make_proposals)
+        rq = c.post("/api/quick", json={"action": "too_chaotic"}).json()
+        joins = backend.SESSION.board.get("picture_joins") or {}
+        check("control: a flash the app set goes back to a cut", (joins.get(other) or {}).get("kind") != "flash", str(joins.get(other)))
+        check("her own flash stays", (joins.get(mk) or {}).get("kind") == "flash", str(joins.get(mk)))
+
+        print("copies and a new cut")
+        check("a copy's key names its shot", bd.shot_of_key("ab12:3.2") == "ab12:3" and bd.shot_of_key("ab12:3~1500") == "ab12:3"
+              and bd.shot_of_key("ab12:3#200") == "ab12:3")
+        check("before a new cut her trim counts", mine.split("~")[0] in bd.hand_touched(backend.SESSION.turns)[0])
+        job = made(c, format="wide", music=False)
+        check("after a new Make her old trim no longer counts", not bd.hand_touched(backend.SESSION.turns)[0], job.get("stage", ""))
+        r = c.post("/api/quick", json={"action": "direction"}).json()
+        check("...so another direction doesn't ask", not r["quick"].get("confirm"), r["quick"]["said"])
+
     print(f"\n{len(failures)} failed" if failures else "\nall passed")
     return 1 if failures else 0
 
