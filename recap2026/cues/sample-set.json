@@ -1,0 +1,32 @@
+{
+  "about": "A hand-directed cue sheet for VibeCut's openly licensed sample footage (samples/manifest.json). It names clips and rough windows; the matcher finds the exact frames. These clips come from many people and places, so this stands in for someone's year.",
+  "frames": 960,
+  "look": "cinematic",
+  "loop": {"frames": 30},
+  "slots": [
+    {"id": "open", "at": 0, "frames": 120, "clip": "05-rainy-crossing", "src": [30, 44], "step": 1, "sound": {"level": "open"}, "why": "already moving when it starts: the pan is cut in half, its first second closes the film"},
+    {"id": "tables", "at": 120, "frames": 60, "clip": "11-lunch-tables", "step": 1, "why": "first kick: the same pan, another street, grey to colour"},
+    {"id": "riding", "at": 180, "frames": 60, "clip": "04-riding", "step": 1, "anchors": [0.5], "map": [[0, 88], [6, 94], [37, 155], [59, 180]], "view": [{"k": 0, "x": 0.5, "y": 0.5, "z": 1}, {"k": 24, "x": 0.5, "y": 0.5, "z": 1}, {"k": 59, "x": "surface", "y": 0.2128, "z": 2.35, "ease": "push"}], "portal": {"from": 32, "frame": 160, "corners": [[1086, -110], [1386, -114], [1376, 484], [1083, 480]], "radius": 62, "open": 4}, "why": "the pan lands on closing doors; they shut on the chord at 7.25 s and the next shot is in their window"},
+    {"id": "skyline", "at": 240, "frames": 60, "clip": "05-skyline-from-the-bridge", "src": [40, 70], "step": 1, "join": "free", "cut": "through the window", "why": "second payoff, on the drop"},
+    {"id": "pastry", "at": 300, "frames": 22, "clip": "04-pastry-case", "step": 2},
+    {"id": "deli", "at": 322, "frames": 15, "clip": "09-deli-counter", "step": 2},
+    {"id": "lunch", "at": 337, "frames": 23, "clip": "10-lunch", "join": "free"},
+    {"id": "platform", "at": 360, "frames": 60, "clip": "03-platform", "step": 1, "join": "free"},
+    {"id": "bridge", "at": 420, "frames": 30, "clip": "06-train-over-the-bridge", "step": 1},
+    {"id": "harbour", "at": 450, "frames": 30, "clip": "09-harbour-skyline", "src": [40, 110], "step": 1, "join": "free", "cut": "the same city from the water"},
+    {"id": "read", "at": 480, "frames": 22, "clip": "03-espresso-pour", "join": "free", "cut": "quick detail on the chord"},
+    {"id": "type", "at": 502, "frames": 15, "clip": "07-typing", "src": [0, 200], "join": "free", "cut": "quick detail on the chord", "anchors": [0.5]},
+    {"id": "library", "at": 517, "frames": 23, "clip": "08-library", "src": [60, 200], "step": 1, "anchors": [0.5], "join": "free", "cut": "quick detail on the chord"},
+    {"id": "platform-two", "at": 540, "frames": 22, "clip": "01-turnstiles", "src": [180, 204], "step": 1, "anchors": [0.5], "join": "free", "cut": "quick detail on the chord"},
+    {"id": "smile", "at": 562, "frames": 38, "clip": "11-lunch-tables", "src": [122, 122], "step": 1, "anchors": [0.822], "join": "free", "cut": "settles on a face", "why": "the pan from the first kick, picked up later: it comes to rest on someone smiling"},
+    {"id": "boat", "at": 600, "frames": 180, "clip": "08-statue-from-the-boat", "anchors": [0.5], "step": 1, "map": [[0, 0], [78, 78], [120, 184], [179, 246]], "join": "free", "cut": "music stops", "sound": {"level": "heard", "lead": 0, "ride": [[0, 0], [70, 0], [130, -16]]}, "why": "one uncut take: strangers talking on a boat with nothing under them, then the camera's own zoom lands on the downbeat"},
+    {"id": "sail", "at": 780, "frames": 22, "clip": "09-harbour-skyline", "src": [34, 62], "anchors": [0.5], "join": "free", "step": 1, "cut": "the same water, a moment later"},
+    {"id": "train-in", "at": 802, "frames": 15, "clip": "06-train-pulls-in", "join": "free"},
+    {"id": "platform2", "at": 817, "frames": 23, "clip": "03-platform", "join": "free"},
+    {"id": "escalator", "at": 840, "frames": 22, "clip": "02-escalator", "join": "free"},
+    {"id": "sunset", "at": 862, "frames": 38, "clip": "14-sunset-window", "src": [170, 250], "step": 1, "join": "free"},
+    {"id": "back", "at": 900, "frames": 30, "clip": "01-rain-at-the-door", "src": [40, 48], "step": 1, "cut": "the car wipes the frame", "why": "rain again, on the way back to the first street"},
+    {"id": "close", "at": 930, "frames": 30, "clip": "05-rainy-crossing", "step": 1, "loop": true, "sound": {"level": "open"}, "why": "the same pan's earlier second: its last frame is the one before the film's first"}
+  ],
+  "titles": [{"text": "2026", "at": 246, "frames": 50, "size": 290, "y": 95, "dx": -130, "weight": "bold", "in": 6, "out": 8}]
+}
