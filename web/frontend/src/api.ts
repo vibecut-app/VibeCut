@@ -328,6 +328,7 @@ export const api = {
     })),
   import: (paths: string[]) => j<Job>(post('/api/import', { paths })),
   job: (id: string) => j<Job>(fetch(`/api/jobs/${id}`)),
+  relink: (clip: string, path: string) => j<Session>(post(`/api/clips/${clip}/relink`, { path })),
   session: () => j<Session>(fetch('/api/session')).then(seen),
   cut: () => j<CutData>(fetch('/api/cut')),
   override: (target: string, action: string, range?: [number, number]) =>

@@ -395,7 +395,9 @@ def restore_clips(project: Project) -> tuple[dict[str, dict], list[dict]]:
             missing.append({"path": path, "error": "its index is gone from the cache — add the file again"})
             continue
         if not os.path.isfile(path):
-            missing.append({"path": path, "error": "the original file has moved or been deleted"})
+            # kept by id with its reading, so the project keeps the clip and it can be pointed at again
+            missing.append({"path": path, "error": "the original file has moved or been deleted", "id": cid, "rec": rec})
             continue
+        rec["path"] = path      # where the project last found it (a clip pointed at again after it moved)
         clips[cid] = rec
     return clips, missing

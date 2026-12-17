@@ -69,6 +69,7 @@ import { deriveStage, reached, type Stage } from './stage'
 import { dress, phStore, snapStore, transport, transportStore, useStore } from './transport'
 import { Button, Confirm, cx, Spinner } from './ui'
 import { Mark } from './components/Landing'
+import { MissingClips } from './components/MissingClips'
 import type { Capabilities, Clip, Job, Msg, Option, Overlay, OverlayKind, Overlays as OverlayData, ProfileStart, Resource, ResourceFolder, ResourceKind, Segment, Session, StyleAnswers, StyleQuestion, TimelineData } from './types'
 
 const hello: Msg = {
@@ -2274,7 +2275,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                               onClose={() => { if (!firstMake.busy) setFirstMake(null) }} />}
     {asking && <StyleQuestions questions={asking.questions} tailored={asking.tailored}
                                onDone={answered} onCancel={() => setAsking(null)} />}
-    <div className="grid h-full grid-rows-[48px_1fr] bg-ink">
+    <div className="grid h-full grid-rows-[48px_auto_1fr] bg-ink">
       <header className="relative flex items-center gap-1.5 border-b border-line bg-panel px-3">
         <button type="button" onClick={() => go({ kind: 'projects' })} title="All videos" aria-label="All videos"
                 className="flex h-8 items-center gap-1 rounded-md pl-1 pr-1.5 text-zinc-400 hover:bg-raised hover:text-zinc-100">
@@ -2349,6 +2350,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
           <Icon name="export" size={16} />Export
         </Button>
       </header>
+      <div><MissingClips missing={session?.missing ?? []} hosted={isHosted()} onSession={(s) => setSession(s)} /></div>
 
       <div className={cx('relative grid min-h-0', cols)}>
         {directing && (

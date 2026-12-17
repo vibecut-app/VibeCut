@@ -34,6 +34,7 @@ from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel
 
 from cutgrammar import grade
+from cutgrammar import media
 from cutgrammar import music as mu
 
 from . import board as bd
@@ -120,6 +121,8 @@ def _open_project(pid: str) -> pj.Project:
     pr = pj.load(pid)
     with LOCK:
         clips, missing = pj.restore_clips(pr)
+        MISSING.clear()
+        MISSING.update({m["id"]: {"path": m["path"], "rec": m.pop("rec")} for m in missing if m.get("id")})
         # Clips indexed before the voice reading existed get it once, here.
         sound.add_sound(list(clips.values()))
         ink.fill(list(clips.values()))
@@ -139,6 +142,7 @@ def _open_project(pid: str) -> pj.Project:
         # A project whose files went missing since it was saved says so on
         # the footage screen; it never pretends they are there.
         if missing:
+            missing = [{"path": m["path"], "error": m["error"]} for m in missing]
             pr.import_errors = missing + [e for e in pr.import_errors
                                           if e.get("path") not in {m["path"] for m in missing}]
         if not CLIPS and WORKFLOW.state != "intake":
@@ -196,7 +200,9 @@ def _save() -> None:
     if pr is None:
         return
     with LOCK:
+        # a clip whose file is missing stays on the project until it is found again (MISSING)
         pj.capture(pr, CLIPS, SESSION, WORKFLOW, PLAN["plan"], PREFS)
+        pr.clips.update({cid: m["path"] for cid, m in MISSING.items() if cid not in pr.clips})
     pj.save(pr)
 
 
@@ -824,6 +830,7 @@ def _session() -> dict:
         "exports": list(PROJECT["p"].exports) if PROJECT["p"] else [],
         "import_errors": list(PROJECT["p"].import_errors) if PROJECT["p"] else [],
         "reading": _reading(),
+        "missing": _missing(),
         "capabilities": _capabilities(),
         # the sample project (sample.py), and "would you post this?" answered about this cut
         "sample": sample.is_sample(PROJECT["p"]),
@@ -1435,6 +1442,77 @@ def api_import(req: ImportReq) -> dict:
     if pr is not None:
         READING[pr.id] = job.id      # a reload while it reads picks the progress back up (session "reading")
     return job.public()
+
+
+def _missing() -> list[dict]:
+    """Clips whose file isn't where it was read (moved, renamed, a drive not
+    plugged in): named on the page with a way to point at the file again,
+    instead of a black picture and nothing said. `in_edit` = a shot of it is
+    in the video, so the preview and the export are what it costs. Those
+    found missing when the video was opened wait in MISSING, kept on the
+    project; one that vanishes while it is open is still in CLIPS."""
+    on = {e.get("id", "").split(":")[0] for bt in (SESSION.board or {}).get("beats", []) for e in bt["shots"] if e.get("id")}
+    out = []
+    for cid, m in MISSING.items():
+        rec = m.get("rec") or {}
+        out.append({"id": cid, "name": rec.get("name") or Path(m["path"]).name, "path": m["path"], "in_edit": cid in on,
+                    "can": rec != {}})
+    for cid, c in CLIPS.items():
+        p = c.get("path") or ""
+        if c.get("photo") or os.path.isfile(p):
+            continue
+        out.append({"id": cid, "name": c.get("name") or Path(p).name, "path": p, "in_edit": cid in on, "can": True})
+    return out
+
+
+# Clips of the open project whose file was gone when it was opened: their
+# path and reading, by id, until the file is pointed at again (/relink).
+MISSING: dict[str, dict] = {}
+
+
+class RelinkReq(BaseModel):
+    path: str
+
+
+@app.post("/api/clips/{cid}/relink")
+def api_relink(cid: str, req: RelinkReq) -> dict:
+    """The file of a clip that went missing, pointed at again. Only the same
+    clip is taken: as long, the same size of picture (a copy, or the file
+    moved). Its reading, the edit and everything made from it stay as they
+    are; only where the file lives changes."""
+    path = hosted.own(req.path, "That clip") if hosted.on() else req.path
+    with LOCK:
+        c = CLIPS.get(cid) or (MISSING.get(cid) or {}).get("rec")
+        if c is None:
+            raise HTTPException(404, "That clip isn't in this video, or its reading is gone: add the file again.")
+        if not os.path.isfile(path):
+            raise HTTPException(400, f"Can't find {Path(path).name} on this computer.")
+        try:
+            info = media.probe(path)
+        except Exception:  # noqa: BLE001 -- not a file ffprobe can read
+            raise HTTPException(400, f"{Path(path).name} isn't a video VibeCut can open.") from None
+        v = next((st for st in info.get("streams", []) if st.get("codec_type") == "video"), None)
+        dur = float(info.get("format", {}).get("duration") or 0)
+        want = float(c.get("duration") or 0)
+        dims = {(int(v.get("width") or 0), int(v.get("height") or 0))} if v else set()
+        same = v is not None and abs(dur - want) <= max(0.15, want * 0.01) and \
+            (int(c.get("width") or 0), int(c.get("height") or 0)) in dims | {(h, w) for w, h in dims}
+        if not same:
+            raise HTTPException(409, f"{Path(path).name} isn't the same clip: it is {dur:.1f} s long and "
+                                     f"{c.get('name') or 'the missing one'} was {want:.1f} s. Pick the file it was copied or moved to.")
+        was = (MISSING.get(cid) or {}).get("path") or c.get("path")
+        c["path"] = path
+        pr = PROJECT["p"]
+        if pr is not None:   # the footage screen's "has moved" line for it goes too
+            pr.import_errors = [e for e in pr.import_errors if e.get("path") != was]
+        if cid in MISSING:
+            MISSING.pop(cid)
+            CLIPS[cid] = c
+            PLAN["plan"] = cut.compute(CLIPS, PLAN["plan"])
+            _refresh_catalog()
+            SESSION.replay(CATALOG["cat"], _make_proposals)
+    _save()
+    return _session()
 
 
 # The import job each project is reading right now, by project id: the page
