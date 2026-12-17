@@ -487,7 +487,8 @@ export const api = {
   suggestOverlays: (req: { profile: Record<string, unknown>; title?: string; kinds?: string[] }) =>
     j<Session>(post('/api/overlays/suggest', req)),
   // frame: the same edit in the other frame ('tall' / 'wide'), cropped to fill it
-  exportCreate: (music: boolean, frame?: 'tall' | 'wide') => j<ExportJob>(post('/api/export', { music, frame: frame ?? null })),
+  exportCreate: (music: boolean, frame?: 'tall' | 'wide', name?: string) => j<ExportJob>(post('/api/export', { music, frame: frame ?? null, name: name || null })),
+  exportName: () => j<{ name: string }>(fetch('/api/export/name')),
   exportFrame: (id: string, n: number, png: Blob) =>
     j<{ ok: boolean }>(fetch(`/api/export/${id}/frames/${n}`, { method: 'POST', body: png })),
   // `told`: what was drawn and where, for the check of the finished file (backend shipcheck.py)

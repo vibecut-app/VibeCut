@@ -5387,6 +5387,28 @@ class ExportReq(BaseModel):
     # platforms (the Share box's "make a vertical version too"); the
     # project's own frame is unchanged. None = the frame picked up front.
     frame: str | None = None
+    # the file's name as she typed it in the Export dialog; None / "" = the
+    # video's own (_export_title). Made safe for a file name by export.create.
+    name: str | None = None
+
+
+def _export_title() -> str:
+    """What a file is called unless she names it: what the video says it is
+    (its title), else the story; a cut put together by hand has no story
+    name of its own, so the video's name ("Project 3")."""
+    pr = PROJECT["p"]
+    b = SESSION.board or {}
+    hand = b.get("option") == "manual" and pr is not None and pr.name
+    return next((o["text"] for o in b.get("overlays", []) if o["kind"] == "title"), None) \
+        or (pr.name if hand else b.get("name", "")) or (pr.name if pr else "")
+
+
+@app.get("/api/export/name")
+def api_export_name() -> dict:
+    """The name the next export's file gets unless she types another, for the
+    Export dialog's File name box."""
+    with LOCK:
+        return {"name": _export_title()}
 
 
 @app.post("/api/export")
@@ -5400,12 +5422,8 @@ def api_export(req: ExportReq) -> dict:
         if req.frame not in (None, "tall", "wide"):
             raise HTTPException(400, "frame is tall or wide")
         try:
-            # Named after what the video says it is: its title, else the story.
             pr = PROJECT["p"]
-            # a cut put together by hand has no story name of its own: the video's name ("Project 3")
-            hand = SESSION.board.get("option") == "manual" and pr is not None and pr.name
-            title = next((o["text"] for o in SESSION.board.get("overlays", []) if o["kind"] == "title"), None) \
-                or (pr.name if hand else SESSION.board.get("name", ""))
+            title = (req.name or "").strip()[:80] or _export_title()
             if pr is not None and not versions.is_original(pr):
                 title += " · " + versions.name_of(pr)      # two versions' files side by side in one folder
             if req.frame:

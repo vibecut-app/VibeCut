@@ -34,9 +34,12 @@ Status: done (with test) / open / needs sarah.
   Hosted copies don't show server paths. `tests/test_missing_clips.py`; seen
   in the app (wrong file refused with its reason, right file clears the line).
 
-## W04 Black Watch on arrival — open (P2)
+## W04 Black Watch on arrival — not reproduced (2026-12-17)
+- Re-walked: Watch showed the picture within 3 s every time; the black frame in the baseline was the first clip still loading. Left open at P3 to look at on her Mac with real 4K clips.
 ## W06 Two meanings of "Left out" — needs sarah (wording she chose)
 ## W07 Must-use / never-use / favourite clips — sarah: Not now (2026-12-17). Make stays as it is; Kept / Left out on Clips is the way.
-## W08 Export file name and frame — open (P2)
-## W09 Home "Continue editing" on an empty film — open (P2)
+## W08 Export file name — done (iteration 2)
+- The Export dialog has a File name box filled with the video's own name (`GET /api/export/name`); a typed name names the file (`ExportReq.name`, made safe by export.create), blank = the video's. The other frame stays in Share after the export. `tests/test_export_name.py`; seen in the app.
+## W09 Home "Continue editing" on an empty film — already handled
+- Home shows the newest film that has clips (`Projects.tsx`); an empty one only when no film has clips. The baseline saw a film whose clips were still being read.
 ## W10 Phone width, AI Edit double send — open (from 12-14 QA)
