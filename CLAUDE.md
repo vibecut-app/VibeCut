@@ -2644,6 +2644,54 @@ a feature works without a test or a benchmark run behind it.
   return fixed values (the same palette, font counts and "drop at 8.5 s"
   for every reel) and most are imported by nothing that runs (spec
   section 15).
+- **Reference Intelligence: one moment of a reference, kept as a technique
+  of its own** (2026-12-17, barbie's brief; audit, provider evaluation and
+  limits in `design/specs/reference-intelligence.md`). The audit's finding:
+  `remix.fingerprint` takes medians and never sees `style.transitions.list`,
+  the readers work at 48×27 with a 0.4 s floor, and `techniques.read`
+  answers for a whole video, so what one cut does was lost before any plan.
+  Nothing was replaced. **The close read** (`cutgrammar/deepref.py`,
+  `refintel.analyse`, cached as the reference's `timeline.json`): every
+  frame at 320 px (cuts on the file's own frames, camera direction / speed /
+  zoom by phase correlation on tiles, sharpness, held frames), 480 px either
+  side of each join (movement, shape, layout, the same spot, the next
+  picture already inside this one), a 960 px still a shot and contact
+  sheets (in the cache, never the repo or an export), the sound (beats,
+  onsets, hits, drops, what it does at each cut), OCR and the Mac's
+  recogniser, and how it builds (intensity, never meaning). Every reading
+  carries seconds, frame numbers, the joins it came from, its numbers and a
+  sureness. **The screen** (`ReferenceTimeline.tsx`; name menu "How a
+  reference is made…", "Open its timeline" on a learnt reference): the film
+  beside tracks on one clock, every mark a click; tabs Found / Storyboard /
+  Words / Ask / Saved; Ask is rules over the timeline (`refintel.ask`),
+  cites its seconds and refuses questions about meaning. **Save** (Start
+  here / End here, This shot, or drag the ruler; `refintel.save`,
+  `$VIBECUT_CACHE/techniques/saved.json`): one record per stretch with her
+  reason, what footage it needs, movement out and in, composition, sound,
+  timing, its place in the film, `can` / `near` / `cannot`, evidence;
+  **never merged with another and never fed to `fingerprint`**. **Find**
+  (`refintel.find`): her clips read the same way once
+  (`clips/<id>/deepref.*.npz`), one matcher per kind (movement, shape,
+  picture-in-picture, sound on the cut, rhythm), ranked pairs with stills,
+  seconds, why, the changes needed, and a plain sentence when there is
+  nowhere. **Apply**: `POST /api/refintel/techniques/{id}/apply` = one
+  `direct` turn of existing ops (`refintel.ops_for`: shots on the board are
+  named by their own keys; a window is set by trims, since `add_shot`
+  ignores one under `MIN_SHOT_S`). **Remix**: `remix.make(techniques=,
+  music=, frame=, techniques_only=)`, CLI `--technique <id>`;
+  `refintel.weave` puts pairs side by side as fixed picks and `Pick.hold`
+  keeps the matched end off the beat fit. **Providers**
+  (`refproviders.py`): Gemini (one still a shot of the *reference*) and
+  AssemblyAI are wired, off, and refused without key + a yes to what is
+  sent + the price; her footage is never sent; neither was ever called.
+  `design/eval/refintel_proof.py` runs it end to end and renders Remix
+  as it is / with techniques / techniques only. Known: **In Japan was not
+  analysed** (both addresses refused the download; the proof's reference is
+  our own recap film); a blurred swing can be read as a cut or dissolve;
+  shape matches are mixed; the inset matcher finds nothing unless filmed
+  for; every threshold is a prior. Hiss is not a hit (`HIT_OVER`, found by
+  the test). `tests/test_deepref.py`, `tests/test_refintel.py`
+  (`tests/ref_films.py` makes the films).
 - **The check of the rendered file** (2026-11-30, the Story Director brief's
   25.2; `cutgrammar/rendered.py`, `web/backend/shipcheck.py`,
   `ShipCheck.tsx` in the Export dialog, `POST` / `GET

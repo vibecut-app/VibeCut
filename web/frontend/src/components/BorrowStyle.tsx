@@ -15,7 +15,7 @@ type Phase = { kind: 'pick' } | { kind: 'learning'; text: string; frac: number }
 
 const EVIDENCE: Record<string, string> = { meta: 'file info', still: 'still frames', motion: 'every frame', audio: 'the sound' }
 
-export function BorrowStyle({ onClose, onApplied, onRemix }: { onClose: () => void; onApplied: (s: Session) => void; onRemix?: () => void }) {
+export function BorrowStyle({ onClose, onApplied, onRemix, onTimeline }: { onClose: () => void; onApplied: (s: Session) => void; onRemix?: () => void; onTimeline?: (rid: string) => void }) {
   const [phase, setPhase] = useState<Phase>({ kind: 'pick' })
   const [source, setSource] = useState('')
   const [library, setLibrary] = useState<RefSummary[]>([])
@@ -121,13 +121,13 @@ export function BorrowStyle({ onClose, onApplied, onRemix }: { onClose: () => vo
       )}
 
       {phase.kind === 'card' && error && <Notice tone="bad" className="mb-3">{error}</Notice>}
-      {phase.kind === 'card' && <Card card={phase.card} onBack={() => setPhase({ kind: 'pick' })} onApplied={onApplied}
+      {phase.kind === 'card' && <Card card={phase.card} onBack={() => setPhase({ kind: 'pick' })} onApplied={onApplied} onTimeline={onTimeline}
                                       onReload={() => void open(phase.card.reference.rid)} />}
     </Dialog>
   )
 }
 
-function Card({ card, onBack, onApplied, onReload }: { card: RefCard; onBack: () => void; onApplied: (s: Session) => void; onReload: () => void }) {
+function Card({ card, onBack, onApplied, onReload, onTimeline }: { card: RefCard; onBack: () => void; onApplied: (s: Session) => void; onReload: () => void; onTimeline?: (rid: string) => void }) {
   const ref = card.reference
   const [on, setOn] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(card.traits.map((t) => [t.key, t.available && t.on])))
@@ -200,6 +200,10 @@ function Card({ card, onBack, onApplied, onReload }: { card: RefCard; onBack: ()
         </Trait>)}
       </ul>
       <HowItsCut rid={ref.rid} onApplied={onApplied} />
+      {onTimeline && <div className="flex flex-wrap items-center gap-3 rounded-lg border border-line p-3">
+        <p className="min-w-0 flex-1 text-[13px] text-zinc-200">See it shot by shot, and save the moments you love, each as its own technique.</p>
+        <Button onClick={() => onTimeline(ref.rid)}>Open its timeline</Button>
+      </div>}
       {error && <Notice tone="bad">{error}</Notice>}
       <div className="flex flex-wrap items-center gap-3 border-t border-line pt-3">
         <p className="min-w-0 flex-1 text-[12px] text-muted">One change in your edit history — Undo takes all of it back. Transitions and bars show as you play; the grade appears in the export.</p>

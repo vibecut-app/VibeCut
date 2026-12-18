@@ -389,7 +389,13 @@ def quantise(plan: sel.Plan, clips: dict[str, dict], period: float) -> None:
         unit = period if p.role in ("hook", "hero") else period / 2
         if p.fixed:
             from . import editorial
-            editorial.nudge(p, period / 2)     # its timing is the edit: onto the grid only when it is nearly there
+            if p.hold == "out":
+                # the frame it is cut on was matched to the next shot's first: the length is fitted from the front
+                want = max(1, round(p.duration / (period / 2))) * (period / 2)
+                if abs(want - p.duration) <= editorial.BEAT_NUDGE_S * 3 and p.end - want >= p.shot.start - 1e-3:
+                    p.start = round(p.end - want, 3)
+            elif p.hold != "both":
+                editorial.nudge(p, period / 2)     # its timing is the edit: onto the grid only when it is nearly there
             continue
         beats = max(1, int(round(p.duration / unit)))
         if p.role == "hook":
@@ -674,8 +680,13 @@ def render_captions(caps: list[dict], size: dict, fps: int, job) -> list[dict]:
 def make(refs: list[str], footage: str | None = None, name: str = "Remix", length: float | None = None,
          title: str | None = None, sub: str | None = None, moods: list[str] | None = None,
          look: bool = True, sfx: bool = True, say=print, clips: dict[str, dict] | None = None,
-         cut: tuple[set, dict] | None = None, stage=lambda s, p: None, judge=None) -> dict:
-    """The whole thing. `stage(name, progress)` reports where it is; `say` explains."""
+         cut: tuple[set, dict] | None = None, stage=lambda s, p: None, judge=None,
+         techniques: list[dict] | None = None, music: bool | list = True, frame: str | None = None,
+         techniques_only: bool = False) -> dict:
+    """The whole thing. `stage(name, progress)` reports where it is; `say` explains.
+    `techniques`: saved techniques (refintel.py), each looked for in this footage
+    and its best pair put into the plan with its own windows; the fingerprint
+    still sets the pace around them, and never touches them."""
     t0 = time.time()
     styles, rids = [], []
     stage("references", 0.02)
@@ -705,14 +716,31 @@ def make(refs: list[str], footage: str | None = None, name: str = "Remix", lengt
     say(f"shots: {len(plan.picks)} moments from {len(clips)} clips ({plan.duration:.1f} s before the beat)")
     for n_ in [x for x in plan.notes if x.startswith("Claude judged")]:
         say(n_)
+    placed: list[dict] = []
+    if techniques:
+        from . import refintel
+        placed = refintel.weave(plan, clips, techniques, bd.Catalog.from_clips(list(clips.values())), say, only=techniques_only)
     stage("music", 0.3)
 
-    hook_s = sum(p.duration for p in plan.hook) or fp["hook_s"]
-    mx = pick_music(fp, plan.duration + 4, hook_s, moods)
+    hook_s = sum(p.duration for p in plan.hook) or (plan.picks[0].duration if techniques_only and plan.picks else fp["hook_s"])
+    # `music`: True = the catalogues, a list of tracks = pick among those (the creator's folder, the song pack), False = none
+    mx = (pick_from(music, fp, plan.duration + 4, hook_s) if isinstance(music, list)
+          else pick_music(fp, plan.duration + 4, hook_s, moods)) if music else None
     period = mx["period"] if mx else None
     if mx:
         quantise(plan, clips, period)
-        hook_s = sum(p.duration for p in plan.hook)
+        # a shot a technique sped up is on screen for less than it shows: it takes more of the clip, so its length on the beat holds
+        speeds = {x["destination" if f["on"] == "destination" else "source"]: float(f["op"]["speed"]) for x in placed
+                  for f in x.get("transforms") or [] if (f.get("op") or {}).get("speed") and f.get("on") in ("source", "destination")}
+        for p in plan.picks:
+            k = speeds.get(p.shot.id)
+            if k and p.fixed:
+                if p.hold == "out":
+                    p.start = round(max(p.shot.start, p.end - p.duration * k), 3)
+                else:
+                    p.end = round(min(p.shot.end, p.start + p.duration * k), 3)
+        # with nothing but techniques in the plan, the drop lands on the first of their cuts
+        hook_s = sum(p.duration for p in plan.hook) or (plan.picks[0].duration if techniques_only and plan.picks else 0.0)
         mx["in"] = round(mx["drop"] - hook_s, 3)   # the hook may have grown to whole beats
         say(f"music: {mx['track'].title} — {mx['bpm']:.0f} BPM, drop at {mx['drop']:.2f} s, "
             f"starts {mx['in']:.2f} s in")
@@ -721,6 +749,13 @@ def make(refs: list[str], footage: str | None = None, name: str = "Remix", lengt
 
     board = board_of(plan, fp, name)
     cat = bd.Catalog.from_clips(list(clips.values()))
+    # what a technique's pair asked of its shots (mirrored, sped to meet the other's movement), and a plain cut between them
+    fixes = {x["destination" if f["on"] == "destination" else "source"]: f["op"] for x in placed if not x.get("nowhere")
+             for f in x["transforms"] if f.get("op") and f.get("on") in ("source", "destination")}
+    woven = {sid for x in placed if not x.get("nowhere") for sid in (x.get("run") or (x["source"], x["destination"]))}
+    for b in board["beats"]:
+        for e in b["shots"]:
+            e.update(fixes.get(e["id"], {}))
     style = None
     if look and rids:
         try:
@@ -738,17 +773,25 @@ def make(refs: list[str], footage: str | None = None, name: str = "Remix", lengt
         # a slow push on every shot, alternating in and out, so nothing sits still;
         # the first shot of a scene pushes harder, as a pattern interrupt
         z = PUNCH_SCENE if it["shot_id"] in starts else PUNCH
-        it["punch"] = z if k % 2 == 0 else -z
+        # a shot placed for a technique keeps the movement it was chosen for: no push laid over it
+        it["punch"] = 0.0 if it["shot_id"] in woven else (z if k % 2 == 0 else -z)
     mix = None
     if mx:
         mix = {"in": mx["in"], "gain": MUSIC_GAIN, "original": ORIGINAL_GAIN, "level": True,
                "fade_out": min(3.0, max(1.5, 4 * period)), "duck": [], "sfx": []}
+        # a shot cut on its own sound: the music steps down from that cut so the sound is heard
+        at = {it["shot_id"]: it["seq_start"] for it in items if it["kind"] == "shot"}
+        for x in placed:
+            for f in x.get("transforms") or []:
+                if f.get("duck") and x.get("destination") in at:
+                    t = at[x["destination"]]
+                    mix["duck"].append([round(max(0.0, t - 0.04), 3), round(t + f["duck"][0], 3), f["duck"][1]])
         if sfx:
             riser = ov.sfx("swoosh riser whoosh")
             if riser:
                 mix["sfx"].append({"path": str(riser), "at": max(0.0, hook_s - 0.9), "gain": 0.45})
     stage("rendering", 0.45)
-    job = export.create(items, clips, name, mx["track"].path if mx else None, style, mix)
+    job = export.create(items, clips, name, mx["track"].path if mx else None, style, mix, want=frame)
     caps = captions(plan, title, sub)
     schedule = render_captions(caps, job.size, export.FPS, job)
     job.overlays = len(schedule)
@@ -766,12 +809,14 @@ def make(refs: list[str], footage: str | None = None, name: str = "Remix", lengt
              f"Fingerprint: {describe(fp)}", ""]
     if mx:
         lines += ["Music (paste in the caption — the licence asks for it):", "  " + mx["credit"], ""]
+    if placed:
+        lines += ["Techniques:"] + [f"  {x['name']}: " + ("nowhere in this footage" if x.get("nowhere") else x["why"]) for x in placed] + [""]
     lines += ["Shots:"] + [f"  {p.role:6} {p.shot.clip_name} {p.start:6.2f}–{p.end:6.2f}  {p.why}" for p in plan.picks]
     credits.write_text("\n".join(lines) + "\n")
     say(f"done in {time.time() - t0:.0f} s → {out}")
     stage("done", 1.0)
     return {"path": str(out), "credits": str(credits), "board": board, "plan": plan, "music": mx, "mix": mix,
-            "fingerprint": fp, "captions": caps, "style": style, "seconds": round(time.time() - t0, 1)}
+            "fingerprint": fp, "captions": caps, "style": style, "seconds": round(time.time() - t0, 1), "techniques": placed}
 
 
 def _watch(job, stage) -> None:
@@ -872,9 +917,14 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--mood", action="append", help="music search words (repeat)")
     ap.add_argument("--no-look", action="store_true", help="don't borrow the references' grade")
     ap.add_argument("--no-sfx", action="store_true")
+    ap.add_argument("--technique", action="append", help="a saved technique's id (refintel.py) to put into the edit (repeat)")
     a = ap.parse_args(argv)
     try:
-        make(a.ref, a.footage, a.name, a.length, a.title, a.sub, a.mood, not a.no_look, not a.no_sfx)
+        techs = None
+        if a.technique:
+            from . import refintel
+            techs = [t for t in (refintel.get(x) for x in a.technique) if t]
+        make(a.ref, a.footage, a.name, a.length, a.title, a.sub, a.mood, not a.no_look, not a.no_sfx, techniques=techs)
     except (ValueError, RuntimeError) as e:
         raise SystemExit(str(e)) from e
 

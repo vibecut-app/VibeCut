@@ -6717,6 +6717,10 @@ from . import motion_api  # noqa: E402
 
 app.include_router(motion_api.router)
 
+from . import refintel_api  # noqa: E402 -- a reference read closely, techniques saved from it and found in her clips
+
+app.include_router(refintel_api.router)
+
 
 # --------------------------------------------------------------------------
 # the beta's first run: sample footage, quick edits, analytics (2026-12-14)

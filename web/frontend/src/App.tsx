@@ -9,6 +9,7 @@ import { composeBrief, sayPicks, type Picks } from './brief'
 import { Export } from './components/Export'
 import { Remix } from './components/Remix'
 import { BorrowStyle } from './components/BorrowStyle'
+import { ReferenceTimeline } from './components/ReferenceTimeline'
 import { Overlays } from './components/Overlays'
 import { TalkCut } from './components/TalkCut'
 import { VoiceoverDialog, VoiceoverRow } from './components/Voiceover'
@@ -186,6 +187,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
   const [askProfile, setAskProfile] = useState<ProfileStart | null>(null)
   const [remixing, setRemixing] = useState(false)
   const [referencing, setReferencing] = useState(false)
+  const [refTimeline, setRefTimeline] = useState<{ rid: string | null } | null>(null)
   const [talkOpen, setTalkOpen] = useState(false)
   const [voOpen, setVoOpen] = useState(false)   // Add a voiceover… (Voiceover.tsx)
   const [more, setMore] = useState(false)
@@ -1346,7 +1348,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
   // ---- keyboard: industry conventions ----------------------------------------
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
-      if (exporting || referencing || remixing || restart || renaming) return
+      if (exporting || referencing || refTimeline || remixing || restart || renaming) return
       if (e.key === 'Alt') setAlt(true)
       const tag = (e.target as HTMLElement).tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA') return
@@ -2285,6 +2287,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                 { label: 'New version…', hint: 'This one stays as it is', disabled: !session?.board, onClick: () => { transport.stop(); setVersionsView('new') } },
                 { label: 'Tell it another way…', disabled: !session?.proposals || !session?.board || shown !== 'story', onClick: () => { transport.stop(); setOthersOpen(true); setLevel('story') } },
                 { label: 'Borrow a video’s feel…', disabled: !clips.length || shown !== 'story', onClick: () => { transport.stop(); setMenu(null); setReferencing(true) } },
+                { label: 'How a reference is made…', hint: 'Its timeline, and techniques to save', onClick: () => { transport.stop(); setMenu(null); setRefTimeline({ rid: null }) } },
                 { label: 'Short from reference reels…', disabled: !clips.length, onClick: openRemix },
                 { label: 'Talk it through…', sep: true, disabled: !clips.length, onClick: () => goMode('story') },
                 { label: 'Add a voiceover…', disabled: !session?.board, onClick: openVoiceover },
@@ -2612,7 +2615,10 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                                   onDone={recording.onDone} onClose={() => setVoOpen(false)} />}
       {remixing && <Remix onClose={() => { setRemixing(false); setFrontLinks(null) }} onDone={remixDone} canLinks={caps.links}
                           initialLinks={frontLinks ?? ''} autoStart={!!frontLinks} />}
+      {refTimeline && <ReferenceTimeline rid={refTimeline.rid} hasEdit={!!session?.board} onClose={() => setRefTimeline(null)}
+                                        onApplied={(s) => { setSession(s); offerUndo(s); setRefTimeline(null); setPeek(null); setLevel('frames') }} />}
       {referencing && <BorrowStyle onClose={() => setReferencing(false)} onRemix={openRemix}
+                                   onTimeline={(rid) => { setReferencing(false); setRefTimeline({ rid }) }}
                                    onApplied={(s) => { setSession(s); offerUndo(s); setReferencing(false); setPeek(null); setLevel('frames') }} />}
       {versionsView && session?.family && (
         <Versions family={session.family} view={versionsView} format={session.brief?.style?.format ?? null} getTime={() => phStore.get()}

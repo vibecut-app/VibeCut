@@ -91,6 +91,8 @@ class Pick:
     pieces: int = 0                 # a run of jump cuts (vlog.jump_runs): this many short pieces spread over the clip
     fixed: bool = False             # the window is the AI editor's own decision, on real seconds (editorial.py):
                                     # the beat fit may nudge its out point a few frames, never re-cut it
+    hold: str = ""                  # a fixed pick placed for a technique (refintel.py): "out" = its out point is the
+                                    # matched frame, so the beat fit moves its in point; "in" = the in point; "both" = neither
 
     @property
     def duration(self) -> float:
