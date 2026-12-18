@@ -53,3 +53,6 @@ taste/tutorials/*.html
 
 # the sample sets: which files, from where, under what licence (sample.py); never the footage
 !samples/*.json
+
+# the 2026 recap's cue sheet (recap2026/): clip names and rough windows, never footage
+!recap2026/cues/*.json
