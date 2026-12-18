@@ -53,3 +53,6 @@ taste/tutorials/*.html
 
 # the sample sets: which files, from where, under what licence (sample.py); never the footage
 !samples/*.json
+
+# The film study: numbers and words about reference films (never the films)
+!design/research/reference-films/**/*.json

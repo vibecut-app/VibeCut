@@ -3191,6 +3191,64 @@ a feature works without a test or a benchmark run behind it.
   measured). `tests/test_perf.py`. `tests/test_prefer.py` has two failing
   checks on main, before this work.
 
+- **Film study: how exceptional edits are built** (`filmstudy/`,
+  `cutgrammar/flow.py`, `design/research/reference-films/`; barbie's brief of
+  2026-12-17, "lead film editing researcher": five reference films, *In
+  Japan* first). A research tool, not part of the product: nothing in
+  `web/` imports it. `python -m filmstudy run <slug>` reads a film once at
+  256 px at its own frame rate and writes a study: camera movement with
+  direction (`flow.py`: phase correlation, a shift + zoom + roll model on a
+  7×3 grid), cuts found by "still the same picture once the camera's move is
+  removed", or by a change that stands alone in footage holding either side
+  (`cuts.py`; a flicker is a strobe, not two cuts; marks a few frames apart
+  with soft frames between are one join through a cover), each shot's
+  kind of time (live / stepped / stop motion / still / flash), every cut
+  measured from both sides (`pairs.py`), composition (`lines.py`), sound and
+  beats (`sound.py`), rhythm and cut-to-sound tests against chance
+  (`rhythm.py`), colour threads (`motifs.py`), and 25 named techniques each
+  with what, why, its test and its evidence (`techniques.py`). **Chance is
+  measured**: every still-frame technique is also asked of 800 pairs of
+  shots that were never joined, and what is no more common at the real cuts
+  is reported as the film's habit, not a choice at the cut. A barrage of
+  single frames is one passage with its count, not that many shots. The
+  films, frames, contact sheets and the viewer (`python -m filmstudy view
+  <slug>`, 127.0.0.1) live only in `$VIBECUT_REFERENCE_DIR` /
+  `out/reference-films/` (git-ignored); the repo holds numbers and words,
+  never words on screen or anything said. **All five were read whole on
+  2026-12-17** (a newer yt-dlp in `out/tools/ytdlp-venv`, `$VIBECUT_YTDLP`;
+  Watchtower is 720p, PEN 480p) **and all five viewed closely on frames
+  the same day, which overturned the first numbers**: the detector had
+  missed hard cuts between pictures built alike (*KOLD* was listed with 79
+  cuts and has 207 or more; *In Japan*'s "checked" list was five short),
+  counted one join through a blur or a hand as several cuts, and read
+  animation steps as cuts (*PEN* is stop motion for 95% of its length:
+  about eight real joins, not 65). It was changed, pinned in the tests and
+  the five read again; each `findings.md` says what the second reading
+  still gets wrong, and where the count and the viewing differ the viewing
+  wins. Across the four films made of shots (table in the README):
+  brightness is matched across the cut in all four, the eye is kept in
+  place in three and by framing in the fourth, a push is carried across the
+  cut more than chance in all four, and **the join is hidden in something
+  covering the picture** in all of them (a hand or body over the lens 33
+  times in *Watchtower*, one flare 19 times in *Gawx*, whips in *KOLD*; the
+  detector counts these short). The same subject from a new position was
+  viewed often (*KOLD* 27 or more) but the test for it finds almost none;
+  graphic match survived the viewing in no film. **How cuts sit against the
+  music is not shared**: *In Japan* cuts on strong hits with no beat grid
+  (21% within 50 ms against 14%), *Watchtower* and *KOLD* on the beat and
+  its hits but loosely (about four cuts in ten on or just before the beat),
+  *PEN* and *Gawx* not to the music; none puts every cut on a grid. Of the
+  founder's six observations of *In Japan*: the zooms through places and
+  stepped-against-fluid are confirmed, three are partly there, and **the
+  paper subway sequence is in The PEN Story (2:04-2:10), not In Japan**.
+  Still missed: about 25 cuts inside whips in *KOLD*, about 20 in dark
+  footage in *Gawx*; a filmed screen changing reads as a cut; freezes,
+  dissolves and returns are unreliable. `recommendations.md` is what
+  VibeCut might take from it;
+  none of it is built. Every limit is a prior. `tests/test_filmstudy.py`
+  (synthetic pictures and clicks, each measure against a control; it caught
+  a clock drift in the sound reader that had hidden the cut-to-hit result).
+
 ## The rule that matters most
 
 **Do not build the fixer until the thresholds are calibrated against real
@@ -3296,7 +3354,8 @@ Every new rule ships with a discrimination test or it does not ship.
    so it counts as "better than a guess", not done. Everything else
    (joins, trim, reject, looks, bed, tempo) is still a prior.
 2. Motion is frame-differencing, not optical flow: no direction, so the
-   180° rule can't be checked.
+   180° rule can't be checked. (`cutgrammar/flow.py`, 2026-12-17, measures
+   direction, zoom and roll for the film study; no grammar rule uses it yet.)
 3. No face detection: shot size and subtitle-over-face unmeasured.
 4. No beat tracking: cut-to-music alignment unmeasured.
 5. Shot detection misses dissolves and fades (TransNetV2 is the fix).

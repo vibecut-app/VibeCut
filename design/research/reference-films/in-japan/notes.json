@@ -1,0 +1,142 @@
+[
+ {
+  "t": 0.0,
+  "end": 3.25,
+  "text": "A view from a platform through the windows of a standing train, held 3.25 s with a few repeated frames around 2.0-2.3 s. The sound classifier hears sliding doors and a train here, before any music is certain."
+ },
+ {
+  "t": 3.25,
+  "end": 9.26,
+  "text": "Trains and train doors under a layer of triangular facets (the picture looks multiply exposed and broken into angular shards). White carriage doors alternate with dark interiors, so the light jumps at most cuts. No physical paper object is visible in these frames. This passage is several exposures at once with quick blends, so its cuts are soft: the shot count here is a lower bound (a hard change at 5.96 s is not in the list)."
+ },
+ {
+  "t": 9.26,
+  "end": 10.51,
+  "text": "The title, large italic capitals over a wall of yellow lights, flickering against a blue version of itself for single frames (a strobe, 10 frames at 9.68 s)."
+ },
+ {
+  "t": 10.55,
+  "end": 12.35,
+  "text": "The same title as a lit sign on a rooftop at night, the camera pulling out and turning: the title was put into the world, then left behind."
+ },
+ {
+  "t": 12.35,
+  "end": 15.93,
+  "text": "A blue screen with a map and a cartoon figure, then down from it."
+ },
+ {
+  "t": 15.93,
+  "end": 19.31,
+  "text": "Faces, centred: eyes in close-up, a woman in white make-up from the front and in profile (held frames), dancers in a parade."
+ },
+ {
+  "t": 19.31,
+  "end": 23.77,
+  "text": "A train conductor pointing, gauges, then rails seen from the front of a funicular with the lines meeting at the top of the frame (stepped)."
+ },
+ {
+  "t": 23.77,
+  "end": 28.45,
+  "text": "One place in five steps back. Stone figures, then a red-lit temple gate at night seen close, then from further off, then from inside the shopping arcade that leads to it, then from further down the arcade. Every shot pulls out, the gate stays in the middle, and the arcade's roof lines meet on it. Four of these shots are stepped (a new photograph each frame)."
+ },
+ {
+  "t": 28.45,
+  "end": 32.24,
+  "text": "A person from behind as a black shape against the lit arcade, a dancer's shadow on a blue wall, trainers stepping (their colour changes frame to frame), a dancer's hands."
+ },
+ {
+  "t": 32.24,
+  "end": 38.66,
+  "text": "Daylight: a man clapping and laughing, dancers lit pink, then a crowd in black dancing, held 2.84 s."
+ },
+ {
+  "t": 38.66,
+  "end": 42.54,
+  "text": "Kendo, details before the room: men seated and bowing, a hand tightening a strap, a glove, the tip of a bamboo sword, a mask filling the frame, and only then the two fencers seen wide. The two cuts into and out of the mask reverse the camera's direction (0:41.00, 0:41.71)."
+ },
+ {
+  "t": 42.54,
+  "end": 49.05,
+  "text": "Neon. An animated billboard, then two different streets of signs seen from below with the camera sweeping the same way at the same speed across the cut at 46.34 s (0.87 then 0.91 frame widths a second), a man looking up, a dense street of signs (stepped)."
+ },
+ {
+  "t": 49.05,
+  "end": 51.88,
+  "text": "From the brightest, busiest street straight to a dark bamboo forest with one shaft of light, held 2.84 s. The picture goes from mean brightness 56 to 27 (of 255) and from 0.15 frame widths a second of movement to none, while the sound gets 5 dB louder, not quieter: the stillness is in the picture only."
+ },
+ {
+  "t": 51.88,
+  "end": 61.19,
+  "text": "A red thread through different subjects: a stone fox with a red bib, a stone guardian, small red gates with fox figures in red, large red gates, a red-painted guardian figure, then monks in orange on a bridge from far, nearer, and from behind. The subject changes at every cut; the colour does not."
+ },
+ {
+  "t": 61.5,
+  "end": 63.5,
+  "text": "A patterned ceiling lantern seen from below, turning in steps, then a cut straight into the red gates. Seen on frames 0.75 s apart and on the cut sheet."
+ },
+ {
+  "t": 63.5,
+  "end": 70.6,
+  "text": "A tunnel of red gates. Nine cuts viewed frame by frame: every piece moves forward through the gates, and each cut jumps further along the same tunnel while the forward movement goes on (pieces of 4 to 40 frames). The vanishing point stays near the middle of the frame through every jump."
+ },
+ {
+  "t": 70.6,
+  "end": 78.7,
+  "text": "Feet walking, seen from above, then one 5.5 s shot of a person walking through a shop in stop-go steps. The sound falls about 9 dB here (from -13 to -22 dB) and rises again at the cut to the train."
+ },
+ {
+  "t": 78.7,
+  "end": 85.5,
+  "text": "A forward rush at night from the front of a train: tracks, streaks of a tunnel, towers, a station, then dark bamboo with a zoom streak. Four cuts viewed: each new place keeps rushing forward toward the middle of the frame. This is the clearest case of one push carried through different locations."
+ },
+ {
+  "t": 85.5,
+  "end": 87.7,
+  "text": "A tower in a night skyline, then 30 changes of picture in 40 frames (1.7 s): close views of the tower's orange lattice from many angles, most held one frame. Every frame viewed. It ends on a hard cut to a crowd under umbrellas."
+ },
+ {
+  "t": 87.7,
+  "end": 105.9,
+  "text": "Night city in rain, a street performer, masked people, a neon canal, a bridge at dusk, a red pagoda against sky. Seen on frames 0.75 s apart only."
+ },
+ {
+  "t": 105.9,
+  "end": 114.6,
+  "text": "A sumo hall from above, then the wrestlers close; stage dancers; a shouting face in the dark. Between 112 and 114 s the picture flickers to black several times (the detector reads a strobe of 24 frames)."
+ },
+ {
+  "t": 115.0,
+  "end": 121.0,
+  "text": "A hand with a ring in near darkness, held 5.6 s, then a man's face lit warm from the side, then a taxi sign. The slowest passage of the middle of the film."
+ },
+ {
+  "t": 122.0,
+  "end": 129.5,
+  "text": "A railway signal against wires, a train passing, empty seats, a conductor. The sound classifier names a train horn and rail sounds in this same stretch (a model's opinion; nobody listened)."
+ },
+ {
+  "t": 129.7,
+  "end": 168.0,
+  "text": "Forest, a wall of snow with two small walkers (held 4.2 s), sunset, mist over forest, a shrine in a pond, graves, a domed ruin at dusk, people praying, a statue against the sky, a gate in the sea, a gate with the sun behind it. Seen on frames 0.75 s apart only."
+ },
+ {
+  "t": 168.0,
+  "end": 183.7,
+  "text": "A waterfall with onlookers, steam, a snow mountain, then a mountain across water passing from night into day in one 8.8 s shot, then a city passing from dusk into night."
+ },
+ {
+  "t": 183.7,
+  "end": 189.5,
+  "text": "A man in silhouette before a wall of angular mirrored facets, then a figure with raised arms against paper screens. The facets are the same angular shards that lie over the trains at 0:03-0:09, so the opening's layer is very likely this wall laid over the train pictures. The cut into it comes off a fast push toward a night skyline (3.1 a second)."
+ },
+ {
+  "t": 189.9,
+  "end": 216.1,
+  "text": "Daylight street life in quick shots: a pigeon taking off (the cut lands on the take-off and on a hit), a crossing, a lantern, faces, festival dancers, drummers, a woman smiling in a kimono. 9 to 11 cuts every ten seconds, ending in a strobe of 9 frames at 3:36."
+ },
+ {
+  "t": 216.7,
+  "end": 243.1,
+  "text": "Sunset, then the credits over slowed, blue-tinted pictures from earlier in the film, read as one 19.9 s passage; a closing card held 6.3 s; the sound fades from 4:00."
+ }
+]
