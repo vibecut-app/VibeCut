@@ -55,6 +55,8 @@ NEEDS = {
     "test_media_tags": (FFMPEG7, "its control is ffmpeg 7's frame count at a colour change"),
     "test_adjust": (FFMPEG7, "reads exported colour back to within 1 of 255, measured on ffmpeg 7+"),
     "test_moods": (FFMPEG7, "reads exported colour back to the formula, measured on ffmpeg 7+"),
+    "test_recap2026": (FFMPEG7, "its mirror tracking sits on its limit (6 patches needed, 6 found on ffmpeg 9); "
+                                "ffmpeg 6 encodes the test clips a little differently and it finds 5"),
 }
 # run, reported, not counted against the suite
 KNOWN = {

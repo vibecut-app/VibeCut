@@ -27,6 +27,26 @@ from recap2026 import __main__ as M, fixtures, match as X, motion, plan as PL, p
 N = [0, 0]
 
 
+def song() -> Path:
+    """The recap's own song when it is beside the code (it isn't in git), else a
+    stand-in of the same length and tempo: a click on every beat at 120 a minute.
+    No check here listens to the song; they hold the file's sound against the mix."""
+    if M.TRACK.exists():
+        return M.TRACK
+    import wave
+    sr, out = 48000, TMP / "stand-in-song.wav"
+    x = np.zeros(32 * sr, np.float32)
+    t = np.arange(int(.04 * sr)) / sr
+    for b in range(64):
+        x[b * sr // 2:b * sr // 2 + len(t)] += (.5 if b % 4 == 0 else .25) * np.sin(2 * np.pi * (110 if b % 4 == 0 else 220) * t) * np.exp(-t * 90)
+    with wave.open(str(out), "wb") as f:
+        f.setnchannels(2)
+        f.setsampwidth(2)
+        f.setframerate(sr)
+        f.writeframes((np.repeat(x[:, None], 2, 1) * 32767).astype("<i2").tobytes())
+    return out
+
+
 def ok(what, good, extra=""):
     N[0 if good else 1] += 1
     print(("  ok  " if good else "  FAIL ") + what + (f"  [{extra}]" if extra or not good else ""))
@@ -124,11 +144,11 @@ def test_render(C, F):
                "mask": str(F / "fx-G-mirror.mask.mp4")}
     first = M.opening(C, "fx-G-mirror")
     proof = M.proof_plan(M.cut_at_kick(C, 240, 120)["picks"][0], C, 240, 120)
-    rep = M.finish("proof", proof, C, out, None, M.TRACK, say=lambda *a: None)
+    rep = M.finish("proof", proof, C, out, None, TRACK, say=lambda *a: None)
     ok("the proof is 240 frames, 30 a second, H.264 yuv420p, AAC 48 kHz", rep["ok"] and rep["frames"] == 240, "; ".join(rep["problems"]))
     ok("the cut is on frame 120", rep["cuts"][0]["change"] == rep["cuts"][0]["biggest_nearby"], str(rep["cuts"][0]))
     plan = M.draft(C, first, None, corners)
-    rep = M.finish("draft", plan, C, out, None, M.TRACK, say=lambda *a: None)
+    rep = M.finish("draft", plan, C, out, None, TRACK, say=lambda *a: None)
     ok("the draft is 960 frames and passes every check on the file", rep["ok"] and rep["frames"] == 960, "; ".join(rep["problems"]))
     ok("no black frames, and the sound is where it was mixed", not rep["black_frames"] and all(v is None or abs(v) < 2 for v in rep["sound_late_ms"].values()), str(rep["sound_late_ms"]))
     ok("the loop's last frame is the one filmed before its first", rep["loop"]["adjacent"], str(rep["loop"]["last"] + rep["loop"]["first"]))
@@ -146,7 +166,7 @@ def test_render(C, F):
     p2 = json.loads((out / "proof.plan.json").read_text())
     p2["shots"][1]["src"] += 4
     (out / "mine.plan.json").write_text(json.dumps(p2))
-    r = subprocess.run([sys.executable, "-m", "recap2026", "--media", str(F), "--out", str(out), "--plan", str(out / "mine.plan.json"), "--look", "none"],
+    r = subprocess.run([sys.executable, "-m", "recap2026", "--media", str(F), "--out", str(out), "--plan", str(out / "mine.plan.json"), "--look", "none", "--music", str(TRACK)],
                        cwd=ROOT, capture_output=True, text=True)
     row = (out / "mine-edited.source-map.csv").read_text().splitlines()[121].split(",") if (out / "mine-edited.source-map.csv").exists() else []
     ok("a plan changed by hand renders with the change", r.returncode == 0 and row and int(row[4]) == p2["shots"][1]["src"], r.stdout[-200:] + r.stderr[-200:])
@@ -155,7 +175,7 @@ def test_render(C, F):
 def test_project(F):
     print("the cut as an ordinary project")
     out = TMP / "out"
-    r = subprocess.run([sys.executable, "-m", "recap2026.project", "--plan", str(out / "draft.plan.json"), "--media", str(F), "--out", str(out)],
+    r = subprocess.run([sys.executable, "-m", "recap2026.project", "--plan", str(out / "draft.plan.json"), "--media", str(F), "--out", str(out), "--music", str(TRACK)],
                        cwd=ROOT, capture_output=True, text=True)
     plan = json.loads((out / "draft.plan.json").read_text())
     ok("every shot goes over, 32 seconds, with the music", r.returncode == 0 and f"{len(plan['shots'])} shots, 32.00 s, music True" in r.stdout,
@@ -173,6 +193,8 @@ def test_no_portal(C):
 
 
 def main():
+    global TRACK
+    TRACK = song()
     F = TMP / "fixtures"
     fixtures.build(F)
     C = M.read_all(F, TMP / "motion", say=lambda *a: None)
