@@ -46,7 +46,7 @@ import { flyClip } from './showFly'
 import { TONES, toneOf } from './tone'
 import { Inspector, Slider, type InspectorTab, type JoinPick } from './components/Inspector'
 import { EFFECTS } from './effectView'
-import { PreviewBar, type FrameChoice } from './components/PreviewBar'
+import { OnVideoControls, PreviewBar, type FrameChoice } from './components/PreviewBar'
 import { Handle, useLayout } from './components/Split'
 import { GraphicAnimations, type GraphicPatch, type MotionHandlers } from './components/Graphics'
 import { pieceName } from './graphicDraw'
@@ -1814,7 +1814,16 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
     const f = FRAMES.find((x) => x.key === key)
     try { setSession(await api.format(key)); note(`The video is now ${f?.name.toLowerCase()} · ${f?.ratio}`) } catch (e) { note((e as Error).message) }
   }
-  const player = (big: boolean) => (
+  const playPause = () => {
+    timelineOwns()
+    if (transportStore.get().playing) { transport.stop(); return }
+    if (phStore.get() >= tl.total - 0.05) transport.seek(0)
+    snapStore.set(null)
+    transport.play(1)
+  }
+  const fullScreen = () => { stageRef.current?.requestFullscreen?.().catch(() => {}) }
+  // watch: the Watch view, its controls on the picture and no bar under it (sarah, 2026-12-26)
+  const player = (big: boolean, watch = false) => (
     <Player videoRef={videoRef} backRef={backRef} veilRef={veilRef} bars={session?.mix?.bars} segment={segment}
             label={big ? label : tr.playing && !segment ? 'Your story, with its captions — click to pause' : storyLabel}
             gap={tr.gap && !segment} overlay={overlayView} frame={tl.frame} overlayEdit={overlayEdit}
@@ -1826,18 +1835,13 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
               onLive: (t) => dress(videoRef.current, { ...selItem, transform: t }),
               onCommit: async (t, label) => !!(await run([{ op: 'set_shot', shot: selItem.key, transform: t }], label)),
             } : null}
-            controls={big ? (
+            onVideo={watch && !segment ? <OnVideoControls total={tl.total} onPlay={playPause} onFull={fullScreen} /> : undefined}
+            controls={watch && !segment ? <></> : big ? (
               <PreviewBar total={tl.total} clip={segment ? (clips.find((c) => c.id === segment.clipId)?.name ?? 'from Media') : null}
-                          onPlay={() => {
-                            timelineOwns()
-                            if (transportStore.get().playing) { transport.stop(); return }
-                            if (phStore.get() >= tl.total - 0.05) transport.seek(0)
-                            snapStore.set(null)
-                            transport.play(1)
-                          }}
+                          onPlay={playPause}
                           onBack={() => { videoRef.current?.pause(); timelineOwns(); transport.seek(phStore.get()) }}
                           frames={FRAMES} frame={fmt} onFrame={pickFrame}
-                          onFull={() => { stageRef.current?.requestFullscreen?.().catch(() => {}) }} />
+                          onFull={fullScreen} />
             ) : undefined} />
   )
   const selItem = selected ? tl.items.find((x) => x.key === selected) ?? null : null
@@ -2290,6 +2294,9 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                 { label: 'Add a voiceover…', disabled: !session?.board, onClick: openVoiceover },
                 { label: 'Talking to camera…', hint: caps.speech ? undefined : 'Needs macOS 26', disabled: !caps.speech || !clips.length, onClick: openTalk },
                 { label: 'Look at the clips again', disabled: !framesView, onClick: () => showStep('footage') },
+                // the video's shape lives here since the Watch view lost its bar (sarah, 2026-12-26)
+                ...FRAMES.map((f, i) => ({ label: `${f.name} ${f.ratio}${f.key === fmt ? ' ✓' : ''}`, hint: f.about, sep: i === 0,
+                                            disabled: !session?.board || f.key === fmt, onClick: () => pickFrame(f.key) })),
                 { label: 'Save as my recipe…', sep: true, disabled: !session?.board, onClick: () => setSavingRecipe(true) },
                 { label: 'Your style…', onClick: () => goMode('style') },
                 { label: 'Start over…', sep: true, danger: true, disabled: !clips.length, onClick: () => setRestart(true) },
@@ -2351,8 +2358,8 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
 
         {framesView && watching ? (
           <main className="relative flex min-h-0 min-w-0 flex-col">
-            <div ref={stageRef} className="flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-canvas">
-              {player(true)}
+            <div ref={stageRef} className="flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-canvas pb-2">
+              {player(true, true)}
             </div>
             {reviewing && (
               <Review locale={voLocale} note={note} getTime={() => phStore.get()} onQuiet={(q) => transport.setQuiet(q)}
@@ -2393,14 +2400,12 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                 Captions {ovData.items.length ? 'on' : 'off'}
               </button>
               <div className="min-w-4 flex-1" />
-              <Button variant="secondary" onClick={startReview}
-                      title="The video plays; say or type what should change as you watch. Nothing changes until you say so.">
-                {session?.review?.queued ? `Request changes · ${session.review.queued}` : 'Request changes'}
-              </Button>
-              <Button variant="secondary" onClick={() => setWatching(false)} title="The timeline: every shot, caption, cut and sound">Edit video</Button>
-              <Button variant="primary" onClick={openExport} title="Render the edit, its captions and its music to one video file you can download">
-                <Icon name="export" size={16} />Export video
-              </Button>
+              {session?.board && (
+                <QuickEdits note={note} canAsk={!!chatWho} onUndo={toggle}
+                            onSession={(s) => { setSession(s); setUndoable(null) }}
+                            onAsk={(sentence) => { setChatDraft((d) => ({ text: sentence, n: (d?.n ?? 0) + 1 })); setWatching(false); setSide('chat') }}
+                            onTell={startReview} told={session?.review?.queued ?? 0} />
+              )}
             </div>
             {(undoable || session?.habits?.length) ? (
               <div className="flex w-full shrink-0 flex-wrap gap-x-4 gap-y-1 bg-panel px-4 pb-2 text-[12.5px] text-zinc-400">
@@ -2424,12 +2429,7 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                 ) : null}
               </div>
             ) : null}
-            {/* one tap on what's wrong, and one question once it has been watched (AfterMake.tsx) */}
-            {!reviewing && !comparing && session?.board && (
-              <QuickEdits note={note} canAsk={!!chatWho} onUndo={toggle}
-                          onSession={(s) => { setSession(s); setUndoable(null) }}
-                          onAsk={(sentence) => { setChatDraft((d) => ({ text: sentence, n: (d?.n ?? 0) + 1 })); setWatching(false); setSide('chat') }} />
-            )}
+            {/* one question once it has been watched (AfterMake.tsx) */}
             {!reviewing && !comparing && session?.board && (
               <WouldPost verdict={session.verdict ?? null} ready={watchedIt} onSession={setSession} note={note} />
             )}
