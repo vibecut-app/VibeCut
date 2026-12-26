@@ -100,3 +100,42 @@ function FramePicker({ frames, current, onPick }: { frames: FrameChoice[]; curre
     </div>
   )
 }
+
+// On the picture itself (the Watch view; sarah, 2026-12-26: "i dont think we
+// need a preview bar at all ... this full screen icon in the video"). Like a
+// phone's or YouTube's player: while paused a play button sits in the middle;
+// on hover a soft shade along the bottom carries play, the time and a line to
+// drag through the video, and the corner icon goes full screen. Everything
+// else on the picture still takes clicks (the layer lets them through).
+export function OnVideoControls({ total, onPlay, onFull }: { total: number; onPlay: () => void; onFull: () => void }) {
+  const ph = useStore(phStore)
+  const tr = useStore(transportStore)
+  const [scrub, setScrub] = useState(false)
+  const shown = !tr.playing || scrub
+  return (
+    <div className="absolute inset-0">
+      {!tr.playing && (
+        <button type="button" onClick={onPlay} aria-label="Play" title="Play (Space)"
+                className="pointer-events-auto absolute left-1/2 top-1/2 grid size-16 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-black/45 text-white backdrop-blur-sm transition hover:scale-105 hover:bg-black/60">
+          <Icon name="play" size={30} />
+        </button>
+      )}
+      <div className={`pointer-events-auto absolute inset-x-0 bottom-0 flex items-center gap-3 bg-gradient-to-t from-black/70 via-black/35 to-transparent px-4 pb-3 pt-10 text-white transition-opacity duration-200 focus-within:opacity-100 group-hover/vid:opacity-100 ${shown ? 'opacity-100' : 'opacity-0'}`}>
+        <button type="button" onClick={onPlay} aria-label={tr.playing ? 'Pause' : 'Play'} title={tr.playing ? 'Pause (Space)' : 'Play (Space)'}
+                className="grid size-9 shrink-0 place-items-center rounded-full hover:bg-white/15">
+          <Icon name={tr.playing ? 'pause' : 'play'} size={22} />
+        </button>
+        <span className="mono shrink-0 text-[13px] tabular-nums text-white/90">{mss(ph)} / {mss(total)}</span>
+        <input type="range" min={0} max={Math.max(total, 0.01)} step={0.01} value={Math.min(ph, total)} aria-label="Where in the video"
+               onPointerDown={() => { setScrub(true); if (transportStore.get().playing) transport.stop() }}
+               onPointerUp={() => setScrub(false)} onBlur={() => setScrub(false)}
+               onChange={(e) => { transport.seek(Number(e.target.value)); snapStore.set(null) }}
+               className="min-w-0 flex-1 accent-[#f3da74]" />
+        <button type="button" onClick={onFull} aria-label="Full screen" title="Full screen"
+                className="grid size-9 shrink-0 place-items-center rounded-full hover:bg-white/15">
+          <Icon name="full" size={20} />
+        </button>
+      </div>
+    </div>
+  )
+}

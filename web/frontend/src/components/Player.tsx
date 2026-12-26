@@ -29,7 +29,7 @@ type PlaceDrag = { mode: 'move' | 'size'; x0: number; y0: number; d0: number; st
 // When the transport drives it, the picture sits in a stage with the
 // export's shape (scaled to fit and padded, as the export does) and the
 // words on screen are drawn over it -- so the preview is the export.
-export function Player({ videoRef, backRef, veilRef, bars, segment, label, gap, onTime, onEnd, onPlayingChange, overlay, frame, overlayEdit, dark, controls, place }: {
+export function Player({ videoRef, backRef, veilRef, bars, segment, label, gap, onTime, onEnd, onPlayingChange, overlay, frame, overlayEdit, dark, controls, onVideo, place }: {
   videoRef: RefObject<HTMLVideoElement | null>
   // the next shot, waiting (transport.ts), and the dip/flash veil -- the join as the export renders it
   backRef?: RefObject<HTMLVideoElement | null>
@@ -47,6 +47,8 @@ export function Player({ videoRef, backRef, veilRef, bars, segment, label, gap, 
   /** the edit screen: the picture on black, with `controls` under it instead of the label */
   dark?: boolean
   controls?: React.ReactNode
+  /** controls laid over the picture itself (the Watch view: play, scrub, full screen on hover) */
+  onVideo?: React.ReactNode
   place?: PlaceEdit | null
 }) {
   const seg = useRef<Segment | null>(null)
@@ -172,7 +174,7 @@ export function Player({ videoRef, backRef, veilRef, bars, segment, label, gap, 
 
   return (
     <div className={`flex min-h-0 flex-1 flex-col ${dark ? 'bg-canvas' : 'bg-raised'}`}>
-      <div ref={box} className={`relative min-h-0 flex-1 ${dark ? 'm-4 mb-2' : ''}`}
+      <div ref={box} className={`group/vid relative min-h-0 flex-1 ${dark ? 'm-4 mb-2' : ''}`}
            onPointerDown={handles ? (e) => placeDown(e, 'move') : undefined}>
         <div className="absolute overflow-hidden bg-black" style={staged
           ? { left: stage.left, top: stage.top, width: stage.w, height: stage.h }
@@ -218,6 +220,11 @@ export function Player({ videoRef, backRef, veilRef, bars, segment, label, gap, 
           {gap && <div className="absolute inset-0 grid place-items-center text-[12px] text-zinc-700">gap</div>}
           {staged && overlay && (overlay.items.length > 0 || !!overlay.graphics?.length) && <OverlayCanvas view={overlay} width={stage.w} height={stage.h} edit={overlayEdit} />}
         </div>
+        {onVideo && (
+          <div className="pointer-events-none absolute z-[6]" style={staged ? { left: stage.left, top: stage.top, width: stage.w, height: stage.h } : { inset: 0 }}>
+            {onVideo}
+          </div>
+        )}
         {handles && base.w > 0 && (
           <div data-place className="pointer-events-none absolute z-[7] outline outline-1 outline-accent/80"
                style={{ left: stage.left + pb.cx - pb.w / 2, top: stage.top + pb.cy - pb.h / 2, width: pb.w, height: pb.h,
