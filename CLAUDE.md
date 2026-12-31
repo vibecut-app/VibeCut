@@ -3198,8 +3198,8 @@ a feature works without a test or a benchmark run behind it.
   `bench/critic_audit.py` sets the taste model beside an outside judge (a
   coin on unseen creators: **the critic finds broken cuts, it doesn't rank
   sound ones**, so don't keep a change on its score alone). Kept: the shake
-  scale (`trim.SHAKY_*` 20 to 40; the old one called most real footage
-  shaken), every stop first (`beats.STOP_NEW`), a laugh whole and a sentence
+  scale (`trim.shake`: 8 to 20 in a calm clip, up to 20 to 40 in one that
+  moves throughout; the old one called most real footage shaken), every stop first (`beats.STOP_NEW`), a laugh whole and a sentence
   not cut into (`web/backend/ears.py`), habits only beyond chance
   (`habits.beyond_chance`, exports now say what was shown). Switches
   VIBECUT_SHAKE=8,20, VIBECUT_STOP_NEW=0, VIBECUT_LAUGH=0,
