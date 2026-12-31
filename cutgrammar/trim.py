@@ -24,6 +24,7 @@ they rank windows, and a human approves every trim before anything uses it.
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -31,7 +32,12 @@ import numpy as np
 from .signals import ClipSignals
 
 # motion is mean luma change over one second, 0..255
-SHAKY_FROM, SHAKY_FULL = 8.0, 20.0
+# It was 8 to 20 until 2026-12-31: 58% of the seconds of a real handheld day sit over 8
+# and 41% over 20, so almost every second read as fully shaken, steadiness told no two
+# apart and nearly every clip under 3 s looked like a mis-tap. On the six clips where the
+# creator's own cut is known, the window kept 54% of the seconds they used; now 94%.
+# 30-60 and 40-80 keep as much and make a longer video. VIBECUT_SHAKE=8,20 = as before.
+SHAKY_FROM, SHAKY_FULL = map(float, os.environ.get("VIBECUT_SHAKE", "20,40").split(","))
 DEAD_BELOW = 0.6
 TALKING = 0.35          # mean voiced fraction above which a clip is "someone talking"
 GOOD = 0.55             # a second worth keeping

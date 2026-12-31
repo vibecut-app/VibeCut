@@ -41,7 +41,7 @@ import numpy as np
 from taste import cuts as pro_cuts
 from taste import tutorial as taught
 
-from . import inner, storyboard as sb
+from . import ears, inner, storyboard as sb
 
 DUP_SIM = 0.90            # embedding cosine above this, within DUP_MIN, is the same picture
 DUP_MIN = 15.0
@@ -241,6 +241,8 @@ def _window(clips: dict[str, dict], s: sb.Shot, want: float) -> tuple[float, flo
         p = pro_cuts.place(clips.get(s.clip_id) or {}, s.start, s.end, want, lo, hi, around=a)
         if p is not None:
             a = p
+    # last, what is heard: a laugh kept whole, a sentence not cut into (ears.py)
+    a = ears.settle(clips.get(s.clip_id) or {}, a, want, lo, hi)
     return round(a, 3), round(a + want, 3), False
 
 
