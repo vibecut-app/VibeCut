@@ -85,10 +85,14 @@ def main() -> int:
     # Every loud clip used to count as talking, and talking clips are never
     # thrown out -- which hid how strict the shake guess is. Handheld walking
     # footage now gets a warning at the gate, not a rejection.
-    walk = with_voice(ClipSignals.from_json({**raw.to_json(), "motion": [14.0] * N}), [0.02] * N)
+    walk = with_voice(ClipSignals.from_json({**raw.to_json(), "motion": [26.0] * N}), [0.02] * N)
     v = reject.judge(walk)
     check("a handheld clip isn't thrown out on a shake guess", not v.rejected and v.flags
           and v.flags[0]["code"] == "shaky", f"{v.code or 'kept'}, flags {[f['code'] for f in v.flags]}")
+    # 14 is an ordinary second of a real handheld day (its middle is 36): no warning at all
+    plain = reject.judge(with_voice(ClipSignals.from_json({**raw.to_json(), "motion": [14.0] * N}), [0.02] * N))
+    check("ordinary handheld gets no warning", not plain.rejected and "shaky" not in [f["code"] for f in plain.flags],
+          f"{plain.code or 'kept'}, flags {[f['code'] for f in plain.flags]}")
 
     # -- the real classifier, macOS only --------------------------------------
     binary = sound.ensure_built()

@@ -41,7 +41,7 @@ import numpy as np
 from taste import cuts as pro_cuts
 from taste import tutorial as taught
 
-from . import inner, storyboard as sb
+from . import ears, inner, storyboard as sb
 
 DUP_SIM = 0.90            # embedding cosine above this, within DUP_MIN, is the same picture
 DUP_MIN = 15.0
@@ -241,6 +241,8 @@ def _window(clips: dict[str, dict], s: sb.Shot, want: float) -> tuple[float, flo
         p = pro_cuts.place(clips.get(s.clip_id) or {}, s.start, s.end, want, lo, hi, around=a)
         if p is not None:
             a = p
+    # last, what is heard: a laugh kept whole, a sentence not cut into (ears.py)
+    a = ears.settle(clips.get(s.clip_id) or {}, a, want, lo, hi)
     return round(a, 3), round(a + want, 3), False
 
 
@@ -362,11 +364,17 @@ def same_view(a: sb.Shot, b: sb.Shot) -> bool:
     day every same-spot pair at or above that line was the same view to the
     eye (her friend on the library steps at 12:21 and 12:50, 0.74-0.78; the
     evening lecture hall twice, 0.87), so the hour no longer splits them.
-    Two windows of one clip are the clip cap's business, not this."""
+    Two windows of one clip are the clip cap's business, not this. Those lines
+    are the Mac's feature print's: without it a shot's vector is only its
+    colours, and 28% of the pairs of different London clips passed them (every
+    clip but one had a "twin"), so a day off the Mac lost half its moments.
+    Colours call a retake only, close in time and at HIST_SAME."""
     from . import brief
     if a.clip_id == b.clip_id or a.vec.shape != b.vec.shape or not a.vec.size:
         return False
     cos = float(a.vec @ b.vec)
+    if is_hist(a):
+        return cos >= HIST_SAME and brief._close(a, b)
     return (cos >= SAME_VIEW or (cos >= brief.SAME_PLACE_SIMILAR and brief._same_place(a, b))
             or brief.alike(a, b))
 

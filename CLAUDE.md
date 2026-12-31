@@ -3191,6 +3191,21 @@ a feature works without a test or a benchmark run behind it.
   measured). `tests/test_perf.py`. `tests/test_prefer.py` has two failing
   checks on main, before this work.
 
+- **Editing R&D** (sarah's sprint, 2026-12-31; EXPERIMENTS of that day,
+  KNOWN_ISSUES 36 to 38). `bench/quality.py` reads a cut for story, feeling,
+  variety, pacing, sound, selection and fixes left; `bench/hard.py` holds
+  five hard days drawn as readings and the simple editors to beat;
+  `bench/critic_audit.py` sets the taste model beside an outside judge (a
+  coin on unseen creators: **the critic finds broken cuts, it doesn't rank
+  sound ones**, so don't keep a change on its score alone). Kept: the shake
+  scale (`trim.shake`: 8 to 20 in a calm clip, up to 20 to 40 in one that
+  moves throughout; the old one called most real footage shaken), every stop first (`beats.STOP_NEW`), a laugh whole and a sentence
+  not cut into (`web/backend/ears.py`), habits only beyond chance
+  (`habits.beyond_chance`, exports now say what was shown). Switches
+  VIBECUT_SHAKE=8,20, VIBECUT_STOP_NEW=0, VIBECUT_LAUGH=0,
+  VIBECUT_SENTENCES=0. All priors. `tests/test_ears.py`,
+  `tests/test_quality.py`, `tests/test_habits.py`.
+
 ## The rule that matters most
 
 **Do not build the fixer until the thresholds are calibrated against real

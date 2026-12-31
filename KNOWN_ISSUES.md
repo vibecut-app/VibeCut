@@ -280,3 +280,21 @@
     MiB, `cut._digest`) is left out as "the same file as …" whatever is
     said in it (`reject` code `copy`). The case then made the corrupt
     case's edit (24 shots, 12.48, no hard fails). `tests/test_copies.py`.
+36. **No score here says a video is good to watch** (2026-12-31,
+    `bench/critic_audit.py`). The taste model tells a real cut from a broken
+    copy (93 / 86%); between two real vlogs it agrees with an outside judge
+    54% (long) and 49% (short) of the time on creators it never saw, a coin.
+    That judge (GPT) in turn mostly counts cuts. There are no labels by
+    people. What would settle it: about 100 "which would you rather watch?"
+    pairs answered by a few people, pace-matched, both ways round. Until
+    then a critic score ranks nothing by itself; read `bench/quality.py`
+    beside it.
+37. **The hand-edit evidence is one person's one day** (2026-12-31). The
+    stops rule and the shake scale were chosen on it (the scale also on what
+    real footage measures). The 40 draws show the gain isn't one lucky clip;
+    they can't show it holds for somebody else. A second hand edit of a
+    known shoot is the test.
+38. **Two of six known windows still start elsewhere than hers.** The
+    rough cut now keeps her seconds; which of them a shot uses is still the
+    busiest second (same seconds 0.37 of 1). Six windows are too few to
+    learn from.
