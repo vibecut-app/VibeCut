@@ -89,7 +89,7 @@ def fingerprint(styles: list[dict]) -> dict:
     bpms = [float(x) for s in styles for x in [(s.get("music") or {}).get("bpm")] if x]
     lo, hi = (min(bpms) * 0.92, max(bpms) * 1.08) if bpms else BPM_DEFAULT
     arcs = [(s.get("music") or {}).get("arc") for s in styles if s.get("music")]
-    arc = max(set(arcs), key=arcs.count) if arcs else "builds"
+    arc = max(arcs, key=arcs.count) if arcs else "builds"
     curves = [s["music"]["energy"] for s in styles if (s.get("music") or {}).get("energy")]
     energy = np.mean(curves, axis=0) if curves else None     # a reference may know its arc but not its curve
     durs = [float(s["duration"]) for s in styles if s.get("duration")]
@@ -101,7 +101,7 @@ def fingerprint(styles: list[dict]) -> dict:
     if ws:
         bands = [w["band"] for w in ws if w.get("band")]
         text = {"share": round(float(np.median([w["share"] for w in ws])), 3),
-                "band": max(set(bands), key=bands.count) if bands else None,
+                "band": max(bands, key=bands.count) if bands else None,
                 "hold_s": round(float(np.median([w["hold_s"] for w in ws if w.get("hold_s")])), 2) if any(w.get("hold_s") for w in ws) else None,
                 "upper": bool(np.median([w.get("upper") or 0 for w in ws]) > 0.8),
                 "samples": [x for w in ws for x in (w.get("samples") or [])][:12],

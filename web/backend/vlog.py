@@ -38,7 +38,7 @@ import os
 
 import numpy as np
 
-from . import brief, inner, select as sel, storyboard as sb
+from . import brief, inner, lookalike, select as sel, storyboard as sb
 
 CLOSE_FACE = 0.06        # a face this big is a close shot
 MEDIUM_FACE = 0.015      # a face this big is a medium shot
@@ -75,10 +75,7 @@ def shot_size(s) -> str:
 
 
 def _sim(a, b) -> float:
-    va, vb = getattr(a, "vec", None), getattr(b, "vec", None)
-    if va is None or vb is None or getattr(va, "size", 0) == 0 or va.size != vb.size:
-        return 0.0
-    return float(np.dot(va, vb))
+    return lookalike.likeness(a, b)
 
 
 def sequence(picks: list[sel.Pick], talking: set[str] | None = None) -> list[sel.Pick]:

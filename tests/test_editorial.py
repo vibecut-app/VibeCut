@@ -112,7 +112,7 @@ def reply(ans: dict, prompt=30000, out=4000) -> dict:
 
 
 def unit() -> None:
-    from web.backend import editorial as ed, remix, select as sel, story
+    from web.backend import editorial as ed, ink, remix, select as sel, story
 
     print("the instructions")
     hers = ed.PROMPT.read_text().strip()
@@ -189,6 +189,10 @@ def unit() -> None:
           [(s["id"], s.get("key")) for s in sh] == [("c3:0", None), ("c3:0", "c3:0~e1")] and sh[1]["start"] == 14.2, json.dumps(sh))
     alike = dict(clips)
     alike["c7"] = rec(7, 8.0, 3, hist_at=9)          # the same picture as c2, a minute later
+    frames = np.random.default_rng(3).integers(0, 255, (2, 1, 18, 32, 3), dtype=np.uint8)
+    for cid, g in (("c2", frames[0]), ("c7", frames[0]), ("c4", frames[1])):
+        ink._mem[cid] = g                            # what is where in the frame (lookalike.py)
+        alike[cid] = {**alike[cid], "samples": {"times": [1.0], "files": ["0000.jpg"]}}
     its, _ = ed.offered(alike, None)
     seven = next(o for o in its if o.rec["id"] == "c7")
     _, _, _, rep_a = ed.plan_from(answer([shot(2, 1.0, 3.0), shot(seven.n, 1.0, 3.0)]), its, "tall", 40.0)

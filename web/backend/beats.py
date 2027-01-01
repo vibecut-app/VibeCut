@@ -356,7 +356,7 @@ def _fits(s: sb.Shot, taken: list[sb.Shot], clips: dict) -> bool:
     if sum(t.clip_id == s.clip_id for t in taken) >= _cap(s, clips):
         return False
     near = [t for t in taken if t.when is None or s.when is None or abs(t.when - s.when) <= sb.SESSION_GAP]
-    return sel._novel(s, near) >= sel.novelty_min(s)
+    return sel._novel(s, near) >= sel.NOVELTY_MIN
 
 
 def setup_of(cands: list[sb.Shot], val: dict[str, float]) -> sb.Shot:
