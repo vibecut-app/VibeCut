@@ -345,12 +345,12 @@ def board_tests() -> None:
     check("most shots have faces and voice: read", desc["have"] == ["motion", "faces", "sound", "words", "labels",
                                                                      "roles", "music"], str(desc["have"]))
     w = {e["kind"]: e for e in desc["words"]}
-    check("words: the title in the middle, the part on top, the caption at the bottom",
-          w["title"]["band"] == "middle" and w["part"]["band"] == "top" and w["caption"]["band"] == "bottom",
+    check("words: low in the picture, as they are drawn; the one put on top by hand on top",
+          w["title"]["band"] == "bottom" and w["part"]["band"] == "top" and w["caption"]["band"] == "bottom",
           str([(e["kind"], e["band"]) for e in desc["words"]]))
-    check("  their sizes: title biggest, a small part line", w["title"]["size"] > w["caption"]["size"] > w["part"]["size"],
+    check("  one size for all of them but the one made small by hand", w["title"]["size"] == w["caption"]["size"] > w["part"]["size"],
           str({k: e["size"] for k, e in w.items()}))
-    check("  hype caps the title, the soft caption is lowercase", w["title"]["upper"] == 1.0 and w["caption"]["upper"] == 0.0,
+    check("  lowercase under any look", w["title"]["upper"] == 0.0 and w["caption"]["upper"] == 0.0,
           str({k: e["upper"] for k, e in w.items()}))
     check("  word counts, and the text itself not kept", w["caption"]["n"] == 4 and w["title"]["n"] == 2
           and not any("text" in e for e in desc["words"]), "")

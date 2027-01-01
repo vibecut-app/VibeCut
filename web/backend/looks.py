@@ -4,12 +4,15 @@ Surface dates and structure lasts (research 06 §4), so a look is data, not
 code: `looks/*.json`, one file each, with the date it was written and the
 date it must be reviewed by. The values come from the design spec
 (redesign-v2 §4.3–4.4); most are priors, and each record says which were
-measured. This first cut carries what words on screen need -- font, case,
-tracking, palette, backing, and motion (curve, entrance time, stepping,
-stagger, beat lock) -- and, since 2026-10-10, the picture: a **grade** and
-a **join** family, so picking "Cozy" grades the shots and softens the
-part boundaries, not only the words. The spec's camera, texture, sounds
-and music per look are still listed in each record's `not_yet`.
+measured. A look is the **picture**: a **grade** and a **join** family.
+
+**A look never dresses the words** (sarah, 2026-12-31). Until then it also
+brought a font, capitals, tracking, a colour, a backing and an entrance (a
+tilting card, a slam), which is how serif and spaced capitals kept coming
+back after every change to the caption style. The words are the quiet default
+(overlayDraw.ts quietTpl) under every look; only something picked by hand
+changes them. `test_looks.py` holds this. What is left for the words is
+`beat_lock`: Hype's and Playful's captions come in on the beat.
 
 The grade is *relative to the footage*, not a reference's absolute colour:
 "warm, lifted blacks, a little less saturated" is applied on top of what
@@ -21,10 +24,8 @@ rendered in export only (the only place pixels are re-encoded); joins are
 honoured by preview and export alike through export.plan_transitions.
 Every number in a record's `grade` and `joins` is a prior.
 
-`set_look` sets the look for the whole video. What the creator already set
-by hand (overlay_style after or before) is kept -- the look fills in only
-what they left alone -- and the difference is shown, one click from being
-reset. Changing look never silently throws a choice away.
+`set_look` sets the look for the whole video; `reset` also puts the words
+back to the default. Changing look never throws away a choice made by hand.
 """
 
 from __future__ import annotations
@@ -61,24 +62,14 @@ def get(look_id: str | None) -> dict | None:
     return all_looks().get(look_id or "")
 
 
-def overlay_defaults(look: dict) -> dict:
-    """The overlay_style fields a look sets when the creator hasn't."""
-    t = look["type"]
-    return {"font": t["font"], "color": t["palette"][0], "accent": t["palette"][1], "backing": t["backing"]}
-
-
 def motion_of(look: dict | None) -> dict | None:
-    """What overlayDraw needs to move words the look's way."""
-    if not look:
-        return None
-    m, t = look["motion"], look["type"]
-    return {"curve": m["curve"], "in_s": m["in_s"], "step_fps": m["step_fps"], "stagger_s": m["stagger_s"],
-            "enter": m["enter"], "case": t["case"], "track": t["track"], "beat_lock": m["beat_lock"]}
+    """The one thing a look says about the words: whether they wait for the beat."""
+    return {"beat_lock": bool(look["motion"]["beat_lock"])} if look else None
 
 
 def public() -> list[dict]:
-    return [{"id": r["id"], "name": r["name"], "line": r["line"], "font": r["type"]["font"],
-             "palette": r["type"]["palette"], "status": r["status"], "review_by": r["review_by"]}
+    return [{"id": r["id"], "name": r["name"], "line": r["line"],
+             "palette": r["palette"], "status": r["status"], "review_by": r["review_by"]}
             for r in all_looks().values()]
 
 
@@ -102,27 +93,21 @@ def apply(b: dict, op: dict) -> None:
 
 
 def style(b: dict | None, base: dict) -> dict:
-    """The overlay style the video uses: defaults, then the look, then what
-    the creator set by hand. `base` is overlays.DEFAULT_STYLE."""
+    """The overlay style the video uses: the defaults, then what the creator
+    set by hand. The look adds its name and beat lock, never a way of
+    setting words. `base` is overlays.DEFAULT_STYLE."""
     b = b or {}
-    set_by_hand = b.get("overlay_style") or {}
+    out = {**base, **(b.get("overlay_style") or {})}
     look = get(b.get("look"))
-    if not look:
-        return {**base, **set_by_hand}
-    kept = set(b.get("style_set") or [])
-    mine = {k: v for k, v in set_by_hand.items() if k in kept or k not in STYLE_KEYS}
-    return {**base, **overlay_defaults(look), **mine, "look": look["id"], "motion": motion_of(look)}
+    return {**out, "look": look["id"], "motion": motion_of(look)} if look else out
 
 
 def overrides(b: dict | None) -> list[str]:
-    """Fields the creator set by hand that differ from the look."""
+    """Caption fields set by hand that differ from the default."""
+    from .overlays import DEFAULT_STYLE
     b = b or {}
-    look = get(b.get("look"))
-    if not look:
-        return []
-    d = overlay_defaults(look)
     mine = b.get("overlay_style") or {}
-    return [k for k in b.get("style_set") or [] if k in d and mine.get(k) != d[k]]
+    return [k for k in b.get("style_set") or [] if k in STYLE_KEYS and mine.get(k) != DEFAULT_STYLE[k]]
 
 
 def describe(a: dict | None, b: dict | None) -> list[dict]:
@@ -132,13 +117,11 @@ def describe(a: dict | None, b: dict | None) -> list[dict]:
     if la == lb and not set((a or {}).get("style_set") or []) - set((b or {}).get("style_set") or []):
         return []
     if lb and la != lb:
-        kept = overrides(b)
-        extra = f" (kept your {', '.join(kept)})" if kept else ""
-        return [{"kind": "style", "text": f"Look: {get(lb)['name']} — {get(lb)['line'].rstrip('.')}{extra}"}]
+        return [{"kind": "style", "text": f"Look: {get(lb)['name']} — {get(lb)['line'].rstrip('.')}"}]
     if la and not lb:
-        return [{"kind": "style", "text": "Look removed: back to the plain words"}]
+        return [{"kind": "style", "text": "Look removed"}]
     if lb:
-        return [{"kind": "style", "text": f"Words now follow the {get(lb)['name']} look throughout"}]
+        return [{"kind": "style", "text": "The words are back to the default style"}]
     return []
 
 

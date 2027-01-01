@@ -194,7 +194,7 @@ export function CreatorProfile({ onClose }: { onClose: () => void }) {
               )}
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Link"><input type="text" inputMode="url" value={url} maxLength={2048} placeholder="https://…" onChange={e => { setUrl(e.target.value); setReferenceError(''); setMessage('') }} className={inputCls} /></Field>
-                <Field label="What do you like about it?"><input value={referenceNote} maxLength={500} placeholder="The quiet opening and handwritten captions." onChange={e => { setReferenceNote(e.target.value); setMessage('') }} className={inputCls} /></Field>
+                <Field label="What do you like about it?"><input value={referenceNote} maxLength={500} placeholder="The quiet opening and small captions." onChange={e => { setReferenceNote(e.target.value); setMessage('') }} className={inputCls} /></Field>
               </div>
               {referenceError && <Notice tone="bad">{referenceError}</Notice>}
               <Button onClick={addReference} disabled={profile.references.length >= 10}>+ Add reference <span className="text-muted">{profile.references.length}/10</span></Button>

@@ -112,8 +112,8 @@ def main() -> int:
     s, cat = session()
     ops, notes = ov.suggest(s.board, cat, {}, "Tokyo in a day")
     kinds = sorted(o["kind"] for o in ops)
-    check("suggests a title, labels for parts 2–4 and an end card — no name without a name",
-          kinds == ["end", "part", "part", "part", "title"] and any("name" in n for n in notes),
+    check("suggests a title and labels for parts 2–4 — no name without a name, no made-up sign-off",
+          kinds == ["part", "part", "part", "title"] and any("name" in n for n in notes),
           f"{kinds}; {notes}")
     s.add({"kind": "direct", "text": "titles", "ops": ops}, cat, mk)
     again, _ = ov.suggest(s.board, cat, {}, "Tokyo in a day")

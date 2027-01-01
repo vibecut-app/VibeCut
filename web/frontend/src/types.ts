@@ -199,8 +199,8 @@ export type SoundStrip = { id: string; at: number; dur: number; gain: number; mu
 // Words on screen. Anchored to the edit, its end, a part or a shot; the
 // server resolves each to sequence time (start/end) for drawing.
 export type OverlayKind = 'title' | 'part' | 'name' | 'caption' | 'date' | 'end' | 'chapters' | 'heading'
-/** a chapter title's own look (overlays.HEADING_LOOKS), independent of the captions' style */
-export type HeadingLook = 'script' | 'spaced' | 'bold' | 'serif'
+/** a chapter title's design (overlays.HEADING_LOOKS): plain = set like every other word; the rest are picked by hand */
+export type HeadingLook = 'plain' | 'script' | 'spaced' | 'bold' | 'serif'
 export type OverlayPos = 'top-left' | 'top' | 'top-right' | 'left' | 'center' | 'right' | 'bottom-left' | 'bottom' | 'bottom-right'
 export type OverlayAnim = 'fade' | 'rise' | 'slide' | 'type'
 export type Overlay = {
@@ -225,12 +225,12 @@ export type LineLook = Pick<OverlayStyle, 'text_color' | 'typeface' | 'outline' 
   & { scale?: number | null; dx?: number | null; dy?: number | null }
 export type OverlayPlace = { x: number; y: number; scale: number }
 export type OverlayStyle = { font: 'Clean' | 'Editorial' | 'Rounded' | 'Mono' | 'Condensed'; color: string; accent: string; captions: 'bottom' | 'center'; backing: 'shadow' | 'box' | 'none'
-  look?: string; motion?: Motion | null
-  /** the caption template and entrance the creator picked (overlays.TEMPLATES / ENTERS); null = the look's own */
+  look?: string; motion?: { beat_lock: boolean } | null
+  /** the caption template and entrance the creator picked (overlays.TEMPLATES / ENTERS); null = the quiet default */
   template?: CaptionTemplate | null; enter?: CaptionEnter | null
   /** the captions' colour picked by hand (the Captions tab); null = automatic, read against the footage */
   text_color?: string | null
-  /** the captions' font picked by hand (captionFonts.ts id); null = the template's or the look's own */
+  /** the captions' font picked by hand (captionFonts.ts id); null = the template's, or the quiet default face */
   typeface?: string | null
   /** set by hand with sliders (overlays.DRESS); null = the template's own, width / opacity 0 = none */
   outline?: CaptionOutline | null; shadow?: CaptionShadow | null; backdrop?: CaptionBackdrop | null; thick?: number | null }
@@ -240,12 +240,11 @@ export type CaptionBackdrop = { color: string; opacity: number; round: number }
 export type CaptionTemplate = 'outlined' | 'bold' | 'label' | 'highlight' | 'handwritten' | 'tape' | 'pop' | 'quiet'
   | 'neon' | 'glow' | 'gradient' | 'extrude' | 'retro'
 export type CaptionEnter = 'fade' | 'pop' | 'slide' | 'stamp' | 'type' | 'word'
-// How a look moves words (backend looks/*.json): one curve and timing for the whole video.
+// How words arrive: the quiet fade, or an entrance picked by hand (overlayDraw.motionFor). Never a look's.
 export type Motion = { curve: [number, number, number, number]; in_s: number; step_fps: number; stagger_s: number
-  enter: 'card' | 'slam' | null; case: 'sentence' | 'lower' | 'upper'; track: number; beat_lock: boolean
-  /** a caption's own entrance, picked in the Animation tab (overlayDraw.motionFor) */
+  /** a caption's own entrance, picked in the Animation tab */
   caption_enter?: CaptionEnter }
-export type LookInfo = { id: string; name: string; line: string; font: OverlayStyle['font']; palette: string[]; status: string; review_by: string }
+export type LookInfo = { id: string; name: string; line: string; palette: string[]; status: string; review_by: string }
 export type OverlayFinding = { overlay: string; rule: string; value: number; verdict: 'ok' | 'warn' | 'bad' | 'pending'; basis: string; message: string }
 export type CaptionsMode = 'off' | 'describe' | 'subtitles'
 export type Overlays = { items: Overlay[]; style: OverlayStyle; findings: OverlayFinding[]

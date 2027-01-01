@@ -8,7 +8,7 @@ to 29. Each fixture differs from its control in one respect:
 - one place all day vs a new place at every stop: the name is said once,
   above the line, where the day arrives there;
 - what the picture shows vs nothing labelled: the line says what's
-  happening ("lunch"), else how the day moved on ("good morning");
+  happening ("lunch"), else nothing;
 - the same thing twice: never the same line twice, a stop with nothing new
   says nothing (and remix.captions doesn't fill it from its own table);
 - a thin shoot vs plenty: the vlog's holds stretch to the length asked
@@ -63,7 +63,7 @@ def main() -> int:
     one = sel.Plan(hook=[], sessions=[[pick(f"s{i}", h, CAMPUS)] for i, h in enumerate(hours)], titles=[""] * 7)
     lines = make.plain_lines(one, found)
     named = sum("Columbia University" in l for l in lines)
-    check("one place: named once, at the first stop", named == 1 and lines[0].startswith("Columbia University" + make.PLACE_SEP), str(lines))
+    check("one place: named once, at the first stop", named == 1 and lines[0] == "Columbia University", str(lines))
     said = [l.split(make.PLACE_SEP)[-1] for l in lines if l]
     check("no line said twice", len(said) == len(set(said)), str(said))
     check("two stops in the same hour: the second says nothing new", lines[1] == "", str(lines))
@@ -78,23 +78,25 @@ def main() -> int:
     check("a plate at noon says lunch, not the hour", fl[0] == "lunch", str(fl))
     check("control, nothing labelled in the same hour: nothing new to say", fl[1] == "", str(fl))
     bare = sel.Plan(hook=[], sessions=[[pick("a", 8)], [pick("b", 21)]], titles=["", ""])
-    check("nothing labelled: how the day moved on, never a clock",
-          make.plain_lines(bare, None) == ["good morning", "night time"], str(make.plain_lines(bare, None)))
+    check("nothing labelled: nothing said (the hour alone is no caption)",
+          make.plain_lines(bare, None) == ["", ""], str(make.plain_lines(bare, None)))
 
     print("the same thing twice")
     twice = sel.Plan(hook=[], sessions=[[pick("a", 12, None, {"plate": 0.9})], [pick("b", 13, None, {"plate": 0.9})],
                                         [pick("c", 13, None, {"plate": 0.9, "laptop": 0.5})]], titles=[""] * 3)
     tl = make.plain_lines(twice, None)
-    check("lunch once; the next stop says nothing; one with something else says that", tl == ["lunch", "", "work work work"], str(tl))
+    check("lunch once; the next stop says nothing; one with something else says that", tl == ["lunch", "", "getting some work done"], str(tl))
     caps = remix.captions(twice, "a day in my life", None, phrases=tl, clock=False)
     scenes = [c["text"] for c in caps if c["kind"] == "scene"]
     check("an empty line stays empty on screen (remix.captions doesn't fill it from its table)",
-          scenes == ["lunch", "work work work"], str(scenes))
+          scenes == ["lunch", "getting some work done"], str(scenes))
     starts = {c["text"]: c["start"] for c in caps if c["kind"] == "scene"}
     check("…and a silent stop's seconds still pass: the next line starts at its own stop, not the silent one's",
-          starts.get("work work work") == 4.0, str(starts))
+          starts.get("getting some work done") == 4.0, str(starts))
 
-    print("the place rides above the line on the board")
+    print("the place rides with the line on the board")
+    one.sessions[0][0].shot.labels = {"book": 0.9}
+    lines = make.plain_lines(one, found)
     ops = make.ops(one, make.fingerprint("tall", "balanced", 30.0), None, "tall", "cozy", "A day in my life", set(), lines=lines)
     parts = [o for o in ops if o.get("kind") == "part"]
     subs = [o.get("sub") for o in parts if o.get("sub")]

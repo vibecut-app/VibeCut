@@ -2,33 +2,13 @@
   "id": "clean",
   "name": "Clean",
   "line": "Crisp and simple, nothing extra.",
-  "type": {
-    "display": "Inter 600 / Inter 500",
-    "font": "Clean",
-    "case": "sentence",
-    "track": 0.0,
-    "backing": "shadow",
-    "palette": [
-      "#ffffff",
-      "#f2c14e",
-      "#b9d9eb"
-    ]
-  },
+  "palette": [
+    "#ffffff",
+    "#f2c14e",
+    "#b9d9eb"
+  ],
   "motion": {
-    "curve": [
-      0.22,
-      1,
-      0.36,
-      1
-    ],
-    "in_s": 0.8,
-    "step_fps": 0,
-    "stagger_s": 0.16,
-    "enter": null,
-    "min_hold_s": 2.0,
-    "max_on_screen": 1,
-    "beat_lock": false,
-    "measured": []
+    "beat_lock": false
   },
   "status": "prior",
   "first_seen": "2026-09-27",

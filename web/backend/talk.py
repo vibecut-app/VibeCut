@@ -599,8 +599,8 @@ def caption_overlays(plan: Plan, seq: list[dict]) -> list[dict]:
         if not text:
             continue
         s = where[ln[0]]
-        out.append({"id": f"cap{n + 1}", "kind": "caption", "text": text[:140], "sub": "", "pos": "bottom",
-                    "size": "L", "anim": "none", "dur": round(float(max(0.3, z - a)), 3),
+        out.append({"id": f"cap{n + 1}", "kind": "caption", "text": text[:140], "sub": "", "pos": "bottom-left",
+                    "size": "M", "anim": "none", "dur": round(float(max(0.3, z - a)), 3),
                     "anchor": {"to": "shot", "id": s["key"]}, "at": round(float(a - s["seq"]), 3), "speech": True})
     return out
 

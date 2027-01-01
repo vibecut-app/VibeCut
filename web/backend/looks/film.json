@@ -2,33 +2,13 @@
   "id": "film",
   "name": "Film",
   "line": "An old camera: light leaks and real dates.",
-  "type": {
-    "display": "Courier Prime / DSEG7 (the date only)",
-    "font": "Mono",
-    "case": "lower",
-    "track": 0.0,
-    "backing": "none",
-    "palette": [
-      "#f5eedc",
-      "#ff9a3c",
-      "#e8d5a8"
-    ]
-  },
+  "palette": [
+    "#f5eedc",
+    "#ff9a3c",
+    "#e8d5a8"
+  ],
   "motion": {
-    "curve": [
-      0,
-      0,
-      1,
-      1
-    ],
-    "in_s": 0.375,
-    "step_fps": 8,
-    "stagger_s": 0.04,
-    "enter": null,
-    "min_hold_s": 2.0,
-    "max_on_screen": 2,
-    "beat_lock": false,
-    "measured": []
+    "beat_lock": false
   },
   "status": "prior",
   "first_seen": "2026-09-27",

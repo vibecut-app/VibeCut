@@ -85,9 +85,9 @@ export function Overlays({ data, items, level, selected, busy, onSelect, onRun, 
             </Row>
             {data.look.id && data.look.overrides.length > 0 && (
               <p className="pl-16 text-[12px] text-amber-200/80">
-                Your {data.look.overrides.join(' and ')} differ{data.look.overrides.length === 1 ? 's' : ''} from the look.{' '}
-                <button type="button" className="underline" onClick={() => onRun([{ op: 'set_look', look: data.look!.id, reset: true }], 'You went back to the look’s own style')}>
-                  Use the look’s
+                Your {data.look.overrides.join(' and ')} {data.look.overrides.length === 1 ? 'is' : 'are'} your own pick.{' '}
+                <button type="button" className="underline" onClick={() => onRun([{ op: 'set_look', look: data.look!.id, reset: true }], 'You went back to the plain captions')}>
+                  Back to plain
                 </button>
               </p>
             )}

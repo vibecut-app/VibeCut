@@ -187,7 +187,7 @@ def main() -> int:
             check("the hook ends on a whole beat", on_grid(cuts[0], period), f"{cuts[0]:.3f} / {period:.3f}")
             check("it is a short", s["timeline"]["total"] <= 60.5 and s["timeline"]["frame"] == {"w": 1080, "h": 1920}, str(s["timeline"]["total"]))
             kinds = [o["kind"] for o in s["overlays"]["items"]]
-            check("a title and a line per stop", "title" in kinds and "part" in kinds, str(kinds))
+            check("nothing labelled, nobody said what it is: no words are made up", not kinds, str(kinds))
             check("the look is on", s["overlays"]["look"]["id"] == "hype")
             check("the chips describe the cut, not the guess", s["brief"]["style"]["pace"] == "fast" and abs(s["brief"]["style"]["seconds"] - s["timeline"]["total"]) < 1.0
                   and "a shot" in s["brief"]["tempo"], json.dumps({"pace": s["brief"]["style"]["pace"], "seconds": s["brief"]["style"]["seconds"], "tempo": s["brief"]["tempo"]}))

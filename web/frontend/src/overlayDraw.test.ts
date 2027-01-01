@@ -28,8 +28,8 @@ test('a title holding still has one key for its whole hold', () => {
   for (let f = 16; f < 110; f++) hold.add(frameKey([o], [], f / fps))
   assert.equal(hold.size, 1)
   const intro = new Set<string>()
-  for (let f = 0; f < 15; f++) intro.add(frameKey([o], [], f / fps))
-  assert.equal(intro.size, 15)   // every intro frame differs
+  for (let f = 0; f < 10; f++) intro.add(frameKey([o], [], f / fps))
+  assert.equal(intro.size, 10)   // every intro frame differs
 })
 
 test('nothing on screen is an empty key and no busy frames', () => {

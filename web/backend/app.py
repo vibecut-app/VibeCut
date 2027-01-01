@@ -445,7 +445,7 @@ def _start_public(request: Request) -> dict:
     d, how = defaults.get(), defaults.asked()
     return {"signed_in": True, "ask": how is None, "made": how == "made", "makes": d.get("makes"),
             "pace": d.get("pace"), "transition": d.get("transition"),
-            "captions": d.get("captions") != "off", "template": d.get("caption_template")}
+            "captions": d.get("captions") != "off", "template": d.get("captions_start")}
 
 
 @app.get("/api/profile/start")
@@ -479,7 +479,7 @@ def api_profile_start_save(req: StartReq, request: Request) -> dict:
     if "captions" in sent:
         picks["captions"] = None if req.captions is not False else "off"
     if "template" in sent:
-        picks["caption_template"] = req.template
+        picks["captions_start"] = req.template
     defaults.note(**picks)
     defaults.answer("made")
     return _start_public(request)
@@ -519,9 +519,9 @@ def _from_profile(captions: bool, about: str = "") -> None:
             ops += [{"op": "drop_overlay", "overlay": o["id"]} for o in b.get("overlays") or [] if o.get("kind") == "part"]
             ops += subs
             said.append("subtitles of what's said")
-    if not captions and mine.get("caption_template") and b.get("overlays"):
-        ops.append({"op": "overlay_style", "template": mine["caption_template"], "source": "defaults"})
-        said.append(f"{overlays.TEMPLATES[mine['caption_template']]} captions")
+    if not captions and mine.get("captions_start") and b.get("overlays"):
+        ops.append({"op": "overlay_style", "template": mine["captions_start"], "source": "defaults"})
+        said.append(f"{overlays.TEMPLATES[mine['captions_start']]} captions")
     kind = mine.get("transition")
     if kind in transitions.KINDS and sum(len(bt.get("shots") or []) for bt in b.get("beats") or []) > 1:
         ops.append({"op": "set_transition", "all": True, "kind": kind})
@@ -1109,7 +1109,7 @@ def _overlays_public(b: dict | None, cat, tl: dict) -> dict:
     items = overlays.resolve(b)
     if (style.get("motion") or {}).get("beat_lock"):
         items = looks.beat_lock(items, tl.get("grid"), tl.get("total", 0.0))
-    # each overlay's colour against what's behind it, from the video's own palette
+    # how deep each caption's soft shadow has to be over what's behind it
     items = ink.for_board(items, style, timeline.layout(b), CLIPS)
     return {"items": items, "style": style, "findings": overlays.check(b, cat), "mode": _captions_mode(b),
             "look": {"id": (b or {}).get("look"), "overrides": looks.overrides(b), "all": looks.public()}}
@@ -1896,11 +1896,6 @@ def api_chat(req: ChatReq) -> dict:
         if over is not None and ops:
             # what it did outside the stretch, read off the boards, never off what the model says it did
             turn.reply = " ".join([turn.reply, *stretch.reach(was, SESSION.board, over["a"], over["b"])]).strip()
-        landed = (SESSION.board or {}).get("overlay_style") or {}
-        for o in ops:   # a caption look asked for in words follows the creator too, once it is on the edit
-            picks = {f"caption_{k}": o[k] for k in ("template", "enter") if k in o and landed.get(k, "-") == o[k]}
-            if o.get("op") == "overlay_style" and SESSION.board is not None and picks:
-                defaults.note(**picks)
         if over is not None:
             # where that stretch is now (a new speed made it longer or shorter), for the band on the timeline
             return {**_session(), "stretch": stretch.after(was, SESSION.board, over["a"], over["b"])}
@@ -2085,13 +2080,13 @@ def _direction_words(about: str, remembered: dict) -> dict:
     mine = defaults.get() if defaults.asked() == "made" else {}
     pace = mine.get("pace") if mine.get("pace") in tempo.NAMES else feel["pace"]
     lo, hi = bed.PACE_BPM.get(pace, bed.PACE_BPM["balanced"])
-    tpl = remembered.get("caption_template")
+    tpl = remembered.get("captions_start")
     return {"title": (about or "").split(",")[0].strip()[:40] or "My video",
             "pace": tempo.NAMES.get(pace, "Steady cuts"), "pace_why": feel.get("why") if pace == feel["pace"] else "As in your profile.",
             "music": f"around {lo:.0f}–{hi:.0f} beats a minute", "moods": list(bed.MOODS.get(pace, bed.MOODS["balanced"])[:3]),
-            "captions": (f"{overlays.TEMPLATES[tpl]} captions, as last time" if tpl in overlays.TEMPLATES
+            "captions": (f"{overlays.TEMPLATES[tpl]} captions, as in your profile" if tpl in overlays.TEMPLATES
                          else "No captions, as in your profile" if remembered.get("captions") == "off"
-                         else "Soft captions: small, lowercase, low on the left"),
+                         else "Small, plain, lowercase captions, low on the left"),
             "lines": "A line per part of the day, from what you said or where you were. No model writes them."}
 
 
@@ -3157,7 +3152,7 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
         except (OSError, ValueError):
             prof = None
         taste = make.taste_text(prof, PREFS.for_model())
-        caption_style = {k: remembered[f"caption_{k}"] for k in ("template", "enter") if remembered.get(f"caption_{k}")}
+        caption_style = {"template": remembered["captions_start"]} if remembered.get("captions_start") else {}
         # what she said about this footage (director.py): it outranks the measurements
         d_state = director.state_of(pr)
         d_shots = director.shots_of(clips, cut_now)
@@ -3225,7 +3220,7 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
                          for e in bt["shots"]} if kept_names else None
                 ops_ += [o for o in worn if there is None or o.get("op") != "set_shot" or o.get("shot") in there]
             elif caption_style:
-                ops_.append({"op": "overlay_style", **caption_style, "source": "defaults"})   # as last time
+                ops_.append({"op": "overlay_style", **caption_style, "source": "defaults"})   # their profile's own pick
             if recipe:
                 # its caption style, its transition and its effect, on the board those ops make; same turn, same Undo
                 ops_ += recipes.dress_ops(recipe, bd.applied(SESSION.board, ops_, CATALOG["cat"], SESSION.proposals))
@@ -4869,8 +4864,6 @@ def api_ops(req: OpsReq) -> dict:
                 defaults.note(look=o["look"])
             if o.get("op") == "edit_overlay" and isinstance(o.get("text"), str) and o["text"].strip():
                 habits.remember_phrase(o["text"])   # how they phrase things, for the writer
-            if o.get("op") == "overlay_style" and o.get("source") != "defaults":
-                defaults.note(**{f"caption_{k}": o[k] for k in ("template", "enter") if k in o})
             if o.get("op") == "set_transition" and o.get("all") and defaults.asked() == "made":
                 defaults.note(transition=None if o.get("kind") == "cut" else o.get("kind"))
         if [o.get("op") for o in req.ops] == ["choose_option"]:

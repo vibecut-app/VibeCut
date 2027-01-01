@@ -51,12 +51,12 @@ TOP_LABELS = 3
 FPS = 30               # the edit's frame rate (timeline.FPS)
 
 # How big each kind of words is drawn, as a share of the frame's short side
-# (overlayDraw.ts baseLines / TEMPLATES / HEADINGS, main line). A board's
+# (overlayDraw.ts quietTpl / TEMPLATES / HEADINGS, main line). A board's
 # word size is put on the same scale as OCR's box height (a share of the
 # frame's height), so a reel's captions and VibeCut's compare; approximate.
-SIZE = {"S": 0.78, "M": 1.0, "L": 1.4}
-KIND_SIZE = {"title": 0.09, "end": 0.07, "part": 0.058, "name": 0.05, "date": 0.03, "chapters": 0.024}
-SOFT_SIZE = 0.05       # a caption with no template (Soft)
+SIZE = {"S": 0.85, "M": 1.0, "L": 1.25}
+KIND_SIZE = {"chapters": 0.024}
+SOFT_SIZE = 0.042      # every word with no design picked (overlayDraw QUIET_SIZE)
 TEMPLATE_SIZE = {"outlined": 0.064, "bold": 0.066, "label": 0.048, "highlight": 0.052, "handwritten": 0.07,
                  "tape": 0.044, "pop": 0.066, "quiet": 0.03, "neon": 0.07, "glow": 0.06, "gradient": 0.064,
                  "extrude": 0.068, "retro": 0.085}
@@ -462,7 +462,6 @@ def _words_of_board(board: dict, fmt: str) -> list[dict]:
     from web.backend import overlays
     st = overlays.style_of(board)
     tpl = st.get("template")
-    case = (st.get("motion") or {}).get("case")
     w, h = FRAME_PX.get(fmt, FRAME_PX["short"])
     u = min(w, h) / h       # the short side as a share of the height
     out = []
@@ -486,11 +485,12 @@ def _words_of_board(board: dict, fmt: str) -> list[dict]:
             factor = TEMPLATE_SIZE.get(tpl, SOFT_SIZE) if tpl else SOFT_SIZE
             upper = TEMPLATE_CASE.get(tpl, _upper(text)) if tpl else 0.0
         elif kind == "heading":
-            factor = HEADING_SIZE.get(o.get("look") or "bold", HEADING_SIZE["bold"])
-            upper = HEADING_CASE.get(o.get("look") or "bold", _upper(text))
+            plain = o.get("look") not in HEADING_SIZE
+            factor = SOFT_SIZE if plain else HEADING_SIZE[o["look"]]
+            upper = 0.0 if plain else HEADING_CASE.get(o["look"], _upper(text))
         else:
             factor = KIND_SIZE.get(kind, SOFT_SIZE)
-            upper = 1.0 if kind == "date" or case == "upper" else 0.0 if case == "lower" else _upper(text)
+            upper = 0.0
         scale = float((o.get("place") or {}).get("scale") or 1.0)
         out.append({"t": _r(o["start"]), "d": _r(d), "band": band,
                     "size": _r(factor * SIZE.get(o.get("size") or "M", 1.0) * scale * u),

@@ -15,6 +15,7 @@ creator's own words still win: the typed box stays.
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from datetime import datetime
 
@@ -131,6 +132,20 @@ def guess(clips: list[dict]) -> str:
     evening / weekend / days away, which `brief.kind_of` reads for the length
     and the captions, and its theme words lean the story. Never the model."""
     return offline(facts(clips))[0] if clips else ""
+
+
+def is_guess(text: str | None) -> bool:
+    """Whether a description is one VibeCut wrote from the shoot (or nothing
+    at all), not the creator's own words."""
+    t = " ".join(str(text or "").split()).lower()
+    if not t or t == "my video":
+        return True
+    spans = (r"a weekend away|\d+ days away|a day in my life, morning to night|an evening out|"
+             r"a (?:day|monday|tuesday|wednesday|thursday|friday|saturday|sunday) in my life")
+    says = "|".join(re.escape(x.lower()) for x in SAY.values())
+    titles = "|".join(re.escape(x.lower()) for x in TITLE.values())
+    return bool(re.fullmatch(rf"(?:{spans}|{titles})(?:, (?:{says}))?|talking you through my day|trip recap, the best bits|"
+                             r"out after dark|just a normal day|a little recap|the best bits", t))
 
 
 def suggest(clips: list[dict], ask_model: bool | None = None) -> dict:

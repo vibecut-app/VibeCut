@@ -8,7 +8,7 @@
 // state at t is computed, never accumulated, which is what lets the export
 // render any frame in any order.
 
-import { fontById, loadLibraryFonts } from './captionFonts.ts'
+import { type CaptionFont, fontById, loadLibraryFonts, QUIET_FACE } from './captionFonts.ts'
 import type { CaptionBackdrop, CaptionEnter, CaptionOutline, CaptionShadow, CaptionTemplate, HeadingLook, LineRole, Motion, Overlay, OverlayKind, OverlayStyle } from './types'
 
 export type Part = { id: string; title: string; start: number; end: number }
@@ -81,7 +81,6 @@ export function pose(o: Pick<Overlay, 'anim' | 'kind' | 'start' | 'shown_end'>, 
   const lag = motion && inS > 0 ? (group * motion.stagger_s) / inS : 0
   const p = clamp01((pin - lag) / Math.max(1e-6, 1 - Math.min(lag, 0.9)))
   const e = ease(p)
-  const big = o.kind === 'title' || o.kind === 'end' || o.kind === 'part' || o.kind === 'heading'
   const typing = o.anim === 'type'
   let alpha = (typing ? Math.min(1, p * 4) : clamp01(e)) * pout
   let dx = 0, dy = 0, scale = 1, rot = 0
@@ -95,17 +94,9 @@ export function pose(o: Pick<Overlay, 'anim' | 'kind' | 'start' | 'shown_end'>, 
     else alpha = (p > 0 ? 1 : 0) * pout   // type, word: the words appear; nothing moves
     return { dx, dy, alpha, scale, rot }
   }
-  if (big && motion?.enter === 'slam') {            // Hype: in from 1.5×, fast
-    scale = 1.5 - 0.5 * e
-    alpha = Math.min(1, p * 3) * pout
-  } else if (big && motion?.enter === 'card') {     // Cozy: the measured paper-card path
-    dy = (1 - e) * 0.024 * u
-    rot = ((5 - 7 * e) * Math.PI) / 180
-    scale = 0.88 + 0.12 * e
-  } else {
-    dx = o.anim === 'slide' ? (1 - e) * 0.05 * u * (align === 'right' ? 1 : -1) : 0
-    dy = o.anim === 'rise' ? (1 - e) * 0.035 * u : 0
-  }
+  // picked by hand on one line (the "Comes in" row); nothing the app adds by itself moves
+  dx = o.anim === 'slide' ? (1 - e) * 0.05 * u * (align === 'right' ? 1 : -1) : 0
+  dy = o.anim === 'rise' ? (1 - e) * 0.035 * u : 0
   return { dx, dy, alpha, scale, rot }
 }
 
@@ -116,10 +107,10 @@ export function partAt(parts: Part[], t: number): number {
 
 /** Identical keys draw identical pixels. The exporter sends one frame per
  *  run of equal keys -- a title holding still is one PNG with a duration. */
-export function frameKey(items: Overlay[], parts: Part[], t: number, motion?: Motion | null, style?: OverlayStyle | null): string {
+export function frameKey(items: Overlay[], parts: Part[], t: number, style?: OverlayStyle | null): string {
   const out: string[] = []
   for (const o of items) {
-    const p = phase(o, t, style ? motionFor(o, style) : motion)
+    const p = phase(o, t, style ? motionFor(o, style) : QUIET_MOTION)
     if (!p.on) continue
     out.push(`${o.id}:${Math.round(p.pin * 1000)}:${Math.round(p.pout * 1000)}${o.kind === 'chapters' ? `:${partAt(parts, t)}` : ''}`)
   }
@@ -140,22 +131,20 @@ export function busyFrames(items: Overlay[], fps: number, total: number): number
 
 // ---- type -----------------------------------------------------------------
 
-const FAMILY: Record<OverlayStyle['font'], string> = {
-  Clean: 'system-ui, -apple-system, "Helvetica Neue", "PingFang SC", "Hiragino Sans", sans-serif',
+// The families behind the Font row (picked by hand; a look never sets one).
+// Clean is the quiet default face below. Every one is drawn at regular weight.
+const FAMILY: Record<Exclude<OverlayStyle['font'], 'Clean'>, string> = {
   Editorial: '"EB Garamond", "Songti SC", "Hiragino Mincho ProN", serif',
   Rounded: '"VC Nunito", "Nunito", "PingFang SC", "Hiragino Maru Gothic ProN", sans-serif',
-  // Film's typewriter and Hype's condensed caps, from fonts every Mac has
   Mono: '"VC Courier Prime", "Courier Prime", "Courier New", ui-monospace, Menlo, "PingFang SC", monospace',
   Condensed: '"VC Anton", "Anton", Impact, "Arial Narrow", "Helvetica Neue", "PingFang SC", sans-serif',
 }
-const WEIGHT: Record<OverlayStyle['font'], { bold: number; regular: number }> = {
-  Clean: { bold: 700, regular: 500 }, Editorial: { bold: 600, regular: 500 }, Rounded: { bold: 800, regular: 600 },
-  Mono: { bold: 700, regular: 400 }, Condensed: { bold: 400, regular: 400 },
-}
-export const fontCss = (style: OverlayStyle, px: number, bold: boolean) =>
-  `${bold ? WEIGHT[style.font].bold : WEIGHT[style.font].regular} ${Math.round(px)}px ${FAMILY[style.font]}`
+type Face = Pick<CaptionFont, 'family' | 'weight' | 'size'>
+/** The face every word in the video is set in: the font picked by hand, else the quiet default. */
+export const quietFace = (style: OverlayStyle): Face =>
+  fontById(style.typeface) ?? (style.font === 'Clean' ? fontById(QUIET_FACE)! : { family: FAMILY[style.font], weight: 400, size: 1 })
 const lineFont = (style: OverlayStyle, ln: Line, px = ln.px) =>
-  ln.family ? `${ln.italic ? 'italic ' : ''}${ln.weight ?? 700} ${Math.round(px)}px ${ln.family}` : fontCss(style, px, ln.bold)
+  `${ln.italic ? 'italic ' : ''}${ln.weight ?? quietFace(style).weight} ${Math.round(px)}px ${ln.family ?? quietFace(style).family}`
 
 /** Web fonts must be loaded before a canvas can draw them. */
 export async function ensureFonts(style: OverlayStyle, items?: Overlay[]): Promise<void> {
@@ -164,10 +153,9 @@ export async function ensureFonts(style: OverlayStyle, items?: Overlay[]): Promi
   await loadLibraryFonts([style.typeface, ...(items ?? []).flatMap((o) => Object.values(o.lines ?? {}).map((l) => l?.typeface))],
     (items ?? []).map((o) => `${o.text ?? ''}${(o as { sub?: string }).sub ?? ''}`).join(''))
   const tpl = tplFor(style)
-  const face = fontById(style.typeface)
-  const fonts = [fontCss(style, 40, true), fontCss(style, 40, false), ...(tpl ? [`${tpl.weight} 40px ${tpl.family}`] : []),
-    ...Object.values(HEADINGS).flatMap((h) => [`${h.weight} 40px ${h.family}`, `${h.italic ? 'italic ' : ''}${h.sub.weight} 40px ${h.sub.family}`]),
-    ...(face ? [`${face.weight} 40px ${face.family}`] : []), `${softFace(style).weight} 40px ${softFace(style).family}`]
+  const face = quietFace(style)
+  const fonts = [`${face.weight} 40px ${face.family}`, ...(tpl ? [`${tpl.weight} 40px ${tpl.family}`] : []),
+    ...Object.values(HEADINGS).flatMap((h) => [`${h.weight} 40px ${h.family}`, `${h.italic ? 'italic ' : ''}${h.sub.weight} 40px ${h.sub.family}`])]
   await Promise.all(fonts.map((f) => document.fonts.load(f).catch(() => [])))
 }
 
@@ -177,7 +165,7 @@ export async function ensureFonts(style: OverlayStyle, items?: Overlay[]): Promi
 // clicked; overlays.TEMPLATES). Each one carries its own way of being read
 // over any frame -- a black edge, a backing, a marker band -- so the
 // contrast fix (ink.py) only matters for the two that are bare letters.
-// Fonts: what every Mac already has, first (CLAUDE.md: never bundle a font).
+// All of them are picked by hand. None is ever put on by the app (typographyDefaults.test.ts).
 
 type Tpl = {
   family: string; weight: number; size: number; color: string
@@ -193,8 +181,8 @@ type Tpl = {
   split?: boolean                                  // "7:42 am · coffee run": the time on its own line, on top
   pop?: string[]                                   // the longest words in colour
   rule?: boolean                                   // a thin line above
-  softSub?: boolean                                // the place name in the same quiet case, not spaced capitals
-  side?: 'left'                                    // sits to one side, low, rather than centred
+  softSub?: boolean                                // the second line in the same quiet case, not spaced capitals
+  deep?: boolean                                   // the soft shadow laid twice, over a pale picture
 }
 const SERIF = '"Times New Roman", "EB Garamond", Georgia, "Songti SC", serif'
 const SANS = '"Helvetica Neue", Helvetica, Arial, "PingFang SC", sans-serif'
@@ -266,11 +254,12 @@ export function dress(tpl0: Tpl, style: OverlayStyle): Tpl {
 /** What the sliders start from: the outline, shadow, background and weight
  *  the captions have now, whether set by hand or the template's own. */
 export function dressOf(style: OverlayStyle): { outline: CaptionOutline; shadow: CaptionShadow; backdrop: CaptionBackdrop; thick: number } {
-  const t = style.template ? dress(TEMPLATES[style.template], style) : dress(softTpl({ ink: '' } as Overlay, style), style)
+  const t = style.template ? dress(TEMPLATES[style.template], style) : quietTpl({} as Overlay, style)
   const sh = typeof t?.shadow === 'object' ? t.shadow : null
+  const faint = (c: string) => Number(/,([\d.]+)\)$/.exec(c)?.[1] ?? 0.7)
   return {
     outline: style.outline ?? { color: t?.stroke && t.stroke.color !== '#1a1a1a' ? t.stroke.color : '#000000', width: t?.stroke?.w ?? 0 },
-    shadow: style.shadow ?? (sh ? { color: '#000000', opacity: 0.7, blur: sh.blur, dist: sh.dist }
+    shadow: style.shadow ?? (sh ? { color: '#000000', opacity: faint(sh.color), blur: sh.blur, dist: sh.dist }
       : { color: '#000000', opacity: t && !t.shadow ? 0 : 0.7, blur: 0.4, dist: 0.06 }),
     backdrop: style.backdrop ?? (t?.box ? { color: t.box.fill.startsWith('#') ? t.box.fill : '#000000', opacity: 1, round: t.box.round }
       : { color: '#000000', opacity: 0, round: 0.25 }),
@@ -278,20 +267,18 @@ export function dressOf(style: OverlayStyle): { outline: CaptionOutline; shadow:
   }
 }
 
-// A chapter title's own look (story.py). Day vlogs title a chapter in thin,
-// white, widely spaced capitals with a small line under it in the same
-// family, often italic, the same way all through the video (sarah,
-// 2026-10-19: titles that are "cool and aesthetic"; a red spaced title ran
-// off her frame as "SCHOO"). Spaced is that look and the default; the
-// others stay for picking by hand. Its look is its own, not the captions'
-// one style, so a designed title and plain words can share a frame. A title
-// always fits the frame on one line: it gets smaller rather than wrap, run
-// off or lose letters (drawBlock, fitTitle). Bundled open fonts only.
+// A chapter title's own design. `plain`, the default, is not a design at all:
+// the title is set like every other word in the video (quietTpl). The others
+// (spaced capitals, script, serif, bold capitals) are kept for picking by
+// hand and are never chosen by the app: sarah, 2026-12-31, "the current
+// typography still feels like an iMovie template". A designed title fits the
+// frame on one line: it gets smaller rather than wrap, run off or lose
+// letters (drawBlock, fitTitle). Bundled open fonts only.
 const MONT = '"VC Montserrat", "Helvetica Neue", Helvetica, Arial, sans-serif'
 const HEADING_SHADOW = { color: 'rgba(0,0,0,0.5)', blur: 0.4, dist: 0.05 }   // soft, like the quiet captions
 const QUIET_SUB: Tpl = { family: MONT, weight: 300, size: 0.032, color: '#ffffff', track: 0.03, shadow: true }
 type Heading = Tpl & { sub: Tpl; italic?: boolean }      // italic: the line under the title
-export const HEADINGS: Record<HeadingLook, Heading> = {
+export const HEADINGS: Record<Exclude<HeadingLook, 'plain'>, Heading> = {
   spaced: { family: MONT, weight: 300, size: 0.062, color: '#ffffff', case: 'upper', track: 0.42, shadow: HEADING_SHADOW,
             sub: { ...QUIET_SUB, size: 0.03, shadow: HEADING_SHADOW }, italic: true },
   script: { family: '"VC Pacifico", cursive', weight: 400, size: 0.088, color: '#ffffff', shadow: true, sub: QUIET_SUB, italic: true },
@@ -299,11 +286,11 @@ export const HEADINGS: Record<HeadingLook, Heading> = {
           stroke: { color: '#000000', w: 0.07 }, shadow: true, sub: QUIET_SUB, italic: true },
   serif: { family: '"VC Playfair Display", Georgia, serif', weight: 700, size: 0.08, color: '#fff8ec', shadow: true, sub: QUIET_SUB, italic: true },
 }
-export const HEADING_DEFAULT: HeadingLook = 'spaced'
+export const HEADING_DEFAULT: HeadingLook = 'plain'
+const designOf = (o: Overlay): Heading | null => o.kind === 'heading' && o.look && o.look !== 'plain' ? HEADINGS[o.look] ?? null : null
 
-function headingLines(o: Overlay, u: number): Line[] {
+function headingLines(o: Overlay, t: Heading, u: number): Line[] {
   const s = SIZE[o.size]
-  const t = HEADINGS[o.look ?? HEADING_DEFAULT] ?? HEADINGS[HEADING_DEFAULT]
   const line = (tpl: Tpl, text: string, px: number, italic = false): Line =>
     ({ text: tpl.case === 'lower' ? text.toLowerCase() : text, px, bold: true, family: tpl.family, weight: tpl.weight,
        color: tpl.color, track: tpl.track, upper: tpl.case === 'upper', tpl, italic, title: tpl === t })
@@ -326,41 +313,41 @@ const titleFloor = (o: Overlay) => Math.min(TITLE_MIN, TITLE_MIN / ((o.place?.sc
 
 const tplFor = (style: OverlayStyle): Tpl | null => style.template ? dress(TEMPLATES[style.template], style) : null
 
-// Captions with no template picked: the quiet vlog caption (sarah,
-// 2026-10-19, after looking at how day-in-my-life vlogs and Shorts caption:
-// small, lowercase, a few words, one font, white or cream with a soft shadow,
-// off to one side, so the picture stays the hero). The look's own lettering
-// and the colour ink.py picked so it reads over the frame; anything set by
-// hand (outline, shadow, background) lays over it.
-//
-// The lettering is one of the bundled quiet faces, never the look's system
-// font (sarah, 2026-12-06: "why are the fonts still the ugly default imovie
-// ones": the look's Editorial / Clean families are EB Garamond and the Mac's
-// own sans, which aren't shipped, so the default caption drew in Times or
-// San Francisco while the quiet set sat unused in the picker).
-const SOFT_FACE: Record<OverlayStyle['font'], string> = {
-  Clean: 'inter-light', Editorial: 'inter-light', Rounded: 'nunito', Mono: 'courier-prime', Condensed: 'montserrat-light',
+// The quiet default: how every word the app puts on a video is set, whatever
+// its kind -- title, chapter title, place, caption, name, date, sign-off
+// (sarah, 2026-12-31: "the understated, natural typography found in
+// contemporary lifestyle vlogs ... consistent typography throughout the
+// entire video"). One regular sans, small, lowercase, natural spacing, white
+// with a soft shadow, low and to the left. No capitals, serif, script, bold,
+// italic, outline, box or bar. A look never changes it; only something picked
+// by hand does (a font, colour, outline, shadow, background, or a template).
+export const QUIET_SIZE = 0.042                 // letter size, as a share of the frame's short side
+const QUIET_SUB_SCALE = 0.82                    // the second line of a group: a little smaller, same face and colour
+const QUIET_SHADOW = { color: 'rgba(0,0,0,0.45)', blur: 0.4, dist: 0.03 }
+// over a pale picture (ink.py asks with `halo`): the same soft shadow, deeper, laid twice; never an edge
+const DEEP_SHADOW = { color: 'rgba(0,0,0,0.6)', blur: 0.5, dist: 0.03 }
+export function quietTpl(o: Overlay, style: OverlayStyle): Tpl {
+  const f = quietFace(style)
+  const t = dress({ family: f.family, weight: f.weight, size: QUIET_SIZE * f.size, color: style.color, case: 'lower',
+    shadow: style.backing === 'none' ? false : o.halo ? DEEP_SHADOW : QUIET_SHADOW, deep: !!o.halo && style.backing !== 'none' && !style.shadow,
+    softSub: true }, style)
+  // the Backing row's Box, picked by hand
+  return style.backing === 'box' && !style.backdrop ? { ...t, box: { fill: 'rgba(10,10,12,0.55)', ink: t.color, round: 0.2 } } : t
 }
-export const softFace = (style: OverlayStyle) => fontById(SOFT_FACE[style.font] ?? 'inter-light')!
-const SOFT_SHADOW = { color: 'rgba(0,0,0,0.5)', blur: 0.35, dist: 0.04 }
-export const softTpl = (o: Overlay, style: OverlayStyle): Tpl => ({
-  family: softFace(style).family, weight: softFace(style).weight, size: 0.05 * softFace(style).size, color: o.ink || style.color,
-  case: 'lower', shadow: SOFT_SHADOW, softSub: true, side: 'left',
-})
 
 // The time at the head of a describing caption, "7:42 am · coffee run".
 const TIME_HEAD = /^(\d{1,2}[:.]\d{2}\s*(?:[ap]\.?m\.?)?)\s*[·•\-–—|]\s*(.+)$/i
 
 function templateLines(o: Overlay, tpl: Tpl, u: number, chars: number): Line[] {
-  const s = SIZE[o.size]
+  const s = (tpl.softSub ? QUIET_SIZES : SIZE)[o.size]
   const base = { bold: true, family: tpl.family, weight: tpl.weight, color: tpl.color, track: tpl.track, tpl }
   const cased = (x: string) => tpl.case === 'lower' ? x.toLowerCase() : x
   const upper = tpl.case === 'upper'
   const out: Line[] = []
-  if (o.sub) {
-    out.push(tpl.softSub ? { ...base, text: cased(o.sub), px: tpl.size * 0.72 * u * s, color: tpl.color, track: 0.02 }
-      : { ...base, text: cased(o.sub), px: tpl.size * 0.5 * u * s, upper: true, track: (tpl.track ?? 0) + 0.12 })
-  }
+  // the place name sits above a caption or a stop's line; a title's second line goes under it
+  const sub: Line[] = !o.sub ? [] : [tpl.softSub ? { ...base, text: cased(o.sub), px: tpl.size * QUIET_SUB_SCALE * u * s }
+    : { ...base, text: cased(o.sub), px: tpl.size * 0.5 * u * s, upper: true, track: (tpl.track ?? 0) + 0.12 }]
+  if (subAbove(o)) out.push(...sub)
   // Typed or word-by-word: `chars` of the whole text show, split the same way
   // as the finished caption so nothing jumps from one line to two.
   const m = tpl.split ? TIME_HEAD.exec(o.text) : null
@@ -372,12 +359,12 @@ function templateLines(o: Overlay, tpl: Tpl, u: number, chars: number): Line[] {
   } else {
     out.push({ ...base, text: cased(o.text.slice(0, chars)), px: tpl.size * u * s, upper })
   }
+  if (!subAbove(o)) out.push(...sub)
   return out.filter((ln) => ln.text)
 }
 
 /** The caption's own motion when the creator picked an entrance (the
- *  Animation tab): how long it takes and its curve. Everything else keeps
- *  the look's motion. */
+ *  Animation tab): how long it takes and its curve. */
 const ENTER: Record<CaptionEnter, { curve: Motion['curve']; in_s: (o: Overlay) => number; stagger_s: number }> = {
   fade: { curve: [0.22, 1, 0.36, 1], in_s: () => 0.5, stagger_s: 0.08 },
   pop: { curve: [0.34, 1.56, 0.64, 1], in_s: () => 0.45, stagger_s: 0.06 },
@@ -386,19 +373,14 @@ const ENTER: Record<CaptionEnter, { curve: Motion['curve']; in_s: (o: Overlay) =
   type: { curve: [0, 0, 1, 1], in_s: (o) => Math.min(1.6, 0.045 * o.text.length), stagger_s: 0 },
   word: { curve: [0, 0, 1, 1], in_s: (o) => Math.min(2.4, 0.3 * o.text.split(/\s+/).length), stagger_s: 0 },
 }
-// A chapter title moves its own way, whatever the video's look: it fades up
-// and settles straight, its line a beat behind -- no card tilt, no slam,
-// which would fight the thin spaced capitals.
-const HEADING_MOTION: Motion = { curve: [0.16, 1, 0.3, 1], in_s: 0.7, step_fps: 0, stagger_s: 0.18, enter: null,
-  case: 'sentence', track: 0, beat_lock: false }
+// Everything else just appears: a short fade, nothing bounces, slides or
+// lands, whatever the video's look.
+export const QUIET_MOTION: Motion = { curve: [0.33, 0, 0.67, 1], in_s: 0.35, step_fps: 0, stagger_s: 0 }
 
-export function motionFor(o: Overlay, style: OverlayStyle): Motion | null {
-  const m = style.motion ?? null
-  if (o.kind === 'heading') return HEADING_MOTION
-  if (o.kind !== 'caption' || !style.enter) return m
+export function motionFor(o: Overlay, style: OverlayStyle): Motion {
+  if (o.kind !== 'caption' || !style.enter) return QUIET_MOTION
   const e = ENTER[style.enter]
-  return { case: m?.case ?? 'sentence', track: m?.track ?? 0, beat_lock: !!m?.beat_lock,
-           curve: e.curve, in_s: e.in_s(o), step_fps: 0, stagger_s: e.stagger_s, enter: null, caption_enter: style.enter }
+  return { curve: e.curve, in_s: e.in_s(o), step_fps: 0, stagger_s: e.stagger_s, caption_enter: style.enter }
 }
 
 /** How much of the caption's words show at intro progress pin, for the
@@ -418,6 +400,7 @@ function shownChars(o: Overlay, style: OverlayStyle, pin: number): number {
 }
 
 const SIZE = { S: 0.78, M: 1, L: 1.4 }
+const QUIET_SIZES = { S: 0.85, M: 1, L: 1.25 }   // small stays readable, large stays quiet
 
 // ---- layout ---------------------------------------------------------------
 
@@ -452,23 +435,8 @@ export function wrap(measure: (s: string) => number, text: string, maxW: number,
   return lines
 }
 
-// The words the video writes for itself (a stop's line, the title, the
-// sign-off, a name) take the Captions panel's look too, the way CapCut's text
-// panel edits whatever text is picked (sarah, 2026-10-20: the colour, shadow
-// and font did nothing on a made video's "Columbia University, morning",
-// which is a part label). Until something is set they keep the look's own.
-const LABELS: Partial<Record<Overlay['kind'], number>> = { part: 0.058, title: 0.09, end: 0.07, name: 0.05 }
-
-function labelTpl(o: Overlay, style: OverlayStyle): Tpl | null {
-  const size = LABELS[o.kind]
-  if (!size || !(style.template || isDressed(style))) return null
-  // a template is sized for a caption: a label keeps its own size beside it
-  if (style.template) {
-    const t = tplFor(style)!
-    return { ...t, size: t.size * (size / LABELS.part!), side: undefined }
-  }
-  return dress({ family: FAMILY[style.font], weight: WEIGHT[style.font].bold, size, color: style.text_color || o.ink || style.color, shadow: true }, style)
-}
+// A template picked by hand is sized for a caption: a title wears it bigger.
+const TEMPLATE_SCALE: Partial<Record<Overlay['kind'], number>> = { title: 1.55, end: 1.2, name: 0.86, date: 0.7 }
 
 // A title and the line under it (or a caption and its place name) are a
 // group: they move and time together, and each line can be tuned on its own
@@ -496,7 +464,7 @@ function tuned(o: Overlay, style: OverlayStyle, lines: Grouped[], u: number): Gr
   return lines.map((ln0) => {
     const L = o.lines?.[ln0.role ?? 'main']
     if (!L) return ln0
-    let ln: Grouped = { ...ln0, family: ln0.family ?? FAMILY[style.font], weight: ln0.weight ?? (ln0.bold ? WEIGHT[style.font].bold : WEIGHT[style.font].regular) }
+    let ln: Grouped = { ...ln0, family: ln0.family ?? quietFace(style).family, weight: ln0.weight ?? quietFace(style).weight }
     const face = fontById(L.typeface)
     if (face) ln = { ...ln, family: face.family, weight: face.weight, px: ln.px * face.size }
     if (L.scale) ln = { ...ln, px: ln.px * L.scale }
@@ -515,71 +483,14 @@ function linesFor(o: Overlay, style: OverlayStyle, u: number, chars: number): Li
 }
 
 function groupLines(o: Overlay, style: OverlayStyle, u: number, chars: number): Line[] {
-  const face = o.kind === 'caption' || LABELS[o.kind] ? fontById(style.typeface) : null
-  // a picked font letters every caption line; the template keeps its edge,
-  // backing and case, the look its colour and motion
-  const lettered = (lines: Line[]) => !face ? lines
-    : lines.map((ln) => ({ ...ln, family: face.family, weight: face.weight, px: ln.px * face.size }))
-  if (o.kind === 'heading') return headingLines(o, u)
-  if (o.kind === 'caption' && style.template) {
-    return lettered(templateLines(o, tplFor(style)!, u, chars))
-  }
-  if (o.kind === 'caption') {
-    return lettered(templateLines(o, dress(softTpl(o, style), style), u, chars))
-  }
-  // With no template picked, the opening title and a stop's line wear the two
-  // quiet faces, not the look's own lettering: sarah (2026-12-10, "font都没有
-  // 美感") saw Cozy's book serif over her friend's face for the title and a
-  // serif line with spaced serif capitals and an ornament at every stop. The
-  // title is a chapter title's Spaced look (thin white capitals she chose,
-  // 2026-10-19), the line is the Soft caption (Inter Light, lowercase, small).
-  if (o.kind === 'title' && !style.template && !style.typeface) {
-    return headingLines({ ...o, look: HEADING_DEFAULT, text: chars < o.text.length ? o.text.slice(0, chars) : o.text }, u)
-  }
-  if (o.kind === 'part' && !style.template && !isDressed(style)) {
-    return lettered(templateLines(o, dress(softTpl(o, style), style), u, chars))
-  }
-  const label = labelTpl(o, style)
-  if (label) return lettered(templateLines(o, label, u, chars))
-  const lines = baseLines(o, style, u, chars)
-  const m = style.motion
-  if (!m || o.kind === 'date') return lettered(lines)
-  // the look's case and tracking, on every line (a date keeps its own)
-  return lettered(lines).map((ln) => ({
-    ...ln,
-    text: m.case === 'lower' ? ln.text.toLowerCase() : ln.text,
-    upper: ln.upper || m.case === 'upper',
-    track: (ln.track ?? 0) + (o.kind === 'caption' ? 0 : m.track),
-  }))
-}
-
-function baseLines(o: Overlay, style: OverlayStyle, u: number, chars: number): Line[] {
-  const s = SIZE[o.size]
-  const text = chars < o.text.length ? o.text.slice(0, chars) : o.text
-  const ink = ((o.kind === 'caption' || LABELS[o.kind]) && style.text_color) || o.ink || style.color
-  style = o.ink2 ? { ...style, accent: o.ink2 } : style
-  switch (o.kind) {
-    case 'title':
-      return [{ text, px: 0.09 * u * s, bold: true, color: ink },
-        ...(o.sub ? [{ text: o.sub, px: 0.034 * u * s, bold: false, color: ink }] : [])]
-    case 'end':
-      return [{ text, px: 0.07 * u * s, bold: true, color: ink },
-        ...(o.sub ? [{ text: o.sub, px: 0.032 * u * s, bold: false, color: style.accent }] : [])]
-    case 'part':
-      return [...(o.sub ? [{ text: o.sub, px: 0.024 * u * s, bold: true, color: style.accent, track: 0.18, upper: true }] : []),
-        { text, px: 0.058 * u * s, bold: true, color: ink }]
-    case 'name':
-      return [{ text, px: 0.05 * u * s, bold: true, color: ink },
-        ...(o.sub ? [{ text: o.sub, px: 0.03 * u * s, bold: false, color: style.accent }] : [])]
-    case 'caption':
-      // a describing caption names the place where a new one starts, small, above the line
-      return [...(o.sub ? [{ text: o.sub, px: 0.026 * u * s, bold: true, color: style.accent, track: 0.12, upper: true }] : []),
-        { text, px: 0.046 * u * s, bold: false, color: ink }]
-    case 'date':
-      return [{ text, px: 0.03 * u * s, bold: true, color: ink, track: 0.12, upper: true }]
-    default:
-      return []
-  }
+  const design = designOf(o)
+  if (design) return headingLines(o, design, u)
+  const picked = tplFor(style)
+  if (!picked) return templateLines(o, quietTpl(o, style), u, chars)
+  // a picked font letters every line of a picked template; the template keeps its edge, backing and case
+  const face = fontById(style.typeface)
+  const lines = templateLines(o, { ...picked, size: picked.size * (TEMPLATE_SCALE[o.kind] ?? 1) }, u, chars)
+  return !face ? lines : lines.map((ln) => ({ ...ln, family: face.family, weight: face.weight, px: ln.px * face.size }))
 }
 
 type Anchor = { x: number; align: CanvasTextAlign; v: 'top' | 'middle' | 'bottom'; y: number }
@@ -596,6 +507,14 @@ function anchorFor(pos: Overlay['pos'], W: number, H: number): Anchor {
   return { x, align, v, y }
 }
 
+/** Where an overlay sits: where it was dropped by hand, else its own corner.
+ *  Captions share one place, low on the left, unless the middle was picked
+ *  (or a template, which is made to sit centred). */
+function anchor(o: Overlay, style: OverlayStyle, W: number, H: number): Anchor {
+  if (o.place) return { x: o.place.x * W, align: 'center', v: 'middle', y: o.place.y * H }
+  return anchorFor(o.kind !== 'caption' ? o.pos : style.captions === 'center' ? 'center' : style.template ? 'bottom' : 'bottom-left', W, H)
+}
+
 // ---- typing on the picture --------------------------------------------------
 
 // A chapter title typed on the picture is as small as the canvas draws it,
@@ -605,6 +524,7 @@ function fitTyped(lines: Line[], o: Overlay, style: OverlayStyle, frame: { W: nu
   const t = lines[0]
   if (!t?.title || !frame || typeof document === 'undefined') return lines
   measurer ??= document.createElement('canvas').getContext('2d')
+  if (measurer) measurer.textRendering = 'geometricPrecision'
   const ctx = measurer
   if (!ctx) return lines
   const { W, H } = frame
@@ -622,7 +542,7 @@ function fitTyped(lines: Line[], o: Overlay, style: OverlayStyle, frame: { W: nu
 // backings the canvas draws; `u` is the frame's short side in CSS pixels.
 export type TypeLine = { font: string; color: string; track: number; upper: boolean; lower: boolean; px: number; lh: number
   stroke?: { color: string; w: number }; band?: { fill: string; radius: number; padX: number }; shadow: string }
-export type TypeLook = { lead: TypeLine | null; main: TypeLine; trail: TypeLine | null; backing: string | null; align: 'left' | 'center' }
+export type TypeLook = { lead: TypeLine | null; main: TypeLine; trail: TypeLine | null; align: 'left' | 'center' }
 
 export function typeLook(o: Overlay, style: OverlayStyle, u: number, frame?: { W: number; H: number }): TypeLook {
   const su = u * (o.place?.scale ?? 1)
@@ -632,7 +552,7 @@ export function typeLook(o: Overlay, style: OverlayStyle, u: number, frame?: { W
   const shadow = tpl && !tpl.shadow ? 'none'
     : tpl && !o.halo ? `0 ${0.003 * u}px ${0.02 * u}px rgba(0,0,0,0.7)`
     : o.halo ? `0 0 ${0.005 * u}px ${o.halo}, 0 ${0.002 * u}px ${0.022 * u}px ${o.halo}`
-    : style.backing === 'shadow' ? `0 ${0.003 * u}px ${0.018 * u}px rgba(0,0,0,0.6)` : 'none'
+    : 'none'
   const css = (ln: Line): TypeLine => {
     const t = ln.tpl
     const px = ln.px
@@ -662,10 +582,8 @@ export function typeLook(o: Overlay, style: OverlayStyle, u: number, frame?: { W
   const lead = hasSub && above ? css(lines[0]) : null
   const trail = hasSub && !above ? css(lines[lines.length - 1]) : null
   const main = css(lines[hasSub && above ? lines.length - 1 : 0])
-  const backing = !tpl && (style.backing === 'box' || o.kind === 'name') && style.backing !== 'none' ? 'rgba(10,10,12,0.55)' : null
-  // the quiet caption is drawn from its left edge unless it was placed by hand
-  const align = o.kind === 'caption' && !o.place && !style.template && style.captions !== 'center' ? 'left' : 'center'
-  return { lead, main, trail, backing, align }
+  const align = anchor(o, style, 1, 1).align === 'left' ? 'left' : 'center'
+  return { lead, main, trail, align }
 }
 
 // ---- draw -----------------------------------------------------------------
@@ -680,6 +598,9 @@ export function drawOverlays(ctx: CanvasRenderingContext2D | OffscreenCanvasRend
   items: Overlay[], style: OverlayStyle, parts: Part[], t: number, boxes?: OverlayBox[],
   shifts?: Record<string, number>): void {
   ctx.clearRect(0, 0, W, H)
+  // letter widths that scale exactly: otherwise a small preview rounds them to its own
+  // pixels and a line comes out wider there than in the exported file
+  ctx.textRendering = 'geometricPrecision'
   const u = Math.min(W, H)
   for (const o of items) {
     const motion = motionFor(o, style)
@@ -687,10 +608,7 @@ export function drawOverlays(ctx: CanvasRenderingContext2D | OffscreenCanvasRend
     if (!p.on) continue
     if (o.kind === 'chapters') { drawChapters(ctx, W, H, u, style, parts, t, easeOut(p.pin) * p.pout); continue }
     const chars = shownChars(o, style, p.pin)
-    // the quiet caption sits low and to one side; a picked template keeps the centre
-    const pos = o.kind === 'caption' ? (style.captions === 'center' ? 'center' : style.template ? 'bottom' : 'bottom-left') : o.pos
-    // placed by hand: centred where it was dropped, at its own size
-    const a0: Anchor = o.place ? { x: o.place.x * W, align: 'center', v: 'middle', y: o.place.y * H } : anchorFor(pos, W, H)
+    const a0 = anchor(o, style, W, H)
     // moved off a face (faceShifts), the whole time it's on
     const a: Anchor = shifts?.[o.id] ? { ...a0, y: a0.y + shifts[o.id] * H } : a0
     const at = (g: number) => pose(o, p.pin, p.pout, g, u, a.align, motion)
@@ -801,23 +719,6 @@ function drawBlock(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingConte
       ctx.fillStyle = tpl.color
       ctx.fillRect(x - (a.align === 'center' ? 0.025 * u : a.align === 'right' ? 0.05 * u : 0), y - 0.014 * u, 0.05 * u, Math.max(1, 0.0015 * u))
     }
-  } else if (style.backing === 'box' || o.kind === 'name') {
-    const pad = 0.022 * u
-    const left = a.align === 'left' ? x - pad : a.align === 'right' ? x - blockW - pad : x - blockW / 2 - pad
-    ctx.fillStyle = style.backing === 'none' ? 'rgba(0,0,0,0)' : 'rgba(10,10,12,0.55)'
-    roundRect(ctx, left, y - pad * 0.7, blockW + 2 * pad, blockH + pad * 1.4, pad * 0.6)
-    ctx.fill()
-    if (o.kind === 'name' || o.kind === 'part') {
-      ctx.fillStyle = style.accent
-      const bx = a.align === 'right' ? left + blockW + 2 * pad - 0.006 * u : left
-      ctx.fillRect(bx, y - pad * 0.7, 0.006 * u, blockH + pad * 1.4)
-    }
-  } else if (o.kind === 'part') {
-    // a short rule in the accent colour anchors the label without a box
-    ctx.fillStyle = style.accent
-    const w = 0.05 * u
-    const lx = a.align === 'left' ? x : a.align === 'right' ? x - w : x - w / 2
-    ctx.fillRect(lx, y + blockH + 0.014 * u, w, Math.max(2, 0.004 * u))
   }
   if (tpl && !tpl.shadow) {
     ctx.shadowColor = 'rgba(0,0,0,0)'
@@ -834,14 +735,10 @@ function drawBlock(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingConte
     ctx.shadowBlur = 0.02 * u
     ctx.shadowOffsetY = 0.003 * u
   } else if (o.halo) {
-    // nothing in the palette stands out from this frame enough on its own
+    // the words would blend into this picture on their own
     ctx.shadowColor = o.halo
     ctx.shadowBlur = 0.022 * u
     ctx.shadowOffsetY = 0.002 * u
-  } else if (style.backing === 'shadow') {
-    ctx.shadowColor = 'rgba(0,0,0,0.6)'
-    ctx.shadowBlur = 0.018 * u
-    ctx.shadowOffsetY = 0.003 * u
   }
   ctx.textAlign = a.align
   ctx.textBaseline = 'top'
@@ -968,6 +865,7 @@ function drawTemplateRow(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderin
       ctx.fillText(word, cx, ty)
       ctx.restore()
     }
+    if (tpl.deep) ctx.fillText(word, cx, ty)     // the soft shadow twice
     ctx.fillText(word, cx, ty)
     cx += ctx.measureText(word).width
   }
@@ -1003,13 +901,14 @@ function drawChapters(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingCo
     roundRect(ctx, x, y, w, h, h / 2)
     ctx.fill()
     if (i === cur) {
-      ctx.font = fontCss(style, 0.024 * u, true)
+      const f = quietFace(style)
+      ctx.font = `${f.weight} ${Math.round(0.026 * f.size * u)}px ${f.family}`
       ctx.fillStyle = style.color
       ctx.textBaseline = 'top'
       ctx.textAlign = 'left'
       ctx.shadowColor = 'rgba(0,0,0,0.6)'
       ctx.shadowBlur = 0.012 * u
-      const label = p.title.length > 40 ? p.title.slice(0, 39) + '…' : p.title
+      const label = (p.title.length > 40 ? p.title.slice(0, 39) + '…' : p.title).toLowerCase()
       const tw = ctx.measureText(label).width
       ctx.fillText(label, Math.min(Math.max(x, x0), x0 + width - tw), y + h + 0.012 * u)
       ctx.shadowBlur = 0
@@ -1144,7 +1043,7 @@ export async function renderSchedule(opts: {
     if (opts.cancelled?.()) throw new Error('cancelled')
     const f = frames[i]
     const t = f / fps
-    const words = frameKey(items, parts, t, style.motion, style)
+    const words = frameKey(items, parts, t, style)
     const art = under ? under.key(t) : ''
     const key = art ? `${words}#${art}` : words
     if (!key) { prevF = f; prevKey = ''; continue }
