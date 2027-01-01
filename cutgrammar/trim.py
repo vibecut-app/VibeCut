@@ -24,6 +24,7 @@ they rank windows, and a human approves every trim before anything uses it.
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -31,7 +32,14 @@ import numpy as np
 from .signals import ClipSignals
 
 # motion is mean luma change over one second, 0..255
-SHAKY_FROM, SHAKY_FULL = 8.0, 20.0
+# It was 8 to 20 until 2026-12-31: 58% of the seconds of a real handheld day sit over 8
+# and 41% over 20, so almost every second read as fully shaken, steadiness told no two
+# apart and nearly every clip under 3 s looked like a mis-tap. On the six clips where the
+# creator's own cut is known, the window kept 54% of the seconds they used; now 94%.
+# 30-60 and 40-80 keep as much and make a longer video. VIBECUT_SHAKE=8,20 = as before.
+SHAKY_FROM, SHAKY_FULL = map(float, os.environ.get("VIBECUT_SHAKE", "20,40").split(","))
+CALM_FROM, CALM_FULL = 8.0, 20.0     # the same two lines in a clip that is otherwise calm
+OWN = 1.5                            # shaken is this many times the steadiest quarter of the clip [prior]
 DEAD_BELOW = 0.6
 TALKING = 0.35          # mean voiced fraction above which a clip is "someone talking"
 GOOD = 0.55             # a second worth keeping
@@ -68,8 +76,15 @@ def _subject(sig: ClipSignals, faces: np.ndarray | None) -> tuple[np.ndarray, np
     return subj, edge
 
 
-def shake(motion: np.ndarray) -> np.ndarray:
-    return np.clip((motion - SHAKY_FROM) / (SHAKY_FULL - SHAKY_FROM), 0, 1)
+def shake(motion: np.ndarray, clip: np.ndarray | None = None) -> np.ndarray:
+    """0 steady .. 1 thrown around. Given the whole clip's motion the scale is
+    the clip's own: a shake that opens an otherwise calm clip is what an
+    editor trims, and the same reading all the way through is a walk."""
+    lo, hi = SHAKY_FROM, SHAKY_FULL
+    if clip is not None and len(clip) and lo > CALM_FROM:
+        k = float(np.clip((OWN * np.percentile(clip, 25) - CALM_FROM) / (lo - CALM_FROM), 0, 1))
+        lo, hi = CALM_FROM + k * (lo - CALM_FROM), CALM_FULL + k * (hi - CALM_FULL)
+    return np.clip((motion - lo) / (hi - lo), 0, 1)
 
 
 def is_talking(sig: ClipSignals) -> bool:
@@ -115,7 +130,7 @@ def second_scores(sig: ClipSignals, faces: np.ndarray | None = None) -> np.ndarr
     audio = speech if is_talking(sig) else np.full(sig.n, 0.5)
     # dead: nothing changes, nothing in it, nobody talking
     dead = (mot < DEAD_BELOW) & (subj < 0.3) & (speech < 0.2)
-    return (0.35 * q + 0.25 * (1 - shake(mot)) + 0.25 * subj + 0.15 * audio
+    return (0.35 * q + 0.25 * (1 - shake(mot, mot)) + 0.25 * subj + 0.15 * audio
             - 0.3 * dead - 0.15 * edge)
 
 
@@ -130,10 +145,10 @@ def boundary(sig: ClipSignals, t: int, kind: str, subj: np.ndarray, edge: np.nda
     """How well a window can start (kind='in') or end ('out') at second t."""
     k = min(max(t if kind == "in" else t - 1, 0), sig.n - 1)
     mot = sig.arr("motion")
-    steady = 1 - shake(mot[k:k + 1] if kind == "in" else mot[k:k + 1]).max()
+    steady = 1 - shake(mot[k:k + 1] if kind == "in" else mot[k:k + 1], mot).max()
     # starting on a pan that is about to begin is as bad as starting mid-pan
     nxt = mot[min(k + 1, sig.n - 1)] if kind == "in" else mot[max(k - 1, 0)]
-    steady = min(steady, 1 - float(shake(np.array([nxt]))[0]) * 0.5)
+    steady = min(steady, 1 - float(shake(np.array([nxt]), mot)[0]) * 0.5)
     word = _inside_word(float(t), sig.voiced)
     speech_ok = 1.0 if word is None else (1.0 if min(t - word[0], word[1] - t) <= SNAP_S else 0.0)
     return float(0.4 * steady + 0.3 * subj[k] + 0.3 * speech_ok - 0.4 * edge[k])

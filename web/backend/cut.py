@@ -18,7 +18,7 @@ import numpy as np
 from cutgrammar import reject, trim
 from cutgrammar.signals import ClipSignals
 
-from . import moments
+from . import ears, moments
 from . import storyboard as sb
 
 STEP_S = 2.0        # "longer" / "shorter" moves the target by this much
@@ -113,7 +113,7 @@ def compute(clips: dict[str, dict], old: Plan | None = None, ask=None) -> Plan:
                 reason_zh = f"Claude 选的片段：{said}"
             shots[sid] = {
                 "id": sid, "full": [s["start"], s["end"]], "auto": [auto.start, auto.end],
-                "window": hand or [w.start, w.end], "target": w.target, "whole": w.whole,
+                "window": hand or list(ears.open_up(r, w.start, w.end, s["start"], s["end"])), "target": w.target, "whole": w.whole,
                 "reason_zh": reason_zh, "reason_en": reason_en, "notes": w.notes,
                 "picked_by": "claude" if by is not None else "rules",
                 "options": [[o.start, o.end] for o in tops[sid]],

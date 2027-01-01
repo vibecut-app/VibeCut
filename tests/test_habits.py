@@ -72,6 +72,21 @@ def main() -> int:
     check("an off switch survives a re-derive, and the bias drops it", next(h for h in hs if h["id"] == "avoid:whiteboard")["off"] and "whiteboard" not in habits.bias(hs))
     mixed = two + [{"name": "Thu", "events": [{"kind": "signals", "items": [{"what": "kept", "labels": ["whiteboard"]}]}]}]
     check("a label both removed and kept is no habit", not any(h["id"] == "avoid:whiteboard" for h in habits.derive(mixed)))
+
+    print("a habit is more than what every shot has")
+    def video(name, removed, labels, shots=20):
+        return {"name": name, "events": [{"kind": "signals", "items": [{"what": "removed", "labels": list(x)} for x in removed]
+                                          + [{"what": "shown", "shots": shots, "labels": labels}]}]}
+    day = {"people": 12, "whiteboard": 2, "sky": 5}
+    blind = [video(n, [("people",), ("people",), ("sky",)], day) for n in ("A", "B", "C")]
+    check("people taken out as often as people are there: no habit", habits.derive(blind) == [], str([h["id"] for h in habits.derive(blind)]))
+    meant = [video(n, [("people", "whiteboard"), ("people",), ("whiteboard",)], day) for n in ("A", "B", "C")]
+    check("whiteboards taken out far more than they are there: that one, and not people",
+          [h["id"] for h in habits.derive(meant)] == ["avoid:whiteboard"], str([h["id"] for h in habits.derive(meant)]))
+    snap = {"beats": [{"shots": [{"id": first}, {"id": first + "~500"}]}]}
+    was = habits.shown([SimpleNamespace(undone=False, ops=[{"op": "choose_option", "option": "made", "snapshot": snap}])], cat)
+    check("what was shown is read from the made video, a cut shot once", was == {"what": "shown", "shots": 1, "labels": {"whiteboard": 1, "classroom": 1}}, str(was))
+
     hs = habits.derive(two)
     for _ in range(3):
         due = habits.used(["prefer:food"])

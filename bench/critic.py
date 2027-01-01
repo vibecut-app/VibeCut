@@ -128,7 +128,13 @@ def judge(path: str, fmt: str, board: dict | None = None) -> dict:
                    "pros": [round(min(good_n), 2), round(float(np.median(good_n)), 2), round(max(good_n), 2)]}
     except Exception as e:  # noqa: BLE001 -- the network is a second opinion; its failure never hides the first
         net = {"error": str(e)[:200]}
+    # the model learnt from these very pros, so their own scores flatter them (long vlogs'
+    # mean 8.4 seen, 3.1 unseen; bench/critic_audit.py, 2026-12-31). A new cut is a stranger,
+    # so it belongs beside the scores each pro got while their creator was left out.
+    fresh = sorted((model.report or {}).get("real_scores_loco", {}).values())
     return {"group": group, "score": round(float(score), 2), "net": net,
+            "unseen_pros": {"pros": [round(fresh[0], 2), round(float(np.median(fresh)), 2), round(fresh[-1], 2)],
+                            "above_share_of_pros": round(sum(g < score for g in fresh) / len(fresh), 2)} if fresh else None,
             "pros": [round(min(good), 2), round(float(np.median(good)), 2), round(max(good), 2)] if good else None,
             "above_share_of_pros": round(sum(g < score for g in good) / len(good), 2) if good else None,
             "n_pros": len(good), "read_without": ["vision", "sound classifier"],

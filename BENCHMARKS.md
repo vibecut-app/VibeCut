@@ -179,6 +179,33 @@ whole, so the scene shortens by whole beats) scored lower: 6.85 / network
 Not yet measured: other baselines (random cuts), the other case
 types of the protocol's section 13.
 
+## Judgement, without rendering: seven questions (`bench/quality.py`, `bench/hard.py`)
+
+`python -m bench.hard --seeds 8` makes five kinds of hard day as readings
+(no video, about 0.2 s a Make), runs Make and five simple editors on each,
+and reads every cut for story, feeling, variety, pacing, sound, selection
+and the fixes an editor would still make; each 0 to 1 with its counts,
+never added up. `quality.read(cut, clips, truth)` does the same for any
+shoot in the index, against any hand edit of it. Each question has a pair of
+cuts it must tell apart (`tests/test_quality.py`).
+
+2026-12-31, tall, before -> after that day's changes (6 to 8 shoots a case):
+
+| hard day | laughs heard whole | speech not cut into | must-have clips |
+| --- | --- | --- | --- |
+| friends laughing, shaky | 0.00 -> 0.94 | 0.39 -> 0.96 | 1.00 -> 1.00 |
+| twenty views of one beach | - | - | 0.90 -> 1.00 |
+| a dark evening | 0.25 -> 1.00 | 1.00 -> 1.00 | 0.94 -> 1.00 |
+| sentences longer than a shot | - | 0.79 -> 0.96 | 1.00 -> 1.00 |
+| one room all afternoon | 0.12 -> 1.00 | 0.69 -> 1.00 | 0.62 -> 1.00 |
+
+The laugh and speech columns measure what `ears.py` aims at, so they say it
+does its job, not that people like it. `story` falls with the beat sheet's
+reordering inside a chapter; it is a reading, not a fault.
+
+`python -m bench.critic_audit --labels <pairs.jsonl>` sets the critic beside
+an outside judge on creators it never saw (labels stay on the Mac).
+
 ## Test suite (scripts, `python tests/test_x.py`)
 
 2026-12-07 (cycle 14): `python tests/run_all.py [-j N] [names]` runs every

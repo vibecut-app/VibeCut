@@ -219,6 +219,7 @@ def window_test(model: dict, n: int, word: list) -> None:
         C.MODEL = Path(t) / "cuts.json"
         C.MODEL.write_text(json.dumps(model))
         try:
+            os.environ["VIBECUT_SENTENCES"] = "0"      # that rule (ears.py) also leaves a word; here only the scorer may
             os.environ["VIBECUT_CUTS"] = "0"
             ra, rb, _ = sel.window(clips, s, 2.2)
             os.environ.pop("VIBECUT_CUTS")
@@ -226,6 +227,7 @@ def window_test(model: dict, n: int, word: list) -> None:
         finally:
             C.MODEL = old
             os.environ.pop("VIBECUT_CUTS", None)
+            os.environ.pop("VIBECUT_SENTENCES", None)
     check("switched off, Make cuts out where the rule does (mid-word)", (ra, rb) == (1.4, 3.6), f"{ra}..{rb}")
     mid = lambda e: C.features(C.clip_track(clips["c1"], 0.0, 11.6), e, "out")[0]   # noqa: E731
     check("with the scorer, Make's cut out is off the word", mid(rb) == 1.0 and mid(b) == 0.0, f"{a}..{b}")
