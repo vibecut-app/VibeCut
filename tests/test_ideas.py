@@ -93,17 +93,17 @@ def main() -> int:
     from datetime import datetime
     def pick(sid, score, dur=1.0):
         when = datetime(2026, 9, 22, 8, 35)      # a stop's line is its clock (and a label, when one says something)
-        return sel.Pick(SimpleNamespace(id=sid, start=0.0, end=dur, clip_id="c", when=when, labels={}, clip_name="c"), "hero", 0.0, dur, score, "", 0)
+        return sel.Pick(SimpleNamespace(id=sid, start=0.0, end=dur, clip_id="c", when=when, labels={"coffee": 0.9} if sid != "c" else {"book": 0.9}, clip_name="c"), "hero", 0.0, dur, score, "", 0)
     plan = sel.Plan(hook=[pick("h", 0.9, 1.5)], sessions=[[pick("a", 0.5, 2.0), pick("b", 0.8, 2.0)], [pick("c", 0.6, 2.0)]], titles=["Morning", "Noon"])
     fp2 = make.fingerprint("short", "fast", 60.0, styles)
-    ops = make.ops(plan, fp2, None, "short", "hype", "A day", set())
+    ops = make.ops(plan, fp2, None, "short", "hype", "a day at the lake", set())
     styled = [o for o in ops if o["op"] == "overlay_style"]
     parts = [o for o in ops if o.get("kind") == "part"]
-    check("captions go where the reel's words were, in caps", styled and styled[0].get("captions") == "bottom" and styled[0].get("template") == "bold", json.dumps(styled))
+    check("a reel in caps doesn't dress the captions: they stay quiet", not any(o.get("template") or o.get("captions") == "center" for o in styled) and not any(o["text"].isupper() for o in parts), json.dumps(styled))
     check("…and hold about as long", parts and all(abs(o["dur"] - 3.0) < 0.6 or o["dur"] <= 2.0 for o in parts), str([o["dur"] for o in parts]))
     check("a title, because the reel's words start at the top", any(o.get("kind") == "title" for o in ops))
     silent = [{**learnt, "words": {"share": 0.0, "band": None, "hold_s": None, "upper": None, "first_s": None}, "music": {"bpm": 120, "arc": "builds"}}]
-    ops2 = make.ops(plan, make.fingerprint("short", "fast", 60.0, silent), None, "short", "hype", "A day", set())
+    ops2 = make.ops(plan, make.fingerprint("short", "fast", 60.0, silent), None, "short", "hype", "a day at the lake", set())
     check("a wordless reel makes a wordless video", not any(o.get("op") == "add_overlay" for o in ops2), str([o["op"] for o in ops2]))
 
     print()

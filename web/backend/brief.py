@@ -19,7 +19,7 @@ import copy
 import re
 from collections import Counter
 
-from . import worth
+from . import lookalike, worth
 
 # Rough target lengths. "long" keeps every usable shot. Only for answers
 # saved before the slider; the slider sends `seconds` (length_marks).
@@ -369,7 +369,7 @@ def one_per_moment(shots: list, rank) -> list:
     """Keep the strongest shot of each moment, in story order."""
     keep: list = []
     for s in sorted(shots, key=rank, reverse=True):
-        if not any(s.clip_id == k.clip_id or float(s.vec @ k.vec) >= SIMILAR for k in keep):
+        if not any(s.clip_id == k.clip_id or lookalike.likeness(s, k) >= SIMILAR for k in keep):
             keep.append(s)
     return [s for s in shots if s in keep]
 
@@ -401,9 +401,13 @@ def one_per_look(options: list) -> None:
 
 def alike(a, b) -> bool:
     """Two shots a viewer reads as the same shot twice: one view filmed
-    again (Vision feature print), close in time."""
-    return (a.clip_id != b.clip_id and a.vec.shape == b.vec.shape and _close(a, b)
-            and float(a.vec @ b.vec) >= (SAME_PLACE_SIMILAR if _same_place(a, b) else SIMILAR))
+    again, close in time. By Vision's feature print; without one by colours
+    and layout together (lookalike.py), never by colours alone."""
+    if a.clip_id == b.clip_id or a.vec.shape != b.vec.shape or not _close(a, b):
+        return False
+    if lookalike.is_hist(a):
+        return lookalike.same_picture(a, b)
+    return (float(a.vec @ b.vec) >= (SAME_PLACE_SIMILAR if _same_place(a, b) else SIMILAR))
 
 
 def repeat_ops(board: dict | None, cat) -> tuple[list[dict], list[str]]:

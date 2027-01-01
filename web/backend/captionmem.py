@@ -44,7 +44,7 @@ MIN_RULE = 3             # edits before a habit becomes a rule [prior]
 RULE_SHARE = 0.7         # share of her lines that must agree [prior]
 TOP_LABELS = 6
 PLACEHOLDERS = {"what you said here", "part", "title", "chapter", "name", "new caption"}
-# What VibeCut writes when only the hour is known (make.HOUR_LINES); deleting these is a habit of its own.
+# What VibeCut writes when only the hour is known (until 2027-01 Make wrote these itself); deleting these is a habit of its own.
 HOUR_WORDS = {"late night", "early start", "good morning", "midday", "afternoon", "evening", "night time",
               "morning", "around noon", "night", "early morning"}
 SLOTS = ("place", "weekday", "tod")

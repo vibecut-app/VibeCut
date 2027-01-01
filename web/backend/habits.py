@@ -30,6 +30,7 @@ Weights are priors.
 from __future__ import annotations
 
 import json
+import math
 import threading
 import time
 from pathlib import Path
@@ -44,6 +45,13 @@ MAX_PHRASES = 20
 SUGGEST_AFTER = 3         # uses without an undo before a habit is offered as a rule
 MACHINE_TEXTS = ("Made your video", "Music and the beat", "Captions, as you asked", "Took out shots that repeat another",
                  "Smoother cuts", "Editor pass", "Remix", "You picked a version")   # "No music" is the creator's own switch, so it counts
+# A label is a habit only when the shots taken out carry it more than the video did. Most
+# clips are "people" and "structure", so four shots removed at random on three videos
+# "taught" five habits, those two first; with these two lines, a third of one (simulated on
+# the labels of two real shoots, 2026-12-31). A real dislike is still found: 60% of the time
+# after three videos (71% before, among five false ones), 97% after eight.
+LIFT = 1.5                # this many times the video's own share of that label [prior]
+CHANCE = 0.05             # and this unlikely if the shots had been picked blind
 _lock = threading.Lock()
 
 
@@ -85,9 +93,53 @@ def signals(turns: list, cat) -> list[dict]:
     return out
 
 
+def shown(turns: list, cat) -> dict | None:
+    """What the video was made of before the creator touched it: how many
+    shots, and how many of them carried each label."""
+    made = next((o["snapshot"] for t in reversed(turns) if not t.undone for o in reversed(t.ops)
+                 if o.get("op") == "choose_option" and o.get("snapshot")), None)
+    ids = {str(e.get("id")).split("~")[0] for b in (made or {}).get("beats", []) for e in b.get("shots", [])}
+    shots = [cat.shots[i] for i in ids if i in cat.shots]
+    if not shots:
+        return None
+    n: dict[str, int] = {}
+    for s in shots:
+        for l in _top(s.labels):
+            n[l] = n.get(l, 0) + 1
+    return {"what": "shown", "shots": len(shots), "labels": n}
+
+
+def beyond_chance(label: str, videos: list[list[dict]], whats: tuple) -> bool:
+    """Did the shots this was done to carry the label more than the videos
+    did? Read over the videos that say what they showed; fewer than
+    MIN_PROJECTS of those (older exports) and there's nothing to hold it
+    against, so it stands."""
+    done = carried = shots = with_it = seen = 0
+    for items in videos:
+        was = next((x for x in items if x["what"] == "shown"), None)
+        hits = [x for x in items if x["what"] in whats]
+        if was is None or not hits:
+            continue
+        seen += 1
+        done += len(hits)
+        carried += sum(label in x.get("labels", []) for x in hits)
+        shots += was["shots"]
+        with_it += was["labels"].get(label, 0)
+    if seen < MIN_PROJECTS:
+        return True
+    rate = min(1.0, max(with_it, 1) / shots)
+    if carried / done < LIFT * rate:
+        return False
+    blind = sum(math.comb(done, i) * rate ** i * (1 - rate) ** (done - i) for i in range(carried, done + 1))
+    return blind < CHANCE
+
+
 def record(project, turns: list, cat) -> list[dict]:
     """Keep this video's signals on its record (called when it is exported)."""
     sig = signals(turns, cat)
+    was = shown(turns, cat)
+    if sig and was:
+        sig = sig + [was]
     project.events = [e for e in project.events if e.get("kind") != "signals"]
     project.events.append({"kind": "signals", "at": time.time(), "items": sig})
     return sig
@@ -123,6 +175,7 @@ def derive(projects: list) -> list[dict]:
     seen_kept: dict[str, set] = {}
     music_off: set = set()
     phrases: list[str] = []
+    videos: list[list[dict]] = []
     from . import dna
     since = dna.forgot_at()      # "Delete everything VibeCut has learnt": earlier videos stop being evidence
     for p in projects:
@@ -138,6 +191,7 @@ def derive(projects: list) -> list[dict]:
                 continue
             if e.get("kind") != "signals":
                 continue
+            videos.append(e.get("items", []))
             for s in e.get("items", []):
                 if s["what"] == "removed":
                     for l in s.get("labels", []):
@@ -161,10 +215,10 @@ def derive(projects: list) -> list[dict]:
                            "used": prev.get("used", 0), "off": prev.get("off", False), "since": prev.get("since") or time.time()})
 
         for l, where in seen_removed.items():
-            if len(where) >= MIN_PROJECTS and l not in seen_kept:
+            if len(where) >= MIN_PROJECTS and l not in seen_kept and beyond_chance(l, videos, ("removed",)):
                 put(f"avoid:{l}", "avoid", l, -LABEL_W, where, f"fewer {l} shots")
         for l, where in seen_kept.items():
-            if len(where) >= MIN_PROJECTS and l not in seen_removed:
+            if len(where) >= MIN_PROJECTS and l not in seen_removed and beyond_chance(l, videos, ("kept", "held")):
                 put(f"prefer:{l}", "prefer", l, LABEL_W, where, f"more {l} shots")
         if len(music_off) >= MIN_PROJECTS:
             put("music_off", "music_off", None, 0.0, music_off, "no music unless you ask")

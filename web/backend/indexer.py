@@ -425,16 +425,19 @@ def _reading(path: str):
     a second tab) is decoded once and both imports get its record."""
     with _inflight_lock:
         f = _inflight.get(path)
-        if f is None or f.done():
-            f = pool().submit(index_clip, path)
-            _inflight[path] = f
+        if f is not None and not f.done():
+            return f
+        f = _inflight[path] = pool().submit(index_clip, path)
 
-            def forget(done, path=path) -> None:
-                with _inflight_lock:
-                    if _inflight.get(path) is done:
-                        del _inflight[path]
-            f.add_done_callback(forget)
-        return f
+    def forget(done) -> None:
+        with _inflight_lock:
+            if _inflight.get(path) is done:
+                del _inflight[path]
+    # Outside the lock: a clip read before answers in milliseconds, and on a
+    # busy computer it can be done by now. Its callback then runs right here,
+    # waits for the lock this thread was holding, and the import never ends.
+    f.add_done_callback(forget)
+    return f
 
 
 def plain_error(e: Exception, path: str) -> str:

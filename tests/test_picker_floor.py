@@ -12,7 +12,8 @@ respect:
   scores like a Mac shoot keeps the fixed floor (control);
 - two histogram shots at cosine 0.85 are different moments; the same
   cosine between two picture embeddings is a repeat (control);
-- two histogram shots at 0.98 (seconds apart, same view) are a repeat.
+- two histogram shots at 0.98 are a repeat when what is where in the frame
+  agrees too, and never by their colours alone (2027-01-01, lookalike.py).
 
     python tests/test_picker_floor.py
 """
@@ -27,7 +28,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from web.backend import select as sel  # noqa: E402
+from web.backend import lookalike, select as sel  # noqa: E402
 
 failures: list[str] = []
 
@@ -44,7 +45,7 @@ def pair(dim: int, cos: float) -> tuple:
     b = np.zeros(dim, np.float32)
     a[0] = 1.0
     b[0], b[1] = cos, np.sqrt(1 - cos * cos)
-    return SimpleNamespace(vec=a), SimpleNamespace(vec=b)
+    return SimpleNamespace(id="a", vec=a, layout=None, when=None), SimpleNamespace(id="b", vec=b, layout=None, when=None)
 
 
 def main() -> int:
@@ -63,16 +64,21 @@ def main() -> int:
           f"{sel.floor_of(low[:4]):.3f}")
 
     print("the same-picture line")
-    a, b = pair(sel.HIST_DIM, 0.85)
-    check("two histogram shots at cosine 0.85 are different moments", sel._novel(b, [a]) >= sel.novelty_min(b),
-          f"novel {sel._novel(b, [a]):.2f} vs line {sel.novelty_min(b):.2f}")
+    line = sel.NOVELTY_MIN
+    a, b = pair(lookalike.HIST_DIM, 0.85)
+    check("two histogram shots at cosine 0.85 are different moments", sel._novel(b, [a]) >= line,
+          f"novel {sel._novel(b, [a]):.2f} vs line {line:.2f}")
     a2, b2 = pair(512, 0.85)
-    check("control: two picture embeddings at 0.85 are a repeat", sel._novel(b2, [a2]) < sel.novelty_min(b2),
-          f"novel {sel._novel(b2, [a2]):.2f} vs line {sel.novelty_min(b2):.2f}")
-    a3, b3 = pair(sel.HIST_DIM, 0.98)
-    check("two histogram shots at 0.98 are a repeat", sel._novel(b3, [a3]) < sel.novelty_min(b3))
-    check("the dedupe line for a histogram is at least the embedding's", sel.same_line(b, sel.DUP_SIM) >= sel.DUP_SIM
-          and sel.same_line(b2, sel.DUP_SIM) == sel.DUP_SIM)
+    check("control: two picture embeddings at 0.85 are a repeat", sel._novel(b2, [a2]) < line,
+          f"novel {sel._novel(b2, [a2]):.2f} vs line {line:.2f}")
+    a3, b3 = pair(lookalike.HIST_DIM, 0.98)
+    check("two histogram shots at 0.98 with no layout to compare are two moments", sel._novel(b3, [a3]) >= line)
+    rng = np.random.default_rng(0)
+    a3.layout = rng.normal(0, 20, (18, 32)).astype(np.float32)
+    b3.layout = np.roll(a3.layout, 2, axis=1) + rng.normal(0, 4, (18, 32)).astype(np.float32)
+    check("the same two with one layout, drifted by a hand, are a repeat", sel._novel(b3, [a3]) < line)
+    b3.layout = rng.normal(0, 20, (18, 32)).astype(np.float32)
+    check("control: the same colours laid out another way are two moments", sel._novel(b3, [a3]) >= line)
 
     print()
     print("ALL PASS" if not failures else f"{len(failures)} FAILED: {failures}")

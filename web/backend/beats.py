@@ -95,6 +95,14 @@ PEAK_HOOK = 0.1          # the reason to watch comes from the peak chapter when 
 HOOK_LIKE = 0.3          # the hook must differ from every pick this much (select.choose's own line)
 
 
+# What showing a stop the chapter hasn't been to is worth beside a better picture: more than
+# any two shots' scores differ by, so every stop first. Her own cut of the 42-clip day took
+# 8 of the 9 stops she filmed once; Make took the prettiest and missed most of them. On 40
+# random draws of that day Make then keeps more of the clips she kept in 57% and fewer in
+# 10% (2026-12-31; one person, one day; any worth from 0.2 up does the same). 0 = off.
+STOP_NEW = float(os.environ.get("VIBECUT_STOP_NEW", "0.3"))
+
+
 def enabled() -> bool:
     return os.environ.get("VIBECUT_BEATS", "1") != "0"
 
@@ -348,7 +356,7 @@ def _fits(s: sb.Shot, taken: list[sb.Shot], clips: dict) -> bool:
     if sum(t.clip_id == s.clip_id for t in taken) >= _cap(s, clips):
         return False
     near = [t for t in taken if t.when is None or s.when is None or abs(t.when - s.when) <= sb.SESSION_GAP]
-    return sel._novel(s, near) >= sel.novelty_min(s)
+    return sel._novel(s, near) >= sel.NOVELTY_MIN
 
 
 def setup_of(cands: list[sb.Shot], val: dict[str, float]) -> sb.Shot:
@@ -415,10 +423,16 @@ def fill(cands: list[sb.Shot], k: int, val: dict[str, float], clips: dict, talki
         taken.append(pay)
     steps: list[sb.Shot] = []
     floor = sel.floor_of(list(val.values()))   # the shoot's own floor (select.floor_of)
-    for s in sorted((s for s in cands if s not in taken), key=lambda s: -val[s.id]):
-        if len(taken) + len(steps) >= k:
-            break
+    left = sorted((s for s in cands if s not in taken), key=lambda s: -val[s.id])
+    where = brief.spots(cands) if STOP_NEW else {}
+    while left and len(taken) + len(steps) < k:
+        # a stop the chapter hasn't shown yet comes before a second look at one it has
+        seen = {where.get(s.id) for s in taken + steps}
+        s = max(left, key=lambda s: val[s.id] + STOP_NEW * (where.get(s.id) not in seen)) if STOP_NEW else left[0]
+        left.remove(s)
         if val[s.id] < floor and steps:
+            if STOP_NEW:
+                continue
             break          # the rest of the chapter is weaker than the floor: it runs short instead
         if _fits(s, taken + steps, clips):
             steps.append(s)

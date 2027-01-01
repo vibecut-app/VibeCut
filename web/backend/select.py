@@ -41,7 +41,7 @@ import numpy as np
 from taste import cuts as pro_cuts
 from taste import tutorial as taught
 
-from . import inner, storyboard as sb
+from . import ears, inner, lookalike, storyboard as sb
 
 DUP_SIM = 0.90            # embedding cosine above this, within DUP_MIN, is the same picture
 DUP_MIN = 15.0
@@ -50,10 +50,8 @@ DUP_MIN = 15.0
 # on 31 real London clips (bench 2026-12-06) histogram cosine between moments
 # filmed >= 2 min apart had median 0.74, p90 0.93, while moments seconds apart
 # sat at 0.98. With the embedding's 0.78 novelty line half the day's distinct
-# moments read as repeats. For a histogram the line is HIST_SAME [prior; 2
-# near pairs, 524 far pairs].
-HIST_SAME = 0.95
-HIST_DIM = 64      # indexer.hist: 4 levels per channel
+# moments read as repeats, and no colour line separates two night streets. So
+# likeness is asked of lookalike.py, which wants the layout to agree as well.
 FACE_ON_CAMERA = (0.015, 0.30)   # face area that reads as "the creator, in the world"
 MOTION_SHAKY = 40.0       # mean luma change per keyframe-second that reads as thrown around
 MOTION_STILL = 4.0        # below this the picture is a still
@@ -241,6 +239,8 @@ def _window(clips: dict[str, dict], s: sb.Shot, want: float) -> tuple[float, flo
         p = pro_cuts.place(clips.get(s.clip_id) or {}, s.start, s.end, want, lo, hi, around=a)
         if p is not None:
             a = p
+    # last, what is heard: a laugh kept whole, a sentence not cut into (ears.py)
+    a = ears.settle(clips.get(s.clip_id) or {}, a, want, lo, hi)
     return round(a, 3), round(a + want, 3), False
 
 
@@ -257,7 +257,7 @@ def dedupe(shots: list[sb.Shot]) -> tuple[list[sb.Shot], int]:
         for k in keep:
             if s.when and k.when and abs((s.when - k.when).total_seconds()) > DUP_MIN * 60:
                 continue
-            if s.vec.size == k.vec.size and float(np.dot(s.vec, k.vec)) >= same_line(s, DUP_SIM):
+            if s.vec.size == k.vec.size and lookalike.likeness(s, k) >= DUP_SIM:
                 dup = True
                 break
         if dup:
@@ -307,24 +307,10 @@ def quotas(groups: list[list[sb.Shot]], n: int, lift: list[float] | None = None)
     return [int(x) for x in q]
 
 
-def is_hist(s: sb.Shot) -> bool:
-    """The shot's vector is a colour histogram (no Vision embedding)."""
-    return s.vec.size == HIST_DIM
-
-
-def same_line(s: sb.Shot, vision_line: float) -> float:
-    """Cosine at or above which two shots are the same picture, for this kind of vector."""
-    return max(vision_line, HIST_SAME) if is_hist(s) else vision_line
-
-
-def novelty_min(s: sb.Shot) -> float:
-    return 1.0 - same_line(s, 1.0 - NOVELTY_MIN)
-
-
 def _novel(s: sb.Shot, taken: list[sb.Shot]) -> float:
     if not taken:
         return 1.0
-    sims = [float(np.dot(s.vec, t.vec)) for t in taken if t.vec.size == s.vec.size]
+    sims = [lookalike.likeness(s, t) for t in taken if t.vec.size == s.vec.size]
     return 1.0 - max(sims) if sims else 1.0
 
 
@@ -362,10 +348,17 @@ def same_view(a: sb.Shot, b: sb.Shot) -> bool:
     day every same-spot pair at or above that line was the same view to the
     eye (her friend on the library steps at 12:21 and 12:50, 0.74-0.78; the
     evening lecture hall twice, 0.87), so the hour no longer splits them.
-    Two windows of one clip are the clip cap's business, not this."""
+    Two windows of one clip are the clip cap's business, not this. Those lines
+    are the Mac's feature print's: without it a shot's vector is only its
+    colours, and 28% of the pairs of different London clips passed them (every
+    clip but one had a "twin"), so a day off the Mac lost half its moments.
+    There brief.alike asks for the same colours and the same
+    layout, close in time (lookalike.py)."""
     from . import brief
     if a.clip_id == b.clip_id or a.vec.shape != b.vec.shape or not a.vec.size:
         return False
+    if lookalike.is_hist(a):
+        return brief.alike(a, b)
     cos = float(a.vec @ b.vec)
     return (cos >= SAME_VIEW or (cos >= brief.SAME_PLACE_SIMILAR and brief._same_place(a, b))
             or brief.alike(a, b))
@@ -430,7 +423,7 @@ def choose(shots: list[sb.Shot], clips: dict[str, dict], n: int, hook_n: int = 1
             if scored[s.id][0] < floor and taken:
                 break   # the rest of this session is weaker than the floor; run short instead
             cap = 2 if (clips.get(s.clip_id) or {}).get("duration", 0) >= LONG_CLIP_S else CLIP_CAP
-            if per_clip.get(s.clip_id, 0) >= cap or _novel(s, taken) < novelty_min(s):
+            if per_clip.get(s.clip_id, 0) >= cap or _novel(s, taken) < NOVELTY_MIN:
                 continue
             taken.append(s)
             per_clip[s.clip_id] = per_clip.get(s.clip_id, 0) + 1

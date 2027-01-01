@@ -113,9 +113,11 @@ def main() -> int:
             def shoot(name: str) -> None:
                 c.post("/api/projects", json={"name": name})
                 wait(c, c.post("/api/import", json={"paths": clips}).json())
-                for rec in backend.CLIPS.values():
+                for n, rec in enumerate(backend.CLIPS.values()):
                     for sh in rec.get("shots", []):
                         sh["utility"] = False
+                        # something the picture shows, so there is something true to write
+                        sh["labels"] = [[("coffee", "book", "train", "park", "pizza", "museum", "beach", "dog")[n % 8], 0.9]]
 
             def made_turns(s: dict) -> list[str]:
                 return [t["text"] for t in s["turns"] if not t["undone"]]

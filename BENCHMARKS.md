@@ -179,6 +179,33 @@ whole, so the scene shortens by whole beats) scored lower: 6.85 / network
 Not yet measured: other baselines (random cuts), the other case
 types of the protocol's section 13.
 
+## Judgement, without rendering: seven questions (`bench/quality.py`, `bench/hard.py`)
+
+`python -m bench.hard --seeds 8` makes five kinds of hard day as readings
+(no video, about 0.2 s a Make), runs Make and five simple editors on each,
+and reads every cut for story, feeling, variety, pacing, sound, selection
+and the fixes an editor would still make; each 0 to 1 with its counts,
+never added up. `quality.read(cut, clips, truth)` does the same for any
+shoot in the index, against any hand edit of it. Each question has a pair of
+cuts it must tell apart (`tests/test_quality.py`).
+
+2026-12-31, tall, before -> after that day's changes (6 to 8 shoots a case):
+
+| hard day | laughs heard whole | speech not cut into | must-have clips |
+| --- | --- | --- | --- |
+| friends laughing, shaky | 0.00 -> 0.94 | 0.39 -> 0.96 | 1.00 -> 1.00 |
+| twenty views of one beach | - | - | 0.90 -> 1.00 |
+| a dark evening | 0.25 -> 1.00 | 1.00 -> 1.00 | 0.94 -> 1.00 |
+| sentences longer than a shot | - | 0.79 -> 0.96 | 1.00 -> 1.00 |
+| one room all afternoon | 0.12 -> 1.00 | 0.69 -> 1.00 | 0.62 -> 1.00 |
+
+The laugh and speech columns measure what `ears.py` aims at, so they say it
+does its job, not that people like it. `story` falls with the beat sheet's
+reordering inside a chapter; it is a reading, not a fault.
+
+`python -m bench.critic_audit --labels <pairs.jsonl>` sets the critic beside
+an outside judge on creators it never saw (labels stay on the Mac).
+
 ## Test suite (scripts, `python tests/test_x.py`)
 
 2026-12-07 (cycle 14): `python tests/run_all.py [-j N] [names]` runs every
@@ -546,3 +573,22 @@ Wide with the scene grammar (b8955746505a) 12.48 / 8.53 and tall
 hard fails: the two never both reached an edit before either. With cycle 39
 (wide beat sheet) and 42 (short), every London baseline holds after cycles
 37-40.
+
+## Today's pipeline against a corrected one (`bench/baseline.py`, 2027-01-01)
+
+    python -m bench.baseline run --tree <checkout of main> --clips <folder> --plan plan.json --name before --out <dir>
+    python -m bench.baseline run --clips <folder> --plan plan.json --name after --out <dir>
+    python -m bench.baseline compare <dir>/before.json <dir>/after.json
+    python -m bench.baseline fields --clips <folder> --plan plan.json --name fields --out <dir>
+
+The same clips and the same AI plan through two checkouts, each step's
+changes read off the edit before and after it, never off what the step
+says. No paid call is possible: the plan is replayed from a file (`plan`
+makes one from a video already planned by AI) and every other request
+raises. `fields` changes one thing the planner said at a time and lists
+what the export is given that moved. Plans and results hold the creator's
+file names and lines: keep them out of the repository.
+
+First use, 24 real clips, a real plan of 21 shots / 36.1 s, run on Linux
+(as the hosted copy): main delivers 8 shots / 13.6 s, 13 taken by the
+"same picture" check; the branch delivers 21 / 36.1 s, none taken.

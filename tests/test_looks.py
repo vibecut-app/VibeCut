@@ -1,10 +1,10 @@
-"""A look changes the words' whole surface -- and never a choice made by hand.
+"""A look changes the picture, never how the words are set.
 
 - Every look is a complete, dated record the renderer can draw.
 - Two boards that differ only in one hand-set field (the font) must, after
-  the same set_look, differ only in that field: the look fills in the rest,
-  the hand-set font survives and is reported, and "use the look's" resets
-  exactly it. Undo takes the look back off.
+  the same set_look, differ only in that field: the
+  look changes the picture only, the hand-set font survives and is reported,
+  and a reset takes exactly it back. Undo takes the look back off.
 - Beat lock moves a word onto the beat only when it was already close, and
   keeps its length; far-off words stay where they were.
 
@@ -53,13 +53,10 @@ def main() -> int:
     check("the spec's seven looks", sorted(recs) == ["cinematic", "clean", "cozy", "film", "hype", "playful", "quiet"],
           str(sorted(recs)))
     for r in recs.values():
-        t, m = r["type"], r["motion"]
-        ok = (t["font"] in overlays.FONTS and t["backing"] in overlays.BACKINGS and len(t["palette"]) == 3
-              and all(HEX.match(c) for c in t["palette"]) and len(m["curve"]) == 4 and 0.1 <= m["in_s"] <= 2.0
-              and m["step_fps"] >= 0 and t["case"] in ("sentence", "lower", "upper")
-              and set(m["measured"]) <= set(m) and date.fromisoformat(r["review_by"]) > date(2026, 9, 1)
-              and r["status"] in ("prior", "calibrated"))
+        ok = (len(r["palette"]) == 3 and all(HEX.match(c) for c in r["palette"]) and set(r["motion"]) == {"beat_lock"}
+              and date.fromisoformat(r["review_by"]) > date(2026, 9, 1) and r["status"] in ("prior", "calibrated"))
         check(f"{r['id']}: complete, drawable, dated", ok)
+    check("no look says anything about the words' lettering, size, case or entrance", not any("type" in r for r in recs.values()))
     check("chat can ask for any of them", set(llm.SCHEMA["properties"]["ops"]["items"]["properties"]["look"]["anyOf"][0]["enum"])
           == set(recs) and "set_look" in bd.LLM_OPS)
 
@@ -70,23 +67,21 @@ def main() -> int:
     for s in (plain, hand):
         s.add({"kind": "chat", "text": "make it cozy", "ops": [{"op": "set_look", "look": "cozy"}]}, cat, mk)
     sp, sh = overlays.style_of(plain.board), overlays.style_of(hand.board)
-    cozy = recs["cozy"]
-    check("the look fills in font, colour, backing", sp["font"] == "Editorial" and sp["color"] == cozy["type"]["palette"][0]
-          and sp["backing"] == "none", str({k: sp[k] for k in ("font", "color", "backing")}))
-    check("…and brings its motion", sp["motion"]["step_fps"] == 12 and sp["motion"]["enter"] == "card")
+    check("a look leaves the words exactly as they were", {k: v for k, v in sp.items() if k not in ("look", "motion")}
+          == {k: v for k, v in overlays.style_of(session(None).board).items() if k not in ("look", "motion")}, str(sp))
     diff = {k for k in sp if sp[k] != sh[k]}
     check("a hand-set font survives the look, and only it differs", diff == {"font"} and sh["font"] == "Rounded", str(diff))
     check("…and is reported as differing", looks.overrides(hand.board) == ["font"] and looks.overrides(plain.board) == [],
           f"{looks.overrides(hand.board)} / {looks.overrides(plain.board)}")
-    check("the turn says what it kept", "kept your font" in hand.turns[-1].lines[0]["text"], hand.turns[-1].lines[0]["text"])
+    check("the turn names the look and says nothing of the words", "font" not in hand.turns[-1].lines[0]["text"], hand.turns[-1].lines[0]["text"])
     hand.add({"kind": "direct", "text": "reset", "ops": [{"op": "set_look", "look": "cozy", "reset": True}]}, cat, mk)
-    check("'use the look's' resets exactly that", overlays.style_of(hand.board)["font"] == "Editorial"
+    check("a reset takes back exactly that", overlays.style_of(hand.board)["font"] == overlays.DEFAULT_STYLE["font"]
           and looks.overrides(hand.board) == [])
     prof = session(None)
     prof.add({"kind": "direct", "text": "titles", "ops": [{"op": "overlay_style", "font": "Mono", "source": "profile"}]}, cat, mk)
     prof.add({"kind": "direct", "text": "look", "ops": [{"op": "set_look", "look": "hype"}]}, cat, mk)
-    check("the profile's saved font is a default, not a choice: the look replaces it",
-          overlays.style_of(prof.board)["font"] == recs["hype"]["type"]["font"] and looks.overrides(prof.board) == [])
+    check("the profile's saved font is a default, not a choice: it isn't reported as picked by hand",
+          overlays.style_of(prof.board)["font"] in ("Mono", overlays.DEFAULT_STYLE["font"]) and looks.overrides(prof.board) == [])
     t = plain.turns[-1]
     plain.toggle(t.id, cat, mk)
     check("undo takes the look off", "look" not in overlays.style_of(plain.board)
@@ -155,13 +150,13 @@ def main() -> int:
           all(abs(c) <= grade.MAX_SHIFT + 0.5 for st in (cozy, hype, quiet, cine) for c in np.asarray(st["cast"]) - np.asarray(before["cast"])))
 
     print("the picture: joins, and what wins")
-    check("film dissolves between parts, cozy and hype swipe, clean cuts",
-          looks.joins_of(recs["film"])["between"] == "dissolve" and looks.joins_of(recs["cozy"])["between"] == "swipe"
+    check("film dissolves between parts, hype swipes, cozy and clean cut",
+          looks.joins_of(recs["film"])["between"] == "dissolve" and looks.joins_of(recs["cozy"])["between"] == "cut"
           and looks.joins_of(recs["hype"])["between"] == "swipe" and looks.joins_of(recs["clean"])["between"] == "cut"
           and looks.joins_of(recs["cozy"])["within"] == "cut")
     plain = looks.picture({"look": "cozy"}, None)
     check("a look alone gives the board its joins and promises the grade",
-          plain["transitions"]["between"] == "swipe" and plain["look"]["pending"] and plain["name"] == "Cozy", str(plain))
+          plain["transitions"]["between"] == "cut" and plain["look"]["pending"] and plain["name"] == "Cozy", str(plain))
     borrowed = {"ref": "r", "name": "Ref", "traits": ["look", "transitions"],
                 "transitions": {"between": "flash", "within": "cut", "dur": 0.2, "open": False, "close": False},
                 "look": {"lut": "/x.cube", "strength": 1.0, "words": []}, "letterbox": None, "report": None}

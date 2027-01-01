@@ -112,9 +112,9 @@ test('typewriter writes the caption out; word by word adds whole words', () => {
 
 test('an entrance is part of the export frame key: picking one changes the intro frames', () => {
   const o = cap('coffee run')
-  const keys = (s: OverlayStyle) => Array.from({ length: 20 }, (_, f) => frameKey([o], [], f / 30, s.motion, s)).join(',')
+  const keys = (s: OverlayStyle) => Array.from({ length: 20 }, (_, f) => frameKey([o], [], f / 30, s)).join(',')
   assert.notEqual(keys({ ...BASE, enter: 'stamp' }), keys({ ...BASE, enter: 'type' }))
-  assert.equal(keys(BASE), keys({ ...BASE, motion: null }))
+  assert.equal(keys(BASE), keys({ ...BASE, motion: null, enter: null }))
 })
 
 test('a colour picked by hand is the colour drawn, and still reads', () => {

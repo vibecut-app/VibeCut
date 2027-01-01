@@ -38,21 +38,24 @@ FRAME = 1 / 30
 CUT_SNAP = 1.5 * FRAME      # a new overlay placed this close before a cut starts with the shot after it
 
 # kind -> defaults. `dur` None = as long as what it hangs off.
+# Every kind is set the same quiet way and just fades in (overlayDraw.ts
+# quietTpl; sarah, 2026-12-31): one regular sans, small, lowercase, low on the
+# left. A kind says what the words are for, not how loud they are.
 KINDS: dict[str, dict] = {
-    "title":    {"label": "Title",      "pos": "center",      "size": "L", "anim": "rise",  "dur": 3.0},
-    "part":     {"label": "Part label", "pos": "bottom-left", "size": "M", "anim": "slide", "dur": 3.0},
-    "name":     {"label": "Name tag",   "pos": "bottom-left", "size": "M", "anim": "slide", "dur": 4.0},
-    "caption":  {"label": "Caption",    "pos": "bottom",      "size": "M", "anim": "fade",  "dur": 3.0},
-    "date":     {"label": "Date",       "pos": "top-right",   "size": "S", "anim": "type",  "dur": 3.0},
-    "end":      {"label": "End card",   "pos": "center",      "size": "L", "anim": "fade",  "dur": 3.0},
+    "title":    {"label": "Title",      "pos": "bottom-left", "size": "M", "anim": "fade",  "dur": 3.0},
+    "part":     {"label": "Part label", "pos": "bottom-left", "size": "M", "anim": "fade",  "dur": 3.0},
+    "name":     {"label": "Name tag",   "pos": "bottom-left", "size": "M", "anim": "fade",  "dur": 4.0},
+    "caption":  {"label": "Caption",    "pos": "bottom-left", "size": "M", "anim": "fade",  "dur": 3.0},
+    "date":     {"label": "Date",       "pos": "top-left",    "size": "M", "anim": "fade",  "dur": 3.0},
+    "end":      {"label": "End card",   "pos": "bottom-left", "size": "M", "anim": "fade",  "dur": 3.0},
     "chapters": {"label": "Chapter bar", "pos": "top",        "size": "S", "anim": "fade",  "dur": None},
-    # a chapter's own title in a designed look, with a plain line under it
-    # (story.py; sarah's reference vlog, 2026-10-18: script "Morning Routine",
-    # red spaced "OOTD", each over a plain subtitle). Its look is its own, not
-    # the captions' one style.
-    "heading":  {"label": "Chapter title", "pos": "center",     "size": "M", "anim": "rise",  "dur": 2.4},
+    # a chapter's title with an optional plain line under it (story.py)
+    "heading":  {"label": "Chapter title", "pos": "bottom-left", "size": "M", "anim": "fade",  "dur": 2.4},
 }
-HEADING_LOOKS = ("script", "spaced", "bold", "serif")
+# A chapter title's design. "plain" = set like every other word, and the only
+# one the app ever puts on by itself. The others are decorative, picked by hand.
+HEADING_PLAIN = "plain"
+HEADING_LOOKS = (HEADING_PLAIN, "script", "spaced", "bold", "serif")
 POSITIONS = ("top-left", "top", "top-right", "left", "center", "right",
              "bottom-left", "bottom", "bottom-right")
 SIZES = ("S", "M", "L")
@@ -66,22 +69,23 @@ DEFAULT_STYLE = {"font": "Clean", "color": "#ffffff", "accent": "#b9d9eb", "capt
 
 # Caption templates (the Style tab when a caption is clicked): how every
 # caption in the video is dressed -- lettering, edge, backing -- drawn by
-# overlayDraw.ts for preview and export alike. None = Soft, the quiet vlog
-# caption: small, lowercase, the look's lettering, a soft shadow, low left.
+# overlayDraw.ts for preview and export alike. None = Soft, the quiet default
+# (QUIET_FACE, regular, small, lowercase, a soft shadow, low left). Every
+# template is decorative: picked by hand, never put on by the app.
 # "outlined" is sarah's own hand edit: serif, black edge, the time on top.
 # The last five are word art (sarah, 2026-10-18): neon, glow, a gradient, 3D
 # letters and a retro hard drop, the kinds CapCut offers.
 TEMPLATES = {"outlined": "Outlined", "bold": "Big & bold", "label": "Label", "highlight": "Highlighter",
              "handwritten": "Handwritten", "tape": "Typed tape", "pop": "Pop colour", "quiet": "Quiet",
              "neon": "Neon", "glow": "Glow", "gradient": "Gradient", "extrude": "3D", "retro": "Retro drop"}
-# How captions arrive (the Animation tab). None = the look's own entrance.
+# How captions arrive (the Animation tab). None = a short, still fade.
 ENTERS = {"fade": "Fade up", "pop": "Pop", "slide": "Slide in", "stamp": "Stamp", "type": "Typewriter",
           "word": "Word by word"}
 # The captions' colour, picked by hand (the Captions tab). None = automatic:
-# the look's colour, swapped by ink.py for one that reads over the footage.
+# white, with a deeper soft shadow where ink.py finds the picture too pale.
 # A picked colour is kept as picked; the edge or glow around it does the reading.
 # The captions' typeface, picked by hand (the Captions tab). None = the
-# template's or the look's own. Ids of web/frontend/src/captionFonts.ts, whose
+# template's, or the quiet default. Ids of web/frontend/src/captionFonts.ts, whose
 # openly licensed files ship with the app so preview and export match.
 class _Faces(dict):
     """The bundled faces, plus any of the Google Fonts library as `gf:<id>`
@@ -105,7 +109,12 @@ def _library(k) -> bool:
     return fontlib.valid(k)
 
 
-TYPEFACES = _Faces({"inter-light": "Inter Light", "inter": "Inter", "montserrat-light": "Montserrat Light", "poppins-light": "Poppins Light",
+# The face of every word until one is picked by hand (captionFonts.ts QUIET_FACE).
+QUIET_FACE = "apple-system"
+# The first three come with the computer and are never shipped (their licences
+# don't allow it); a machine without them draws the bundled Inter instead.
+TYPEFACES = _Faces({"apple-system": "Apple system", "helvetica-neue": "Helvetica Neue", "calibri": "Calibri",
+             "inter": "Inter", "inter-light": "Inter Light", "montserrat-light": "Montserrat Light", "poppins-light": "Poppins Light",
              "cormorant-italic": "Cormorant Italic", "nunito": "Nunito", "reenie-beanie": "Reenie Beanie",
              "tiktok-sans": "TikTok Sans", "montserrat": "Montserrat", "poppins": "Poppins",
              "bebas-neue": "Bebas Neue", "anton": "Anton", "archivo-black": "Archivo Black",
@@ -439,13 +448,16 @@ def add(b: dict, op: dict, new_id) -> None:
          "pos": d["pos"], "size": d["size"], "anim": d["anim"], "dur": d["dur"],
          "anchor": dict(op["anchor"]), "at": round(max(0.0, float(op["at"])), 3), **fields}
     if kind == "caption":
-        o["pos"] = "bottom"     # captions follow the one caption position
+        o["pos"] = d["pos"]     # captions follow the one caption position
         if op.get("heard"):
             o["heard"] = True
     if not o.get("unsure"):
         o.pop("unsure", None)
     if kind == "heading":
-        o.setdefault("look", "spaced")    # thin, white, spaced capitals: the day-vlog chapter title
+        # A decorative design only when the creator asked for it (`picked`): a
+        # title the app writes, or one from an older edit's log, is plain.
+        if not op.get("picked") or "look" not in o:
+            o["look"] = HEADING_PLAIN
     if kind != "chapters" and not o["text"]:
         raise OverlayError("an overlay needs some text")
     b.setdefault("overlays", []).append(o)
@@ -591,7 +603,7 @@ def describe(a: dict | None, b: dict | None) -> list[dict]:
             if sa_.get(k) != sb2.get(k):
                 v = sb2.get(k)
                 # no template = the quiet vlog caption, called Soft in the Style tab
-                none = "Soft" if k == "template" else "back to the look's own"
+                none = {"template": "Soft", "enter": "a simple fade"}.get(k, "back to the default")
                 lines.append({"kind": "retitled", "text": f"{what}: {names[v]}" if v else f"{what}: {none}"})
         dressed = [DRESS_NAMES[k] for k in DRESS_NAMES if sa_.get(k) != sb2.get(k)]
         if dressed:
@@ -673,7 +685,7 @@ def suggest(board: dict, cat, profile: dict | None = None, title: str | None = N
             if bt["id"] in have_beats:
                 continue
             ops.append({"op": "add_overlay", "kind": "part", "text": bt["title"],
-                        "sub": f"Part {i + 1}", "anchor": {"to": "beat", "id": bt["id"]}, "at": 0.3})
+                        "anchor": {"to": "beat", "id": bt["id"]}, "at": 0.3})
     elif "part" in want and len(beats) < 2:
         notes.append("No part labels: the story has only one part.")
 
@@ -692,7 +704,7 @@ def suggest(board: dict, cat, profile: dict | None = None, title: str | None = N
         if len(days) >= 2:
             for d in days:
                 _, k, w = first[d]
-                ops.append({"op": "add_overlay", "kind": "date", "text": w.strftime("%a %-d %b").upper(),
+                ops.append({"op": "add_overlay", "kind": "date", "text": w.strftime("%a %-d %b").lower(),
                             "anchor": {"to": "shot", "id": k}, "at": 0.2})
         else:
             notes.append("No date stamps: everything was filmed on one day (or undated).")
@@ -735,10 +747,13 @@ def suggest(board: dict, cat, profile: dict | None = None, title: str | None = N
             notes.append("No name tag: no shot of you talking to the camera.")
 
     if "end" in want and "end" not in have_kinds:
+        # the creator's own handle, or nothing: a stock "Thanks for watching" is a template's line
         handle = (profile.get("handle") or "").strip()
-        sub = (handle if handle.startswith("@") else "@" + handle) if handle else ""
-        ops.append({"op": "add_overlay", "kind": "end", "text": "Thanks for watching", "sub": sub,
-                    "anchor": {"to": "end"}, "at": 3.0})
+        if handle:
+            ops.append({"op": "add_overlay", "kind": "end", "text": handle if handle.startswith("@") else "@" + handle,
+                        "anchor": {"to": "end"}, "at": 3.0})
+        else:
+            notes.append("No sign-off: add your handle in Creator profile, or type your own.")
 
     return ops, notes
 
@@ -785,7 +800,7 @@ def _region(o: dict, style: dict) -> str:
         col = "left" if p["x"] < 0.33 else "right" if p["x"] > 0.67 else ""
         return "-".join(x for x in (row, col) if x) or "center"
     if o["kind"] == "caption":
-        return "center" if style["captions"] == "center" else "bottom"
+        return "center" if style["captions"] == "center" else "bottom" if style.get("template") else "bottom-left"
     return o["pos"]
 
 

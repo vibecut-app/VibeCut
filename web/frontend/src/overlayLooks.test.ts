@@ -1,27 +1,22 @@
-// Every look moves words its own way -- and never out of the safe area.
-//
-// The seven look records (backend/looks/*.json) are drawn through the real
-// drawOverlays onto a recording canvas, every intro frame at 30 fps, in both
-// frame shapes. Each line of text must stay inside the safe area (where the
-// platforms' buttons and captions don't cover it) on every frame, including
-// Hype's slam from 1.5x and Cozy's rotated paper card. And each look's motion
-// must be what its record says: stepped looks hold their steps, the bouncy one
-// overshoots, and no look changes a video that doesn't use one.
+// A look dresses the picture, never the words. The seven look records
+// (backend/looks/*.json) are drawn through the real drawOverlays onto a
+// recording canvas, every intro frame at 30 fps, in both frame shapes: every
+// line stays inside the safe area (where the platforms' buttons don't cover
+// it), and the words look and move the same whichever look is on.
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { bezier, drawOverlays, frameKey, safe } from './overlayDraw.ts'
-import type { Motion, Overlay, OverlayStyle } from './types'
+import type { Overlay, OverlayStyle } from './types'
 
 const DIR = join(import.meta.dirname, '../../backend/looks')
-type Rec = { id: string; type: { font: OverlayStyle['font']; palette: string[]; backing: OverlayStyle['backing']; case: Motion['case']; track: number }
-  motion: Omit<Motion, 'case' | 'track'> }
+type Rec = { id: string; palette: string[]; motion: OverlayStyle['motion'] }
 const LOOKS: Rec[] = readdirSync(DIR).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(readFileSync(join(DIR, f), 'utf8')))
 
+// what the backend sends for a video wearing that look (looks.style): the words stay the one quiet style
 const styleOf = (r: Rec): OverlayStyle => ({
-  font: r.type.font, color: r.type.palette[0], accent: r.type.palette[1], captions: 'bottom', backing: r.type.backing,
-  look: r.id, motion: { ...r.motion, case: r.type.case, track: r.type.track },
+  font: 'Clean', color: '#ffffff', accent: '#b9d9eb', captions: 'bottom', backing: 'shadow', look: r.id, motion: r.motion,
 })
 
 const ov = (id: string, extra: Partial<Overlay>): Overlay => ({
@@ -87,29 +82,22 @@ for (const [W, H] of [[1080, 1920], [1920, 1080]]) {
   })
 }
 
-test('a stepped look holds its steps: Cozy shows 12 intro poses a second, not 30', () => {
-  const cozy = styleOf(LOOKS.find((r) => r.id === 'cozy')!)
-  const smooth = styleOf(LOOKS.find((r) => r.id === 'quiet')!)
-  const intro = (s: OverlayStyle) => new Set(Array.from({ length: 30 }, (_, f) => frameKey([WORDS[0]], [], f / 30, s.motion))).size
-  assert.ok(intro(cozy) <= 13, `cozy: ${intro(cozy)} distinct frames in the first second`)
-  assert.ok(intro(smooth) >= 29, `quiet: ${intro(smooth)}`)
-})
-
-test('the curves are the records: ends pinned, Playful overshoots, the rest never do', () => {
+test('a look never touches the words: its record holds no type, and the frames are the same with and without it', () => {
+  const plain: OverlayStyle = { font: 'Clean', color: '#ffffff', accent: '#b9d9eb', captions: 'bottom', backing: 'shadow' }
+  const keys = (s: OverlayStyle) => Array.from({ length: 40 }, (_, f) => frameKey(WORDS, [], f / 30, s)).join(',')
   for (const r of LOOKS) {
-    const f = bezier(r.motion.curve)
-    assert.equal(f(0), 0)
-    assert.equal(f(1), 1)
-    const peak = Math.max(...Array.from({ length: 101 }, (_, i) => f(i / 100)))
-    if (r.id === 'playful') assert.ok(peak > 1.05, `playful peaks at ${peak}`)
-    else assert.ok(peak <= 1.0001, `${r.id} peaks at ${peak}`)
+    assert.deepEqual(Object.keys(r.motion), ['beat_lock'], r.id)
+    assert.ok(!('type' in r), `${r.id} sets lettering`)
+    assert.equal(keys(styleOf(r)), keys(plain), r.id)
   }
 })
 
-test('without a look, nothing about the words changes', () => {
-  const plain: OverlayStyle = { font: 'Clean', color: '#ffffff', accent: '#b9d9eb', captions: 'bottom', backing: 'shadow' }
-  const keys = (s: OverlayStyle) => Array.from({ length: 40 }, (_, f) => frameKey(WORDS, [], f / 30, s.motion)).join(',')
-  assert.equal(keys(plain), keys({ ...plain, motion: null }))
+test('a bounce overshoots, a fade never does', () => {
+  const peak = (c: [number, number, number, number]) => Math.max(...Array.from({ length: 101 }, (_, i) => bezier(c)(i / 100)))
+  assert.ok(peak([0.34, 1.56, 0.64, 1]) > 1.05)
+  assert.ok(peak([0.33, 0, 0.67, 1]) <= 1.0001)
+  assert.equal(bezier([0.33, 0, 0.67, 1])(0), 0)
+  assert.equal(bezier([0.33, 0, 0.67, 1])(1), 1)
 })
 
 // Words dragged on the picture by hand: drawn where they were dropped, at

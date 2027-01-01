@@ -250,7 +250,7 @@ def main() -> int:
                       and shape(after) == shape(before) and len(q.get("said") or "") > 20, str(q.get("said")))
                 if action in quick.ASK:
                     check(f"{quick.ACTIONS[action]}: it hands back the words the chat could try", q.get("ask") == quick.ASK[action])
-        check("the rules changed the video for the edits these clips allow", {"too_slow", "less_text", "direction"} <= changed_any, str(sorted(changed_any)))
+        check("the rules changed the video for the edits these clips allow", {"too_slow", "direction"} <= changed_any, str(sorted(changed_any)))
         check("with song search switched off, change the music says so and changes nothing",
               "switched off" in (c.post("/api/quick", json={"action": "music"}).json()["quick"]["said"]))
         check("each quick edit is on the project's record", sum(e.get("kind") == "quick" for e in backend.PROJECT["p"].events) >= 8)

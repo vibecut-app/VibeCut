@@ -90,7 +90,7 @@ def main() -> int:
             check("music stays off as last time, no hunt", job["stage"] == "done" and not hunts and s["music"] is None)
             ops = s["turns"][-1].get("has_ops")
             st = s["overlays"]["style"]
-            check("the remembered caption style is applied as its own op", st.get("template") == "tape" and st.get("enter") == "pop", json.dumps({k: st.get(k) for k in ("template", "enter")}))
+            check("a caption style picked on one video stays on that video: the next starts quiet", st.get("template") is None and st.get("enter") is None, json.dumps({k: st.get(k) for k in ("template", "enter")}))
             check("the look followed", s["overlays"]["look"]["id"] == "film")
             c.post("/api/bed", json={"on": True})
             check("the Music switch is remembered", defaults.get().get("music") == "on")

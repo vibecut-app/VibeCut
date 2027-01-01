@@ -280,3 +280,33 @@
     MiB, `cut._digest`) is left out as "the same file as …" whatever is
     said in it (`reject` code `copy`). The case then made the corrupt
     case's edit (24 shots, 12.48, no hard fails). `tests/test_copies.py`.
+36. **No score here says a video is good to watch** (2026-12-31,
+    `bench/critic_audit.py`). The taste model tells a real cut from a broken
+    copy (93 / 86%); between two real vlogs it agrees with an outside judge
+    54% (long) and 49% (short) of the time on creators it never saw, a coin.
+    That judge (GPT) in turn mostly counts cuts. There are no labels by
+    people. What would settle it: about 100 "which would you rather watch?"
+    pairs answered by a few people, pace-matched, both ways round. Until
+    then a critic score ranks nothing by itself; read `bench/quality.py`
+    beside it.
+37. **The hand-edit evidence is one person's one day** (2026-12-31). The
+    stops rule and the shake scale were chosen on it (the scale also on what
+    real footage measures). The 40 draws show the gain isn't one lucky clip;
+    they can't show it holds for somebody else. A second hand edit of a
+    known shoot is the test.
+38. **Two of six known windows still start elsewhere than hers.** The
+    rough cut now keeps her seconds; which of them a shot uses is still the
+    busiest second (same seconds 0.37 of 1). Six windows are too few to
+    learn from.
+39. **Off the Mac most retakes get through** (2027-01-01). `lookalike.py`
+    finds 3 of the 26 pairs Apple's print calls the same on 145 of her
+    recordings (none wrong). Telling a retake from a neighbour needs a
+    picture model that runs on Linux; the taste work's SigLIP is the one
+    we already have, and the app is numpy only by decision.
+40. **The planner's reasons are not part of the edit** (2027-01-01,
+    `bench.baseline fields`). Why a shot is there, what a part is for, the
+    opening, the ending: kept in the project's `make` event, read by
+    nothing. So a later step (self-check, a length change, a hand trim)
+    can undo the point of a shot without knowing it had one.
+    The same run found its `music` feel (calm / steady / quick) changes
+    nothing on a vlog: not the song, its level or where it starts.

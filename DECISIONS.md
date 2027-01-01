@@ -146,3 +146,20 @@ Architecture decisions with their reason. Product decisions are in
   9 s export is judged as a short (it scored better that way on both
   judges); read as a long vlog it scored lower, which a three-join video
   can't fairly be judged on. Shoots of 6 or more keep the floor.
+- **2026-12-31 (editing R&D) Four rules kept, each with its own switch.**
+  Shake measured from 20 to 40 where the whole clip moves; every stop before a second look at one; a
+  laugh kept whole; a sentence not cut into. Five others were tried and
+  dropped (EXPERIMENTS). The taste model and its weights are unchanged, and
+  so is the beat sheet as the default, though the scene grammar agrees more
+  with the one hand edit we have.
+- **2026-12-31 No more paid teacher labels as they are.** The judge mostly
+  prefers the cut with more shots a minute; pairs would have to be matched
+  on pace first, and people's answers are worth more.
+- **2027-01-01 Off the Mac, colours alone never call two clips the same.**
+  A colour histogram says how much of each colour there is, not where. The
+  one rule is now `web/backend/lookalike.py`: same colours, filmed close
+  together, and light and dark in the same places; no layout to read = not
+  the same. It misses most real retakes (23 of 26 on her Mac, against
+  Apple's print) and that is the side chosen: a shot seen twice costs less
+  than a clip lost. Replaces the 2026-12-31 histogram line (16 of the 32
+  pairs it caught were clearly different). Vision's own rule is unchanged.

@@ -7,19 +7,14 @@
 // nothing; a face too big to miss gets the least-covering place; and the
 // shift is applied for the caption's whole time on screen.
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { test } from 'node:test'
 import { drawOverlays, faceShifts, safe, type FaceArea, type OverlayBox } from './overlayDraw.ts'
 import type { Overlay, OverlayStyle } from './types'
 
 const W = 1080, H = 1920
 
-// the Cozy look, as its record says (backend/looks/cozy.json)
-const COZY = JSON.parse(readFileSync(join(import.meta.dirname, '../../backend/looks/cozy.json'), 'utf8'))
 const style: OverlayStyle = {
-  font: COZY.type.font, color: COZY.type.palette[0], accent: COZY.type.palette[1], captions: 'bottom', backing: COZY.type.backing,
-  look: COZY.id, motion: { ...COZY.motion, case: COZY.type.case, track: COZY.type.track },
+  font: 'Clean', color: '#ffffff', accent: '#b9d9eb', captions: 'bottom', backing: 'shadow',
 }
 const cap = (id: string, start: number, end: number, text = 'the coffee here is unreal'): Overlay => ({
   id, kind: 'caption', text, sub: '', pos: 'bottom', size: 'M', anim: 'fade', dur: end - start,

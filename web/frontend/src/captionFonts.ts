@@ -11,6 +11,25 @@ export type CaptionFont = { id: string; name: string; family: string; weight: nu
 const F = (id: string, name: string, weight: number, size = 1, fallback = 'sans-serif', family = name): CaptionFont =>
   ({ id, name, family: `"VC ${family}", ${fallback}`, weight, size })
 
+// Faces that come with the computer. They are never shipped (their licences
+// don't allow it): drawn where the machine has them, and in the bundled Inter
+// where it doesn't. Preview and export are drawn by the same browser, so the
+// two always match.
+const LOCAL = (id: string, name: string, family: string, size = 1): CaptionFont =>
+  ({ id, name, family: `${family}, "VC Inter", "PingFang SC", sans-serif`, weight: 400, size })
+export const LOCAL_FONTS: CaptionFont[] = [
+  LOCAL('apple-system', 'Apple system', '-apple-system, BlinkMacSystemFont'),
+  LOCAL('helvetica-neue', 'Helvetica Neue', '"Helvetica Neue"'),
+  LOCAL('calibri', 'Calibri', 'Calibri', 1.12),
+]
+
+/** The face of every word on a video until one is picked by hand: a plain
+ *  sans at regular weight. Apple's own system font is sarah's pick from three
+ *  rendered side by side (2027-01-01); a computer without it draws the bundled
+ *  Inter. Change the default here and
+ *  nowhere else; overlays.QUIET_FACE mirrors it. */
+export const QUIET_FACE = 'apple-system'
+
 // Quiet first (sarah, 2026-11-10: "the fonts we use right now are not the
 // ones the good vlogs would use"). The good day vlogs in the taste set write
 // small, light and mostly lowercase (a caption about 4% of the frame tall, a
@@ -18,8 +37,9 @@ const F = (id: string, name: string, weight: number, size = 1, fallback = 'sans-
 // so these are the open faces that read like them: a thin sans, a light
 // geometric sans, a soft italic serif, a rounded sans, a thin hand.
 export const CAPTION_FONTS: CaptionFont[] = [
-  F('inter-light', 'Inter Light', 300, 1, 'sans-serif', 'Inter'),
-  F('inter', 'Inter', 400, 1, 'sans-serif'),
+  ...LOCAL_FONTS,
+  F('inter', 'Inter', 400, 0.96, '"PingFang SC", sans-serif'),
+  F('inter-light', 'Inter Light', 300, 0.96, '"PingFang SC", sans-serif', 'Inter'),
   F('montserrat-light', 'Montserrat Light', 300, 0.95, 'sans-serif', 'Montserrat'),
   F('poppins-light', 'Poppins Light', 300, 0.95, 'sans-serif', 'Poppins'),
   F('cormorant-italic', 'Cormorant Italic', 500, 1.2, 'serif', 'Cormorant Garamond Italic'),

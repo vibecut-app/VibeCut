@@ -30,6 +30,64 @@ Rough split of what drives the impression:
 The promise to a user is therefore *not* "this will be beautiful." It is
 **"this will have no amateur tells."** Don't let the copy drift past that.
 
+## Typography: the quiet default (read before touching any words)
+
+sarah, 2027-01-01: "I want to fundamentally change VibeCut's default
+typography … This supersedes all previous typography instructions." It wins
+over anything older below. Reason: the old defaults "still feel like an
+iMovie template".
+
+**What the app puts on a video by itself**, whatever wrote it (title,
+chapter title, caption, place, date, name, end card, talk subtitles, an
+AI plan) and whatever the look:
+- one plain sans, weight 400, lowercase, natural letter spacing, one face
+  for the whole video;
+- small (`QUIET_SIZE` 0.042 of the short side; a second line at 0.82 of it),
+  white with a subtle soft shadow, low on the left;
+- it only fades in and out (`QUIET_MOTION`).
+
+**Never by itself:** spaced or other capitals, serif, script, handwriting,
+bold titles, italics, outlines, boxes, bars, words that bounce or slide,
+generic titles ("A day in my life"), "Thanks for watching".
+
+**Still there to pick by hand:** the four title designs, the templates /
+word art, every font, outline, shadow, background, entrances. A title design
+lands only when the op says `picked: true` (`overlays.py`); without it, and
+in older logs, the title is plain. A style picked on one video stays on that
+video; only the profile's `captions_start` starts the next one with it.
+
+**Where it lives, in one place each:** `QUIET_FACE` in `captionFonts.ts`
+(mirrored by `overlays.QUIET_FACE`) is the default font, `apple-system`
+(sarah's pick, 2027-01-01, from Apple system, Helvetica Neue and Inter
+rendered side by side); `quietTpl` in
+`overlayDraw.ts` is the style (it replaced `softTpl`, `SOFT_FACE`,
+`HEADING_LOOK`); `HEADING_DEFAULT` is `plain`. A look (`looks/*.json`) is
+picture, `palette` and `beat_lock` only and never dresses words. Apple
+system, Helvetica Neue and Calibri come from the viewer's computer, are
+never shipped, and fall back to the bundled Inter, so a video made on
+Windows or Linux is set in Inter.
+
+**Contrast:** the colour never changes line to line. Where white would
+blend in, `ink.py` asks for a deeper soft shadow (`halo`), never an edge.
+
+**What the words say:** as a college student would type them on their own
+vlog ("first coffee of the day", "back at the hotel"). Only what the footage
+shows or the creator said; never an invented feeling or experience; a moment
+with nothing to add gets no words. The rules' lines come from `daylog._SAYS`
+(a meal is named by the clock); the hour alone is no longer a line; a
+title goes on only when the creator gave the words (`make.on_screen_title`).
+
+**Preview = export:** both draw with `drawOverlays`, with
+`textRendering = 'geometricPrecision'` (without it a small preview set
+lines 1.5% wider than the file). On an HDR export the words go through
+`export.words_lut`, so white is paper white and not the brightest the screen
+can do.
+
+**Guards:** `typographyDefaults.test.ts` and `tests/test_quiet_type.py`. If
+one fails, a loud default has crept back: fix the default, not the test.
+`design/eval/type_alternatives.py` renders the same edit in several fonts,
+wide and vertical, preview beside file. Sizes and shadows were set by eye.
+
 ## Status
 
 **Development protocol (sarah, 2026-12-06).** Work runs in cycles
@@ -605,8 +663,8 @@ a feature works without a test or a benchmark run behind it.
   the place is named once, as the overlay's `sub` above the line, where
   the day arrives there (`make.arrivals`, `PLACE_SEP` "\n" inside a line);
   the line says what the picture shows (`daylog.phrases`, most specific
-  first, not said before), else how the day moved on (`HOUR_LINES`: "good
-  morning", "night time"); never a line twice, never the title again, and
+  first, not said before), else how the day moved on (taken out 2027-01-01: the
+  hour alone is not worth a line); never a line twice, never the title again, and
   an empty line stays empty (`remix.captions` no longer fills it from its
   own table). Length: a thin shoot's vlog holds its b-roll longer, the
   stillest first, up to `vlog.FILL_MAX_S` 5 s and never past what was
@@ -1052,8 +1110,8 @@ a feature works without a test or a benchmark run behind it.
   (`capabilities.cloud`). `tests/test_cloud.py` against a fake endpoint.
 - **Defaults that follow the creator** (`web/backend/defaults.py`, layer 1
   of preserving preference, 2026-10-18): the frame, look and Music switch
-  from Make, the frame chip, a look picked under Captions and a caption
-  template / entrance are remembered in `$VIBECUT_CACHE/settings.json`
+  from Make, the frame chip, a look picked under Captions and (since
+  2027-01-01 only as the profile's `captions_start`) a caption style are remembered in `$VIBECUT_CACHE/settings.json`
   and offered next time as the *preselected* answer ("as last time"; the
   footage's own frame suggestion still shown), never applied silently; the
   remembered caption style rides on the Make turn as its own `overlay_style`
@@ -1101,21 +1159,16 @@ a feature works without a test or a benchmark run behind it.
   characters drops the line, never cut to a fragment; a model's clock only
   comes off either end; one emoji, flags and CJK counted right);
   `clock` puts the real filming time in front ("7:40 am · walk to class").
-  Captions (kind `caption`, so the Soft look) hang on their shot once the
+  Captions (kind `caption`) hang on their shot once the
   title has gone (a moment under the title starts its caption just after
   it), ≤ 2 a chapter, held 1.4-3 s to read, never past the chapter; after
   the self-check moves shots, `story.fit_captions` rides on the check turn
   and keeps each title inside its chapter and each caption after it, ≥ 1 s
-  or dropped. Chapter titles are overlay kind `heading` with their own `look`,
-  independent of the captions' one style: every AI title, and any added by
-  hand, is `spaced` = thin white widely spaced capitals (Montserrat Light,
-  bundled) over an italic line in the same family, with its own calm
-  entrance (no card tilt or slam); a title always fits the frame on one
-  line by getting smaller (`fitTitle`, ≥ 40% of its plain size, so one
-  sized up by hand comes back down), in the typing box too (measured on the
-  words being typed); where ink.py asks for a halo it wins over the title's
-  soft shadow.
-  script / bold / serif stay pickable by hand. `tests/test_story.py`,
+  or dropped. Chapter titles are overlay kind `heading`, set like every
+  other word (`look: plain`, see Typography). The `spaced` / `script` /
+  `serif` / `bold` designs are for picking by hand; a designed title fits the
+  frame on one line by getting smaller (`fitTitle`), in the typing box too.
+  `tests/test_story.py`,
   `headingLook.test.ts`.
   Runs only with `OPENAI_API_KEY` in web/.env **and** the AI switch on (the
   "AI" pill in the top bar and in the two-picks popup, `/api/ai`, kept in
@@ -1406,11 +1459,8 @@ a feature works without a test or a benchmark run behind it.
   reports a confidence per word. **Ink** (`ink.py`): each overlay's
   colour is checked against the frame behind it (32×18 tone grid per index
   sample, `tones.npy`, written at index time or once from the sample JPEGs
-  for older clips); where the look's colour is under WCAG 4.5 it takes a
-  tint / shade of the footage's own hue that reads over ≥95% of the band, a
-  neutral only if none does; when none does (part light, part dark under
-  the words) light words on a tight dark edge + soft shadow, never dark
-  words (they vanished into hair and trousers on her footage). Derived per request, never stored in the log. The UI calls
+  for older clips); where it would blend in, the line gets a deeper soft
+  shadow (`halo`), never another colour, an edge or a box. Derived per request, never stored in the log. The UI calls
   overlays "Captions". `tests/test_ink.py`. **Dragged by hand**: click a
   caption on the preview to select it, drag to move (snaps to the centre
   lines), drag a corner to size it, double-click for its words; each drop is
@@ -2714,8 +2764,8 @@ a feature works without a test or a benchmark run behind it.
   nudge alone runs after a vlog *Make*, as its own turn, because that edit
   is the machine's to begin with.
 - **Looks** (`web/backend/looks.py`, `looks/*.json`, P3-3). The spec's 7
-  vibes as dated records: type + motion, and since 2026-10-10 (plan step 1)
-  the picture too — `grade` (relative to the footage: warmth, black floor /
+  vibes as dated records: since 2026-10-10 (plan step 1)
+  the picture — `grade` (relative to the footage: warmth, black floor /
   ceiling, sat and contrast ratios, split; `grade_target` → `grade.Look` →
   a .cube under `$VIBECUT_CACHE/looks/`, fitted on the story's thumbnails,
   export-only), `joins` (a transition policy, honoured by preview and
@@ -2728,8 +2778,8 @@ a feature works without a test or a benchmark run behind it.
   trip in `tests/test_bed.py` shows the Cozy file comes out warmer.
   `set_look` (chat too) keeps what was set by hand and
   shows it; the profile's saved style is a default, not a choice.
-  `overlayDraw.ts` reads the look's curve, entrance time, stepping, stagger,
-  slam/card entrances, case and tracking; beat lock moves words onto a beat
+  Since 2027-01-01 a look no longer sets lettering or how words arrive;
+  beat lock moves words onto a beat
   ≤0.25 s away. `overlayLooks.test.ts` checks every look keeps every word in
   the safe area on every intro frame. Tests: `test_joins.py`,
   `test_axes.py`, `test_smooth.py`, `test_looks.py`.
@@ -2749,7 +2799,7 @@ a feature works without a test or a benchmark run behind it.
   the time on its own line; bold, label, highlight, handwritten, tape, pop,
   quiet) and **Animation** (6 entrances, `overlays.ENTERS`: fade, pop,
   slide, stamp, type, word). Both are `overlay_style` fields (`template`,
-  `enter`; None = the look's own), one per video, kept when the look
+  `enter`; None = the quiet default), one per video, kept when the look
   changes, drawn by `overlayDraw.ts` (TEMPLATES, motionFor) for preview and
   export alike; Mac system fonts only. Click the dot between two shots →
   **transitions** (`transitions.py`, `set_transition {shot | all, kind,
@@ -2774,15 +2824,9 @@ a feature works without a test or a benchmark run behind it.
   click away or Cmd/Ctrl+Enter = one undoable edit, Escape = no change.
   The box wears the caption's own look while typing (`overlayDraw.typeLook`:
   each line's font, size, colour, edge, band; the place name small above).
-  **Soft is the default caption** (sarah, 2026-10-19, after a look at how
-  day-in-my-life vlogs and Shorts caption): no template = `softTpl` in
-  overlayDraw: the look's lettering at its regular weight, lowercase, small
-  (0.05 of the short side), a soft shadow, low left; the place name in the
-  same case above. A picked template keeps the centre. The Style tab calls
-  it Soft. The words themselves (a thought or what's happening, never a
-  scene description) belong to the story writer, not here.
-  **Colour** is `overlay_style.text_color` (None = automatic, ink.py picks
-  one that reads; never set by a look): a picked colour is kept as picked,
+  **No template = the quiet default** (see Typography), called Soft in the
+  Style tab. A picked template keeps the centre.
+  **Colour** is `overlay_style.text_color` (None = white; never set by a look): a picked colour is kept as picked,
   ink.py only adds a glow where it would blend in; a template takes it as
   its letters (edge flips white under dark ones) or as its box / band.
 - **Video effects** (sarah, 2026-10-18: "more effects ... i want the popular
@@ -2834,8 +2878,8 @@ a feature works without a test or a benchmark run behind it.
   Permanent Marker, Caveat, Pacifico, Lobster, Playfair Display, Courier
   Prime), latin subsets, one weight each, from Fontsource (~850 KB), family
   names prefixed "VC " so a Mac's own copy never stands in. Picked in the
-  Captions tab as `overlay_style.typeface` (None = the template's or look's
-  own), one font per video like the colour; a template keeps its edge and
+  Captions tab as `overlay_style.typeface` (None = the template's own or
+  `QUIET_FACE`), one font per video like the colour; a template keeps its edge and
   backing around it; drawn by `overlayDraw` so preview, typing box and export
   match. Per-font size factors are eyeballed. `captionFonts.test.ts`.
   **Quiet faces first** (sarah, 2026-11-10: "the fonts we use right now are
@@ -2846,8 +2890,8 @@ a feature works without a test or a benchmark run behind it.
   for videos that use them, still accepted by the backend). The taste set
   measured size and case (small, a quarter capitals), not the faces, so the
   picks are by eye. Inter at regular weight sits next to Inter Light (sarah,
-  2026-11-24: "ok add"): the plain caption most vloggers use; the quiet
-  default caption look is unchanged. A chapter title has one Font grid, no separate Title
+  2026-11-24: "ok add"): the plain caption most vloggers use, and since
+  2027-01-01 what the default (Apple system) falls back to. A chapter title has one Font grid, no separate Title
   look (sarah, 2026-11-12: "just merge them together"): its four designs
   (Spaced caps, Script, Serif, Bold caps = `look`) are the first tiles, then
   the fonts (`lines.main.typeface`, keeping the design's case and spacing);
@@ -2879,7 +2923,7 @@ a feature works without a test or a benchmark run behind it.
   fields `outline` / `shadow` / `backdrop` / `thick` (`overlays.DRESS`; None
   = the template's own, width or opacity 0 = none); `overlayDraw.dress` lays
   them over the template, and a caption with no template but something set
-  is drawn the template way from the look's lettering. Picking a word art
+  is drawn the template way from the quiet default. Picking a word art
   starts it fresh (clears the four). One look for every caption, undoable,
   same drawing in preview, typing box and export. `overlayDress.test.ts`.
 
@@ -2904,8 +2948,7 @@ a feature works without a test or a benchmark run behind it.
   songs unless also tagged calm; calm ahead, sung behind; on her cache 14 of
   59 out) and **one song at a time** (`vlog.no_second_song`: a shot whose
   own sound is music, nobody talking, at `SONG_GAIN` 0.25); **the faces**
-  (`overlayDraw`: with no template or font picked, Make's opening title is
-  the Spaced chapter title and a stop line the Soft caption). Tried in the
+  (since replaced by the quiet default, see Typography). Tried in the
   app on a scratch copy of her cache: a 1:23 vertical vlog, "Brighter Folk",
   "Columbia University" / "Johnny's Food Truck". Not judged by her yet; the
   song was never listened to. Also tried and dropped: growing every b-roll
@@ -3190,6 +3233,30 @@ a feature works without a test or a benchmark run behind it.
   a progressive preview, fewer model tokens (AI stayed off; nothing
   measured). `tests/test_perf.py`. `tests/test_prefer.py` has two failing
   checks on main, before this work.
+
+- **Same picture or not, one rule** (`web/backend/lookalike.py`,
+  2027-01-01). Everything that drops or separates repeats asks it. With
+  Vision (her Mac) the print decides, as before. Without (Linux, the hosted
+  copy) two clips are the same only when the colours match (`HIST_SAME`
+  0.95), they were filmed close together and light and dark sit in the same
+  places (`LAYOUT_SAME` 0.6 on the 32x18 tone grid, shifts allowed); no
+  layout = not the same. Never compare histograms anywhere else.
+  `tests/test_lookalike.py` (scenes made of the very same pixels).
+  `bench/baseline.py` is the before / after for it, on a cached AI plan.
+- **Editing R&D** (sarah's sprint, 2026-12-31; EXPERIMENTS of that day,
+  KNOWN_ISSUES 36 to 38). `bench/quality.py` reads a cut for story, feeling,
+  variety, pacing, sound, selection and fixes left; `bench/hard.py` holds
+  five hard days drawn as readings and the simple editors to beat;
+  `bench/critic_audit.py` sets the taste model beside an outside judge (a
+  coin on unseen creators: **the critic finds broken cuts, it doesn't rank
+  sound ones**, so don't keep a change on its score alone). Kept: the shake
+  scale (`trim.shake`: 8 to 20 in a calm clip, up to 20 to 40 in one that
+  moves throughout; the old one called most real footage shaken), every stop first (`beats.STOP_NEW`), a laugh whole and a sentence
+  not cut into (`web/backend/ears.py`), habits only beyond chance
+  (`habits.beyond_chance`, exports now say what was shown). Switches
+  VIBECUT_SHAKE=8,20, VIBECUT_STOP_NEW=0, VIBECUT_LAUGH=0,
+  VIBECUT_SENTENCES=0. All priors. `tests/test_ears.py`,
+  `tests/test_quality.py`, `tests/test_habits.py`.
 
 ## The rule that matters most
 

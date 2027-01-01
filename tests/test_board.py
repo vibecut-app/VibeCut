@@ -14,6 +14,7 @@ from __future__ import annotations
 import copy
 import os
 import sys
+from zlib import crc32      # not hash(): Python salts it per run, so which clips "look alike" changed each time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -28,7 +29,7 @@ def _clip(cid: str, hour: int, labels: list[str], n_shots: int = 1, dur: float =
             "index": i, "start": i * dur, "end": (i + 1) * dur, "thumb": f"shot{i:03d}.jpg",
             "best_t": i * dur + dur / 2, "quality": q, "aesthetic": None, "utility": False,
             "labels": [[l, 0.8] for l in labels], "faces": 0, "face_area": 0.0,
-            "embedding": [1.0 if j == hash(labels[0]) % 8 else 0.0 for j in range(8)],
+            "embedding": [1.0 if j == crc32(labels[0].encode()) % 8 else 0.0 for j in range(8)],
         } for i in range(n_shots)],
     }
 

@@ -160,8 +160,8 @@ def main() -> int:
           and abs(title["end"] - max(hook_end, tease + remix.READ_PAD + __import__("web.backend.overlays", fromlist=["x"]).read_time(" ".join(x for x in (title["text"], title["sub"]) if x)))) < 1e-2,
           f"{title['start']}–{title['end']}")
     first_line = next(c for c in caps if c["kind"] == "scene")
-    check("the first stop's line sits on the first stop", abs(first_line["start"] - hook_end) < 1e-3, f"{first_line['start']} vs {hook_end}")
-    ops = make.ops(plan, vlog_fp, None, "wide", "cozy", "A day in my life", set())
+    check("the first stop's line sits on the first stop, once the title has gone", first_line["start"] >= max(hook_end, title["end"]) - 1e-3 and first_line["start"] < hook_end + 1.0, f"{first_line['start']} vs {hook_end}")
+    ops = make.ops(plan, vlog_fp, None, "wide", "cozy", "our weekend in lisbon", set())
     t_op = next(o for o in ops if o.get("kind") == "title")
     check("on the board the title is placed there too", abs(t_op["at"] - round(tease, 2)) < 0.011, str(t_op["at"]))
     swell = vlog.swells(plan)

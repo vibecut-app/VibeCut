@@ -95,6 +95,7 @@ class Shot:
     contrast: float = 0.0   # best frame's contrast part (bestframe), lights against the dark
     worth: float | None = None  # what the moment is worth to the story (worth.py), craft included
     worth_why: list[str] = field(default_factory=list)
+    layout: np.ndarray | None = None   # the best frame's layout when vec is only colours (lookalike.py)
 
     @property
     def duration(self) -> float:
@@ -188,8 +189,10 @@ def shots_from_clips(clips: list[dict], cut: tuple[set, dict] | None = None) -> 
             ))
     for i, s in enumerate(out):
         s.order = i
-    from . import worth
-    worth.annotate(out, {c["id"]: c for c in clips})
+    from . import lookalike, worth
+    by_id = {c["id"]: c for c in clips}
+    lookalike.attach(out, by_id)
+    worth.annotate(out, by_id)
     return out
 
 

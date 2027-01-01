@@ -34,7 +34,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import indexer, moment, oai, timeline
+from . import indexer, lookalike, moment, oai, timeline
 
 TILES = 16               # shots per sheet
 MAX_SHEETS = 6           # 96 shots; more and the rest are listed but not pictured (and said so)
@@ -303,7 +303,7 @@ def hints(items: list[dict], cat) -> list[str]:
             sb_ = cat.shots.get(b["shot_id"])
             if sa is None or sb_ is None or sa.vec.shape != sb_.vec.shape or not sa.vec.size:
                 continue
-            cos = float(sa.vec @ sb_.vec)
+            cos = lookalike.likeness(sa, sb_)
             if cos >= LOOKALIKE and a["shot_id"] != b["shot_id"]:
                 out.append((cos, f"#{a['n']} and #{b['n']} look alike to the phone ({cos:.2f})"))
     out.sort(key=lambda x: -x[0])

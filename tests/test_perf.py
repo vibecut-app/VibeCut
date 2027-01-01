@@ -163,6 +163,25 @@ def main() -> int:
     a4 = str(TMP / "again" / "fourth.mp4")
     shutil.copyfile(a, a4)
     check("switched off: read for itself", "reused_from" not in indexer.index_clip(a4))
+
+    # A clip read before can answer before the import has finished asking.
+    # That once froze the import for good (GitHub, 2027-01-01).
+    import threading
+    from concurrent.futures import Future
+
+    class Ready:
+        def submit(self, _fn, path):
+            f: Future = Future()
+            f.set_result({"path": path})
+            return f
+    real, got_ = indexer.pool, []
+    indexer.pool = lambda: Ready()
+    t = threading.Thread(target=lambda: got_.append(indexer._reading(a4).result()), daemon=True)
+    t.start()
+    t.join(5)
+    indexer.pool = real
+    check("a reading that is done at once doesn't freeze the import", got_ == [{"path": a4}] and not t.is_alive())
+    check("…and isn't kept as one under way", a4 not in indexer._inflight)
     os.environ["VIBECUT_PERF"] = "1"
 
     print("frames the export won't show are dropped before the picture is worked on")

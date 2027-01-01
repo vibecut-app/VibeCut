@@ -7,7 +7,8 @@ fixture differs from its control in one respect:
 
 - same_view: the same spot 40 minutes apart at 0.75 is the same view; the
   same spot at 0.65 (control), another spot at 0.80 (control) and one clip
-  twice (the clip cap's business) are not; 0.90 anywhere is;
+  twice (the clip cap's business) are not; 0.90 anywhere is; the same
+  numbers read from colours alone (no Vision) are not, only a retake is;
 - one_view_each: of a twin pair in two stops the weaker goes; a chapter's
   setup or payoff stays over a stronger step; the hook always stays; a
   plan with no twins is left exactly as it was (control);
@@ -74,7 +75,7 @@ def ids(plan) -> list[str]:
 
 
 def main() -> int:
-    from web.backend import make, select as sel, tastepick
+    from web.backend import lookalike, make, select as sel, tastepick
 
     print("same_view")
     a = shot(1, vec(1.0))
@@ -84,6 +85,24 @@ def main() -> int:
           not sel.same_view(a, shot(4, vec(0.80), 40, gps=ELSEWHERE)))
     check("another spot, hours apart, 0.90: the same picture", sel.same_view(a, shot(5, vec(0.90), 300, gps=ELSEWHERE)))
     check("one clip twice is not this rule's", not sel.same_view(a, shot(6, vec(1.0), 0, clip="c1")))
+
+    # the same four cosines read from colours (no Vision: a hosted copy, or not a Mac): a retake
+    # needs the layout of the frame to agree as well (lookalike.py, 2027-01-01)
+    wide = lambda c: np.concatenate([vec(c), np.zeros(lookalike.HIST_DIM - 8)])  # noqa: E731
+    frame = np.random.default_rng(1).normal(0, 20, (18, 32)).astype(np.float32)
+    other = np.random.default_rng(2).normal(0, 20, (18, 32)).astype(np.float32)
+
+    def laid(s, layout=frame):
+        s.layout = layout
+        return s
+    h = laid(shot(1, wide(1.0)))
+    check("colours only, hours apart, 0.90 or 0.97: two views",
+          not sel.same_view(h, laid(shot(5, wide(0.90), 300))) and not sel.same_view(h, laid(shot(5, wide(0.97), 300))))
+    check("colours only, same spot 40 min apart, 0.75: two views", not sel.same_view(h, laid(shot(2, wide(0.75), 40))))
+    check("two minutes apart, 0.97 and the same layout: a retake (control)", sel.same_view(h, laid(shot(7, wide(0.97), 2))))
+    check("two minutes apart, 0.97 but laid out another way: two views", not sel.same_view(h, laid(shot(7, wide(0.97), 2), other)))
+    check("two minutes apart, 0.97 and no layout to compare: two views", not sel.same_view(h, shot(7, wide(0.97), 2)))
+    check("two minutes apart, 0.90 and the same layout: two views", not sel.same_view(h, laid(shot(8, wide(0.90), 2))))
 
     print("one_view_each")
     twin = lambda: sel.Plan(  # noqa: E731

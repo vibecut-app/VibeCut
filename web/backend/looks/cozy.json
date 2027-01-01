@@ -2,38 +2,13 @@
   "id": "cozy",
   "name": "Cozy",
   "line": "Warm and soft, your own sounds up front.",
-  "type": {
-    "display": "Caveat 600 / EB Garamond italic",
-    "font": "Editorial",
-    "case": "lower",
-    "track": 0.0,
-    "backing": "none",
-    "palette": [
-      "#f6ebd9",
-      "#f3c9a5",
-      "#c9dcc1"
-    ]
-  },
+  "palette": [
+    "#f6ebd9",
+    "#f3c9a5",
+    "#c9dcc1"
+  ],
   "motion": {
-    "curve": [
-      0.16,
-      1,
-      0.3,
-      1
-    ],
-    "in_s": 1.15,
-    "step_fps": 12,
-    "stagger_s": 0.15,
-    "enter": "card",
-    "min_hold_s": 2.0,
-    "max_on_screen": 2,
-    "beat_lock": false,
-    "measured": [
-      "curve",
-      "in_s",
-      "step_fps",
-      "enter"
-    ]
+    "beat_lock": false
   },
   "status": "prior",
   "first_seen": "2026-09-27",
