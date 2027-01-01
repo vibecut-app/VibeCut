@@ -320,8 +320,13 @@ def _tries(plan: dict):
     yield "shot: sound up", but(lambda p, q, s: s[1].update(sound="up"))
     yield "shot: sound mute", but(lambda p, q, s: s[1].update(sound="mute"))
     yield "shot: join hard", but(lambda p, q, s: s[1].update(join="hard"))
-    yield "shot: caption", but(lambda p, q, s: s[1].update(caption="almost there"))
-    yield "shot: said", but(lambda p, q, s: s[1].update(caption="almost there", said=True))
+    # a caption on a short shot under its part's title has no room, whatever it
+    # says, so these two change a shot the planner already gave a caption
+    had = next(((i, j) for i, q in enumerate(plan["sequences"]) for j, s in enumerate(q["shots"]) if s.get("caption")), None)
+    if had:
+        at = lambda p: p["sequences"][had[0]]["shots"][had[1]]  # noqa: E731
+        yield "shot: caption", but(lambda p, q, s: at(p).update(caption="almost there"))
+        yield "shot: said", but(lambda p, q, s: at(p).update(said=True))
 
 
 def rendered_from(board: dict, timeline, ov) -> dict:
@@ -368,6 +373,8 @@ def fields(a) -> dict:
         if made(plan) != base:
             raise SystemExit("the same plan made two different videos: nothing below would mean anything")
         for name, p in _tries(plan):
+            if a.only and a.only not in name:
+                continue
             now = made(p)
             row = {"field": name, "moves": [k for k in base if now[k] != base[k]]}
             out["rows"].append(row)
@@ -430,6 +437,7 @@ def main() -> int:
     f.add_argument("--seconds", type=float)
     f.add_argument("--name", required=True)
     f.add_argument("--out", required=True)
+    f.add_argument("--only", help="just the fields with this in their name")
     c = sub.add_parser("compare")
     c.add_argument("before")
     c.add_argument("after")

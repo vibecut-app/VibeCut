@@ -308,3 +308,5 @@
     opening, the ending: kept in the project's `make` event, read by
     nothing. So a later step (self-check, a length change, a hand trim)
     can undo the point of a shot without knowing it had one.
+    The same run found its `music` feel (calm / steady / quick) changes
+    nothing on a vlog: not the song, its level or where it starts.
