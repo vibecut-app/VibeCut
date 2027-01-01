@@ -155,18 +155,18 @@ def words() -> None:
                     titles=["Morning", "Afternoon"])
     caps = remix.captions(plan, None, None)
     kinds = [c["kind"] for c in caps]
-    check("a title over the hook, a tag after it, words per scene", kinds == ["title", "tag", "scene", "scene"], str(kinds))
-    check("the title's second line is the date the clips carry", caps[0]["sub"] == "Tuesday, September 22", caps[0]["sub"])
+    check("nobody said what it is: no title is made up, only words per scene", kinds == ["scene", "scene"], str(kinds))
     scene = [c["text"] for c in caps if c["kind"] == "scene"]
     check("scene words are the clock and a phrase from a label the shot has",
-          scene == ["8:36 a.m. · coffee run", "8:38 a.m. · work work work"], str(scene))
+          scene == ["8:36 am · something to drink", "8:38 am · getting some work done"], str(scene))
     # the title stays up past the hook as long as reading it takes (bench 2026-12-06)
-    need = remix.READ_PAD + __import__("web.backend.overlays", fromlist=["x"]).read_time(caps[0]["text"] + " " + caps[0]["sub"])
-    check("the tag runs to the end and the title holds the hook or its reading time",
-          caps[1]["end"] == plan.duration and abs(caps[0]["end"] - max(1.5, need)) < 1e-2, f"{caps[0]['end']} {caps[1]['end']}")
+    need = remix.READ_PAD + __import__("web.backend.overlays", fromlist=["x"]).read_time("a day at columbia week one")
     caps2 = remix.captions(plan, "a day at columbia", "week one")
-    check("the creator's own words replace the defaults", caps2[0]["text"] == "a day at columbia"
-          and caps2[0]["sub"] == "week one" and caps2[1]["text"] == "a day at columbia", caps2[0]["text"])
+    check("the creator's own words are the title", [c["kind"] for c in caps2].count("title") == 1
+          and caps2[0]["text"] == "a day at columbia" and caps2[0]["sub"] == "week one", caps2[0]["text"])
+    check("it holds the hook or its reading time, and nothing stays on for the whole video",
+          abs(caps2[0]["end"] - max(1.5, need)) < 1e-2 and not any(c["kind"] == "tag" for c in caps2), f"{caps2[0]['end']}")
+    check("no line comes on while the title is up", all(c["start"] >= caps2[0]["end"] - 1e-6 for c in caps2[1:]), str(caps2))
 
 
 def duck() -> None:

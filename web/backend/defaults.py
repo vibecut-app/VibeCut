@@ -3,7 +3,7 @@ offered next time. Layer 1 of preserving preference (2026-10-18).
 
 Only the picks the creator makes with their own hands are remembered -- the
 frame and the look from Make, the frame chip, a look chosen under Captions,
-a caption template or entrance, the Music switch -- and only as the
+the Music switch -- and only as the
 *preselected* answer, shown with "as last time". Nothing is applied
 silently, nothing is learned from what they didn't say. Layer 2 (the
 profile's taste and confirmed rules in the judge's prompt) and layer 3
@@ -13,7 +13,9 @@ Your profile's start (sarah, 2026-10-14, brought back 2026-10-19): asked
 once after an export -- what they make, how fast they like the cuts, the
 transition between shots, the captions -- and kept here too, as `makes`,
 `pace`, `transition` and `captions` ("off" = no captions; a caption style is
-`caption_template` like any other). Unlike the rest, these are where the next
+`captions_start`, set there and nowhere else: a word art or an entrance tried
+on one video stays on that video, so the next one starts quiet again, sarah
+2027-01-01). Unlike the rest, these are where the next
 video *starts* (app._from_profile), and the pace, the captions switch and a
 transition for every cut are only learned from Frames once a profile was
 made: a skipped question was a "no".
@@ -31,7 +33,7 @@ import time
 from .indexer import CACHE
 
 SETTINGS = CACHE / "settings.json"
-KEYS = ("format", "look", "music", "caption_template", "caption_enter", "vibe", "sfx",
+KEYS = ("format", "look", "music", "captions_start", "vibe", "sfx",
         "makes", "pace", "transition", "captions", "post_to", "dna", "trend")
 # trend: the Vibe picked in the two picks (trendy.py), "classic" = the plain vlog
 # dna: the named style picked in the two picks (dna.py), offered again next time

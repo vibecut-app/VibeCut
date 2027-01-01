@@ -93,7 +93,7 @@ CUTS = {"between": "cut", "within": "cut", "dur": 0.0, "open": False, "close": F
 # picks that Make writes down again on every video: seeing one in the store
 # again is not the creator choosing it again
 RENOTED = ("look", "music", "sfx")
-PROFILE_KEYS = ("pace", "transition", "captions", "caption_template")
+PROFILE_KEYS = ("pace", "transition", "captions", "captions_start")
 _lock = threading.RLock()
 
 
@@ -181,7 +181,7 @@ def _look_trait(tid: str, look_id: str, source: dict, status: str, acts: str) ->
     if not lk:
         return None
     return _trait(tid, "colour", "look", f"the {lk['name']} look", {"look": look_id}, source, status, acts,
-                  swatch=list((lk.get("type") or {}).get("palette") or [])[:3] or None)
+                  swatch=list(lk.get("palette") or [])[:3] or None)
 
 
 def _fp_traits(key: str, fp: dict, have: dict, source: dict, status: str) -> list[dict]:
@@ -323,7 +323,7 @@ def _from_defaults() -> list[dict]:
         lk = looks.get(mine["look"])
         if lk:
             add("look", "colour", "look", f"the {lk['name']} look", {"look": mine["look"]},
-                list((lk.get("type") or {}).get("palette") or [])[:3] or None)
+                list(lk.get("palette") or [])[:3] or None)
     if mine.get("pace") in tempo.NAMES:
         add("pace", "rhythm", "tempo", tempo.NAMES[mine["pace"]], {"pace": mine["pace"]})
     if mine.get("captions") == "off":
@@ -331,12 +331,9 @@ def _from_defaults() -> list[dict]:
             {"fp": {"text": {"share": 0.0, "band": None, "hold_s": None, "upper": False, "samples": [], "first_s": None}}})
     elif mine.get("captions") == "subtitles":
         add("captions", "words", "caption_mode", "subtitles of what's said", {"mode": "subtitles"})
-    if mine.get("caption_template") in overlays.TEMPLATES:
-        add("caption_template", "words", "caption_style", f"{overlays.TEMPLATES[mine['caption_template']]} captions",
-            {"style": {"template": mine["caption_template"]}})
-    if mine.get("caption_enter") in overlays.ENTERS:
-        add("caption_enter", "words", "caption_enter", f"captions arrive with “{overlays.ENTERS[mine['caption_enter']]}”",
-            {"style": {"enter": mine["caption_enter"]}})
+    if mine.get("captions_start") in overlays.TEMPLATES:
+        add("captions_start", "words", "caption_style", f"{overlays.TEMPLATES[mine['captions_start']]} captions",
+            {"style": {"template": mine["captions_start"]}})
     if mine.get("transition") in transitions.KINDS:
         k = mine["transition"]
         add("transition", "motion", "transitions",

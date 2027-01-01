@@ -218,7 +218,7 @@ def through_api() -> None:
                   and any("Hype look" in w for w in r.json()["words"]), json.dumps(r.json())[:240])
             s = c.get("/api/session").json()
             keys = [x["key"] for x in s["timeline"]["items"] if x["kind"] == "shot"]
-            dressed = [{"op": "overlay_style", "typeface": "montserrat", "text_color": "#ffd166"},
+            dressed = [{"op": "add_overlay", "kind": "caption", "text": "late breakfast", "start": 1.0}, {"op": "overlay_style", "typeface": "montserrat", "text_color": "#ffd166"},
                        {"op": "set_transition", "all": True, "kind": "dissolve", "dur": 0.4}] + \
                       [{"op": "set_shot", "shot": k, "effect": "vhs", "effect_amount": 1.5} for k in keys]
             s = c.post("/api/ops", json={"ops": dressed, "label": "dressed by hand"}).json()

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { CAPTION_FONTS, fontById, isLibrary, type CaptionFont } from '../captionFonts'
+import { CAPTION_FONTS, fontById, isLibrary, QUIET_FACE, type CaptionFont } from '../captionFonts'
 import { FontLibrary, LibTile, asCaptionFont, recentFonts } from './FontLibrary'
 import type { SeqItem } from '../sequence'
 import { dressOf, HEADING_DEFAULT, HEADINGS, isDressed, KIND_META } from '../overlayDraw'
@@ -510,12 +510,14 @@ function markUnsure(text: string, unsure: string[]): ReactNode {
   return parts.map((x, i) => unsure.includes(x) ? <b key={i} className="font-medium text-amber-300">{x}</b> : <span key={i}>{x}</span>)
 }
 
-// A chapter title's four designs, shown first in its Font grid (sarah,
+// A chapter title's designs: Plain (set like every other word) and four
+// decorative ones, only ever picked here, shown first in its Font grid (sarah,
 // 2026-11-12: "what is the difference between font and title look just merge
 // them together"). A design is a font with its own size, case and spacing; a
 // plain font picked after it keeps the design's case and spacing.
-const TITLE_DESIGNS: [HeadingLook, string][] = [['spaced', 'Spaced caps'], ['script', 'Script'], ['serif', 'Serif'], ['bold', 'Bold caps']]
+const TITLE_DESIGNS: [HeadingLook, string][] = [['plain', 'Plain'], ['spaced', 'Spaced caps'], ['script', 'Script'], ['serif', 'Serif'], ['bold', 'Bold caps']]
 const titleTiles = (): FontTile[] => TITLE_DESIGNS.map(([id, name]) => {
+  if (id === 'plain') { const f = fontById(QUIET_FACE)!; return { id, name, style: { fontFamily: f.family, fontWeight: f.weight, fontSize: 17 } } }
   const h = HEADINGS[id]
   return { id, name, style: { fontFamily: h.family, fontWeight: h.weight, textTransform: h.case === 'upper' ? 'uppercase' : 'none',
     letterSpacing: h.track ? `${Math.min(h.track, 0.2)}em` : undefined, fontSize: h.case === 'upper' ? 15 : 19 } }
@@ -611,7 +613,7 @@ function CaptionFonts({ value, onPick, designs, design, onDesign }: {
       }) : (
       <button type="button" aria-pressed={!value} onClick={() => value && onPick(null)}
               className={cx('flex h-14 items-center justify-center rounded-lg border px-2 text-[14px]',
-                !value ? 'border-accent bg-frost text-accent-ink' : 'border-line bg-panel text-zinc-100 hover:bg-raised')}>Style's own</button>)}
+                !value ? 'border-accent bg-frost text-accent-ink' : 'border-line bg-panel text-zinc-100 hover:bg-raised')}>Default</button>)}
       {CAPTION_FONTS.map((f) => (
         <button key={f.id} type="button" title={f.name} aria-label={f.name} aria-pressed={value === f.id}
                 onClick={() => value !== f.id && onPick(f)} className={tile(value === f.id)} style={{ background: '#1d1d22' }}>

@@ -17,7 +17,7 @@ labels, faces, talking, laughter, its worth). What it gives back: chapters
 named by what happens, which moments each keeps, in what order, each with a
 job (setup / step / payoff) and a length for that job, a line under each
 chapter title and a caption on the few moments that want one, all in the
-creator's voice (VOICE: a thought, or what they're doing; never a list of
+creator's voice (VOICE: what they're doing, or what they said; never a list of
 what's in the picture). The rules still make the windows (the busiest
 second), the beat grid and the music; the model never invents a frame or a
 word the footage doesn't support.
@@ -48,11 +48,10 @@ ROLE_S = {
     "tall": {"setup": (0.8, 1.6), "step": (1.0, 2.2), "payoff": (2.5, 4.5)},
     "wide": {"setup": (0.8, 1.6), "step": (1.0, 2.2), "payoff": (2.5, 4.5)},
 }
-# Every chapter title in a video wears one look (sarah, 2026-10-19: titles
-# should be "cool and aesthetic"; day vlogs title chapters in thin, white,
-# widely spaced capitals with a small italic line under them, the same way
-# all through the video). The look can still be changed by hand.
-HEADING_LOOK = "spaced"
+# A chapter title is lettered like every other word in the video: small,
+# regular, lowercase (sarah, 2027-01-01, replacing the widely spaced capitals
+# over an italic line). The designed titles stay for picking by hand.
+HEADING_LOOK = ov.HEADING_PLAIN
 HEADING_S = 2.4              # how long a chapter title stays up [prior]
 MAX_CHAPTERS = 8
 # Words on a moment (sarah, 2026-10-18: "captions usually convey 1. a
@@ -68,21 +67,21 @@ READ_S = (1.4, 3.0)          # a caption holds long enough to read, never past i
 
 # How a creator writes the words on their own vlog: shared by the chapter
 # lines and the captions, so every line the story editor writes sounds the same.
-VOICE = """How the words sound. Every line you write is the creator talking, as if they typed it on their phone over their own clip, one of two kinds:
-1. a thought, in first person, about what is in the frame: "this matcha is so good", "why is it so cold", "obsessed with this view", "ok one more coffee", "not me buying another tote"
-2. what they are doing at that moment, plainly: "walk to class", "quick grocery run", "getting ready for class", "studying till late tonight", "finally back home"
-3 to 5 words, lowercase, no full stop, no hashtags, at most one emoji (most lines have none). Never describe the picture or list what is in it: "green spaces, a green drink, and sunny streets", "a cozy café with warm lighting" and "beautiful city views" are what a machine writes, not a person. Never write a clock time (the app adds the real one), and only name a place, shop, food or person when the frame or the labels make it plain; never guess a brand."""
+VOICE = """How the words sound. Write like a college student captioning their own vlog on their phone: plain, small, a little dry. Every line says what they are doing or where they are at that moment: "first coffee of the day", "walk to class", "another day in the city", "back at the hotel", "quick grocery run".
+2 to 6 words, lowercase, no full stop, no hashtags, no exclamation marks, at most one emoji (most lines have none).
+Only write what the footage or the creator supports: what the frame plainly shows, what the labels, the time or the place say, or what the creator told you. Never invent an experience, a feeling, an opinion or a reason they did not give: not that something was delicious, that they were tired, lost, obsessed or excited, or that it was their first time, unless they said so or are heard saying it. "we got a little lost" and "barely awake" are good lines only when the creator said that.
+When words would add nothing to the picture, write nothing: an empty string is the right answer for most moments. Never describe the picture or list what is in it: "green spaces, a green drink, and sunny streets", "a cozy café with warm lighting" and "beautiful city views" are what a machine writes. No travel-video titles ("exploring the city", "adventure awaits", "day 1 in paradise"). Never write a clock time (the app adds the real one), and only name a place, shop, food or person when the frame, the labels or the creator make it plain; never guess a brand."""
 
 SYSTEM = """You are the editor of a vlog. The creator filmed a day (or a trip) on their phone and wants it cut like the vlogs they love: told in short named chapters, each one a little story.
 
 You get the moments that survived a rough cut, in filming order. Each has a number, what the phone measured (time, which stop of the day, image labels, faces, talking, laughter, a 0-1 worth score) and one frame. Decide the video:
 
-- Chapters: group moments by what is happening, not just by place or hour ("Morning Routine", "Coffee Run", "OOTD", "Hit the Stores", "Night In"). 3 to 8 chapters, in the order they happened. A title is 1 to 3 short words a creator would actually put on screen; it is shown in spaced capitals, so keep it short.
-- The line under each title (subtitle): one line in the creator's voice (below) that opens the chapter, a thought or what they're doing ("finally getting my coffee", "walk to class"). Set clock to true when the time of day is part of the story (a day-in-my-life: waking up, heading to class, a late night); the app then puts the real time in front ("7:40 am · walk to class").
+- Chapters: group moments by what is happening, not just by place or hour ("getting ready", "coffee run", "back on campus", "dinner", "walk home"). 3 to 8 chapters, in the order they happened. A title is 1 to 3 short, plain, lowercase words a creator would actually type; it is shown small, like every other line in the video. An empty string when the chapter needs no title on screen.
+- The line under each title (subtitle): one line in the creator's voice (below), what they're doing ("walk to class"), or an empty string when the title says enough. Set clock to true when the time of day is part of the story (a day-in-my-life: waking up, heading to class, a late night); the app then puts the real time in front ("7:40 am · walk to class").
 - Inside a chapter, cut it like a sequence: one or two quick setup shots (arriving, the outside, a wide view), a few short steps (the actions: pouring, picking, walking in), and one payoff held longer (the reveal, the reaction, the finished thing, the view). A chapter can be only a payoff if there is nothing to build up.
 - Choose what to leave out. Prefer moments where something happens, the day rather than the creator's face over and over, variety, and frames that look intended. Never keep two moments that look the same.
 - Give each kept moment its job and its length in seconds, within the ranges you are given, and never longer than it was filmed. Make the total land near the target length.
-- Captions: most moments have none (an empty string). Give a caption only where a thought or a plain "what I'm doing" adds something the picture alone doesn't say: the payoff, a reaction, a small funny moment. At most 2 in a chapter, never on its first moment (the chapter title is on screen then), and never two that say the same thing.
+- Captions: most moments have none (an empty string). Give a caption only where a plain "what I'm doing", or something the creator said, adds what the picture alone doesn't say. At most 2 in a chapter, never on its first moment (the chapter title is on screen then), and never two that say the same thing.
 - The hook: the one moment that should open the video before the first chapter, the most striking of the day (it may come from late in the day). It must not also appear in a chapter. Null if nothing stands out.
 - video_title: 2-5 words naming the whole video.
 
@@ -303,7 +302,7 @@ def plan_from(answer: dict, cands: list[sb.Shot], clips: dict[str, dict], fmt: s
         if not picks:
             continue
         sessions.append(picks)
-        title = " ".join(str(ch.get("title") or "").split())[:40] or f"Part {i + 1}"
+        title = " ".join(str(ch.get("title") or "").split())[:40]     # empty: no title on screen
         line = line_of(ch.get("subtitle"))
         when = time_of(picks[0].shot) if ch.get("clock") is True else ""
         captions = [{"shot": p.shot.id, "text": t} for k, (p, t) in enumerate(zip(picks, said))
@@ -312,7 +311,7 @@ def plan_from(answer: dict, cands: list[sb.Shot], clips: dict[str, dict], fmt: s
                          "look": HEADING_LOOK, "captions": captions})
     if not sessions:
         raise StoryError("the plan kept no moments")
-    plan = sel.Plan(hook=hook, sessions=sessions, titles=[c["title"] for c in chapters])
+    plan = sel.Plan(hook=hook, sessions=sessions, titles=[c["title"] or f"Part {n}" for n, c in enumerate(chapters, 1)])
     kept = sum(len(s) for s in sessions) + len(hook)
     plan.notes.append(f"Planned as {len(chapters)} chapters from {len(cands)} moments; kept {kept}.")
     return plan, chapters, " ".join(str(answer.get("video_title") or "").split())[:50]

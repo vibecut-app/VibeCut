@@ -66,6 +66,11 @@ def main() -> int:
     check("chunked batch matches one by one",
           np.array_equal(big, np.concatenate([media.to_sdr(f[None], HLG) for f in frames])))
 
+    print("Words on an HDR export:")
+    white = media.hdr_signal(np.ones((1, 1, 1, 3)), HLG)
+    check("white words land on paper white (0.75 of HLG), not the screen's brightest", bool(np.all(np.abs(white - 0.75) < 0.01)), str(white.ravel()))
+    check("a normal clip's words are left alone", np.array_equal(media.hdr_signal(np.ones((1, 3)), {"transfer": "bt709"}), np.ones((1, 3))))
+
     print(f"\n{'all passed' if not failures else f'{len(failures)} failed'}")
     return 1 if failures else 0
 

@@ -55,22 +55,22 @@ def main() -> int:
     def writer(items, about, taste):
         seen["items"], seen["about"], seen["taste"] = items, about, taste
         return ["morning coffee", "up we go"]
-    lines = make.words(plan, "A day at uni", "CREATOR TASTE: cozy", writer)
+    lines = make.words(plan, "my first week at uni", "CREATOR TASTE: cozy", writer)
     check("the writer gets each stop's time and labels, the video and the taste",
           seen["items"][0]["time"] == remix._clock(datetime(2026, 9, 22, 8, 35)) and "cup" in seen["items"][0]["labels"] and "laptop" in seen["items"][0]["labels"]
           and seen["items"][1]["labels"] == ["stairs"] and seen["taste"] == "CREATOR TASTE: cozy", json.dumps(seen["items"]))
     check("its lines come back, one per stop", lines == ["morning coffee", "up we go"], str(lines))
     fp = make.fingerprint("short", "fast", 60.0)
-    ops = make.ops(plan, fp, None, "short", "hype", "A day at uni", set(), lines=lines)
+    ops = make.ops(plan, fp, None, "short", "hype", "", set(), lines=lines)
     parts = [o["text"] for o in ops if o.get("kind") == "part"]
     check("the written lines are on the board, no clock stamp in front", parts == ["morning coffee", "up we go"], str(parts))
     caps_fp = {**fp, "text": {"share": 0.5, "band": "bottom", "hold_s": 2.0, "upper": True, "first_s": 0.0}, "refs_used": True}
-    parts = [o["text"] for o in make.ops(plan, caps_fp, None, "short", "hype", "A day at uni", set(), lines=lines) if o.get("kind") == "part"]
-    check("in caps when the reel's words were caps", parts and all(p.isupper() for p in parts), str(parts))
+    parts = [o["text"] for o in make.ops(plan, caps_fp, None, "short", "hype", "", set(), lines=lines) if o.get("kind") == "part"]
+    check("a reel in caps doesn't put the lines in caps", parts and not any(p.isupper() for p in parts), str(parts))
     def broken(items, about, taste):
         raise RuntimeError("no")
     plain = make.plain_lines(plan, None)
-    check("a failing writer leaves the plain lines: what the picture shows", make.words(plan, "A day", "", broken) == plain and plain == ["coffee run", "up we go"], str(plain))
+    check("a failing writer leaves the plain lines: what the picture shows", make.words(plan, "A day", "", broken) == plain and plain == ["something to drink", "taking the stairs"], str(plain))
     check("no key: the plain lines", make.words(plan, "A day", "") == plain)
     print("through the API")
     from fastapi.testclient import TestClient

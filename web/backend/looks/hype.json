@@ -2,36 +2,13 @@
   "id": "hype",
   "name": "Hype",
   "line": "Fast and loud, hits on the drop.",
-  "type": {
-    "display": "Anton / Inter 700",
-    "font": "Condensed",
-    "case": "upper",
-    "track": 0.0,
-    "backing": "shadow",
-    "palette": [
-      "#ffffff",
-      "#ff6a3d",
-      "#e8ff5a"
-    ]
-  },
+  "palette": [
+    "#ffffff",
+    "#ff6a3d",
+    "#e8ff5a"
+  ],
   "motion": {
-    "curve": [
-      0.16,
-      1,
-      0.3,
-      1
-    ],
-    "in_s": 0.15,
-    "step_fps": 0,
-    "stagger_s": 0.07,
-    "enter": "slam",
-    "min_hold_s": 1.0,
-    "max_on_screen": 2,
-    "beat_lock": true,
-    "measured": [
-      "in_s",
-      "enter"
-    ]
+    "beat_lock": true
   },
   "status": "prior",
   "first_seen": "2026-09-27",

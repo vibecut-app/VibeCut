@@ -270,11 +270,13 @@ def _looks(job) -> tuple[list[dict], dict]:
             lk["control"] = min(cands)[2]
     aw, ah = rd.analysis_size(job.size["w"], job.size["h"])
     pngs: dict = {}
+    from . import export
+    lut = "" if getattr(job, "sdr", True) else export.words_lut(job.items, job.clips)    # as the export laid them on
     for n in {lk["png"] for lk in looks if lk["png"] is not None}:
         p = job.dir / "frames" / f"{n:05d}.png"
         # premultiplied, so a pixel half covered by white reads half white
         raw = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-i", str(p),
-                              "-vf", f"format=rgba,premultiply=inplace=1,scale={aw}:{ah}:flags=area",
+                              "-vf", f"format=rgba{lut},premultiply=inplace=1,scale={aw}:{ah}:flags=area",
                               "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgba", "-"], capture_output=True).stdout
         if len(raw) == aw * ah * 4:
             pngs[n] = np.frombuffer(raw, np.uint8).reshape(ah, aw, 4).copy()

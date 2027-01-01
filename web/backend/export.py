@@ -185,6 +185,27 @@ def sdr_lut(transfer: str, primaries: str | None) -> Path:
     return out
 
 
+def words_lut(items: list[dict], clips: dict[str, dict]) -> str:
+    """For an edit kept in its clips' own HDR: the filter that puts the words'
+    colours (drawn for a normal screen) into it, so white is the picture's
+    paper white as in the preview, not the screen's brightest. "" for SDR."""
+    from cutgrammar import grade
+    import numpy as np
+    it = next((x for x in items if x.get("kind") == "shot"), None)
+    c = colour_of((clips.get((it or {}).get("clip_id") or "") or {}).get("path") or "") if it else {}
+    if not c.get("hdr"):
+        return ""
+    out = indexer.CACHE / "colour" / f"words-{c['transfer']}-{c.get('primaries') or 'bt2020'}-{SDR_LUT_N}.cube"
+    if not out.exists():
+        g = np.linspace(0.0, 1.0, SDR_LUT_N)
+        grid = np.stack(np.meshgrid(g, g, g, indexing="ij"), axis=-1)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        tmp = out.with_suffix(f".{uuid.uuid4().hex[:6]}.tmp")
+        grade.write_cube(np.clip(media.hdr_signal(grid, c), 0.0, 1.0), str(tmp), title="VibeCut words in HDR")
+        tmp.replace(out)
+    return f",lut3d=file='{_esc(str(out))}':interp=tetrahedral"
+
+
 def _to_one(colour: dict | None) -> str:
     """The filters that bring a shot to ONE, to follow its first scale (the
     conversion rides on that scale: no extra pass). An HDR shot among SDR
@@ -1139,7 +1160,7 @@ def _run(job: Job) -> None:
             # the words (RGB) are converted by the overlay to the main picture's
             # own matrix, so a caption's colour is right whatever the file is
             last = f"{_one()},{TAGGED}" if job.sdr else "format=yuv420p"
-            filters.append(f"[1:v]format=rgba[ov];[0:v][ov]overlay=0:0:eof_action=pass:format=auto,{last}[v]")
+            filters.append(f"[1:v]format=rgba{'' if job.sdr else words_lut(job.items, job.clips)}[ov];[0:v][ov]overlay=0:0:eof_action=pass:format=auto,{last}[v]")
             vmap = "[v]"
         # The sound is the same track the preview plays (audiomix): joins
         # carried or cut, micro-fades at every join, the music bed and its

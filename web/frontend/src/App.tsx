@@ -1568,18 +1568,17 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
     const where = kind === 'end' || kind === 'chapters' ? {}
       : level === 'frames' ? { start: r3(phStore.get()) }
         : beatId ? { beat: beatId, at: 0.3 } : { start: 0.4 }
-    const partNo = it ? parts.findIndex((p) => p.id === it.beat_id) + 1 : 1
     const clip = it?.clip_id ? clips.find((c) => c.id === it.clip_id) : null
     const handle = profile.handle.trim() ? (profile.handle.startsWith('@') ? profile.handle : '@' + profile.handle.trim()) : ''
     const words: Record<OverlayKind, Record<string, unknown>> = {
       title: { text: session?.board?.name ?? 'Title' },
-      part: { text: it?.beat_title ?? 'Part', sub: `Part ${partNo}` },
+      part: { text: it?.beat_title ?? 'Part', sub: '' },
       name: { text: profile.name.trim() || 'Name', sub: handle },
       caption: { text: 'What you said here' },
       date: { text: shortDate(clip?.capture_time) ?? shortDate(new Date().toISOString())! },
-      end: { text: 'Thanks for watching', sub: handle },
+      end: { text: 'the end', sub: handle },
       chapters: {},
-      heading: { text: it?.beat_title ?? 'Chapter', sub: 'what happens here', look: 'spaced' },
+      heading: { text: it?.beat_title ?? 'Chapter', sub: '' },
     }
     return { ...where, ...words[kind] }
   }
