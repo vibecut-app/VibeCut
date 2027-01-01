@@ -50,7 +50,7 @@ def clip(path: Path, d: float, col: str, bg: str, x: str, when: str) -> str:
 
 
 def wait(client: TestClient, job: dict) -> dict:
-    for _ in range(600):  # two minutes: a busy GitHub runner needed over one
+    for _ in range(300):
         if job["stage"] in ("done", "error"):
             return job
         time.sleep(0.2)
