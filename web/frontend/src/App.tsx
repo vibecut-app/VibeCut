@@ -295,13 +295,18 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
   const done = reached({ clips: clips.length, workflow: wfState ?? 'intake', brief: !!brief, proposals: !!session?.proposals, board: !!session?.board })
   // "Edit it myself": the editor with an empty timeline, before anything is made
   const [byHand, setByHand] = useState(false)
-  const shown: Stage = byHand && !session?.board ? 'story' : peek && done.includes(peek) ? peek : stage
+  // No Clips page (sarah, 2027-01-01: "i want to keep the questions and drop this page"): once there are
+  // clips, or while they're read, the project is the editor. Kept / Left out and Add clips live in its
+  // Media panel, and "What are we making?" opens over it as soon as the clips are read.
+  const noPage = !session?.board && (clips.length > 0 || !!importing)
+  const shown: Stage = (byHand || noPage) && !session?.board ? 'story' : peek && done.includes(peek) ? peek : stage
   // The style step has no page of its own (sarah, 2026-10-07: "delete this
   // entire page"): its questions open over the stacks, and once answered the
   // rough cut is next. What the video is comes from the clips (pitch.guess).
   const screen: Stage = shown === 'brief' ? (brief ? 'cut' : 'footage') : shown
   useEffect(() => { if (peek && !done.includes(peek)) setPeek(null) }, [peek, done])
   useEffect(() => { if (shown !== 'story' && level === 'frames') setLevel('story') }, [shown]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (noPage && level !== 'frames' && !othersOpen) setLevel('frames') }, [noPage, level]) // eslint-disable-line react-hooks/exhaustive-deps
   // Once a story is chosen the edit lives in Frames (sarah, 2026-10-04), and
   // since 2026-10-07 only there: the other stories open from More and close
   // back into Frames. No Story / Frames switch.
@@ -760,8 +765,8 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
   const LIT = 'ring-2 ring-inset ring-accent'
   // Opening a project that's waiting on them: the questions are simply there.
   useEffect(() => {
-    if (shown === 'brief' && !brief && clips.length && !asking) startQuestions()
-  }, [shown, !!brief, clips.length > 0]) // eslint-disable-line react-hooks/exhaustive-deps
+    if (stage === 'brief' && !brief && clips.length && !asking && !importing) startQuestions()
+  }, [stage, !!brief, clips.length > 0, !!importing]) // eslint-disable-line react-hooks/exhaustive-deps
   const answered = async (picks: Picks, extra: string) => {
     if (!asking?.questions) return
     const { text, questions } = asking
@@ -923,7 +928,6 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
     if (importing) return
     // Stay on the footage screen while it reads: the creator sees the clips
     // land and moves on when they choose to, not when the machine is done.
-    if (shown === 'footage') setPeek('footage')
     const size = picked.reduce((n, p) => n + p.file.size, 0)
     setImporting({ frac: 0.03, text: `Found ${picked.length} clip${picked.length === 1 ? '' : 's'} (${bytes(size)}). Finding ${picked.length === 1 ? 'it' : 'them'} on disk…` })
     try {
@@ -2289,7 +2293,6 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                 { label: 'Talk it through…', sep: true, disabled: !clips.length, onClick: () => goMode('story') },
                 { label: 'Add a voiceover…', disabled: !session?.board, onClick: openVoiceover },
                 { label: 'Talking to camera…', hint: caps.speech ? undefined : 'Needs macOS 26', disabled: !caps.speech || !clips.length, onClick: openTalk },
-                { label: 'Look at the clips again', disabled: !framesView, onClick: () => showStep('footage') },
                 { label: 'Save as my recipe…', sep: true, disabled: !session?.board, onClick: () => setSavingRecipe(true) },
                 { label: 'Your style…', onClick: () => goMode('style') },
                 { label: 'Start over…', sep: true, danger: true, disabled: !clips.length, onClick: () => setRestart(true) },
@@ -2326,10 +2329,17 @@ export default function App({ id, view }: { id: string; view: 'story' | 'frames'
                 className="ml-1 grid size-7 shrink-0 place-items-center rounded-full bg-zinc-800 text-[12px] font-semibold text-zinc-200 hover:bg-zinc-700">
           {profileInitial}
         </button>
-        <Button variant="primary" disabled={!session?.board} onClick={openExport} className="ml-1.5 px-3.5"
-                title={session?.board ? 'Render the edit, its captions and its music to one video file' : 'Your edit is still being made'}>
-          <Icon name="export" size={16} />Export
-        </Button>
+        {!session?.board && clips.length > 0 ? (
+          <Button variant="primary" disabled={!!importing || stage === 'footage' || !!firstMake} onClick={() => startQuestions()} className="ml-1.5 px-3.5"
+                  title={importing || stage === 'footage' ? 'Your clips are still being read' : 'Make the video from your clips'}>
+            Make my video
+          </Button>
+        ) : (
+          <Button variant="primary" disabled={!session?.board} onClick={openExport} className="ml-1.5 px-3.5"
+                  title={session?.board ? 'Render the edit, its captions and its music to one video file' : 'Your edit is still being made'}>
+            <Icon name="export" size={16} />Export
+          </Button>
+        )}
       </header>
 
       <div className={cx('relative grid min-h-0', cols)}>
@@ -2654,7 +2664,6 @@ type Mode = 'footage' | 'story' | 'style' | 'edit' | 'review'
 // isn't reachable yet isn't shown; Style lives with your profile now, and
 // watching the video is part of Edit (the Watch / Timeline switch).
 const MODES: { id: Mode; label: string; hint: string }[] = [
-  { id: 'footage', label: 'Clips', hint: 'Every clip, kept and left out' },
   { id: 'story', label: 'Story', hint: 'Say what happened and see the story take shape' },
   { id: 'edit', label: 'Edit', hint: 'Watch it, then fine-tune every shot, caption and sound' },
 ]
