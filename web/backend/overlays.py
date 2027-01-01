@@ -110,7 +110,7 @@ def _library(k) -> bool:
 
 
 # The face of every word until one is picked by hand (captionFonts.ts QUIET_FACE).
-QUIET_FACE = "inter"
+QUIET_FACE = "apple-system"
 # The first three come with the computer and are never shipped (their licences
 # don't allow it); a machine without them draws the bundled Inter instead.
 TYPEFACES = _Faces({"apple-system": "Apple system", "helvetica-neue": "Helvetica Neue", "calibri": "Calibri",

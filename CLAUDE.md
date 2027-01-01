@@ -57,12 +57,15 @@ in older logs, the title is plain. A style picked on one video stays on that
 video; only the profile's `captions_start` starts the next one with it.
 
 **Where it lives, in one place each:** `QUIET_FACE` in `captionFonts.ts`
-(mirrored by `overlays.QUIET_FACE`) is the default font; `quietTpl` in
+(mirrored by `overlays.QUIET_FACE`) is the default font, `apple-system`
+(sarah's pick, 2027-01-01, from Apple system, Helvetica Neue and Inter
+rendered side by side); `quietTpl` in
 `overlayDraw.ts` is the style (it replaced `softTpl`, `SOFT_FACE`,
 `HEADING_LOOK`); `HEADING_DEFAULT` is `plain`. A look (`looks/*.json`) is
 picture, `palette` and `beat_lock` only and never dresses words. Apple
 system, Helvetica Neue and Calibri come from the viewer's computer, are
-never shipped, and fall back to the bundled Inter.
+never shipped, and fall back to the bundled Inter, so a video made on
+Windows or Linux is set in Inter.
 
 **Contrast:** the colour never changes line to line. Where white would
 blend in, `ink.py` asks for a deeper soft shadow (`halo`), never an edge.
@@ -2888,7 +2891,7 @@ a feature works without a test or a benchmark run behind it.
   measured size and case (small, a quarter capitals), not the faces, so the
   picks are by eye. Inter at regular weight sits next to Inter Light (sarah,
   2026-11-24: "ok add"): the plain caption most vloggers use, and since
-  2027-01-01 the default for every word. A chapter title has one Font grid, no separate Title
+  2027-01-01 what the default (Apple system) falls back to. A chapter title has one Font grid, no separate Title
   look (sarah, 2026-11-12: "just merge them together"): its four designs
   (Spaced caps, Script, Serif, Bold caps = `look`) are the first tiles, then
   the fonts (`lines.main.typeface`, keeping the design's case and spacing);

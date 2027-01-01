@@ -24,9 +24,11 @@ export const LOCAL_FONTS: CaptionFont[] = [
 ]
 
 /** The face of every word on a video until one is picked by hand: a plain
- *  sans at regular weight (sarah, 2026-12-31). Change the default here and
+ *  sans at regular weight. Apple's own system font is sarah's pick from three
+ *  rendered side by side (2027-01-01); a computer without it draws the bundled
+ *  Inter. Change the default here and
  *  nowhere else; overlays.QUIET_FACE mirrors it. */
-export const QUIET_FACE = 'inter'
+export const QUIET_FACE = 'apple-system'
 
 // Quiet first (sarah, 2026-11-10: "the fonts we use right now are not the
 // ones the good vlogs would use"). The good day vlogs in the taste set write

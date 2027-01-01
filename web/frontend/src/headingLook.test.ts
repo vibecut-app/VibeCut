@@ -52,7 +52,7 @@ test('a chapter title with no design picked is set like every other line', () =>
   for (const o of [heading('Coffee Run', 'finally here'), heading('Coffee Run', 'finally here', { look: 'plain' })]) {
     const d = draw(o)
     assert.deepEqual(d.map((x) => x.text), ['coffee run', 'finally here'])
-    for (const x of d) assert.match(x.font, /^400 \d+px "VC Inter"/)
+    for (const x of d) assert.match(x.font, /^400 \d+px -apple-system, BlinkMacSystemFont, "VC Inter"/)
   }
 })
 

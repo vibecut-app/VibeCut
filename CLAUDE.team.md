@@ -124,7 +124,8 @@ links redirect).
 - **No identical shots** in an edit. Left-out thumbnails are dark red.
 - Say "Captions", never "words on screen" / "overlays" in the UI. No jargon.
 - **Words on a video, default look** (sarah, 2027-01-01, replaces every
-  earlier typography rule): one plain sans, regular weight, small,
+  earlier typography rule): one plain sans (Apple system, her pick; Inter
+  on computers without it), regular weight, small,
   lowercase, natural spacing, white with a subtle soft shadow, low left,
   the same for titles, chapter titles, captions, places and dates; it only
   fades. Spaced capitals, serif, script, bold titles, italics, outlines,
