@@ -155,7 +155,7 @@ def unit() -> None:
     check("clock asked for: the real time from the chapter's first moment goes in front",
           chapters[0]["subtitle"] == "9:00 am · slow start", chapters[0]["subtitle"])
     check("no clock asked for: just the line", chapters[1]["subtitle"] == "trying on everything")
-    check("every chapter title wears the one look", {c["look"] for c in chapters} == {"spaced"})
+    check("every chapter title is set plain, like every other word", {c["look"] for c in chapters} == {"plain"})
     nowords = story.plan_from({"video_title": "", "hook": None, "chapters": [
         {"title": "Out", "subtitle": "sunny streets, green spaces, a green drink", "clock": False,
          "shots": [{"n": 1, "role": "payoff", "seconds": 3, "caption": ""}]}]}, cands, {}, "tall")[1]
@@ -246,14 +246,19 @@ def unit() -> None:
     print("chapter titles have their own look")
     hs = story.heading_ops(plan, chapters)
     check("one heading per chapter, at its start", [h["beat"] for h in hs if h["kind"] == "heading"] == ["r1", "r2"]
-          and hs[0]["look"] == "spaced")
+          and hs[0]["look"] == "plain")
     b = {"beats": [{"id": "r1", "title": "x", "shots": [{"id": "c0:0", "start": 0, "end": 3}]}], "overlays": []}
     ov.add(b, dict(hs[0]), lambda: "o1")
     o = b["overlays"][0]
     check("a heading keeps its words, line under it and look", o["kind"] == "heading" and o["sub"] == "9:00 am · slow start"
-          and o["look"] == "spaced")
+          and o["look"] == "plain")
     ov.add(b, {"op": "add_overlay", "kind": "heading", "text": "By hand", "beat": "r1"}, lambda: "o3")
-    check("a chapter title added by hand wears the same thin spaced look", b["overlays"][-1]["look"] == "spaced")
+    check("a chapter title added by hand starts plain too", b["overlays"][-1]["look"] == "plain")
+    ov.add(b, {"op": "add_overlay", "kind": "heading", "text": "x", "beat": "r1", "look": "spaced"}, lambda: "o4")
+    check("a decorative design nobody picked doesn't land", b["overlays"][-1]["look"] == "plain")
+    ov.add(b, {"op": "add_overlay", "kind": "heading", "text": "x", "beat": "r1", "look": "spaced", "picked": True}, lambda: "o5")
+    check("…and lands when it was picked", b["overlays"][-1]["look"] == "spaced")
+    del b["overlays"][-2:]
     b["overlays"].pop()
     try:
         ov.add(b, {"op": "add_overlay", "kind": "caption", "text": "hi", "look": "script", "beat": "r1"}, lambda: "o2")
@@ -373,8 +378,8 @@ def api() -> None:
             check("the parts are the chapters, after the hook", titles == ["Hook", "Morning Routine", "OOTD"], str(titles))
             items = s["overlays"]["items"]
             heads = [o for o in items if o["kind"] == "heading"]
-            check("a designed title per chapter in the one look, each with its line under it",
-                  [(o["text"], o["look"]) for o in heads] == [("Morning Routine", "spaced"), ("OOTD", "spaced")]
+            check("a plain title per chapter, each with its line under it",
+                  [(o["text"], o["look"]) for o in heads] == [("Morning Routine", "plain"), ("OOTD", "plain")]
                   and heads[1]["sub"] == "trying on everything", json.dumps(heads)[:200])
             import re as _re
             check("the line asks for the clock: the real filming time in front",

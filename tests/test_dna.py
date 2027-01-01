@@ -401,9 +401,11 @@ def through_api() -> None:
             check("an unknown trait is a 404 that says so", r.status_code == 404 and "any more" in r.json()["detail"], r.text[:120])
             c.post("/api/projects", json={"name": "Style source"})
             wait(c, c.post("/api/import", json={"paths": clips[:6]}).json())
-            for rec in backend.CLIPS.values():
+            for n, rec in enumerate(backend.CLIPS.values()):
                 for sh in rec.get("shots", []):
                     sh["utility"] = False
+                    # something the picture shows, so there is something true to write
+                    sh["labels"] = [[("coffee", "book", "train", "park", "pizza", "museum", "beach", "dog")[n % 8], 0.9]]
 
             # the control: a Make as VibeCut does it by itself
             check("a first video, made the usual way", make(c, format="short", look="hype")["stage"] == "done")
@@ -415,7 +417,7 @@ def through_api() -> None:
 
             # a dressed edit kept as a recipe: its traits are what the style will be made of
             keys = [x["key"] for x in shots(s)]
-            dressed = [{"op": "overlay_style", "typeface": "montserrat", "text_color": "#ffd166"},
+            dressed = [{"op": "add_overlay", "kind": "caption", "text": "late breakfast", "start": 1.0}, {"op": "overlay_style", "typeface": "montserrat", "text_color": "#ffd166"},
                        {"op": "set_transition", "all": True, "kind": "dissolve", "dur": 0.4}] + \
                       [{"op": "set_shot", "shot": k, "effect": "vhs", "effect_amount": 1.0} for k in keys]
             c.post("/api/ops", json={"ops": dressed, "label": "dressed by hand"})
@@ -459,9 +461,11 @@ def through_api() -> None:
 
             c.post("/api/projects", json={"name": "Next video"})
             wait(c, c.post("/api/import", json={"paths": clips[2:]}).json())
-            for rec in backend.CLIPS.values():
+            for n, rec in enumerate(backend.CLIPS.values()):
                 for sh in rec.get("shots", []):
                     sh["utility"] = False
+                    # something the picture shows, so there is something true to write
+                    sh["labels"] = [[("coffee", "book", "train", "park", "pizza", "museum", "beach", "dog")[n % 8], 0.9]]
             st = c.get("/api/brief/setup").json()
             check("both are offered in the two picks, beside what was said yes to",
                   {x["id"] for x in st["styles"]} >= {loud_style, quiet_style} and st["styles"][0]["kind"] == "current",

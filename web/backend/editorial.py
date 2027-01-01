@@ -102,7 +102,7 @@ For each shot:
 - why: the reason this cut exists, in a few words, naming what you saw or heard and when ("laugh at 6-7 s", "she looks up at 3 s", "the door, before she says who it is").
 - sound: "up" when the shot's own sound should be heard clearly (someone speaking, a laugh, a sound worth keeping; the music steps down under it), "under" when it sits under the music, "mute" when it should not be heard.
 - join: how this shot's sound meets the shot before it. "auto" leaves it to the app. "hard" cuts sound with picture. "lead" starts this shot's sound under the end of the picture before it. "trail" lets the sound of the shot before run on under this picture. "lead" and "trail" are only for two shots filmed at the same stop.
-- caption: words on screen over this shot, or an empty string. Most shots have none. said: true only when the caption is words spoken in this shot, exactly as its "said" line has them; false for a plain line about what they are doing.
+- caption: words on screen over this shot, or an empty string. Most shots have none. said: true only when the caption is words spoken in this shot, exactly as its "said" line has them; false for a plain line about what they are doing. Never invent an experience, a feeling or a place the footage and the creator have not given you; leave it empty when words add nothing.
 
 You may take more than one moment from a clip, as separate shots. Never use the same seconds twice.
 

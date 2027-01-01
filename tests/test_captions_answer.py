@@ -175,7 +175,7 @@ def main() -> int:
         raise llm.LLMError("down")
     llm.day_phrases = fail
     ops, _ = daylog.caption_ops(s.board, cat, "", ask_model=True)
-    check("and if Claude can't be reached, the table's phrases stand", ops[0]["text"].endswith("slow morning"))
+    check("and if Claude can't be reached, the table's phrases stand", ops[0]["text"].split(" · ")[-1] in {p for _, p in daylog.PHRASES})
     llm.day_phrases = real
 
     for sh in cat.shots.values():

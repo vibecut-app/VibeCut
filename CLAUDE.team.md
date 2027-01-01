@@ -123,14 +123,19 @@ links redirect).
   drags.
 - **No identical shots** in an edit. Left-out thumbnails are dark red.
 - Say "Captions", never "words on screen" / "overlays" in the UI. No jargon.
-- **Captions, default look:** quiet vlog style — small lowercase, soft
-  shadow, low left. Chapter titles are thin, white, widely spaced capitals
-  that shrink to fit on one line, with a small italic line under. Captions
-  must contrast with what's behind them.
-- **Caption words:** a thought or what we're doing ("7:40 am · walk to
-  class"), 3–5 casual first-person words, at most one emoji, never an AI
-  description of the picture. At most 2 captions per chapter. Her own past
-  lines come first (caption memory); no model writes words by default.
+- **Words on a video, default look** (sarah, 2027-01-01, replaces every
+  earlier typography rule): one plain sans, regular weight, small,
+  lowercase, natural spacing, white with a subtle soft shadow, low left,
+  the same for titles, chapter titles, captions, places and dates; it only
+  fades. Spaced capitals, serif, script, bold titles, italics, outlines,
+  boxes and moving words are only for picking by hand, never a default. How
+  and where: "Typography" in `CLAUDE.md`.
+- **Caption words:** what a college student would type on their own vlog
+  ("7:30 am · barely awake", "first coffee of the day", "back at the
+  hotel"). Only what the footage shows or she said, never an invented
+  experience, and nothing where words add nothing. At most one emoji, at
+  most 2 captions per chapter. Her own past lines come first (caption
+  memory); no model writes words by default.
 - **Vlog taste:** show the *day*, not her face; varied places; shot length
   follows the shot's job; end on a sign-off; music around -15 LUFS. No title
   in the first second.

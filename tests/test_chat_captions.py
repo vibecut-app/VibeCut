@@ -175,7 +175,7 @@ def main() -> int:
               "word_art bold" in line and "colour #ff0000" in line and "font own" in line
               and "outline own (#ffffff width 0.2)" in line and "background own (none)" in line, line)
         check("and where each caption sits, and where a move would start from",
-              "usual spot, bottom (a set starts from x 0.50 y 0.80), size M" in state and "title look spaced" in state
+              "usual spot, bottom left (a set starts from x 0.50 y 0.80), size M" in state and "title look plain" in state
               and "usual spot, bottom left (a set starts from x 0.50 y 0.80), size M" in state)
 
         print("her message: lowercase, the style's own font, colours that stand out")
@@ -192,7 +192,7 @@ def main() -> int:
         check("what wasn't asked stays (the word art)", st.get("template") == "bold")
         check("the words are lowercase", all(o["text"] == o["text"].lower() for o in kinds("caption")))
         said = [l["text"] for l in t.lines]
-        check("the diff says so, computed", "Caption font: back to the look's own" in said
+        check("the diff says so, computed", "Caption font: back to the default" in said
               and "Caption colour: automatic" in said, json.dumps(said))
         A.SESSION.toggle(t.id, cat, lambda d: PROPOSALS)
         check("Undo brings the font, colour and words back", json.dumps(style(), sort_keys=True) == before
@@ -211,8 +211,8 @@ def main() -> int:
         said = [l["text"] for l in t.lines]
         check("each named in the diff", "Caption font: Montserrat" in said and "Captions come in: Word by word" in said
               and any("outline" in x for x in said), json.dumps(said))
-        check("an entrance asked for in words is remembered like one picked in the tab",
-              defaults.get().get("caption_enter") == "word", json.dumps(defaults.get()))
+        check("an entrance asked for on one video isn't carried to the next one by itself",
+              not ({"caption_enter", "captions_start"} & set(defaults.get())), json.dumps(defaults.get()))
 
         t = chat("soft shadow, pink box, bolder",
                  [op(op="caption_style", captions=captions(
@@ -284,8 +284,8 @@ def main() -> int:
         check("asked for earlier in the same answer, it survives the new word art, read on it (neon's own width)",
               style().get("template") == "neon" and style().get("outline") == {"color": "#ff0000", "width": 0.04},
               json.dumps(style()))
-        check("and the word art is remembered even if something else in the answer couldn't be done",
-              t.skipped and defaults.get().get("caption_template") == "neon", json.dumps(defaults.get()) + str(t.skipped))
+        check("nor is the word art, whatever else in the answer couldn't be done",
+              t.skipped and "neon" not in json.dumps(defaults.get()), json.dumps(defaults.get()) + str(t.skipped))
         A.SESSION.add({"kind": "direct", "text": "bold again", "ops": [{"op": "overlay_style", "template": "bold"}]},
                       cat, lambda d: PROPOSALS)
         t = chat("a black outline, soft captions", [op(op="caption_style", captions=captions(

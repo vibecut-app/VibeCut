@@ -122,7 +122,7 @@ def main() -> int:
                                        [pick("c", 19, {"plate": 0.8, "food": 0.6})]], titles=[""] * 3)
     lines = make.plain_lines(plan, None)
     check("her line where the moment matches, the table elsewhere, never twice",
-          lines[0] == "coffee run" and lines[1] == "noodles with mei" and lines[2] != "noodles with mei", str(lines))
+          lines[0] == "something to drink" and lines[1] == "noodles with mei" and lines[2] != "noodles with mei", str(lines))
     fresh()
     check("control, no memory: today's table lines", make.plain_lines(plan, None)[1] == "lunch", str(make.plain_lines(plan, None)))
 
@@ -172,11 +172,12 @@ def main() -> int:
     fresh()
     from fastapi.testclient import TestClient
     from tests.test_projects import TMP as PTMP, clip, wait
-    from web.backend import app as backend, bed
+    from web.backend import app as backend, bed, pitch
     clips = [clip(PTMP / f"cm-{i}.mp4", 6 + i % 3, ["white", "red", "blue", "green", "yellow", "gray"][i], "black", "40",
                   f"2026-09-20T{8 + 2 * i:02d}:00:00") for i in range(6)]
     real = bed.candidates
     bed.candidates = lambda pace, own, progress=None: ([], "nothing")
+    guess, pitch.guess = pitch.guess, lambda clips: "our saturday uptown"      # said, not guessed: so it's a title
     try:
         with TestClient(backend.app) as c:
             c.post("/api/projects", json={"name": "Memory"})
@@ -189,7 +190,7 @@ def main() -> int:
                 time.sleep(0.1)
             s = c.get("/api/session").json()
             title = next((o for o in s["overlays"]["items"] if o["kind"] == "title"), None)
-            check("Make put a title to work with", title is not None, str([(o["kind"], o["text"]) for o in s["overlays"]["items"]]))
+            check("Make put a line to work with", title is not None, str([(o["kind"], o["text"]) for o in s["overlays"]["items"]]))
             if title:
                 c.post("/api/ops", json={"ops": [{"op": "edit_overlay", "overlay": title["id"], "text": "Saturday In Morningside"}], "label": "words"})
                 c.post("/api/ops", json={"ops": [{"op": "add_overlay", "kind": "caption", "text": "What you said here", "start": 2.0}], "label": "added"})
@@ -211,7 +212,7 @@ def main() -> int:
                 check("the edit itself landed as a turn, unchanged by the memory",
                       any(o["text"] == "late breakfast" for o in c.get("/api/session").json()["overlays"]["items"]))
     finally:
-        bed.candidates = real
+        bed.candidates, pitch.guess = real, guess
 
     print()
     print("FAILED: " + ", ".join(failures) if failures else "all passed")
