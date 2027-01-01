@@ -298,3 +298,13 @@
     rough cut now keeps her seconds; which of them a shot uses is still the
     busiest second (same seconds 0.37 of 1). Six windows are too few to
     learn from.
+39. **Off the Mac most retakes get through** (2027-01-01). `lookalike.py`
+    finds 3 of the 26 pairs Apple's print calls the same on 145 of her
+    recordings (none wrong). Telling a retake from a neighbour needs a
+    picture model that runs on Linux; the taste work's SigLIP is the one
+    we already have, and the app is numpy only by decision.
+40. **The planner's reasons are not part of the edit** (2027-01-01,
+    `bench.baseline fields`). Why a shot is there, what a part is for, the
+    opening, the ending: kept in the project's `make` event, read by
+    nothing. So a later step (self-check, a length change, a hand trim)
+    can undo the point of a shot without knowing it had one.

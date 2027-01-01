@@ -53,6 +53,12 @@ def main() -> int:
         ov.add(b, {"op": "add_overlay", "kind": "heading", "text": "hi", "beat": "b1", "look": look}, lambda: "a")
         ov.add(b, {"op": "add_overlay", "kind": "heading", "text": "hi", "beat": "b1", "look": look, "picked": True}, lambda: "b")
         check(f"{look}: plain unless picked", [o["look"] for o in b["overlays"]] == ["plain", look])
+    # an edit made before the quiet default: Make put the title on spaced, then she picked another design
+    b = board()
+    ov.add(b, {"op": "add_overlay", "kind": "heading", "text": "hi", "beat": "b1", "look": "spaced"}, lambda: "a")
+    ov.edit(b, {"op": "edit_overlay", "overlay": "a", "look": "serif", "lines": {"sub": {"typeface": "montserrat-light"}}})
+    check("a design and a font she picked in an older edit are kept", b["overlays"][0]["look"] == "serif"
+          and b["overlays"][0]["lines"]["sub"]["typeface"] == "montserrat-light", str(b["overlays"]))
     check("the story writer sets titles plain", story.HEADING_LOOK == "plain")
 
     print("a look is the picture, never the lettering")

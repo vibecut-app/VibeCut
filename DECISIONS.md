@@ -155,3 +155,11 @@ Architecture decisions with their reason. Product decisions are in
 - **2026-12-31 No more paid teacher labels as they are.** The judge mostly
   prefers the cut with more shots a minute; pairs would have to be matched
   on pace first, and people's answers are worth more.
+- **2027-01-01 Off the Mac, colours alone never call two clips the same.**
+  A colour histogram says how much of each colour there is, not where. The
+  one rule is now `web/backend/lookalike.py`: same colours, filmed close
+  together, and light and dark in the same places; no layout to read = not
+  the same. It misses most real retakes (23 of 26 on her Mac, against
+  Apple's print) and that is the side chosen: a shot seen twice costs less
+  than a clip lost. Replaces the 2026-12-31 histogram line (16 of the 32
+  pairs it caught were clearly different). Vision's own rule is unchanged.

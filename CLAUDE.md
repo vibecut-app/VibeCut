@@ -3234,6 +3234,15 @@ a feature works without a test or a benchmark run behind it.
   measured). `tests/test_perf.py`. `tests/test_prefer.py` has two failing
   checks on main, before this work.
 
+- **Same picture or not, one rule** (`web/backend/lookalike.py`,
+  2027-01-01). Everything that drops or separates repeats asks it. With
+  Vision (her Mac) the print decides, as before. Without (Linux, the hosted
+  copy) two clips are the same only when the colours match (`HIST_SAME`
+  0.95), they were filmed close together and light and dark sit in the same
+  places (`LAYOUT_SAME` 0.6 on the 32x18 tone grid, shifts allowed); no
+  layout = not the same. Never compare histograms anywhere else.
+  `tests/test_lookalike.py` (scenes made of the very same pixels).
+  `bench/baseline.py` is the before / after for it, on a cached AI plan.
 - **Editing R&D** (sarah's sprint, 2026-12-31; EXPERIMENTS of that day,
   KNOWN_ISSUES 36 to 38). `bench/quality.py` reads a cut for story, feeling,
   variety, pacing, sound, selection and fixes left; `bench/hard.py` holds

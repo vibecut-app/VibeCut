@@ -573,3 +573,22 @@ Wide with the scene grammar (b8955746505a) 12.48 / 8.53 and tall
 hard fails: the two never both reached an edit before either. With cycle 39
 (wide beat sheet) and 42 (short), every London baseline holds after cycles
 37-40.
+
+## Today's pipeline against a corrected one (`bench/baseline.py`, 2027-01-01)
+
+    python -m bench.baseline run --tree <checkout of main> --clips <folder> --plan plan.json --name before --out <dir>
+    python -m bench.baseline run --clips <folder> --plan plan.json --name after --out <dir>
+    python -m bench.baseline compare <dir>/before.json <dir>/after.json
+    python -m bench.baseline fields --clips <folder> --plan plan.json --name fields --out <dir>
+
+The same clips and the same AI plan through two checkouts, each step's
+changes read off the edit before and after it, never off what the step
+says. No paid call is possible: the plan is replayed from a file (`plan`
+makes one from a video already planned by AI) and every other request
+raises. `fields` changes one thing the planner said at a time and lists
+what the export is given that moved. Plans and results hold the creator's
+file names and lines: keep them out of the repository.
+
+First use, 24 real clips, a real plan of 21 shots / 36.1 s, run on Linux
+(as the hosted copy): main delivers 8 shots / 13.6 s, 13 taken by the
+"same picture" check; the branch delivers 21 / 36.1 s, none taken.

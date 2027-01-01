@@ -22,7 +22,7 @@ Measured on her Mac against Apple's feature print (2027-01-01, 145 recordings,
 17,799 pairs of shots from different files). The feature print calls 26 pairs
 the same. The rule before PR 103 called 7,072; colours close in time (PR 103)
 called 32, 16 of them clearly different pictures (feature print < 0.70); this
-rule calls 4, all of them among the 26. Those 16 different pairs reach a
+rule calls 3, all of them among the 26. Those 16 different pairs reach a
 layout of 0.28 at most, 4 pairs filmed hours apart 0.45 to 0.53, and two drawn
 scenes built to be confused (a round plate, a round face) 0.55, so the line
 sits above all of them. The true pairs run from 0.28 to 0.74: most retakes
