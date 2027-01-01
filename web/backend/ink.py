@@ -1,14 +1,12 @@
-"""The colour of words on screen, picked against what's behind them.
+"""Whether the words on screen read against the picture behind them.
 
-One ink for a whole video reads as consistent until a caption lands on a
-bright sky or a white wall and disappears into it. A caption you can't read
-is the plainest amateur tell there is, so each overlay gets the ink of the
-look when it stands out from the picture behind it, and otherwise the
-nearest colour from the video's own palette that does: a pale tint or a deep
-shade of its dominant hue, so the words still belong to the footage instead
-of shouting over it. When nothing reaches a readable contrast (a busy frame
-that is both bright and dark under the words) they stay light and get a
-soft dark shadow, since dark words vanish into whatever part is dark.
+Every word in a video is one colour: white, or the colour the creator picked
+(sarah, 2027-01-01: consistent typography through the whole video). Until
+then each line could take its own tint or shade of the footage's hue, so a
+video read as white here, navy there, with an edge in a third place. Now the
+colour never moves. Where it would blend into the picture (a white wall, a
+bright sky) the line asks for a deeper soft shadow instead (`halo`), which
+overlayDraw.ts draws; nothing gets an outline or a box by itself.
 
 What's "behind" is read from the index samples the viewer sees (SDR, ~1/s),
 reduced to a 32x18 colour grid per sample and cached per clip as
@@ -18,7 +16,6 @@ ratios (4.5 normal text, 3 large), used as priors for moving footage.
 
 from __future__ import annotations
 
-import colorsys
 import hashlib
 import os
 import subprocess
@@ -31,8 +28,8 @@ from . import perf
 
 GRID_W, GRID_H = 32, 18
 READABLE = 4.5        # WCAG AA for body text [prior for video]
-HALO = "rgba(0,0,0,0.85)"         # under light words
-HALO_LIGHT = "rgba(255,255,255,0.85)"   # around dark words picked by hand
+HALO = "rgba(0,0,0,0.6)"          # the deeper soft shadow under light words
+HALO_LIGHT = "rgba(255,255,255,0.6)"    # around dark words picked by hand
 COVER = 0.95         # share of the background an ink must read over to need no halo [prior]
 LOW, HIGH = 15, 85    # percentiles of the background taken as its darkest / brightest
 
@@ -78,30 +75,6 @@ def rgb_hex(c) -> str:
     return "#" + "".join(f"{int(round(min(255, max(0, v)))):02x}" for v in c)
 
 
-def _hls(h: float, l: float, s: float) -> str:
-    return rgb_hex(np.array(colorsys.hls_to_rgb(h % 1.0, l, s)) * 255)
-
-
-def palette(cells: np.ndarray) -> list[str]:
-    """Inks drawn from the footage: a pale tint and a deep shade of each of
-    its two strongest hues, then near-white and near-black as a last resort."""
-    px = cells.reshape(-1, 3).astype(np.float64) / 255.0
-    out: list[str] = []
-    if len(px):
-        hls = np.array([colorsys.rgb_to_hls(*p) for p in px[:: max(1, len(px) // 4000)]])
-        h, l, s = hls[:, 0], hls[:, 1], hls[:, 2]
-        w = s * (1 - np.abs(2 * l - 1))           # chroma: grey cells say nothing about the scheme
-        if w.sum() > 1e-6:
-            hist = np.bincount((h * 12).astype(int) % 12, weights=w, minlength=12)
-            for b in np.argsort(hist)[::-1][:2]:
-                if hist[b] < 0.15 * hist.max():
-                    continue
-                sel = ((h * 12).astype(int) % 12) == b
-                hue = float(np.angle(np.sum(w[sel] * np.exp(2j * np.pi * h[sel]))) / (2 * np.pi))
-                out += [_hls(hue, 0.92, 0.55), _hls(hue, 0.16, 0.5)]
-    return out + ["#faf7f2", "#16161a"]
-
-
 # --------------------------------------------------------------------------
 # what's behind an overlay
 # --------------------------------------------------------------------------
@@ -111,7 +84,10 @@ def region(o: dict, style: dict) -> tuple[float, float, float, float]:
         p = o["place"]
         hw, hh = 0.25 * p.get("scale", 1.0), 0.1 * p.get("scale", 1.0)
         return (max(0.0, p["x"] - hw), min(1.0, p["x"] + hw), max(0.0, p["y"] - hh), min(1.0, p["y"] + hh))
-    pos = ("center" if style.get("captions") == "center" else "bottom") if o["kind"] == "caption" else o.get("pos", "bottom")
+    if o["kind"] == "caption":      # low on the left unless moved to the middle, or a word art is picked by hand
+        pos = "center" if style.get("captions") == "center" else "bottom" if style.get("template") else "bottom-left"
+    else:
+        pos = o.get("pos", "bottom-left")
     return REGIONS.get(pos, REGIONS["bottom"])
 
 
@@ -152,85 +128,37 @@ def reads(ink: str, cells: np.ndarray) -> bool:
     return float(np.mean([contrast(li, float(x)) >= READABLE for x in luminance(cells)])) >= COVER
 
 
-def pick(own: str, cells: np.ndarray, pal: list[str]) -> tuple[str | None, str | None]:
-    """-> (ink to use instead of `own`, or None to keep it; halo colour or None).
-
-    An ink that reads over (nearly) all of what's behind the words needs
-    nothing more: the look's own colour if it does, else the footage's own
-    tint or shade, a neutral last. When none does -- a pale floor with black
-    trousers in the middle -- dark words vanish into the dark part (seen on
-    her footage), so the words stay light on a strong dark edge, the
-    subtitle convention, which reads over both."""
-    lum = luminance(cells)
-
-    def share(c: str) -> float:
-        li = float(luminance(hex_rgb(c)))
-        return float(np.mean([contrast(li, float(x)) >= READABLE for x in lum]))
-
-    if share(own) >= COVER:
-        return None, None
-    scored = [(share(c), k, c) for k, c in enumerate(pal)]
-    covers = [x for x in scored if x[0] >= COVER]
-    hued = [x for x in covers if x[1] < len(pal) - 2]
-    if covers:
-        return max(hued or covers)[2], None
-    if float(luminance(hex_rgb(own))) > 0.35:
-        return None, HALO
-    light = [x for x in scored if float(luminance(hex_rgb(x[2]))) > 0.6]
-    return (light[0][2] if light else "#faf7f2"), HALO
+def shade(own: str, cells: np.ndarray) -> str | None:
+    """The deeper soft shadow `own` needs over these cells, or None when it
+    already reads over (nearly) all of them. The colour itself is never
+    changed: one colour for the whole video."""
+    if reads(own, cells):
+        return None
+    return HALO_LIGHT if float(luminance(hex_rgb(own))) < 0.35 else HALO
 
 
-_PALETTES = perf.Memo("footage palettes", 8)
 _PICKS = perf.Memo("ink picks", 512)
 
 
-def _picked(color: str, cells: np.ndarray, pal: list[str]):
-    """`pick`, once per colour over the same pixels: an edit elsewhere on the
+def _shade(color: str, cells: np.ndarray):
+    """`shade`, once per colour over the same pixels: an edit elsewhere on the
     timeline leaves most captions over exactly what they were over."""
-    key = (color, tuple(pal), cells.shape, hashlib.sha1(np.ascontiguousarray(cells).tobytes()).digest())
-    return _PICKS.get(key, lambda: pick(color, cells, pal))
+    key = (color, cells.shape, hashlib.sha1(np.ascontiguousarray(cells).tobytes()).digest())
+    return _PICKS.get(key, lambda: shade(color, cells))
 
 
 def inks(items: list[dict], style: dict, layout: list[dict], tones: dict[str, np.ndarray],
          times: dict[str, list[float]]) -> list[dict]:
-    """Each overlay gets `ink` / `ink2` (main / accent colour) where the
-    style's would blend in, and `halo` where even the best ink is weak."""
-    if style.get("backing") == "box" or not tones:
+    """Each overlay whose words would blend into what's behind them gets
+    `halo`; every other field is left alone."""
+    if style.get("backing") == "box" or not any(g is not None and len(g) for g in tones.values()):
         return items
-    every = [g.reshape(-1, 3) for g in tones.values() if g is not None and len(g)]
-    if not every:
-        return items
-    # the footage's own colours: the same clips give the same palette whatever the words are
-    grids = tuple(tones.values())
-    pal = _PALETTES.get(perf.ident(*grids), lambda: palette(np.concatenate(every)), pin=grids)
+    own = style.get("text_color") or style["color"]
     out = []
     for o in items:
         cells = behind(o, style, layout, tones, times) if o["kind"] != "chapters" else np.zeros((0, 3))
-        if not len(cells):
-            out.append(o)
-            continue
-        o = dict(o)
-        mine = style.get("text_color") if o["kind"] == "caption" else None
-        if mine:
-            # picked by hand: kept as picked; a glow carries it where it would blend in
-            if not reads(mine, cells):
-                o["halo"] = HALO_LIGHT if float(luminance(hex_rgb(mine))) < 0.35 else HALO
-            out.append(o)
-            continue
-        ink, halo = _picked(style["color"], cells, pal)
-        if ink:
-            o["ink"] = ink
-        if o.get("sub"):
-            ink2, halo2 = _picked(style["accent"], cells, pal)
-            # under a halo both lines are light: a dark place name would vanish into it
-            if halo and ink2 and float(luminance(hex_rgb(ink2))) < 0.35:
-                ink2 = None
-            if ink2:
-                o["ink2"] = ink2
-            halo = halo or halo2
-        if halo:
-            o["halo"] = halo
-        out.append(o)
+        halo = _shade(own, cells) if len(cells) else None
+        out.append({**o, "halo": halo} if halo else o)
     return out
 
 

@@ -204,10 +204,6 @@ def stop_places(plan: sel.Plan, found: dict | None) -> list[str | None]:
 VENUE_SHARE = 0.5    # a venue is named when at least this share of the stop's shots show its kind [prior]
 
 
-# What a vlogger writes when the hour is all there is to say [prior]: the
-# genre's words, not a clock and not a geotag.
-HOUR_LINES = {"late night": "late night", "early morning": "early start", "morning": "good morning",
-              "around noon": "midday", "afternoon": "afternoon", "evening": "evening", "night": "night time"}
 PLACE_SEP = "\n"     # "Place\nline": the place rides above the line (the overlay's `sub`), as the describe captions do
 
 
@@ -221,9 +217,9 @@ def plain_lines(plan: sel.Plan, found: dict | None, memory=None, fmt: str | None
     whose moment matches this one (captionmem.py: learnt from what she
     retyped, deleted and wrote by hand; no model writes a word); else what
     the picture shows (daylog's phrase table: "coffee run", "class time"),
-    else how the day has moved on ("good morning", "night time") -- both
-    shaped by her rules (her case, her ending, none of the lines she always
-    deletes). No line is said twice, and a stop with nothing new to say
+    shaped by her rules (her case, her ending). The hour alone ("good morning",
+    "night time") is not worth a line (sarah, 2027-01-01: leave a moment
+    without words when they add nothing). No line is said twice, and a stop with nothing new to say
     says nothing (an empty line). `memory`: a captionmem.Memory (tests),
     else the one on this Mac. `told`: clip id -> the line the creator gave
     for that scene in this video's talk (director.py): it goes first, as
@@ -233,16 +229,13 @@ def plain_lines(plan: sel.Plan, found: dict | None, memory=None, fmt: str | None
     mem = memory if memory is not None else captionmem.Memory()
     named = stop_places(plan, found)
     out: list[str] = []
-    said = {remix.TAG_TEXT.lower()}      # never the title again
-    mem.used |= said
-    last_hour = None
+    said: set[str] = set()
     for n_, (picks, arrived) in enumerate(zip(plan.sessions, arrivals(named))):
         if not picks:
             out.append("")
             continue
         if not mem.keep_place():
             arrived = None                # she takes the place line off every time
-        hour = stop_hour(picks)
         labels: dict[str, float] = {}
         for p in picks[:4]:
             for k, v in (getattr(p.shot, "labels", None) or {}).items():
@@ -253,18 +246,15 @@ def plain_lines(plan: sel.Plan, found: dict | None, memory=None, fmt: str | None
         if hers:
             line = hers[0]
         else:
-            line, hourly = "", False
+            line = ""
             for p in picks:                # what the picture shows, most specific first, not said before
-                line = next((x for x in daylog.phrases(getattr(p.shot, "labels", None) or {}) if x.lower() not in said), "")
+                line = next((x for x in daylog.phrases(getattr(p.shot, "labels", None) or {}, p.shot.when) if x.lower() not in said), "")
                 if line:
                     break
-            if not line and hour and hour != last_hour and HOUR_LINES.get(hour, hour).lower() not in said:
-                line, hourly = HOUR_LINES.get(hour, hour), True
-            line = mem.shape(line, hour_line=hourly)
+            line = mem.shape(line)
         if line:
             said.add(line.lower())
         out.append(f"{arrived}{PLACE_SEP}{line}" if arrived and line else (arrived or line))
-        last_hour = hour or last_hour
     return out
 
 
@@ -822,42 +812,41 @@ def ops(plan: sel.Plan, fp: dict, mx: dict | None, fmt: str, look: str | None, a
         out.append({"op": "set_transition", "shot": plan.hook[-1].shot.id, "kind": "flash", "dur": FLASH_S})
     if chapters:
         return out + story.heading_ops(plan, chapters)    # beat-anchored, so the ramp moves nothing
-    # the references' words: where they sit, how long they hold, whether a
-    # reel that opens on its footage gets a title at all, caps or not
+    # the references' words: whether there are any, when they start and how
+    # long they hold. Never their lettering: every word VibeCut writes is in
+    # the one quiet style (overlayDraw.ts quietTpl), low on the left.
     text = fp.get("text")
     with_title, hold = True, None
     if text:
         if text["share"] < 0.05:
             return out                      # a wordless reel makes a wordless video
-        style_op: dict = {"op": "overlay_style", "source": "reference"}
-        if text.get("band") in ("bottom", "middle"):
-            style_op["captions"] = "center" if text["band"] == "middle" else "bottom"   # the two places captions go
-        if text.get("upper"):
-            style_op["template"] = "bold"
-        if len(style_op) > 2:
-            out.append(style_op)
         hold = text.get("hold_s")
         with_title = text.get("first_s") is None or text["first_s"] <= fp.get("hook_s", 1.5) + 0.5
-    title = (about or "").split(",")[0].strip()[:40] or None
+    title = on_screen_title(about)
     if lines is None:
-        lines = plain_lines(plan, None)      # called without a writer: at least the time of day
-    if lines and text and text.get("upper"):
-        lines = [l.upper() for l in lines]
-    caps = remix.captions(plan, title, None, hold_s=hold, with_title=with_title, phrases=lines, clock=False)
+        lines = plain_lines(plan, None)      # called without a writer
+    caps = remix.captions(plan, title, None, hold_s=hold, with_title=with_title and bool(title), phrases=lines, clock=False)
     readable(caps)
     for c in caps:
         if c["kind"] == "title":
             out.append({"op": "add_overlay", "kind": "title", "text": c["text"], "sub": c.get("sub", ""),
-                        "anchor": {"to": "edit"}, "at": round(c["start"], 2), "dur": round(c["end"] - c["start"], 2), "anim": "rise"})
+                        "anchor": {"to": "edit"}, "at": round(c["start"], 2), "dur": round(c["end"] - c["start"], 2), "anim": "fade"})
         elif c["kind"] == "scene" and not fp.get("titles_only"):     # a style of few words (dna.py): the title alone
-            # a vlog's words sit low, as in the good vlogs (12% of their words' time at the top, house.py)
             sub, _, text = c["text"].rpartition(PLACE_SEP)
-            op_ = {"op": "add_overlay", "kind": "part", "text": text or sub, "pos": "bottom-left" if is_vlog(fmt, fp) else "top",
-                   "size": "S", "start": c["start"], "dur": round(c["end"] - c["start"], 2), "anim": "rise"}
+            op_ = {"op": "add_overlay", "kind": "part", "text": text or sub, "pos": "bottom-left",
+                   "size": "M", "start": c["start"], "dur": round(c["end"] - c["start"], 2), "anim": "fade"}
             if sub and text:
                 op_["sub"] = sub                 # the place, named once, above the line
             out.append(op_)
     return out
+
+
+def on_screen_title(about: str | None) -> str | None:
+    """The video's opening words, only when the creator gave them. A title
+    guessed from the shoot ("A day in my life, morning to night") is a
+    generic one, so it helps plan the edit and is never put on screen."""
+    from . import pitch
+    return None if pitch.is_guess(about) else (about or "").split(",")[0].strip()[:40] or None
 
 
 READ_MIN_S = 1.5    # no line on screen for less than this, whatever the reel held [prior]

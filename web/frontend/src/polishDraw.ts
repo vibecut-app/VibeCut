@@ -61,6 +61,10 @@ export function drawCaptions(ctx: Ctx, W: number, H: number, caps: PolishCaption
         ctx.strokeStyle = r.stroke_color
         ctx.lineWidth = r.stroke_width * px * 2           // the stroke sits half outside the glyph
         ctx.strokeText(line, cx, y)
+      } else {                                            // no edge: the editor's subtle soft shadow
+        ctx.shadowColor = 'rgba(0,0,0,0.45)'
+        ctx.shadowBlur = 0.4 * px
+        ctx.shadowOffsetY = 0.03 * px
       }
       ctx.fillStyle = r.color
       ctx.fillText(line, cx, y)

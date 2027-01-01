@@ -41,13 +41,13 @@ def _hex(v: object) -> str:
 @dataclass
 class Recipe:
     name: str = "My captions"
-    family: str = "PingFang SC"        # a system family, or the family name of `font_file`
+    family: str = "Helvetica Neue"     # [the quiet default, as the editor's: regular, no edge] a system family, or the family name of `font_file`
     font_file: str | None = None       # a font file on the creator's own disk
-    size: float = 0.055                # text height, as a share of the frame's shorter side
-    weight: int = 700
+    size: float = 0.042                # text height, as a share of the frame's shorter side
+    weight: int = 400
     color: str = "#ffffff"
-    stroke_color: str | None = "#000000"
-    stroke_width: float = 0.12         # in ems; 0 = none
+    stroke_color: str | None = None
+    stroke_width: float = 0.0          # in ems; 0 = none
     position: str = "lower_third"
     enter: str = "fade"
     enter_s: float = 0.25

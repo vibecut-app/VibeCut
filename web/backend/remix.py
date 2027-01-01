@@ -71,13 +71,6 @@ MUSIC_GAIN = 0.85
 PUNCH = 0.05                        # slow push over every shot, alternating in and out; a scene's first shot pushes harder
 PUNCH_SCENE = 0.09
 SPREAD = [1.0, 0.6, 1.4, 1.0, 0.6, 1.0, 1.4, 0.6]   # shot-to-shot variety around the pace, the references' p10..p90
-TAG_TEXT = "a day in my life"
-PHRASES = {                         # a caption the reference would write, from a label the edit has
-    "plate": "lunch", "tableware": "lunch", "utensil": "lunch", "cup": "coffee run",
-    "beverage": "coffee run", "laptop": "work work work", "computer": "work work work",
-    "crosswalk": "heading home", "path": "walking", "stairs": "up we go", "sky": "look up",
-    "whiteboard": "class time", "podium": "lecture", "document": "study time", "car": "on the way",
-}
 
 
 # --------------------------------------------------------------------------
@@ -475,7 +468,7 @@ def board_of(plan: sel.Plan, fp: dict, name: str) -> dict:
 
 def _clock(dt: datetime) -> str:
     h = dt.hour % 12 or 12
-    return f"{h}:{dt.minute:02d} {'a.m.' if dt.hour < 12 else 'p.m.'}"
+    return f"{h}:{dt.minute:02d} {'am' if dt.hour < 12 else 'pm'}"
 
 
 def captions(plan: sel.Plan, title: str | None, sub: str | None, hold_s: float | None = None,
@@ -486,14 +479,13 @@ def captions(plan: sel.Plan, title: str | None, sub: str | None, hold_s: float |
     out = []
     # a vlog's teaser (make.teaser) plays first, wordless; the title comes in with the hook, on the drop
     tease = sum(p.duration for p in plan.teaser)
-    t = tease
-    hook_end = tease + sum(p.duration for p in plan.hook)
+    t = hook_end = tease + sum(p.duration for p in plan.hook)      # the stops start once the hook is over
     first = next((p.shot.when for p in plan.picks if p.shot.when), None)
-    if plan.hook and with_title:
+    if plan.hook and with_title and title:      # only words the creator gave; never a stock title
         # the date only when the whole edit is one day: a trip read "Thursday,
         # November 26" over footage from three weeks (bench 2026-12-06)
         days = {p.shot.when.date() for p in plan.picks if p.shot.when}
-        text = title or TAG_TEXT
+        text = title
         sub_ = sub or (first.strftime("%A, %B %-d") if first and len(days) == 1 else "")
         # held long enough to read (overlays.read_time), past the hook if it must:
         # a short's 1.1 s hook flashed a 34-letter title (the file check's
@@ -502,11 +494,7 @@ def captions(plan: sel.Plan, title: str | None, sub: str | None, hold_s: float |
         # plus READ_PAD: its entrance's first frames are still empty (the check read 97% of 1.3 s)
         end = min(plan.duration, max(hook_end, tease + READ_PAD + ov.read_time(" ".join(x for x in (text, sub_) if x))))
         out.append({"kind": "title", "text": text, "sub": sub_,
-                    "start": round(tease, 3), "end": round(end, 3), "anim": "pop"})
-        t = hook_end
-    total = plan.duration
-    if total > hook_end + 1:
-        out.append({"kind": "tag", "text": title or TAG_TEXT, "start": hook_end, "end": total, "anim": "fade"})
+                    "start": round(tease, 3), "end": round(end, 3), "anim": "fade"})
     for n_, picks in enumerate(plan.sessions):
         if not picks:
             continue
@@ -526,17 +514,35 @@ def captions(plan: sel.Plan, title: str | None, sub: str | None, hold_s: float |
             hold = hold_s if hold_s else min(2.2, max(1.2, sum(p.duration for p in picks[:3])))
             hold = min(hold, max(0.8, sum(p.duration for p in picks)))   # never past the stop itself
             out.append({"kind": "scene", "text": words, "start": round(t, 3), "end": round(t + hold, 3),
-                        "anim": "pop"})
+                        "anim": "fade"})
         t += sum(p.duration for p in picks)
+    one_at_a_time(out)
     return out
 
 
+LINE_GAP_S, READ_MIN_S = 0.15, 1.0
+
+
+def one_at_a_time(caps: list[dict]) -> None:
+    """Every line sits in the same place, so a stop's line waits for the title
+    to go; one left too little time to be read is not shown."""
+    end = max((c["end"] for c in caps if c["kind"] == "title"), default=None)
+    if end is None:
+        return
+    scenes = [c for c in caps if c["kind"] == "scene"]
+    for c, nxt in zip(scenes, scenes[1:] + [None]):
+        late = end + LINE_GAP_S - c["start"]
+        if late <= 0:
+            continue
+        c["start"], c["end"] = round(c["start"] + late, 3), round(c["end"] + late, 3)
+        if nxt is not None and nxt["start"] - c["start"] < READ_MIN_S:
+            caps.remove(c)
+
+
 def _phrase(picks: list[sel.Pick]) -> str | None:
-    for p in picks:
-        for k, v in sorted(p.shot.labels.items(), key=lambda kv: -kv[1]):
-            if v >= 0.4 and k in PHRASES:
-                return PHRASES[k]
-    return None
+    """What the picture shows, from the one table every caption uses (daylog)."""
+    from . import daylog
+    return next((x for p in picks for x in daylog.phrases(p.shot.labels, p.shot.when)), None)
 
 
 # --------------------------------------------------------------------------
@@ -545,7 +551,7 @@ def _phrase(picks: list[sel.Pick]) -> str | None:
 
 SWIFT = r'''
 import AppKit
-// vibetext <out.png> <W> <H> <json spec>   spec: {"lines":[{"text","size","weight","y","font","alpha"}]}
+// vibetext <out.png> <W> <H> <json spec>   spec: {"lines":[{"text","size","y","alpha"}]}   y: the bottom of the line block, from the top
 let a = CommandLine.arguments
 let W = Int(a[2])!, H = Int(a[3])!
 let spec = try! JSONSerialization.jsonObject(with: a[4].data(using: .utf8)!) as! [String: Any]
@@ -554,25 +560,21 @@ let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: W, pixelsHigh: H, 
 NSGraphicsContext.saveGraphicsState()
 let ctx = NSGraphicsContext(bitmapImageRep: rep)!
 NSGraphicsContext.current = ctx
-let para = NSMutableParagraphStyle(); para.alignment = .center
+let para = NSMutableParagraphStyle(); para.alignment = .left
 for l in spec["lines"] as! [[String: Any]] {
     let size = CGFloat(l["size"] as! Double)
     let y = CGFloat(l["y"] as! Double)
     let alpha = CGFloat((l["alpha"] as? Double) ?? 1)
-    let shadow = NSShadow(); shadow.shadowColor = NSColor.black.withAlphaComponent(0.5 * alpha)
-    shadow.shadowBlurRadius = 10; shadow.shadowOffset = NSSize(width: 0, height: -2)
-    let weight: NSFont.Weight = (l["weight"] as? String) == "bold" ? .bold : ((l["weight"] as? String) == "light" ? .light : .medium)
-    var font = NSFont.systemFont(ofSize: size, weight: weight)
-    if (l["font"] as? String) == "serif" {
-        font = NSFont(name: "Georgia-Italic", size: size) ?? NSFont(name: "Times-Italic", size: size) ?? font
-    }
+    let shadow = NSShadow(); shadow.shadowColor = NSColor.black.withAlphaComponent(0.45 * alpha)
+    shadow.shadowBlurRadius = size * 0.4; shadow.shadowOffset = NSSize(width: size * 0.02, height: -size * 0.02)
+    let font = NSFont.systemFont(ofSize: size, weight: .regular)
     let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.white.withAlphaComponent(alpha),
                                                 .shadow: shadow, .paragraphStyle: para]
     let s = NSAttributedString(string: l["text"] as! String, attributes: attrs)
-    let margin: CGFloat = CGFloat(W) * 0.08
-    let box = s.boundingRect(with: NSSize(width: CGFloat(W) - 2 * margin, height: 4000), options: [.usesLineFragmentOrigin])
-    s.draw(with: NSRect(x: margin, y: CGFloat(H) - y - box.height, width: CGFloat(W) - 2 * margin, height: box.height),
-           options: [.usesLineFragmentOrigin])
+    let margin: CGFloat = CGFloat(W) * 0.07
+    let room = CGFloat(W) * (H > W ? 0.79 : 0.6)
+    let box = s.boundingRect(with: NSSize(width: room, height: 4000), options: [.usesLineFragmentOrigin])
+    s.draw(with: NSRect(x: margin, y: CGFloat(H) - y, width: room, height: box.height), options: [.usesLineFragmentOrigin])
 }
 NSGraphicsContext.restoreGraphicsState()
 try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: a[1]))
@@ -594,32 +596,26 @@ def text_tool() -> Path:
 
 
 def _layout(c: dict, w: int, h: int) -> list[dict]:
-    """Where each caption kind sits. Everything inside the TikTok / Reels safe area
-    (top 14%, bottom 35%, sides 8% kept clear)."""
-    u = min(w, h)
-    if c["kind"] == "title":
-        lines = [{"text": c["text"], "size": u * 0.085, "weight": "bold", "y": h * 0.40, "font": "serif"}]
-        if c.get("sub"):
-            lines.append({"text": c["sub"], "size": u * 0.032, "weight": "medium", "y": h * 0.40 + u * 0.115})
-        return lines
-    if c["kind"] == "tag":
-        return [{"text": c["text"], "size": u * 0.028, "weight": "medium", "y": h * 0.16}]
-    return [{"text": c["text"], "size": u * 0.036, "weight": "medium", "y": h * 0.30}]
+    """The quiet style, as overlayDraw.ts draws it: regular weight, lowercase,
+    small, low on the left, inside the apps' safe area. One line of words for
+    a title and a stop alike, a title's date under it a little smaller."""
+    size = min(w, h) * 0.042
+    foot = h * (1 - (0.2 if h > w else 0.09))
+    if c["kind"] == "title" and c.get("sub"):
+        return [{"text": c["text"].lower(), "size": size, "y": foot - size * 1.2},
+                {"text": c["sub"].lower(), "size": size * 0.82, "y": foot}]
+    return [{"text": c["text"].lower(), "size": size, "y": foot}]
 
 
-POP_FRAMES = 6   # a pop-in over 6 frames: scale 0.92 -> 1, alpha 0 -> 1
+FADE_FRAMES = 10  # the quiet style's fade in
 
 
-def _state(c: dict, t: float, fps: int) -> tuple[float, float] | None:
-    """(scale, alpha) of caption c at time t, or None when it isn't on screen."""
+def _alpha(c: dict, t: float, fps: int) -> float | None:
+    """How far in caption c is at time t (a fade, nothing moves), or None when it isn't on screen."""
     if not (c["start"] - 1e-6 <= t < c["end"] - 1e-6):
         return None
-    steps = POP_FRAMES if c.get("anim") == "pop" else 3
     k = (t - c["start"]) * fps
-    if k >= steps:
-        return 1.0, 1.0
-    ease = 1 - (1 - (int(k) + 1) / steps) ** 3
-    return (0.92 + 0.08 * ease if c.get("anim") == "pop" else 1.0), ease
+    return 1.0 if k >= FADE_FRAMES else 1 - (1 - (int(k) + 1) / FADE_FRAMES) ** 3
 
 
 def render_captions(caps: list[dict], size: dict, fps: int, job) -> list[dict]:
@@ -628,7 +624,7 @@ def render_captions(caps: list[dict], size: dict, fps: int, job) -> list[dict]:
     The overlay track shows one frame at a time, so where two captions
     overlap (the tag at the top under a scene's words) they are drawn
     together. A change point is any caption's start or end, plus one per
-    frame during a pop-in; between change points the picture holds.
+    frame during a fade-in; between change points the picture holds.
     """
     exe = text_tool()
     w, h = size["w"], size["h"]
@@ -639,8 +635,7 @@ def render_captions(caps: list[dict], size: dict, fps: int, job) -> list[dict]:
         c["end"] = max(c["start"] + 1 / fps, c["end"] - 1 / fps)
         points.add(c["start"])
         points.add(c["end"])
-        steps = POP_FRAMES if c.get("anim") == "pop" else 3
-        for k in range(1, steps + 1):
+        for k in range(1, FADE_FRAMES + 1):
             points.add(c["start"] + k / fps)
     times = sorted(p for p in points if p >= 0)
     tmp = job.dir / "caps"
@@ -651,11 +646,9 @@ def render_captions(caps: list[dict], size: dict, fps: int, job) -> list[dict]:
             continue
         lines = []
         for c in caps:
-            st = _state(c, a + 0.25 / fps, fps)
-            if st:
-                sc, al = st
-                for ln in _layout(c, w, h):
-                    lines.append({**ln, "size": ln["size"] * sc, "alpha": al})
+            al = _alpha(c, a + 0.25 / fps, fps)
+            if al is not None:
+                lines += [{**ln, "alpha": al} for ln in _layout(c, w, h)]
         if not lines:
             continue
         out = tmp / f"{n:05d}.png"
@@ -854,10 +847,10 @@ def session_ops(result: dict) -> list[dict]:
     for c in result.get("captions", []):
         if c["kind"] == "title":
             ops.append({"op": "add_overlay", "kind": "title", "text": c["text"], "sub": c.get("sub", ""),
-                        "anchor": {"to": "edit"}, "at": 0.0, "dur": round(c["end"] - c["start"], 2), "anim": "rise"})
+                        "anchor": {"to": "edit"}, "at": round(c["start"], 2), "dur": round(c["end"] - c["start"], 2), "anim": "fade"})
         elif c["kind"] == "scene":
-            ops.append({"op": "add_overlay", "kind": "part", "text": c["text"], "pos": "top", "size": "S",
-                        "start": c["start"], "dur": round(c["end"] - c["start"], 2), "anim": "rise"})
+            ops.append({"op": "add_overlay", "kind": "part", "text": c["text"], "pos": "bottom-left", "size": "M",
+                        "start": c["start"], "dur": round(c["end"] - c["start"], 2), "anim": "fade"})
     return ops
 
 

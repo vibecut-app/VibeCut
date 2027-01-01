@@ -459,6 +459,31 @@ def sdr_signal(e: np.ndarray, meta: dict) -> np.ndarray:
     return np.where(lin <= 0.0031308, 12.92 * lin, 1.055 * np.power(np.clip(lin, 0, 1), 1 / 2.4) - 0.055)
 
 
+def hdr_signal(s: np.ndarray, meta: dict) -> np.ndarray:
+    """The other way, for words laid on HDR footage: an SDR (sRGB) colour ->
+    the HDR-coded signal that shows the same colour. White lands on the HDR
+    reference white (0.75 of an HLG signal), as bright as white paper in the
+    picture; written in as 1.0 it is the brightest the screen can go, and a
+    caption glares on an iPhone where the preview showed quiet white."""
+    kind = HDR_TRANSFERS.get(meta.get("transfer") or "")
+    if kind is None:
+        return s
+    s = np.asarray(s, dtype=np.float64)
+    lin = np.where(s <= 0.04045, s / 12.92, ((s + 0.055) / 1.055) ** 2.4)
+    if (meta.get("primaries") or "bt2020") == "bt2020":
+        lin = np.maximum(lin @ np.linalg.inv(_BT2020_TO_709).T, 0.0)
+    nits = lin * _REF_WHITE_NITS
+    if kind == "hlg":
+        d = nits / 1000.0
+        yd = d @ np.array([0.2627, 0.6780, 0.0593])
+        scene = d * np.power(np.maximum(yd, 1e-9), (1 - 1.2) / 1.2)[..., None]
+        return np.where(scene <= 1 / 12, np.sqrt(3 * scene),
+                        _HLG_A * np.log(np.maximum(12 * scene - _HLG_B, 1e-9)) + _HLG_C)
+    m1, m2, c1, c2, c3 = 0.1593017578125, 78.84375, 0.8359375, 18.8515625, 18.6875
+    y = np.power(nits / 10000.0, m1)
+    return np.power((c1 + c2 * y) / (1 + c3 * y), m2)
+
+
 def loudness_lufs(path: str) -> float | None:
     """Integrated loudness via ffmpeg's EBU R128 meter.
 

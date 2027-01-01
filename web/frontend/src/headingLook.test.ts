@@ -1,6 +1,6 @@
-// Chapter titles (sarah, 2026-10-19): thin, white, widely spaced capitals
-// with a small italic line under them in the same family, and a title that
-// always fits the frame -- "MY WAY TO SCHOOL" ran off hers as "SCHOO".
+// Chapter titles: plain by default, like every other line (sarah, 2027-01-01),
+// with four designs kept for picking by hand. A designed title always fits the
+// frame -- "MY WAY TO SCHOOL" ran off hers as "SCHOO".
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { drawOverlays, fitTitle, HEADING_DEFAULT, HEADINGS, motionFor, phase, pose, safe } from './overlayDraw.ts'
@@ -47,19 +47,17 @@ const draw = (o: Overlay, W = 1080, H = 1920) => {
   return r.drawn
 }
 
-test('the default chapter title is thin, white, widely spaced capitals', () => {
-  assert.equal(HEADING_DEFAULT, 'spaced')
-  const t = HEADINGS.spaced
-  assert.equal(t.color, '#ffffff')
-  assert.ok(t.weight <= 300, `weight ${t.weight}`)
-  assert.equal(t.case, 'upper')
-  assert.ok((t.track ?? 0) >= 0.3, `tracking ${t.track}`)
-  assert.equal(t.sub.family, t.family, 'the line under it is in the same family')
-  assert.ok(t.italic, 'and italic')
+test('a chapter title with no design picked is set like every other line', () => {
+  assert.equal(HEADING_DEFAULT, 'plain')
+  for (const o of [heading('Coffee Run', 'finally here'), heading('Coffee Run', 'finally here', { look: 'plain' })]) {
+    const d = draw(o)
+    assert.deepEqual(d.map((x) => x.text), ['coffee run', 'finally here'])
+    for (const x of d) assert.match(x.font, /^400 \d+px "VC Inter"/)
+  }
 })
 
-test('a title and its line draw in that look: one line of capitals, an italic line under it', () => {
-  const d = draw(heading('Coffee Run', 'finally coffee'))
+test('spaced capitals are still there to pick by hand: one line of capitals, an italic line under it', () => {
+  const d = draw(heading('Coffee Run', 'finally coffee', { look: 'spaced' }))
   assert.equal(d.length, 2)
   assert.equal(d[0].text, 'COFFEE RUN')
   assert.match(d[0].font, /^300 \d+px "VC Montserrat"/)
@@ -68,14 +66,9 @@ test('a title and its line draw in that look: one line of capitals, an italic li
   assert.equal(d[1].text, 'finally coffee')
 })
 
-test('a heading with no look set wears the thin spaced one (older edits included)', () => {
-  const d = draw(heading('Night In'))
-  assert.match(d[0].font, /^300 /)
-})
-
 for (const [W, H] of [[1080, 1920], [1920, 1080]] as const) {
   test(`a long title always fits the frame on one line, every letter kept (${W}x${H})`, () => {
-    const o = heading('My Way To School', '7:40 am · walk to class')
+    const o = heading('My Way To School', '7:40 am · walk to class', { look: 'spaced' })
     const m = safe(W, H)
     const room = W - m.l - m.r
     const t = HEADINGS.spaced
@@ -92,7 +85,7 @@ for (const [W, H] of [[1080, 1920], [1920, 1080]] as const) {
 
 test('a short title keeps its full size', () => {
   const W = 1080
-  const d = draw(heading('OOTD'), W, 1920)
+  const d = draw(heading('OOTD', '', { look: 'spaced' }), W, 1920)
   const px = parseFloat(/(\d+)px/.exec(d[0].font)![1])
   assert.equal(px, Math.round(W * HEADINGS.spaced.size))
 })
@@ -105,12 +98,10 @@ test('fitting shrinks only as much as it must, and never below its floor', () =>
   assert.equal(fitTitle(measure, 'X'.repeat(200), 40, 10), 0.4)
 })
 
-test('a chapter title fades up and settles straight, whatever the look (no Cozy card tilt, no Hype slam)', () => {
+test('a chapter title fades up and settles straight, whatever entrance the captions have', () => {
   const o = heading('Coffee Run', 'finally coffee')
-  for (const enter of ['card', 'slam'] as const) {
-    const style: OverlayStyle = { ...BASE, motion: { curve: [0.2, 1, 0.3, 1], in_s: 1.15, step_fps: 12, stagger_s: 0.15, enter,
-      case: 'lower', track: 0, beat_lock: false } }
-    const m = motionFor(o, style)
+  for (const enter of ['stamp', 'pop'] as const) {
+    const m = motionFor(o, { ...BASE, enter })
     for (const t of [0.05, 0.2, 0.5, 1.2]) {
       const p = phase(o, t, m)
       const z = pose(o, p.pin, p.pout, 0, 1000, 'center', m)
@@ -125,7 +116,7 @@ test('a chapter title fades up and settles straight, whatever the look (no Cozy 
 test('a title sized up by hand still fits the frame on one line, every letter kept', () => {
   const W = 1080, H = 1920
   const m = safe(W, H)
-  const o = heading('My Way To School', '', { place: { x: 0.5, y: 0.5, scale: 3 } })
+  const o = heading('My Way To School', '', { look: 'spaced', place: { x: 0.5, y: 0.5, scale: 3 } })
   const title = draw(o, W, H).filter((x) => /[A-Z]/.test(x.text))
   assert.deepEqual(title.map((x) => x.text), ['MY WAY TO SCHOOL'], 'one line, nothing cut')
   // placed by hand it may go to the frame's edge, never past it
@@ -134,8 +125,8 @@ test('a title sized up by hand still fits the frame on one line, every letter ke
 })
 
 test("where ink found nothing that reads, a title's halo wins over its soft shadow", () => {
-  const plain = draw(heading('Coffee Run'))
+  const plain = draw(heading('Coffee Run', '', { look: 'spaced' }))
   assert.equal(plain[0].shadow, 'rgba(0,0,0,0.5)', 'the soft shadow by default')
-  const lit = draw(heading('Coffee Run', '', { halo: 'rgba(0,0,0,0.85)' }))
+  const lit = draw(heading('Coffee Run', '', { look: 'spaced', halo: 'rgba(0,0,0,0.85)' }))
   assert.equal(lit[0].shadow, 'rgba(0,0,0,0.85)')
 })

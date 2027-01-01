@@ -74,7 +74,7 @@ export function CaptionAnimations({ style, thumb, sample, onPick }: { style: Ove
   const bg = thumb ? { backgroundImage: `url(${thumb})`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined
   return (
     <div className={GRID}>
-      <Tile on={!style.enter} label="The look's own" onClick={() => style.enter && onPick({ enter: null }, 'Captions come in the look\'s own way')}>
+      <Tile on={!style.enter} label="Simple fade" onClick={() => style.enter && onPick({ enter: null }, 'Captions just fade in')}>
         <span className="absolute inset-0" style={bg} />
         <CaptionSample style={{ ...style, enter: null }} text={sample} t={m * 2.2} scale={2} />
       </Tile>

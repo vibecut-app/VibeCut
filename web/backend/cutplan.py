@@ -98,7 +98,7 @@ Work in this order.
 And how it joins the next shot: cut; sound_runs_on (its sound continues under the next picture: an L cut); sound_leads (the next shot's sound starts under this picture: a J cut); fade (only for a real jump in time).
 Say where the music comes in (it need not be the first shot: a cold open on the day's own sound is often stronger), which shots it leaves entirely, and which shot the song's drop should land on. Music at one level under everything is the sound of a slideshow.
 
-5. Words on screen. Few. A title only if it adds something, over the shot you name (title_at_shot, counting shots from 1 through the whole video: never the opening shot, and a shot with no face in the middle of the frame; 0 = no preference); a line on a shot only where a thought or a plain "what I'm doing" adds what the picture does not say. First person, lowercase, 3 to 5 words, never a description of the picture.
+5. Words on screen. Few, small, lowercase, in the creator's plain voice. A title only if it says something the creator told you or the footage plainly shows, over the shot you name (title_at_shot, counting shots from 1 through the whole video: never the opening shot; 0 = no preference); never a generic travel title. A line on a shot only where a plain "what I'm doing" or their own words add what the picture does not say. 2 to 6 words, never a description of the picture, and never an experience, feeling or opinion they did not give you. Leave the text empty when words add nothing.
 
 6. Motion, rarely. `punch`: a push into the frame over the shot, 0 (none) to 0.25; use it only where it means something (the second piece of a jump cut, a reaction). `hold`: seconds the shot's last frame is frozen after it, 0 (none) to 2; only for a punchline or a look. Most shots: 0 and 0. Never at regular intervals.
 
@@ -665,7 +665,7 @@ def ops(plan: dict, clips: dict[str, dict], mx: dict | None, fmt: str, look: str
         k = plan.get("title_at_shot") or (plan["music"]["starts_at_shot"] if plan["music"]["starts_at_shot"] > 1 else 1)
         at = st[k - 1] + (0.35 if k > 1 else min(1.2, max(1.0, 0.3 * (st[1] - st[0]))))
         out.append({"op": "add_overlay", "kind": "title", "text": plan["title"], "anchor": {"to": "edit"},
-                    "at": round(at, 2), "dur": round(max(1.6, min(3.0, st[k] - at - 0.15)), 2), "anim": "rise"})
+                    "at": round(at, 2), "dur": round(max(1.6, min(3.0, st[k] - at - 0.15)), 2), "anim": "fade"})
     for s, (_sid, key) in zip(shots, ks):
         if s["text"]:
             length = s["out"] - s["in"]

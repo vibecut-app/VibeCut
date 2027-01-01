@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { CAPTION_FONTS } from './captionFonts.ts'
+import { CAPTION_FONTS, LOCAL_FONTS } from './captionFonts.ts'
 import { drawOverlays, safe, TEMPLATES, typeLook } from './overlayDraw.ts'
 import type { CaptionTemplate, Overlay, OverlayStyle } from './types'
 
@@ -58,7 +58,7 @@ test('a picked font letters every caption line, place name included', () => {
   }
   const own = draw(BASE, ov('caption', 'coffee run'))
   // no font picked: the quiet default face, a bundled one, never the Mac's own
-  assert.ok(own[0].font.includes('"VC Inter"') && own[0].font.startsWith('300 '), own[0].font)
+  assert.ok(own[0].font.includes('"VC Inter"') && own[0].font.startsWith('400 '), own[0].font)
 })
 
 test('the box a caption is typed into uses the picked font', () => {
@@ -67,10 +67,10 @@ test('the box a caption is typed into uses the picked font', () => {
 })
 
 // the panel edits any words the video writes (a title, a stop's line), as
-// CapCut's text panel does; a date stamp keeps its own lettering
-test('captions and labels take the font, a date keeps its own', () => {
+// CapCut's text panel does; a date too, so one video never mixes two fonts
+test('every kind of words takes the picked font', () => {
   assert.ok(draw({ ...BASE, typeface: 'anton' }, ov('title', 'Sep 22'))[0].font.includes('VC Anton'))
-  assert.ok(!draw({ ...BASE, typeface: 'anton' }, ov('date', 'Sep 22'))[0].font.includes('VC Anton'))
+  assert.ok(draw({ ...BASE, typeface: 'anton' }, ov('date', 'Sep 22'))[0].font.includes('VC Anton'))
 })
 
 test('a template keeps its edge around the picked font', () => {
@@ -95,6 +95,13 @@ test('every font ships with the app and the backend knows it', () => {
   const css = readFileSync(new URL('../public/fonts/fonts.css', import.meta.url), 'utf8')
   const py = readFileSync(new URL('../../backend/overlays.py', import.meta.url), 'utf8')
   for (const f of CAPTION_FONTS) {
+    assert.ok(py.includes(`"${f.id}": "${f.name}"`), `${f.id}: not in overlays.TYPEFACES`)
+    if (LOCAL_FONTS.some((x) => x.id === f.id)) {
+      // the computer's own copy, never shipped; where there is none, the bundled Inter draws
+      assert.ok(f.family.includes('"VC Inter"'), `${f.id}: no bundled fallback`)
+      assert.ok(!css.includes(f.name), `${f.id} must not ship with the app`)
+      continue
+    }
     // a light cut is a weight of its family (Montserrat Light = "VC Montserrat" at 300)
     const family = f.family.split(',')[0].replace(/"/g, '')
     const faces = [...css.matchAll(/@font-face \{([^}]*)\}/g)].map((m) => m[1]).filter((b) => b.includes(`'${family}'`))
@@ -109,20 +116,5 @@ test('every font ships with the app and the backend knows it', () => {
       const dir = /url\(\/fonts\/([^/]+)\//.exec(b)![1]
       assert.ok(existsSync(new URL(`../public/fonts/${dir}/LICENSE`, import.meta.url)), `${f.id}: no licence in ${dir}`)
     }
-    assert.ok(py.includes(`"${f.id}": "${f.name}"`), `${f.id}: not in overlays.TYPEFACES`)
   }
-})
-
-// sarah, 2026-12-10 ("font都没有美感"): with nothing picked, Make's opening
-// title and its stop lines wore the look's book serif and an ornament. Now the
-// title is the Spaced chapter title and a stop line the Soft caption; a font
-// or template picked by hand still wins (control).
-test('with nothing picked, the title is thin spaced capitals and a stop line the quiet caption face', () => {
-  const title = draw(BASE, ov('title', 'A day in my life'))
-  assert.ok(title.length > 0 && title.every((d) => d.font.includes('VC Montserrat')), title.map((d) => d.font).join(' | '))
-  assert.ok(title[0].text === title[0].text.toUpperCase(), title[0].text)
-  const part = draw(BASE, ov('part', 'class time', 'Columbia University'))
-  assert.ok(part.length > 0 && part.every((d) => d.font.includes('VC Inter')), part.map((d) => d.font).join(' | '))
-  assert.ok(part.every((d) => d.text === d.text.toLowerCase()), part.map((d) => d.text).join(' | '))
-  assert.ok(draw({ ...BASE, typeface: 'anton' }, ov('title', 'A day in my life'))[0].font.includes('VC Anton'))
 })

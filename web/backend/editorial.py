@@ -102,14 +102,14 @@ For each shot:
 - why: the reason this cut exists, in a few words, naming what you saw or heard and when ("laugh at 6-7 s", "she looks up at 3 s", "the door, before she says who it is").
 - sound: "up" when the shot's own sound should be heard clearly (someone speaking, a laugh, a sound worth keeping; the music steps down under it), "under" when it sits under the music, "mute" when it should not be heard.
 - join: how this shot's sound meets the shot before it. "auto" leaves it to the app. "hard" cuts sound with picture. "lead" starts this shot's sound under the end of the picture before it. "trail" lets the sound of the shot before run on under this picture. "lead" and "trail" are only for two shots filmed at the same stop.
-- caption: words on screen over this shot, or an empty string. Most shots have none. said: true only when the caption is words spoken in this shot, exactly as its "said" line has them; false for the creator's own thought.
+- caption: words on screen over this shot, or an empty string. Most shots have none. said: true only when the caption is words spoken in this shot, exactly as its "said" line has them; false for a plain line about what they are doing.
 
 You may take more than one moment from a clip, as separate shots. Never use the same seconds twice.
 
 For each sequence:
 - name: a working name of 1 to 3 words for the editor's timeline. It is not shown to the viewer.
 - idea: what the sequence develops, in a line.
-- title, subtitle: a title on screen (1 to 3 words) with a line under it, or empty strings for none. Most sequences need none. clock: true puts the real filming time in front of the subtitle.
+- title, subtitle: a small lowercase title on screen (1 to 3 plain words) with a line under it, or empty strings for none. Most sequences need none; never a generic one ("the journey begins", "exploring the city"). clock: true puts the real filming time in front of the subtitle.
 
 For the video: video_title (2 to 5 words), music (the feel the cut wants under it: "calm", "steady" or "quick"), opening and ending (why it starts and stops where it does, a line each), removed (what your final review took out, a line; empty if nothing).
 
