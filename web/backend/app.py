@@ -4208,7 +4208,7 @@ def api_captions(req: CaptionsReq) -> dict:
         if not req.on:
             ops = [{"op": "drop_overlay", "overlay": o["id"]} for o in b.get("overlays", [])]
             if ops:
-                SESSION.add({"by": "tool:captions", "kind": "direct", "text": "Captions off", "ops": ops,
+                SESSION.add({"by": "asked", "kind": "direct", "text": "Captions off", "ops": ops,
                              "reply": "Captions off. Undo puts them back."}, CATALOG["cat"], _make_proposals)
             if defaults.asked() == "made":
                 defaults.note(captions="off")
@@ -5118,7 +5118,7 @@ def _words_as_asked(force: bool = False, answer: str | None = None,
         reply += " " + " ".join(notes)
     text = ("Subtitles of what's said" if answer == "transcribe" else "Captions: the time and place") if replace \
         else "Captions, as you asked"
-    SESSION.add({"by": "tool:voiceover", "kind": "direct", "text": text, "ops": ops, "reply": reply}, CATALOG["cat"], _make_proposals)
+    SESSION.add({"by": "asked" if replace else "tool:captions", "kind": "direct", "text": text, "ops": ops, "reply": reply}, CATALOG["cat"], _make_proposals)
     return True, notes
 
 

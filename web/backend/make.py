@@ -1496,7 +1496,8 @@ def start(clips: dict[str, dict], cut, fmt: str, pace: str, look: str | None, ab
                      moved=_moved(fitted_rows, _rows(plan, clips)))
             chose = tastepick.sentence(picked) if raw is not None else ""
             # what was done to the plan on its way to the timeline, shot by shot, kept on the turn itself
-            onto = [] if raw is not None and picked and (picked.get("chosen") or []) else _resized(picked_rows, _rows(plan, clips), mx)
+            # (the seconds of a version the taste model preferred are that version's, not a change to this plan)
+            onto = [] if picked and picked.get("picked") else _resized(picked_rows, _rows(plan, clips), mx)
             made[0]["changes"] = list((cut_by or {}).get("changes") or []) + onto + list(made[0].get("changes") or [])
             sounds = with_sounds(made, clips, mx, fmt, fp) if want_sfx and not fp.get("plain") else []
             # the editor pass (agent.py): the first cut watched back and edited with the

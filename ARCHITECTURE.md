@@ -37,6 +37,26 @@ clips (.mov/.mp4)                       POST /api/import
 `bench/e2e.py` drives exactly this path headless and measures the file
 independently (see `BENCHMARKS.md`).
 
+## Why the edit is the way it is (2027-01-02)
+
+```
+AI editor (editorial.py) -+
+cut plan (cutplan.py)    -+-> checks against the files -> ONE board
+free rules (beats/vlog)  -+                                | board.intent  the video
+                                                           | beat.intent   a scene
+   song search, tempo, in-point  <-- feel, like, enters ---+ entry.intent  a shot
+   mixer (preview = export)      <-- silences, level ------+
+   captions                      <-- how many, where not --+
+   self-check                    <-- the whole brief ------+
+                                                           |
+every later turn -> who is it (Turn.by) -> intent.screen --+--> lands, or is refused with a reason
+   (beat, Smoother cuts, editor pass, self-check,          |
+    profile, tools, her hand)                              +--> GET /api/intent: storyboard + every change
+```
+
+One vocabulary, three writers, one gate. `web/backend/intent.py` holds the
+fields, who reads each (`CONSUMERS`), the order of authority and the record.
+
 ## Component status (audit 2026-12-06)
 
 Verified = exercised end to end on real footage in `bench/e2e.py`, or by a

@@ -3,8 +3,8 @@
 Why this exists (sarah, 2027-01-02, Phase 2A). The storyboard held what
 plays and nothing about why: an editor's reasons, where it opens and ends,
 the feel it wanted from the music were written in a report nobody read, and
-every later step re-decided them (a 4.0 s shot of a plane window became 4.9
-and then 2.4 s). This is not a planner. Three things already plan an edit --
+every later step re-decided them (a 4.0 s shot held on purpose became 4.9 and
+then 2.4 s). This is not a planner. Three things already plan an edit --
 the AI editor (editorial.py), a cut plan (cutplan.py, a model's or
 direct.py's) and the rules (beats.py / vlog.py) -- and each now writes what
 it meant in the one vocabulary below, on the board everything else reads:
@@ -102,6 +102,7 @@ LIKE_W = 0.1             # ...and of the words the plan used [prior]
 LEVEL_GAIN = {"low": 0.6, "normal": 1.0, "high": 1.4}
 SCENE_MUSIC = {"voice": 0.08, "place": 0.35, "quiet": 0.0}     # the music's share of its level over such a scene [prior]
 SCENE_PLACE = 0.35       # the place's own sound where a scene is the music's [prior]
+ENTER_LEAD_S = 0.3       # the song is coming up this long before the cut it enters on, so the cut isn't a hole [prior]
 LEAVE_S = 1.6            # the song fades over this long where it leaves
 FEEL_TAGS = {
     "calm": ("calm", "ambient", "piano", "acoustic", "soft", "relax", "mellow", "dreamy", "slow", "peaceful", "lofi"),
@@ -279,6 +280,7 @@ def hurt(before: dict | None, after: dict | None, by: str, cat=None) -> str | No
     bd = _bd()
     v = of(before)
     new = {bd.key(e): (bt, e) for bt, e in _rows(after)}
+    number = {bd.key(e): i for i, (_, e) in enumerate(_rows(before), 1)}        # as the timeline numbers them
     windows: dict[str, list[tuple[float, float]]] = {}
     for _, e in _rows(after):
         if not e.get("teaser") and not e.get("freeze"):
@@ -287,7 +289,7 @@ def hurt(before: dict | None, after: dict | None, by: str, cat=None) -> str | No
         k, it, hand = bd.key(e), e.get("intent") or {}, e.get("hand") or []
         if not (it or hand or bt.get("intent")):
             continue
-        who, got = _name(e, cat), new.get(k)
+        who, got = f"shot {number[k]}", new.get(k)
         e2 = got[1] if got else None
         cut = e2 is None or abs(e2["start"] - e["start"]) > EPS or abs(e2["end"] - e["end"]) > EPS
         sped = e2 is not None and float(e2.get("speed") or 1.0) != float(e.get("speed") or 1.0)
@@ -338,7 +340,7 @@ def hurt(before: dict | None, after: dict | None, by: str, cat=None) -> str | No
         home = {bd.key(e): bt["id"] for bt, e in _rows(before)}
         for k in placed:
             if k in new and new[k][0]["id"] != home[k]:
-                return f"{_name(new[k][1], cat)} stays where you put it"
+                return f"shot {number[k]} stays where you put it"
         if [k for k in new if k in placed] != placed:
             return "the order you set by hand stays"
     gone = set(before.get("hand_out") or [])
@@ -346,7 +348,7 @@ def hurt(before: dict | None, after: dict | None, by: str, cat=None) -> str | No
         was = {e["id"] for _, e in _rows(before)}
         for _, e in _rows(after):
             if e["id"] in gone and e["id"] not in was:
-                return f"{_name(e, cat)} stays out: you took it out by hand"
+                return f"a shot of {_name(e, cat)} stays out: you took it out by hand"
     return _words_hurt(before, after, r)
 
 
@@ -602,7 +604,7 @@ def silences(board: dict | None) -> list[list[float]]:
     if not m and not scenes:
         return []
     if m.get("enters") in spans and spans[m["enters"]][0] > 0.05:
-        rows.append([0.0, spans[m["enters"]][0], 0.0])
+        rows.append([0.0, max(0.0, spans[m["enters"]][0] - ENTER_LEAD_S), 0.0])
     for k in m.get("out") or []:
         if k in spans:
             rows.append([*spans[k], 0.0])

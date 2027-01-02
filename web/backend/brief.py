@@ -584,7 +584,8 @@ def length_ops(board: dict | None, cat, pool: list, target: float, vision: bool)
     from . import intent
     held = set(bd.locked(board))
     # what the plan meant goes last: its opening, its ending, a moment that must play; cover goes first. A shot she worked on never goes
-    meant = intent.held(board, "tool") | intent.fixed_places(board)
+    meant = intent.held(board, "tool") | intent.fixed_places(board) | {
+        bd.key(e) for bt in (board or {}).get("beats", []) for e in bt["shots"] if (e.get("intent") or {}).get("purpose") == "breath"}
     hers = {bd.key(e) for bt in (board or {}).get("beats", []) for e in bt["shots"] if e.get("hand")}
     cover = {bd.key(e) for bt in (board or {}).get("beats", []) for e in bt["shots"]
              if (e.get("intent") or {}).get("purpose") == "cover"}

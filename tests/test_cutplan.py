@@ -130,7 +130,7 @@ m = next(o for o in ops if o["op"] == "set_music")
 # where it is silent is named by shot on the board and worked out when the sound is mixed (intent.py)
 from web.backend import intent as _it  # noqa: E402
 ducks = sorted(_it.mix({**snap, "music": m})["duck"])
-check("the music is silent until the shot it enters on", ducks[0] == [0.0, 2.7, 0.0], str(ducks))
+check("the music is silent until the shot it enters on", ducks[0] == [0.0, round(2.7 - _it.ENTER_LEAD_S, 3), 0.0], str(ducks))
 last = [d for d in ducks if d[2] == cp.KEEP_MUSIC]
 check("...all but gone under the shot that is heard, eased either side",
       len(last) == 1 and abs(last[0][0] - (11.1 - cp.EASE_S)) < 0.01 and abs(last[0][1] - (15.6 + cp.EASE_S)) < 0.01, str(ducks))

@@ -163,3 +163,25 @@ Architecture decisions with their reason. Product decisions are in
   Apple's print) and that is the side chosen: a shot seen twice costs less
   than a clip lost. Replaces the 2026-12-31 histogram line (16 of the 32
   pairs it caught were clearly different). Vision's own rule is unchanged.
+- **2027-01-02 Intention lives on the board, not in a plan beside it**
+  (`web/backend/intent.py`). The AI editor, a cut plan and the rules write
+  the same few fields on `board.intent`, `beat.intent` and `entry.intent`; a
+  field exists only if something reads it (`CONSUMERS`, checked by
+  `tests/test_intent.py`). Absent = nobody decided it, and the old behaviour.
+- **2027-01-02 Protection is checked where every change lands** (`Session._play`
+  -> `intent.screen`), by comparing the board before and after, not in each
+  feature: a new automatic step is held without knowing about it. Steps that
+  search (editor pass, Smoother cuts, length) also plan around it, so they
+  spend their tries elsewhere.
+- **2027-01-02 Who did it decides what may change** (`Turn.by`): impossible >
+  her hand > what she asked for in general (profile, a tool) > the plan's
+  protected moments, opening, ending > its guidance > an automatic step's
+  wish. Turns saved before this have no `by`: not held, not marked, so they
+  replay to the same board.
+- **2027-01-02 Silence is named by shot, not by second**: the plan says which
+  shots play without the song and `intent.mix` works out the seconds each
+  time, for preview and export alike, so a pause stays on its shot when an
+  earlier one is trimmed.
+- **2027-01-02 Few words is the default** (`intent.fewer`): about one line
+  every 15 s, lines that tell a time, a place or her own words first, stock
+  phrases never. Reversible: a plan's `words: some`, or `FEW_EVERY_S`.
