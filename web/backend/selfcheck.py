@@ -34,7 +34,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import indexer, lookalike, moment, oai, timeline
+from . import indexer, intent, lookalike, moment, oai, timeline
 
 TILES = 16               # shots per sheet
 MAX_SHEETS = 6           # 96 shots; more and the rest are listed but not pictured (and said so)
@@ -367,12 +367,12 @@ def legend(items: list[dict], chapters: list[dict], cat, talking: set[str], fmt:
 
 def estimate(n: int, model: str | None = None) -> float:
     """Dollars for one check of an edit of `n` shots, before it's sent:
-    ~1500 tokens a sheet at high detail, ~50 a listed shot, the
-    instructions, and an answer with its thinking [prior; the real cost is
+    ~1500 tokens a sheet at high detail, ~50 a listed shot, ~25
+    more for what it was meant to be (intent.brief), the instructions, and an answer with its thinking [prior; the real cost is
     read from the reply's usage]."""
     p_in, _, p_out = oai.PRICES.get(model or oai.model(), oai.DEAREST)
     n = max(1, n)
-    tokens_in = 1100 + n * 50 + math.ceil(min(n, TILES * MAX_SHEETS) / TILES) * 1500
+    tokens_in = 1300 + n * 75 + math.ceil(min(n, TILES * MAX_SHEETS) / TILES) * 1500
     tokens_out = 600 + n * 15 + 2500
     return (tokens_in * p_in + tokens_out * p_out) / 1e6
 
@@ -440,6 +440,23 @@ def fixes_to_ops(answer: dict, items: list[dict], talking: set[str], period: flo
     return moves + trims + drops, left
 
 
+def quiet(answer: dict, board: dict | None) -> dict:
+    """In a video meant to be uneventful, "this drags" is not a fault: those
+    fixes are left out, whatever the model made of the instruction."""
+    if intent.of(board).get("manner") not in intent.QUIET:
+        return answer
+    return {**answer, "fixes": [f for f in answer.get("fixes") or [] if not (isinstance(f, dict) and f.get("because") == "drags")]}
+
+
+def as_meant(board: dict | None, ops: list[dict], left: list[str], cat, items: list[dict]) -> tuple[list[dict], list[str]]:
+    """The fixes the plan (or her own hand) allows; the rest are said, with why."""
+    from . import board as bd
+    barred = intent.screen(board, ops, "machine:check", cat, None, bd.apply)
+    n = {it["key"]: it["n"] for it in items}
+    left = left + [f"Left shot {n.get(ops[i].get('shot'), '?')} alone: {why}." for i, why in barred.items()]
+    return [o for i, o in enumerate(ops) if i not in barred], left
+
+
 def reply(answer: dict, ops: list[dict], left: list[str], n: int, cost: float | None) -> str:
     said = " ".join(str(answer.get("summary") or "").split())[:400]
     out = [f"I looked over all {n} shots of the finished cut. " + (said or ("It holds up, so I changed nothing." if not ops else ""))]
@@ -471,9 +488,12 @@ def review(board: dict | None, cat, clips: dict[str, dict], fmt: str, target_s: 
     shots = [cat.shots[it["shot_id"]] for it in items if it["shot_id"] in cat.shots]
     talking = tempo.talking(list(clips.values()), shots)
     text = legend(items, chapters, cat, talking, fmt, target_s, 60.0 / period if period else None, missing)
+    meant = intent.brief(board, {it["key"]: it["n"] for it in items})
+    if meant:
+        text = meant + "\n\n" + text
     content = [{"type": "text", "text": text}] + [oai.image(p, detail="high") for p in pics]
     answer, usage = oai.ask_json(SYSTEM, content, SCHEMA, "edit_check", max_tokens=8000, post=post)
-    ops, left = fixes_to_ops(answer, items, talking, period)
+    ops, left = as_meant(board, *fixes_to_ops(quiet(answer, board), items, talking, period), cat, items)
     return {"ops": ops, "reply": reply(answer, ops, left, len(items), usage.get("cost")),
             "summary": answer.get("summary", ""), "issues": answer.get("issues") or [],
             "sheets": save(pics), "usage": usage, "shots": len(items)}

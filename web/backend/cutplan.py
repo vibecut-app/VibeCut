@@ -51,7 +51,7 @@ import re
 
 import numpy as np
 
-from . import board as bd, oai, reading, select as sel, storyboard as sb
+from . import board as bd, intent, oai, reading, select as sel, storyboard as sb
 
 MIN_SHOT_S = 0.5          # under this a shot is a flash, not a decision
 WORD_NUDGE_S = 0.45       # how far a cut may move to get out of a word
@@ -102,11 +102,13 @@ Say where the music comes in (it need not be the first shot: a cold open on the 
 
 6. Motion, rarely. `punch`: a push into the frame over the shot, 0 (none) to 0.25; use it only where it means something (the second piece of a jump cut, a reaction). `hold`: seconds the shot's last frame is frozen after it, 0 (none) to 2; only for a punchline or a look. Most shots: 0 and 0. Never at regular intervals.
 
+7. What you meant, so that no later step undoes it. manner: how this video is ("uneventful" and "observational" are fine answers). progression: how its energy goes, which the song is chosen by. words: none, few or some. For each scene: link to the one before (follows; continues: runs straight on; contrast: cut hard; callback: returns to something shown earlier), pace (steady, quick, linger), heard (mix, voice, place, music, quiet = no music), and feeling only where the footage plainly shows one, else empty. music.feel: a few plain words for the song, or exactly "none" for a video that plays on its own sound.
+
 Rules that are not yours to break: only seconds that exist in the clips; no seconds shown twice; nothing generated."""
 
 SCHEMA = {
     "type": "object", "additionalProperties": False,
-    "required": ["understanding", "concepts", "chosen", "why_chosen", "title", "title_at_shot", "scenes", "music"],
+    "required": ["understanding", "concepts", "chosen", "why_chosen", "manner", "progression", "words", "title", "title_at_shot", "scenes", "music"],
     "properties": {
         "understanding": {"type": "string"},
         "concepts": {"type": "array", "items": {
@@ -115,12 +117,17 @@ SCHEMA = {
                            "opening": {"type": "string"}, "ending": {"type": "string"}}}},
         "chosen": {"type": "string"},
         "why_chosen": {"type": "string"},
+        "manner": {"type": "string", "enum": list(intent.MANNERS)},
+        "progression": {"type": "string", "enum": list(intent.PROGRESSIONS)},
+        "words": {"type": "string", "enum": list(intent.WORDS)},
         "title": {"type": "string"},
         "title_at_shot": {"type": "integer"},
         "scenes": {"type": "array", "items": {
-            "type": "object", "additionalProperties": False, "required": ["name", "purpose", "shots"],
+            "type": "object", "additionalProperties": False, "required": ["name", "purpose", "link", "feeling", "pace", "heard", "shots"],
             "properties": {
                 "name": {"type": "string"}, "purpose": {"type": "string"},
+                "link": {"type": "string", "enum": list(intent.LINKS)}, "feeling": {"type": "string"},
+                "pace": {"type": "string", "enum": list(intent.PACES)}, "heard": {"type": "string", "enum": ["mix", *intent.HEARD]},
                 "shots": {"type": "array", "items": {
                     "type": "object", "additionalProperties": False,
                     "required": ["clip", "in", "out", "purpose", "sound", "join", "text", "free", "punch", "hold"],
@@ -405,7 +412,9 @@ def check(plan: dict, clips: dict[str, dict], listen: bool = True) -> tuple[dict
                           "punch": _num(sh.get("punch"), -bd.PUNCH_MAX, bd.PUNCH_MAX),
                           "hold": _num(sh.get("hold"), 0.0, HOLD_MAX)})
         if shots:
-            scenes.append({"name": " ".join(str(sc.get("name") or "").split())[:40] or f"Part {len(scenes) + 1}",
+            scenes.append({**{k: sc[k] for k, ok in (("link", intent.LINKS), ("pace", intent.PACES), ("heard", intent.HEARD)) if sc.get(k) in ok},
+                           **({"feeling": " ".join(sc["feeling"].split())[:60]} if isinstance(sc.get("feeling"), str) and sc["feeling"].strip() else {}),
+                           "name": " ".join(str(sc.get("name") or "").split())[:40] or f"Part {len(scenes) + 1}",
                            "purpose": " ".join(str(sc.get("purpose") or "").split())[:200], "shots": shots})
     if not scenes:
         raise PlanError("the plan kept no shot that can be shown")
@@ -429,6 +438,7 @@ def check(plan: dict, clips: dict[str, dict], listen: bool = True) -> tuple[dict
              "chosen": str(plan.get("chosen") or "")[:80], "why_chosen": str(plan.get("why_chosen") or "")[:600],
              "title": _text(plan.get("title")), "title_at_shot": shot_no(plan.get("title_at_shot"), 0),
              "scenes": scenes, "music": music,
+             **{k: plan[k] for k, ok in (("manner", intent.MANNERS), ("progression", intent.PROGRESSIONS), ("words", intent.WORDS)) if plan.get(k) in ok},
              "direction": str(plan.get("direction") or "")[:24]}
     return clean, notes
 
@@ -543,6 +553,7 @@ def to_plan(plan: dict, clips: dict[str, dict]) -> sel.Plan:
                                   "talk" if s["sound"] == "keep" else "step"))
         sessions.append(picks)
     p = sel.Plan(hook=[], sessions=sessions, titles=[sc["name"] for sc in plan["scenes"]])
+    p.intent = {"video": intent.from_cutplan(plan, ks)["video"]}      # what the song is chosen by
     p.notes.append(f"Directed: “{plan.get('chosen') or 'the cut plan'}”, {len(shots_of(plan))} shots in {len(plan['scenes'])} scenes.")
     return p
 
@@ -617,7 +628,7 @@ def balance(plan: dict, clips: dict[str, dict]) -> list[float | None]:
 
 
 def ops(plan: dict, clips: dict[str, dict], mx: dict | None, fmt: str, look: str | None,
-        fill=None) -> list[dict]:
+        fill=None, hers: set[str] | None = None) -> list[dict]:
     """The Make turn for a cut plan. `fill(plan_as_Plan)` gives the crop ops
     for shots filmed the other way up (make.fill_ops)."""
     ks = keys(plan, clips)
@@ -626,12 +637,22 @@ def ops(plan: dict, clips: dict[str, dict], mx: dict | None, fmt: str, look: str
         out.extend(fill)
     shots = shots_of(plan)
     st = starts(plan)
+    said = []      # lines that are words spoken in their own shot
+    for s in shots:
+        if s["text"] and s["clip"] in clips:
+            heard = "".join(re.findall(r"\w+", " ".join(str(e.get("text") or "") for e in reading.events(clips[s["clip"]])
+                                                         if e["kind"] == "says" and e["t0"] < s["out"] and e["t1"] > s["in"]).lower()))
+            if "".join(re.findall(r"\w+", s["text"].lower())) in heard:
+                said.append(s["text"])
     if mx:
         m = plan["music"]
         anchor = st[m["drop_at_shot"] - 1] if m["drop_at_shot"] else st[m["starts_at_shot"] - 1]
         out.append({"op": "set_music", "track": mx["track"].id, "in": round(max(0.0, mx["drop"] - anchor), 3),
                     "gain": m.get("gain") or MUSIC_GAIN, "original": 1.0, "level": True,
-                    "fade_out": min(3.0, max(1.5, 4 * mx["period"])), "duck": music_ducks(plan), "sfx": []})
+                    "fade_out": min(3.0, max(1.5, 4 * mx["period"])),
+                    # where it is silent is kept by shot, on the board (intent.silences), so it stays on its
+                    # shots when the edit changes; here only where it steps down under sound that leads
+                    "duck": [d for d in music_ducks(plan) if d[2]], "sfx": []})
     for s, (_sid, key), g in zip(shots, ks, balance(plan, clips)):
         if s["sound"] == "mute" and mx:
             out.append({"op": "set_shot", "shot": key, "mute": True})
@@ -673,7 +694,7 @@ def ops(plan: dict, clips: dict[str, dict], mx: dict | None, fmt: str, look: str
             if dur >= 1.0:
                 out.append({"op": "add_overlay", "kind": "caption", "text": s["text"],
                             "anchor": {"to": "shot", "id": key}, "at": 0.2, "dur": round(dur, 2)})
-    return out
+    return intent.finish(out, intent.from_cutplan(plan, ks), st[-1], hers=hers or set(), spoken=set(said))
 
 
 def explain(plan: dict) -> list[str]:

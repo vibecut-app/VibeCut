@@ -3243,6 +3243,21 @@ a feature works without a test or a benchmark run behind it.
   layout = not the same. Never compare histograms anywhere else.
   `tests/test_lookalike.py` (scenes made of the very same pixels).
   `bench/baseline.py` is the before / after for it, on a cached AI plan.
+- **Why the edit is the way it is** (`web/backend/intent.py`, sarah's Phase
+  2A, 2027-01-02; ARCHITECTURE and DECISIONS of that day). The board carries
+  the plan's reasons: `board.intent` (premise, manner, opening, ending,
+  progression, visual, music, words), `beat.intent` (purpose, link, feeling,
+  pace, sound), `entry.intent` (why, purpose, moments, flex, sound, words).
+  Not a planner: editorial.py, cutplan.py and the rules write it, everything
+  after reads it. **A new turn must say who it is** (`"by"` in
+  `SESSION.add`): `hand`, `asked`, `tool:…`, `pref:…`, `machine:…`; the last
+  three are held to the plan and to her hand edits (`intent.hurt`), and what
+  they were refused is on the turn. **A new field needs a reader and a pair**
+  in `tests/test_intent.py`, which fails on a field with none. The music
+  given to the mixer is `intent.mix(board)`, never `board["music"]` alone.
+  Few captions by default (`intent.fewer`). `GET /api/intent` = the
+  storyboard with its reasons and every change since. Not yet written by a
+  real model; every number is a prior.
 - **Editing R&D** (sarah's sprint, 2026-12-31; EXPERIMENTS of that day,
   KNOWN_ISSUES 36 to 38). `bench/quality.py` reads a cut for story, feeling,
   variety, pacing, sound, selection and fixes left; `bench/hard.py` holds

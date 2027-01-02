@@ -121,9 +121,14 @@ def retime(b: dict, cat, pace: dict | None, grid: dict | None, keep: set[str] | 
     # a scene the creator locked holds every window, like a voiceover line:
     # the beat (or a borrowed pace) moves what is around it
     have = {bt["id"] for bt in b["beats"]}
+    # so does a shot with a moment in it that must play, or one she cut by hand. A beat that came with a
+    # song is an automatic step and also leaves the lengths the plan asked for; a pace she borrowed may change those
+    from . import board as bd
+    from . import intent
+    meant = intent.held(b, "tool" if pace else "machine")
     locked = {i for i in b.get("locked") or [] if i in have}
     entries = [(bt, e) for bt in b["beats"] if not bt.get("line") and bt["id"] not in locked
-               for e in bt["shots"] if not e.get("gap") and e["id"] not in keep]
+               for e in bt["shots"] if not e.get("gap") and e["id"] not in keep and bd.key(e) not in meant]
     held = sum(1 for bt in b["beats"] if bt.get("line"))
     before = [e["end"] - e["start"] for _, e in entries]
     want = targets(len(entries), pace) if pace else before
@@ -144,7 +149,7 @@ def retime(b: dict, cat, pace: dict | None, grid: dict | None, keep: set[str] | 
         for bt in b["beats"]:
             for e in bt["shots"]:
                 d = e["end"] - e["start"]
-                if e.get("gap") or bt.get("line") or bt["id"] in locked or e["id"] in keep:
+                if e.get("gap") or bt.get("line") or bt["id"] in locked or e["id"] in keep or bd.key(e) in meant:
                     t += d
                     continue
                 s = cat.get(e["id"])

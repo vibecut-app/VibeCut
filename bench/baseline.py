@@ -307,7 +307,8 @@ def _tries(plan: dict):
     note = "a sentence the planner wrote"
     for f in ("video_title", "opening", "ending", "removed"):
         yield f, but(lambda p, q, s, f=f: p.update({f: note}))
-    yield "music", but(lambda p, q, s: p.update(music="quick" if p["music"] != "quick" else "calm"))
+    yield "music", but(lambda p, q, s: p.update(music={**p["music"], "feel": "quick" if p["music"]["feel"] != "quick" else "calm"} if isinstance(p["music"], dict)
+                                               else "quick" if p["music"] != "quick" else "calm"))
     yield "part: idea", but(lambda p, q, s: q.update(idea=note))
     yield "part: name", but(lambda p, q, s: q.update(name="another name"))
     yield "part: title", but(lambda p, q, s: q.update(title="another title"))
@@ -327,15 +328,35 @@ def _tries(plan: dict):
         at = lambda p: p["sequences"][had[0]]["shots"][had[1]]  # noqa: E731
         yield "shot: caption", but(lambda p, q, s: at(p).update(caption="almost there"))
         yield "shot: said", but(lambda p, q, s: at(p).update(said=True))
+    # the plan's reasons (web/backend/intent.py): what the video is for, and what each scene and shot is for
+    song = lambda p: {"feel": p["music"], "like": "", "enters": 1, "out": [], "leaves": 0, "level": "normal"} if isinstance(p["music"], str) else p["music"]  # noqa: E731,E501
+    first = 1 + sum(len(q["shots"]) for q in plan["sequences"][:big])
+    for f, v in (("premise", note), ("manner", "uneventful"), ("progression", "settles"), ("mood", "golden"), ("cuts", "plain"), ("words", "none"),
+                 ("words", "some")):
+        yield f"video: {f} {v if v != note else ''}".strip(), but(lambda p, q, s, f=f, v=v: p.update({f: v}))
+    for f, v in (("feel", "none"), ("like", "jazz piano"), ("enters", first), ("out", [first + 1]), ("leaves", first), ("level", "low")):
+        yield f"music: {f}", but(lambda p, q, s, f=f, v=v: p.update(music={**song(p), f: v}))
+    for f, v in (("link", "contrast"), ("feeling", note), ("pace", "linger"), ("heard", "place"), ("heard", "quiet"), ("heard", "music")):
+        yield f"part: {f} {v if v != note else ''}".strip(), but(lambda p, q, s, f=f, v=v: q.update({f: v}))
+    for f, v in (("purpose", "reaction"), ("shortest", 9.0), ("longest", 0.5)):
+        yield f"shot: {f}", but(lambda p, q, s, f=f, v=v: s[1].update({f: v}))
+    yield "shot: moments", but(lambda p, q, s: s[1].update(moments=[{"from": s[1]["in"], "to": s[1]["out"], "what": note}]))
+    if had:
+        yield "shot: bare", but(lambda p, q, s: at(p).update(bare=True))
 
 
 def rendered_from(board: dict, timeline, ov) -> dict:
     """What the export is given (app.api_export -> export.create), by kind."""
     mx = board.get("music") or {}
+    try:
+        from web.backend import intent
+        mx = intent.mix(board) or {}        # the plan's silences, as the mixer is given them
+    except ImportError:
+        pass                                # a checkout from before the storyboard kept its reasons
     items = [{k: v for k, v in it.items() if k not in ("beat_id", "beat_title")} for it in timeline.layout(board)]
     return {"picture": items, "captions": [{k: o.get(k) for k in ("kind", "text", "sub", "start", "end", "look", "pos")} for o in ov.resolve(board)],
             "song": mx.get("track"), "music level": {k: v for k, v in mx.items() if k != "track"},
-            "sound at the cuts": board.get("joins"), "look": board.get("look"),
+            "sound at the cuts": board.get("joins"), "look": [board.get("look"), board.get("mood")],
             "part names (timeline only)": [b["title"] for b in board["beats"]]}
 
 

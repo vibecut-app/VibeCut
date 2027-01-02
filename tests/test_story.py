@@ -378,16 +378,20 @@ def api() -> None:
             check("the parts are the chapters, after the hook", titles == ["Hook", "Morning Routine", "OOTD"], str(titles))
             items = s["overlays"]["items"]
             heads = [o for o in items if o["kind"] == "heading"]
-            check("a plain title per chapter, each with its line under it",
-                  [(o["text"], o["look"]) for o in heads] == [("Morning Routine", "plain"), ("OOTD", "plain")]
-                  and heads[1]["sub"] == "trying on everything", json.dumps(heads)[:200])
+            # few words is the default (sarah, 2027-01-02: not every scene gets a title): the one with the time
+            # of day stays, the one that only labels its chapter is left off, and the turn says so
+            check("a plain title where it tells something, not on every chapter",
+                  [(o["text"], o["look"]) for o in heads] == [("Morning Routine", "plain")], json.dumps(heads)[:200])
+            off = next(o for t in reversed(backend.SESSION.turns) for o in t.ops if o.get("op") == "choose_option").get("changes") or []
+            check("...and what was left off is on record, with why",
+                  any(x.get("text") == "OOTD" and x["why"] for x in off), json.dumps(off)[:300])
             import re as _re
             check("the line asks for the clock: the real filming time in front",
                   bool(_re.fullmatch(r"\d{1,2}:\d\d (am|pm) · slow start", heads[0]["sub"])), heads[0]["sub"])
             caps = [o for o in items if o["kind"] == "caption"]
             check("the payoff's thought is a caption on its moment, after the title",
                   [o["text"] for o in caps] == ["obsessed with this one"]
-                  and caps[0]["start"] >= heads[1]["shown_end"] - 1e-6, json.dumps(caps)[:200])
+                  and caps[0]["start"] >= heads[0]["shown_end"] - 1e-6, json.dumps(caps)[:200])
             check("no clock-time stop lines on a planned edit", not any(o["kind"] == "part" for o in items))
             last = s["turns"][-1] if s.get("turns") else {}
             said = json.dumps(s)

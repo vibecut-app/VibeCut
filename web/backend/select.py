@@ -89,6 +89,7 @@ class Pick:
     pieces: int = 0                 # a run of jump cuts (vlog.jump_runs): this many short pieces spread over the clip
     fixed: bool = False             # the window is the AI editor's own decision, on real seconds (editorial.py):
                                     # the beat fit may nudge its out point a few frames, never re-cut it
+    intent: dict | None = None      # why it is here and what of it must stay (intent.shot)
 
     @property
     def duration(self) -> float:
@@ -104,6 +105,8 @@ class Plan:
     dropped_dup: int = 0
     # a vlog's teaser (make.teaser): glimpses of later moments before the hook and the title
     teaser: list[Pick] = field(default_factory=list)
+    # what the planner meant (intent.py): {"video", "scenes": [one per session], "told", "hers": lines she wrote}
+    intent: dict = field(default_factory=dict)
 
     @property
     def picks(self) -> list[Pick]:

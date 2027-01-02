@@ -421,7 +421,10 @@ def repeat_ops(board: dict | None, cat) -> tuple[list[dict], list[str]]:
                if not e.get("gap") and not e.get("teaser") and e.get("id") in cat.shots]
     # a locked scene keeps every shot she left in it: of a repeat, the one
     # outside the lock goes, however well made (board.lock_scene)
-    held = bd.locked_keys(board)
+    from . import intent
+    held = bd.locked_keys(board) | intent.held(board, "tool")     # ...and so does a shot with a moment that must play
+    again = intent.callbacks(board)      # a view shown again on purpose is not a repeat
+    entries = [e for e in entries if bd.key(e) not in again]
     rank = lambda e: cat.shots[e["id"]].score + (0.15 if cat.shots[e["id"]].lean else 0.0)  # noqa: E731
     keep: list[dict] = [e for e in entries if bd.key(e) in held]
     ops, names = [], []
@@ -578,7 +581,14 @@ def length_ops(board: dict | None, cat, pool: list, target: float, vision: bool)
     from . import board as bd
     # a locked scene is neither shortened nor added to: the length comes
     # from the rest of the video, and the sentence says when that fell short
+    from . import intent
     held = set(bd.locked(board))
+    # what the plan meant goes last: its opening, its ending, a moment that must play; cover goes first. A shot she worked on never goes
+    meant = intent.held(board, "tool") | intent.fixed_places(board) | {
+        bd.key(e) for bt in (board or {}).get("beats", []) for e in bt["shots"] if (e.get("intent") or {}).get("purpose") == "breath"}
+    hers = {bd.key(e) for bt in (board or {}).get("beats", []) for e in bt["shots"] if e.get("hand")}
+    cover = {bd.key(e) for bt in (board or {}).get("beats", []) for e in bt["shots"]
+             if (e.get("intent") or {}).get("purpose") == "cover"}
     beats = [{"id": bt["id"], "title": bt.get("title", ""), "locked": bt["id"] in held,
               "shots": [{"key": bd.key(e), "id": e.get("id"), "len": e["end"] - e["start"], "gap": bool(e.get("gap"))}
                         for e in bt["shots"]]} for bt in (board or {}).get("beats", [])]
@@ -595,20 +605,21 @@ def length_ops(board: dict | None, cat, pool: list, target: float, vision: bool)
     if total > target + tol:
         while total > target + tol:
             spare = [(rank(e["id"]), bi, e) for bi, bt in enumerate(beats) if len(bt["shots"]) > 1 and not bt["locked"]
-                     for e in bt["shots"] if not e["gap"] and e["id"] in cat.shots]
+                     for e in bt["shots"] if not e["gap"] and e["id"] in cat.shots and e["key"] not in hers]
             if not spare:
                 break
+            spare = ([x for x in spare if x[2]["key"] in cover] or [x for x in spare if x[2]["key"] not in meant] or spare)
             left = Counter(where.get(x["id"], -1) for bt in beats for x in bt["shots"] if x["id"])
             _, bi, e = weakest(spare, lambda x: x["id"], where, lambda k: left[k], imp)
             beats[bi]["shots"].remove(e)
             ops.append({"op": "drop_shot", "shot": e["key"]})
             total -= e["len"]
         while total > target + tol and len(beats) - hook > 1:
-            free = [i for i in range(hook, len(beats)) if not beats[i]["locked"]]
+            free = [i for i in range(hook, len(beats)) if not beats[i]["locked"] and not hers & {e["key"] for e in beats[i]["shots"]}]
             if not free:
                 break
             bi = min(free, key=lambda i: max(
-                (rank(e["id"]) for e in beats[i]["shots"] if e["id"] in cat.shots), default=-9))
+                (rank(e["id"]) + (1.0 if e["key"] in meant else 0.0) for e in beats[i]["shots"] if e["id"] in cat.shots), default=-9))
             total -= sum(e["len"] for e in beats[bi]["shots"])
             ops.append({"op": "drop_beat", "beat": beats[bi]["id"]})
             del beats[bi]
@@ -622,7 +633,7 @@ def length_ops(board: dict | None, cat, pool: list, target: float, vision: bool)
         return ops, f"Now about {say_length(total)} (was {say_length(was)}): {what}.{kept_note} Undo puts them back."
 
     if total < target - tol:
-        on = {e["id"] for bt in beats for e in bt["shots"] if e["id"]}
+        on = {e["id"] for bt in beats for e in bt["shots"] if e["id"]} | set((board or {}).get("hand_out") or [])   # what she took out stays out
         kept = [cat.shots[i] for i in on if i in cat.shots]
         added = 0
         # stops of the day the edit doesn't show yet come back first

@@ -19,7 +19,7 @@ Every number is a prior.
 from __future__ import annotations
 
 from . import board as bd
-from . import brief
+from . import brief, intent
 
 ACTIONS = {
     "too_slow": "Too slow",
@@ -55,7 +55,8 @@ BUSY_JOINS = ("flash", "zoom", "slide_up", "blur", "light_leak")
 
 
 def _entries(board: dict) -> list[tuple[dict, dict]]:
-    held = bd.locked_keys(board)      # a locked scene stays exactly as she left it
+    # a locked scene stays exactly as she left it, and so does a shot she cut or one with a moment that must play
+    held = bd.locked_keys(board) | intent.held(board, "tool")
     return [(bt, e) for bt in board.get("beats", []) for e in bt["shots"]
             if not bd.is_gap(e) and not e.get("freeze") and e.get("id") and bd.key(e) not in held]
 

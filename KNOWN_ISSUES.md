@@ -303,10 +303,21 @@
     recordings (none wrong). Telling a retake from a neighbour needs a
     picture model that runs on Linux; the taste work's SigLIP is the one
     we already have, and the app is numpy only by decision.
-40. **The planner's reasons are not part of the edit** (2027-01-01,
-    `bench.baseline fields`). Why a shot is there, what a part is for, the
-    opening, the ending: kept in the project's `make` event, read by
-    nothing. So a later step (self-check, a length change, a hand trim)
-    can undo the point of a shot without knowing it had one.
-    The same run found its `music` feel (calm / steady / quick) changes
-    nothing on a vlog: not the song, its level or where it starts.
+40. **Fixed 2027-01-02: the planner's reasons were not part of the edit.**
+    They are on the board now and every later step is held to them
+    (`web/backend/intent.py`, `tests/test_intent.py`).
+41. **Nobody has seen a real model write these reasons** (2027-01-02). The
+    request and the checks are tested on answers written by hand. Whether a
+    model names the right moment, or calls everything a "moment", needs one
+    paid run.
+42. **A plan can still be right about the footage and wrong about the
+    video.** What is protected is what the planner said, not what is good: a
+    bad reason is now held as firmly as a good one, until she changes it.
+43. **"Stock line" is a list of English phrases** (`intent.STOCK`), set by
+    eye. It misses other languages and will sometimes drop a line somebody
+    meant; the Make turn's record says which lines went and why.
+44. **The reasons have no page yet.** `GET /api/intent` has them and the
+    record of changes; the app shows only what a step was refused, in the
+    turn's own "skipped" lines.
+45. **A reel, a vibe or a saved style still switches the AI editor off**
+    (`make.start`), so those videos carry only the rules' own reasons.

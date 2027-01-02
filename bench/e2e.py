@@ -289,7 +289,7 @@ def run(clips: list[str], fmt: str, look: str, name: str, out: Path, music: bool
         row["identical_files_used"] = sum(len(v) - 1 for v in digests.values())
         m = b.get("music") or {}
         t = backend._track()
-        spec = ex.music_spec(t.path if t else None, m)
+        spec = ex.music_spec(t.path if t else None, backend.intent.mix(b) or {})
         row["music"] = {"track": t.title if t else None, "bpm": t.bpm if t else None,
                         "duration": round(t.duration, 1) if t else None, "in": m.get("in"),
                         "looped": bool(t and (t.duration - float(m.get("in") or 0)) < row["timeline_s"])}

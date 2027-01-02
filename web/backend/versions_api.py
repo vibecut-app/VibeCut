@@ -290,7 +290,7 @@ def api_version_scene(pid: str, req: SceneReq) -> dict:
         except vs.VersionError as e:
             raise HTTPException(409, str(e)) from e
         title = op["scene"].get("title") or "a scene"
-        t = A.SESSION.add({"kind": "direct", "text": f"Brought “{title}” over from {vs.name_of(pr)}", "ops": [op]},
+        t = A.SESSION.add({"by": "asked", "kind": "direct", "text": f"Brought “{title}” over from {vs.name_of(pr)}", "ops": [op]},
                           A.CATALOG["cat"], A._make_proposals)
         if t.skipped:
             # an op the board refuses leaves the edit as it was: say why, and leave no empty step behind
