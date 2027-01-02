@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from . import overlays as ov
+from . import intent, overlays as ov
 from . import perf
 from . import restyle
 from . import storyboard as sb
@@ -440,11 +440,13 @@ def _split(board: dict, k: str, at: float) -> str | None:
         e["start"] = round(at, 3)
         e.pop("fade_out", None)
         beat["shots"].insert(i + 1, second)
+        intent.on_split(e, second)
         _sound_follows(board, k, second["key"])
         return second["key"]
     e.pop("fade_out", None)   # the fade in stays at the start, the fade out goes with the end
     e["end"] = round(at, 3)
     beat["shots"].insert(i + 1, second)
+    intent.on_split(e, second)      # each half keeps the moments that play in it
     _sound_follows(board, k, second["key"])
     return second["key"]
 
@@ -910,6 +912,9 @@ def _put_scene(b: dict, op: dict, cat: Catalog, new_id) -> None:
         taken.add(k)
     title = (sc.get("title") or "").strip() or "Scene"
     if old is not None:
+        old.pop("intent", None)      # it is the other version's scene now, and means what it meant there
+        if sc.get("intent"):
+            old["intent"] = copy.deepcopy(sc["intent"])
         old.update({"title": title, "detail": sc.get("detail", ""), "shots": entries})
         if sc.get("line"):
             old["line"] = sc["line"]
@@ -920,6 +925,8 @@ def _put_scene(b: dict, op: dict, cat: Catalog, new_id) -> None:
     part = {"id": bid, "title": title, "detail": sc.get("detail", ""), "shots": entries}
     if sc.get("line"):
         part["line"] = sc["line"]
+    if sc.get("intent"):
+        part["intent"] = copy.deepcopy(sc["intent"])
     b["beats"].insert(b["beats"].index(after) if after is not None else len(b["beats"]), part)
 
 
@@ -1253,6 +1260,9 @@ def _apply(board: dict | None, op: dict, cat: Catalog, proposals: dict | None,
         op["title"] = title
         new = {"id": nid, "title": title, "detail": beat.get("detail", ""), "shots": beat["shots"][i:]}
         beat["shots"] = beat["shots"][:i]
+        meant = {k: v for k, v in (beat.get("intent") or {}).items() if k in ("pace", "sound", "feeling")}
+        if meant:
+            new["intent"] = meant        # how it runs and sounds goes on; what it is for, and its link to the scene before, stay with the first half
         b["beats"].insert(b["beats"].index(beat) + 1, new)
         if beat["id"] in locked(b):
             b["locked"] = list(b["locked"]) + [nid]      # both halves of a locked scene stay locked
@@ -1280,6 +1290,10 @@ def _apply(board: dict | None, op: dict, cat: Catalog, proposals: dict | None,
         beat["shots"] = beat["shots"] + nxt["shots"]
         if nxt.get("detail") and nxt["detail"] != beat.get("detail"):
             beat["detail"] = "; ".join(x for x in (beat.get("detail"), nxt["detail"]) if x)
+        if beat.get("intent"):
+            # two scenes meant to run or sound differently are one that no longer says
+            other = nxt.get("intent") or {}
+            beat["intent"] = {k: v for k, v in beat["intent"].items() if k not in ("pace", "sound") or other.get(k) == v}
         b["beats"].remove(nxt)
         if nxt["id"] in (b.get("locked") or []) and beat["id"] not in b["locked"]:
             b["locked"] = list(b["locked"]) + [beat["id"]]
@@ -1523,6 +1537,11 @@ def _stay_put(seq: list[str], order: dict[str, int]) -> set[str]:
         keep.add(seq[i])
         i = prev[i]
     return keep
+
+
+def _stay_put_moved(was: list[str], now: list[str]) -> set[str]:
+    """Of the same keys in two orders, the ones that changed places."""
+    return set(now) - _stay_put(now, {k: i for i, k in enumerate(was)})
 
 
 def _total(board: dict | None) -> float:
@@ -1924,8 +1943,13 @@ class Turn:
     at: float = field(default_factory=time.time)
     cost: float | None = None       # dollars, when an AI answered this turn
     sheets: list[str] = field(default_factory=list)   # contact sheets the AI looked at (selfcheck.py)
+    # whose change it is (intent.py): "hand", "asked", "tool:…", "pref:…", "machine:…"; "" = a turn from
+    # before this was kept, neither held to the plan nor marked as hers, so it replays as it always did
+    by: str = ""
     # filled by replay
     skipped: list[str] = field(default_factory=list)
+    refused: list[str] = field(default_factory=list)  # what it wanted and the plan or her hand did not allow
+    changes: list[dict] = field(default_factory=list)  # shot by shot (intent.changes)
     diff: dict | None = None
     lines: list[dict] = field(default_factory=list)
 
@@ -1968,9 +1992,18 @@ class Session:
         recorded = []
         refused = made = False
         met: set[str] = set()
+        t.refused, t.changes = [], []
+        # an automatic step may not undo what the plan meant or what she did by hand (intent.py)
+        barred = intent.screen(board, t.ops, t.by, cat, proposals, apply)
         for k, op in enumerate(t.ops):
             if refused:
                 recorded.append(op)     # the music, look and words of a video that wasn't made
+                continue
+            if k in barred:
+                if barred[k] not in t.refused:
+                    t.refused.append(barred[k])
+                    t.skipped.append(barred[k])     # said with the turn, like anything else that didn't land
+                recorded.append(op)
                 continue
             try:
                 # an AI's turn may not re-dress the whole video over a locked scene; her own hand
@@ -1991,6 +2024,10 @@ class Session:
                 t.skipped.append(str(e))
                 recorded.append(op)
         t.ops = recorded
+        if t.by == "hand" and before is not None and board is not before and not made:
+            intent.mark(before, board)
+        if t.by and not made:
+            t.changes = intent.changes(before, board, cat)
         if t.ops:
             t.diff = diff(before, board)
             t.lines = describe(t.diff, before, board, t.ops)

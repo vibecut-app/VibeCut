@@ -31,7 +31,7 @@ import itertools
 
 from cutgrammar import joins
 
-from . import board as bd
+from . import board as bd, intent
 from . import seams
 
 TIME_WEIGHT = 0.35    # roughness a reorder must save per pair it puts out of filming order
@@ -99,10 +99,13 @@ def order_ops(board: dict, clips: dict) -> tuple[list[dict], dict]:
     cache: dict = {}
     ops, saved, parts = [], 0.0, 0
     held = set(bd.locked(board))
+    stay = intent.fixed_places(board)
     for bi, beat in enumerate(board["beats"]):
         keys = [bd.key(s) for s in beat["shots"]]
         if beat["id"] in held:
             continue    # a locked scene keeps the order she left it in
+        if stay & set(keys):
+            continue    # so does one that holds the opening or the ending the plan meant, or a shot she placed
         if any(bd.is_gap(s) for s in beat["shots"]):
             continue    # a gap is a deliberate hole (a voiceover line); leave the part as placed
         first = order.index(keys[0])
@@ -125,10 +128,10 @@ def _mean(x: list[float], a: float, b: float) -> float:
     return sum(x[i:j]) / max(1, j - i) if x[i:j] else 0.0
 
 
-def nudge_ops(board: dict, clips: dict, cat: bd.Catalog) -> tuple[list[dict], dict]:
+def nudge_ops(board: dict, clips: dict, cat: bd.Catalog, by: str = "machine") -> tuple[list[dict], dict]:
     """trim ops that slide shot windows onto movement, within their own shot."""
     ops, moved = [], 0
-    held = bd.locked_keys(board)      # a locked scene keeps its trims
+    held = bd.locked_keys(board) | intent.held(board, by)   # a locked scene keeps its trims, a meant moment its seconds
     for beat in board["beats"]:
         for e in beat["shots"]:
             if bd.is_gap(e) or e["id"] not in cat.shots or bd.key(e) in held:
@@ -171,7 +174,8 @@ def nudge_ops(board: dict, clips: dict, cat: bd.Catalog) -> tuple[list[dict], di
     return ops, {"shots": moved}
 
 
-def propose(board: dict, clips: dict, cat: bd.Catalog, order: bool = True, nudge: bool = True) -> tuple[list[dict], str]:
+def propose(board: dict, clips: dict, cat: bd.Catalog, order: bool = True, nudge: bool = True,
+            by: str = "machine") -> tuple[list[dict], str]:
     """The ops for one 'smoother cuts' turn, and a sentence saying what they do."""
     ops, said = [], []
     if order:
@@ -180,7 +184,7 @@ def propose(board: dict, clips: dict, cat: bd.Catalog, order: bool = True, nudge
         if s["parts"]:
             said.append(f"reordered shots in {s['parts']} part{'s' * (s['parts'] != 1)} so the cuts flow")
     if nudge:
-        n, s = nudge_ops(board, clips, cat)
+        n, s = nudge_ops(board, clips, cat, by)
         ops += n
         if s["shots"]:
             said.append(f"moved {s['shots']} cut{'s' * (s['shots'] != 1)} onto movement")

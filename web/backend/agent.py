@@ -42,7 +42,7 @@ import time
 
 from taste import describe as ds
 
-from . import board as bd, overlays as ov, timeline
+from . import board as bd, overlays as ov, timeline, intent
 
 TEXT = "Editor pass"     # the turn's text
 ROUNDS = 5               # at most this many changes kept [prior]
@@ -351,6 +351,8 @@ def run(board: dict, clips: dict, cat, fmt: str, model, want_s: float = 0.0, per
             if got is None:
                 continue
             b, rec = got
+            if intent.hurt(now, b, "machine:agent", cat):
+                continue        # the plan meant it, or she did it by hand
             if _words(b) < words or bd._total(b) < floor - 1e-3 or bd._total(b) > ceiling + 1e-3:
                 continue
             if not keeps_grid(now, b, period):

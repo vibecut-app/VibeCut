@@ -127,7 +127,9 @@ check("the board's windows are the plan's seconds", windows == [(3.9, 6.6), (1.0
 keys = [bd.key(e) for b in snap["beats"] for e in b["shots"]]
 check("a clip shown twice gets two keys", len(set(keys)) == 5 and keys[0] != keys[3] and keys[2] != keys[4], str(keys))
 m = next(o for o in ops if o["op"] == "set_music")
-ducks = m["duck"]
+# where it is silent is named by shot on the board and worked out when the sound is mixed (intent.py)
+from web.backend import intent as _it  # noqa: E402
+ducks = sorted(_it.mix({**snap, "music": m})["duck"])
 check("the music is silent until the shot it enters on", ducks[0] == [0.0, 2.7, 0.0], str(ducks))
 last = [d for d in ducks if d[2] == cp.KEEP_MUSIC]
 check("...all but gone under the shot that is heard, eased either side",

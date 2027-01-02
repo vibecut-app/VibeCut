@@ -87,7 +87,7 @@ def _turn(ops: list[dict], text: str, reply: str, cost: float | None = None) -> 
         if op["op"] == "add_graphic":
             op.setdefault("id", "g" + uuid.uuid4().hex[:8])
     _try(ops)
-    A.SESSION.add({"kind": "direct", "text": text, "ops": ops, "reply": reply, **({"cost": cost} if cost else {})},
+    A.SESSION.add({"by": "tool:graphics", "kind": "direct", "text": text, "ops": ops, "reply": reply, **({"cost": cost} if cost else {})},
                   A.CATALOG["cat"], A._make_proposals)
     return A._session()
 

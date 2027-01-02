@@ -54,7 +54,7 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 from pathlib import Path
 
-from . import oai, select as sel, storyboard as sb, story
+from . import intent, moods, oai, select as sel, storyboard as sb, story
 
 PROMPT = Path(__file__).parent / "prompts" / "editor.md"
 
@@ -102,6 +102,10 @@ For each shot:
 - why: the reason this cut exists, in a few words, naming what you saw or heard and when ("laugh at 6-7 s", "she looks up at 3 s", "the door, before she says who it is").
 - sound: "up" when the shot's own sound should be heard clearly (someone speaking, a laugh, a sound worth keeping; the music steps down under it), "under" when it sits under the music, "mute" when it should not be heard.
 - join: how this shot's sound meets the shot before it. "auto" leaves it to the app. "hard" cuts sound with picture. "lead" starts this shot's sound under the end of the picture before it. "trail" lets the sound of the shot before run on under this picture. "lead" and "trail" are only for two shots filmed at the same stop.
+- purpose: what the shot is for. "step" is ordinary coverage and the usual answer. "moment": the thing the sequence is about happens here. "reaction": someone's face or voice answering something. "breath": a deliberate pause. "detail". "callback": shows something from earlier again on purpose. "cover": only there to join two things, the first to go if the video must be shorter.
+- moments: the seconds inside this shot that must be seen or heard for it to work, each with what happens (from, to, what), in the clip's own seconds. Only what you saw or heard; usually an empty list. They are protected: nothing later may trim into them.
+- shortest, longest: if the length matters, the shortest and longest this shot may become, in seconds. 0 and 0 when a little either way does no harm.
+- bare: true when no words may sit on this shot, whatever else the video has.
 - caption: words on screen over this shot, or an empty string. Most shots have none. said: true only when the caption is words spoken in this shot, exactly as its "said" line has them; false for a plain line about what they are doing. Never invent an experience, a feeling or a place the footage and the creator have not given you; leave it empty when words add nothing.
 
 You may take more than one moment from a clip, as separate shots. Never use the same seconds twice.
@@ -111,34 +115,66 @@ For each sequence:
 - idea: what the sequence develops, in a line.
 - title, subtitle: a small lowercase title on screen (1 to 3 plain words) with a line under it, or empty strings for none. Most sequences need none; never a generic one ("the journey begins", "exploring the city"). clock: true puts the real filming time in front of the subtitle.
 
-For the video: video_title (2 to 5 words), music (the feel the cut wants under it: "calm", "steady" or "quick"), opening and ending (why it starts and stops where it does, a line each), removed (what your final review took out, a line; empty if nothing).
+- link: how it relates to the sequence before. "follows" is the usual answer. "continues": one runs into the other with no break. "contrast": the change should be felt, so picture and sound cut hard. "callback": it returns to something shown earlier.
+- feeling: a feeling the footage plainly shows, in a word or two ("giggly", "half asleep"). Empty when you would be guessing. An ordinary sequence has none.
+- pace: "steady", "quick" (should not be drawn out) or "linger" (should not be hurried).
+- heard: what leads the sound here. "mix" is the usual answer. "voice": what is said. "place": the sound of the place itself, the music well under it. "music": the song, with the place low. "quiet": no music at all.
+
+For the video:
+- video_title (2 to 5 words).
+- premise: what this video is about, in a line, from the footage alone.
+- manner: "story", "observational", "atmospheric", "funny", "personal" or "uneventful". A quiet day is allowed to be quiet: say so, and nothing later will hurry it.
+- opening and ending: why it starts and stops where it does, a line each. Saying why protects that shot.
+- progression: how its energy goes: "steady", "builds", "settles" or "rises_and_falls".
+- mood: a lean of the whole picture, "as_filmed" unless the footage asks for one: "soft", "golden", "crisp", "moody".
+- cuts: "plain" for hard cuts only, or "auto".
+- words: how much is written on screen: "none", "few" (the usual answer) or "some".
+- removed: what your final review took out, a line; empty if nothing.
+- music: feel is "calm", "steady", "quick", or "none" for a video that plays on its own sound. like: two to six plain words for the song you hear under it. The rest name shots, counting every shot you return from 1 in playing order: enters is the shot the song comes in on (1 = from the start; a later one leaves the opening to the day's own sound), out lists shots that play with no music at all, leaves is the shot after which it is gone (0 = it plays to the end), level is "low", "normal" or "high". Silence and the sound of the place are choices too.
 
 The whole video should land near the target length and must not pass the limit.
 
 WHAT IS CHECKED AFTER YOU
 
-Every clip number, every in and out and every quoted word is checked against the files. A shot naming a clip you were not given, seconds that were not filmed, seconds already used, or a picture already in the cut is taken out; a caption quoting words that were not said is taken off; and the creator is told each time.
+Every clip number, every in and out and every quoted word is checked against the files. A shot naming a clip you were not given, seconds that were not filmed, seconds already used, or a picture already in the cut (unless the shot is a "callback") is taken out; a caption quoting words that were not said is taken off; and the creator is told each time.
 
 """
 
 _SHOT = {"type": "object", "additionalProperties": False,
-         "required": ["clip", "in", "out", "why", "sound", "join", "caption", "said"],
+         "required": ["clip", "in", "out", "why", "purpose", "moments", "shortest", "longest", "sound", "join", "bare", "caption", "said"],
          "properties": {"clip": {"type": "integer"}, "in": {"type": "number"}, "out": {"type": "number"},
                         "why": {"type": "string"},
                         "sound": {"type": "string", "enum": ["up", "under", "mute"]},
                         "join": {"type": "string", "enum": ["auto", "hard", "lead", "trail"]},
+                        "purpose": {"type": "string", "enum": [p for p in intent.PURPOSES if p not in ("opening", "ending")]},
+                        "moments": {"type": "array", "items": {
+                            "type": "object", "additionalProperties": False, "required": ["from", "to", "what"],
+                            "properties": {"from": {"type": "number"}, "to": {"type": "number"}, "what": {"type": "string"}}}},
+                        "shortest": {"type": "number"}, "longest": {"type": "number"}, "bare": {"type": "boolean"},
                         "caption": {"type": "string"}, "said": {"type": "boolean"}}}
+_MUSIC = {"type": "object", "additionalProperties": False,
+          "required": ["feel", "like", "enters", "out", "leaves", "level"],
+          "properties": {"feel": {"type": "string", "enum": list(intent.FEELS)}, "like": {"type": "string"},
+                         "enters": {"type": "integer"}, "out": {"type": "array", "items": {"type": "integer"}},
+                         "leaves": {"type": "integer"}, "level": {"type": "string", "enum": list(intent.LEVELS)}}}
 SCHEMA = {
     "type": "object", "additionalProperties": False,
-    "required": ["video_title", "music", "opening", "ending", "removed", "sequences"],
+    "required": ["video_title", "premise", "manner", "opening", "ending", "progression", "mood", "cuts", "words", "music", "removed", "sequences"],
     "properties": {
         "video_title": {"type": "string"},
-        "music": {"type": "string", "enum": list(FEELS)},
+        "premise": {"type": "string"}, "manner": {"type": "string", "enum": list(intent.MANNERS)},
+        "progression": {"type": "string", "enum": list(intent.PROGRESSIONS)},
+        "mood": {"type": "string", "enum": ["as_filmed", *moods.MOODS]},
+        "cuts": {"type": "string", "enum": ["auto", "plain"]}, "words": {"type": "string", "enum": list(intent.WORDS)},
+        "music": _MUSIC,
         "opening": {"type": "string"}, "ending": {"type": "string"}, "removed": {"type": "string"},
         "sequences": {"type": "array", "items": {
             "type": "object", "additionalProperties": False,
-            "required": ["name", "idea", "title", "subtitle", "clock", "shots"],
+            "required": ["name", "idea", "link", "feeling", "pace", "heard", "title", "subtitle", "clock", "shots"],
             "properties": {"name": {"type": "string"}, "idea": {"type": "string"},
+                           "link": {"type": "string", "enum": list(intent.LINKS)}, "feeling": {"type": "string"},
+                           "pace": {"type": "string", "enum": list(intent.PACES)},
+                           "heard": {"type": "string", "enum": ["mix", *intent.HEARD]},
                            "title": {"type": "string"}, "subtitle": {"type": "string"},
                            "clock": {"type": "boolean"},
                            "shots": {"type": "array", "items": _SHOT}}}},
@@ -492,9 +528,12 @@ def plan_from(answer: dict, items: list[Offered], fmt: str = "tall", seconds: fl
     the model named, unless they aren't there: then it is held to what was
     filmed or taken out, and `report` counts each kind so the creator is
     told. Raises story.StoryError when nothing is left."""
+    # an older answer's music was one word; now it is a plan (intent.py)
+    song = answer.get("music") if isinstance(answer.get("music"), dict) else {"feel": answer.get("music")}
+    feel = str(song.get("feel"))
     rep = {"clips": len(items), "shots": 0, "sequences": 0, "unknown": 0, "invented": 0, "held": 0, "repeat": 0,
            "alike": 0, "tiny": 0, "off_word": 0, "unsaid": 0, "joins_refused": 0, "heard": [], "mutes": [],
-           "joins": [], "why": [], "music": FEELS.get(str(answer.get("music")), None),
+           "joins": [], "why": [], "changes": [], "music": FEELS.get(feel, None),
            "opening": " ".join(str(answer.get("opening") or "").split())[:200],
            "ending": " ".join(str(answer.get("ending") or "").split())[:200],
            "removed": " ".join(str(answer.get("removed") or "").split())[:200]}
@@ -503,6 +542,11 @@ def plan_from(answer: dict, items: list[Offered], fmt: str = "tall", seconds: fl
     uses: dict[str, int] = {}                             # detected shot id -> times used
     seen: list[sb.Shot] = []
     sessions, chapters, names = [], [], []
+    number, kept, scenes, spoken = 0, {}, [], []          # the answer counts its shots from 1; the ones that stayed, by that number
+
+    def changed(what: str, o: Offered, why: str, was, now=None) -> None:
+        rep["changes"].append({"what": what, "clip": o.rec.get("name") or f"C{o.n}", "was": [round(x, 2) for x in was],
+                               **({"now": [round(x, 2) for x in now]} if now else {}), "why": why})
     prev: tuple[sel.Pick, Offered] | None = None
     for seq in (answer.get("sequences") or [])[:MAX_SEQUENCES]:
         if not isinstance(seq, dict):
@@ -511,6 +555,7 @@ def plan_from(answer: dict, items: list[Offered], fmt: str = "tall", seconds: fl
         picks: list[sel.Pick] = []
         lines: list[str] = []
         for sh in seq.get("shots") or []:
+            number += 1
             if not isinstance(sh, dict):
                 continue
             o = by_n.get(sh.get("clip")) if isinstance(sh.get("clip"), int) else None
@@ -520,34 +565,42 @@ def plan_from(answer: dict, items: list[Offered], fmt: str = "tall", seconds: fl
             a, b = _num(sh.get("in")), _num(sh.get("out"))
             if a is None or b is None or b <= a or a >= o.duration - 0.05 or b <= 0.05:
                 rep["invented"] += 1           # seconds that were never filmed, or no length at all
+                changed("left out", o, "those seconds were never filmed", (a or 0.0, b or 0.0))
                 continue
             mid = min(max((a + b) / 2, 0.0), o.duration)
             src = min(o.shots, key=lambda s: 0.0 if s.start <= mid <= s.end else min(abs(mid - s.start), abs(mid - s.end)))
             lo, hi = src.start, min(src.end, o.duration)
             a2, b2 = max(a, lo), min(b, hi)
+            asked = (a, b)
             if b2 - a2 < 0.05:
                 rep["invented"] += 1
+                changed("left out", o, "those seconds were never filmed", asked)
                 continue
             if a2 > a + 0.05 or b2 < b - 0.05:
                 rep["held"] += 1               # ran past the end of the clip (or over a cut in the file)
+                changed("seconds changed", o, "it ran past what was filmed", asked, (a2, b2))
             a, b = a2, b2
             if o.said:
                 wa, wb = off_word(o, a, lo, hi, out=False), off_word(o, b, lo, hi, out=True)
                 if wb - wa >= MIN_S and (wa != a or wb != b):
                     rep["off_word"] += 1
+                    changed("seconds changed", o, "the cut was inside a word", (a, b), (wa, wb))
                     a, b = wa, wb
             if b - a < MIN_S:
                 b = min(hi, a + MIN_S)
                 a = max(lo, b - MIN_S)
                 if b - a < MIN_S - 1e-6:
                     rep["tiny"] += 1
+                    changed("left out", o, "too short to see", asked)
                     continue
             cid = src.clip_id
             if any(min(b, y) - max(a, x) > OVERLAP_S for x, y in taken.get(cid, [])):
                 rep["repeat"] += 1
+                changed("left out", o, "those seconds are already in the video", asked)
                 continue
-            if any(sel.same_view(src, s) for s in seen):
-                rep["alike"] += 1              # sarah's rule: never the same picture twice in an edit
+            if sh.get("purpose") != "callback" and seq.get("link") != "callback" and any(sel.same_view(src, s) for s in seen):
+                rep["alike"] += 1              # sarah's rule: never the same picture twice in an edit, unless it returns on purpose
+                changed("left out", o, "it shows a picture already in the video", asked)
                 continue
             taken.setdefault(cid, []).append((a, b))
             seen.append(src)
@@ -560,7 +613,11 @@ def plan_from(answer: dict, items: list[Offered], fmt: str = "tall", seconds: fl
             sound = sh.get("sound") if sh.get("sound") in ("up", "under", "mute") else "under"
             p = sel.Pick(shot, "hero" if sound == "up" else "filler", round(a, 3), round(b, 3),
                          float(src.worth if src.worth is not None else src.quality), why, i, fixed=True)
+            p.intent = intent.shot(a, b, why=why, purpose=sh.get("purpose"), moments=sh.get("moments"), shortest=sh.get("shortest"),
+                                   longest=sh.get("longest"), sound={"up": "keep"}.get(sound, sound),
+                                   words="none" if sh.get("bare") is True else None)
             picks.append(p)
+            kept[number] = shot.id
             if sound == "up":
                 rep["heard"].append(shot.id)
             elif sound == "mute":
@@ -577,12 +634,16 @@ def plan_from(answer: dict, items: list[Offered], fmt: str = "tall", seconds: fl
             if line and sh.get("said") is True and not was_said(o, line, a, b):
                 rep["unsaid"] += 1
                 line = ""
+            elif line and sh.get("said") is True:
+                spoken.append(line)
             lines.append(line)
             rep["why"].append({"shot": shot.id, "clip": o.n, "in": round(a, 2), "out": round(b, 2), "why": why})
             prev = (p, o)
         if not picks:
             continue
         sessions.append(picks)
+        scenes.append(intent.scene(purpose=seq.get("idea"), link=seq.get("link"), feeling=seq.get("feeling"),
+                                   pace=seq.get("pace"), sound=seq.get("heard")))
         title = " ".join(str(seq.get("title") or "").split())[:40]
         sub = story.line_of(seq.get("subtitle")) if title else ""
         when = story.time_of(picks[0].shot) if title and seq.get("clock") is True else ""
@@ -596,6 +657,22 @@ def plan_from(answer: dict, items: list[Offered], fmt: str = "tall", seconds: fl
     if not sessions:
         raise story.StoryError("the plan kept no moments that are in your files")
     plan = sel.Plan(hook=[], sessions=sessions, titles=names)
+    on = sorted(kept)
+
+    def at(n, side: int):
+        """The shot the answer numbered `n`, else the nearest one still in, after it (1) or before it (-1)."""
+        n = n if isinstance(n, int) and n > 0 else 0
+        near = [k for k in on if (k >= n if side > 0 else k <= n)]
+        return kept[near[0] if side > 0 else near[-1]] if n and near else None
+    enters, leaves = at(song.get("enters"), 1), at(song.get("leaves"), -1)
+    plan.intent = {"scenes": scenes, "spoken": spoken, "video": intent.video(
+        "model", premise=answer.get("premise"), manner=answer.get("manner"), progression=answer.get("progression"),
+        # a reason given for a shot that had to be left out is not a reason for the one that took its place
+        opening=rep["opening"] if on and on[0] == 1 else "", ending=rep["ending"] if on and on[-1] == number else "",
+        visual={"mood": answer.get("mood"), "cuts": answer.get("cuts")}, words=answer.get("words"),
+        music={"feel": feel, "like": song.get("like"), "enters": enters if enters != kept[on[0]] else None,
+               "leaves": leaves if leaves != kept[on[-1]] else None, "level": song.get("level"),
+               "out": [kept[n] for n in song.get("out") or [] if n in kept]})}
     rep["shots"], rep["sequences"] = len(plan.picks), len(sessions)
     rep["seconds"] = round(plan.duration, 1)
     rep["over"] = plan.duration > limit_for(fmt, seconds) + 0.5
@@ -610,6 +687,11 @@ def nudge(p: sel.Pick, unit: float) -> None:
     if unit <= 0:
         return
     want = round(p.duration / unit) * unit
+    it = p.intent or {}
+    flex = it.get("flex") or {}
+    if any(m["to"] > p.start + want + 0.005 for m in it.get("moments") or []) \
+            or want < flex.get("min", 0.0) - 0.005 or want > flex.get("max", want) + 0.005:
+        return          # the beat doesn't cut into a moment, nor past the lengths the plan gave it
     if want >= MIN_S and abs(want - p.duration) <= BEAT_NUDGE_S and p.start + want <= p.shot.end + 1e-3:
         p.end = round(p.start + want, 3)
 

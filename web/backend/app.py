@@ -45,7 +45,7 @@ from . import projects as pj
 from . import shipcheck
 from . import techniques
 from . import templates as tpl
-from . import audiomix, bed, brief, trendy, captionmem, cloud, cutnotes, defaults, director, habits, make, match, recipes, review, sfx, songs, trend, vibes, vlog, ytlib, tempo, ink, moment, cut, export, looks, pitch, seams, selfcheck, smooth, sound, subtitles, places, indexer, llm, locate, musiclib, oai, overlays, reference, remix, share, covers, postcopy, speech, story, storyboard, talk, timeline, vision, voiceover, youtube
+from . import audiomix, bed, brief, intent, trendy, captionmem, cloud, cutnotes, defaults, director, habits, make, match, recipes, review, sfx, songs, trend, vibes, vlog, ytlib, tempo, ink, moment, cut, export, looks, pitch, seams, selfcheck, smooth, sound, subtitles, places, indexer, llm, locate, musiclib, oai, overlays, reference, remix, share, covers, postcopy, speech, story, storyboard, talk, timeline, vision, voiceover, youtube
 from .preferences import PreferenceError, Preferences
 from .workflow import GATE, Workflow, WorkflowError
 from . import agent, dna, graphics, mic, resources, reverse, show, transitions
@@ -173,7 +173,7 @@ def _drop_repeats(only_once: bool = False) -> None:
     words = ", ".join(names[:4]) + (f" and {len(names) - 4} more" if len(names) > 4 else "")
     reply = (f"Took out {len(ops)} shot{'s' * (len(ops) != 1)} that repeated another one in the edit "
              f"({words}); the better-made of each stays. Undo puts {'them' if len(ops) != 1 else 'it'} back.")
-    SESSION.add({"kind": "direct", "text": REPEATS_TEXT, "ops": ops, "reply": reply},
+    SESSION.add({"by": "machine:repeats", "kind": "direct", "text": REPEATS_TEXT, "ops": ops, "reply": reply},
                 CATALOG["cat"], _make_proposals)
 
 
@@ -361,7 +361,7 @@ def api_resources_use(rid: str, req: ResourceUseReq, request: Request) -> dict:
             raise HTTPException(409, str(e)) from e
         if item["kind"] == "song":
             musiclib.use(item["value"]["track"])
-        SESSION.add({"kind": "direct", "text": f"From My resources: {item['name']}", "ops": ops,
+        SESSION.add({"by": "hand", "kind": "direct", "text": f"From My resources: {item['name']}", "ops": ops,
                      "reply": said + "."}, CATALOG["cat"], _make_proposals)
         return _session()
 
@@ -423,7 +423,7 @@ def api_graphics_add(req: GraphicReq) -> dict:
         except bd.OpError as e:
             raise HTTPException(409, str(e)) from e
         what = graphics.label(req.piece, req.asset).lower()
-        SESSION.add({"kind": "direct", "text": f"You added the {what}", "ops": [op],
+        SESSION.add({"by": "hand", "kind": "direct", "text": f"You added the {what}", "ops": [op],
                      "reply": f"Added the {what}. Undo takes it away."}, CATALOG["cat"], _make_proposals)
         return {**_session(), "added": op["id"]}
 
@@ -524,10 +524,16 @@ def _from_profile(captions: bool, about: str = "") -> None:
         said.append(f"{overlays.TEMPLATES[mine['captions_start']]} captions")
     kind = mine.get("transition")
     if kind in transitions.KINDS and sum(len(bt.get("shots") or []) for bt in b.get("beats") or []) > 1:
-        ops.append({"op": "set_transition", "all": True, "kind": kind})
+        named = intent._named_joins(b)
+        if named:
+            # every cut but the ones the plan said something about (a contrast, two scenes run together)
+            ks = [bd.key(e) for bt in b["beats"] for e in bt["shots"] if not bd.is_gap(e)][:-1]
+            ops += [{"op": "set_transition", "shot": k, "kind": kind} for k in ks if k not in named]
+        else:
+            ops.append({"op": "set_transition", "all": True, "kind": kind})
         said.append(f"{transitions.KINDS[kind]['name'].lower()} at every cut")
     if ops:
-        SESSION.add({"kind": "direct", "text": "From your profile", "ops": ops,
+        SESSION.add({"by": "pref:profile", "kind": "direct", "text": "From your profile", "ops": ops,
                      "reply": "From your profile: " + " and ".join(said) + ". Undo takes it away."},
                     cat, _make_proposals)
 
@@ -549,7 +555,7 @@ def _trend_turn(trend: str | None) -> None:
     ops_, said = trendy.ops(b, cat, trend, TREND["period"], name, found)
     if len(ops_) > 1:
         v = trendy.VIBES[trend]
-        SESSION.add({"kind": "direct", "text": trendy.TURN + v["name"], "ops": ops_,
+        SESSION.add({"by": "pref:vibe", "kind": "direct", "text": trendy.TURN + v["name"], "ops": ops_,
                      "reply": f"{v['name']}: " + (said or "plain cuts") + ". Undo takes the vibe off and leaves the cut."},
                     cat, _make_proposals)
 
@@ -864,15 +870,24 @@ def api_cutnotes() -> dict:
         return rep
 
 
+@app.get("/api/intent")
+def api_intent() -> dict:
+    """Why the edit is the way it is (intent.py): the storyboard with its
+    reasons, and every change since the plan, with which step made it, why,
+    and what it was not allowed to do. Reads only."""
+    with LOCK:
+        return {"storyboard": intent.public(SESSION.board), "changes": intent.ledger(SESSION), "version": _version()}
+
+
 @app.post("/api/smooth")
 def api_smooth(req: SmoothReq) -> dict:
     with LOCK:
         if not SESSION.board:
             raise HTTPException(409, "Choose a story first — there are no cuts to smooth yet.")
-        ops, said = smooth.propose(SESSION.board, CLIPS, CATALOG["cat"], order=req.order, nudge=req.nudge)
+        ops, said = smooth.propose(SESSION.board, CLIPS, CATALOG["cat"], order=req.order, nudge=req.nudge, by="tool")
         if not ops:
             raise HTTPException(409, said)
-        SESSION.add({"kind": "direct", "text": "Smoother cuts", "ops": ops, "reply": said},
+        SESSION.add({"by": "tool:smooth", "kind": "direct", "text": "Smoother cuts", "ops": ops, "reply": said},
                     CATALOG["cat"], _make_proposals)
         return _session()
 
@@ -965,7 +980,7 @@ def _mix_spec(b: dict | None, items: list[dict], track=_SESSION_TRACK) -> dict |
     t = _track() if track is _SESSION_TRACK else track
     sp = export.spans(items)
     plan, _ = export.plan_transitions(sp, CLIPS, _style(b))
-    music = export.music_spec(t.path if t else None, b.get("music"))
+    music = export.music_spec(t.path if t else None, intent.mix(b))
     return audiomix.spec(sp, CLIPS, b.get("joins"), plan, music, audiomix.strips_of(b))
 
 
@@ -1084,7 +1099,7 @@ def api_captions_srt_in(req: CaptionsSrtReq) -> dict:
         name = Path(req.name).name or "a subtitle file"
         text = f"{len(ops)} caption{'s' if len(ops) != 1 else ''} from {name}"
         reply = text + "." + (f" {past} line{'s' if past != 1 else ''} after the video's end left out." if past else "")
-        SESSION.add({"kind": "direct", "text": text, "ops": ops, "reply": reply}, CATALOG["cat"], _make_proposals)
+        SESSION.add({"by": "asked", "kind": "direct", "text": text, "ops": ops, "reply": reply}, CATALOG["cat"], _make_proposals)
         return _session()
 
 
@@ -1889,7 +1904,7 @@ def api_chat(req: ChatReq) -> dict:
             except timeline.RangeError as e:
                 said = f"{said} {e}".strip()
         was = SESSION.board
-        turn = SESSION.add({"kind": "chat", "text": msg, "ops": ops,
+        turn = SESSION.add({"by": "asked", "kind": "chat", "text": msg, "ops": ops,
                             "reply": said, "question": out.get("question"),
                             "choices": out.get("choices", []) if out.get("question") else [],
                             "direction": direction, "cost": cost}, CATALOG["cat"], _make_proposals)
@@ -2043,7 +2058,7 @@ def api_moment_chat(req: MomentReq) -> dict:
                 trial.turns = copy.deepcopy(SESSION.turns)
                 trial._next = SESSION._next
                 trial.replay(CATALOG["cat"], _make_proposals)
-                t = trial.add({"kind": "direct", "text": msg, "ops": ops}, CATALOG["cat"], _make_proposals)
+                t = trial.add({"by": "asked", "kind": "direct", "text": msg, "ops": ops}, CATALOG["cat"], _make_proposals)
                 preview = {"lines": [l["text"] for l in t.lines], "skipped": t.skipped}
             except Exception as e:  # noqa: BLE001 -- a proposal that can't apply is shown as such
                 preview = {"lines": [], "skipped": [str(e)]}
@@ -2476,7 +2491,7 @@ def _in_filmed_order() -> str:
     if not ops_:
         return said
     try:
-        SESSION.add({"kind": "direct", "text": ORDER_TEXT, "ops": ops_, "reply": said + " Undo puts it back."},
+        SESSION.add({"by": "asked", "kind": "direct", "text": ORDER_TEXT, "ops": ops_, "reply": said + " Undo puts it back."},
                     CATALOG["cat"], _make_proposals)
     except Exception as e:  # noqa: BLE001 -- the next Make still follows it; said, not hidden
         return f"I couldn't reorder the cut you have ({str(e)[:120]}); the next Make will follow it."
@@ -2736,7 +2751,7 @@ def api_match(req: MatchReq | None = None) -> dict:
                                   for it in items if it.get("tone") and it["key"] not in want]
         if not ops_:
             raise HTTPException(409, match.say(prop))
-        SESSION.add({"kind": "direct", "text": MATCH_TEXT, "ops": ops_, "reply": match.say(prop)}, CATALOG["cat"], _make_proposals)
+        SESSION.add({"by": "tool:match", "kind": "direct", "text": MATCH_TEXT, "ops": ops_, "reply": match.say(prop)}, CATALOG["cat"], _make_proposals)
         if PROJECT["p"] is not None:
             # the record the limits will be set from: what was proposed, with its readings
             PROJECT["p"].events.append({"kind": "match", "at": time.time(), "strength": prop["strength"], "shots": len(prop["shots"]),
@@ -2755,7 +2770,7 @@ def api_match_clear() -> dict:
         toned = [it["key"] for it in timeline.layout(SESSION.board) if it.get("tone")]
         if not toned:
             raise HTTPException(409, "No shot is matched.")
-        SESSION.add({"kind": "direct", "text": "Took the match off", "ops": [{"op": "set_shot", "shot": k, "tone": None} for k in toned],
+        SESSION.add({"by": "tool:match", "kind": "direct", "text": "Took the match off", "ops": [{"op": "set_shot", "shot": k, "tone": None} for k in toned],
                      "reply": f"{len(toned)} shot{'s' * (len(toned) != 1)} back to how {'it was' if len(toned) == 1 else 'they were'} filmed."},
                     CATALOG["cat"], _make_proposals)
         return _session()
@@ -2980,7 +2995,7 @@ def api_review_apply(req: ReviewApplyReq | None = None) -> dict:
             if got is not None:
                 ops, said = got
                 if ops:
-                    t = SESSION.add({"kind": "direct", "text": REVIEW_TEXT + n["text"][:80], "ops": ops, "reply": said},
+                    t = SESSION.add({"by": "asked", "kind": "direct", "text": REVIEW_TEXT + n["text"][:80], "ops": ops, "reply": said},
                                     CATALOG["cat"], _make_proposals)
                     if t.skipped and len(t.skipped) >= len(ops):
                         # the board refused it (a scene she locked stays as she left it): said, not claimed
@@ -3027,7 +3042,7 @@ def api_review_apply(req: ReviewApplyReq | None = None) -> dict:
                 n["reply"] = ans.get("question") or ans.get("reply") or ""
                 n["reason"] = "AI changed nothing for this one. It stays here as a note."
                 return
-            t = SESSION.add({"kind": "chat", "text": REVIEW_TEXT + n["text"], "ops": ops, "reply": ans.get("reply", ""),
+            t = SESSION.add({"by": "asked", "kind": "chat", "text": REVIEW_TEXT + n["text"], "ops": ops, "reply": ans.get("reply", ""),
                              "cost": cost}, CATALOG["cat"], _make_proposals)
             if t.skipped and len(t.skipped) >= len(ops):
                 n["state"], n["turn"] = "skipped", t.id
@@ -3244,7 +3259,7 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
                 kept_said = (" Kept " + overlays.what_list([f"“{n_}”" for n_ in kept_names]) + " as you locked "
                              + ("it" if len(kept_names) == 1 else "them") + " and cut the rest around "
                              + ("it." if len(kept_names) == 1 else "them."))
-            made_turn = SESSION.add({"kind": "direct", "text": MAKE_TEXT, "ops": ops_,
+            made_turn = SESSION.add({"by": "make", "kind": "direct", "text": MAKE_TEXT, "ops": ops_,
                                      "reply": job.result["reply"] + kept_said + (" " + said if said else "")
                                               + (" From what you told me: " + " ".join(heard) if heard else "")},
                                     CATALOG["cat"], _make_proposals)
@@ -3254,7 +3269,7 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
             if ed_ is not None and not kept_names:
                 a_turn = None
                 if ed_["ops"]:
-                    a_turn = SESSION.add({"kind": "direct", "text": agent.TEXT, "ops": copy.deepcopy(ed_["ops"]),
+                    a_turn = SESSION.add({"by": "machine:agent", "kind": "direct", "text": agent.TEXT, "ops": copy.deepcopy(ed_["ops"]),
                                           "reply": agent.reply(ed_)}, CATALOG["cat"], _make_proposals)
                 MAKE["agent"] = {**ed_, "turn": a_turn.id if a_turn else None, "make_turn": made_turn.id}
             # Watch it edit (show.py): each shot's window as picked, before the music moved it onto the beat
@@ -3282,7 +3297,7 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
                 try:
                     n_ops, n_said = smooth.propose(SESSION.board, clips, CATALOG["cat"], order=False, nudge=True)
                     if n_ops:
-                        SESSION.add({"kind": "direct", "text": "Smoother cuts", "ops": n_ops, "reply": n_said},
+                        SESSION.add({"by": "machine:smooth", "kind": "direct", "text": "Smoother cuts", "ops": n_ops, "reply": n_said},
                                     CATALOG["cat"], _make_proposals)
                 except Exception as e:  # noqa: BLE001 -- a nudge that fails leaves the cut as made
                     job.result.setdefault("notes", []).append(f"no nudge: {e}")
@@ -3298,7 +3313,7 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
                 # her own recordings, only the ones she approved, as a turn she can undo on its own
                 v_ops, placed, missed = _director_voices(d_state, d_scenes)
                 if v_ops:
-                    SESSION.add({"kind": "direct", "text": VOICES_TEXT, "ops": v_ops,
+                    SESSION.add({"by": "tool:voices", "kind": "direct", "text": VOICES_TEXT, "ops": v_ops,
                                  "reply": (f"{len(placed)} of your answers play in your own voice, each where its scene starts, "
                                            "with the music lowered under it. You approved each one; Undo takes them out."
                                            + (f" {len(missed)} couldn't be placed: that scene isn't in this cut." if missed else ""))},
@@ -3370,9 +3385,9 @@ def api_make(req: BriefAutoReq | None = None) -> dict:
                 ops_c, _kept = scenes.carry(SESSION.board, ops_c, CATALOG["cat"])    # as it will land, locked scenes in
             except scenes.CantKeep:
                 pass
-            trial.add({"kind": "direct", "text": MAKE_TEXT, "ops": ops_c}, CATALOG["cat"], _make_proposals)
+            trial.add({"by": "make", "kind": "direct", "text": MAKE_TEXT, "ops": ops_c}, CATALOG["cat"], _make_proposals)
             if after:       # the editor pass lands before the check, so the check looks at the cut after it
-                trial.add({"kind": "direct", "text": agent.TEXT, "ops": copy.deepcopy(after)}, CATALOG["cat"], _make_proposals)
+                trial.add({"by": "machine:agent", "kind": "direct", "text": agent.TEXT, "ops": copy.deepcopy(after)}, CATALOG["cat"], _make_proposals)
             board_, cat_, clips_ = trial.board, CATALOG["cat"], dict(CLIPS)
         return _check(board_, cat_, clips_, style.get("format", "tall"), float(style.get("seconds") or 60.0), period)
 
@@ -3802,7 +3817,7 @@ def api_screen_revise(req: ScreenReviseReq | None = None) -> dict:
         if PROJECT["p"] is not pr or rec.get("rev") != _version().get("rev"):
             raise HTTPException(409, "The edit changed while it was being screened; nothing was changed.")
         if ops:
-            SESSION.add({"kind": "direct", "text": "Screening fixes", "ops": ops, "reply": " ".join(said)},
+            SESSION.add({"by": "machine:screen", "kind": "direct", "text": "Screening fixes", "ops": ops, "reply": " ".join(said)},
                         CATALOG["cat"], _make_proposals)
         pr.events.append({"kind": "screen_revise", "at": time.time(), "export": rec["path"], "fixes": len(said),
                           "notes": [{"t": n["t"], "kind": n["kind"], "value": n.get("value")} for n in rep["notes"]],
@@ -3961,7 +3976,7 @@ def api_prefer_pick(cid: int, req: PreferReq) -> dict:
             elif not got["change"]:
                 said = "Noted. Your video already has that one."
             elif as_made and _prefer_deck() is d and SESSION.last_active() is last:
-                t = SESSION.add({"kind": "direct", "text": prefer.TURN_TEXT,
+                t = SESSION.add({"by": "tool:pick", "kind": "direct", "text": prefer.TURN_TEXT,
                                  "ops": copy.deepcopy(side.ops) + copy.deepcopy(d.extra),
                                  "reply": f"Your video now has {words}."}, CATALOG["cat"], _make_proposals)
                 for text in redress:
@@ -4032,13 +4047,13 @@ def _check_landed(res: dict, pr, where: str) -> bd.Turn:
         said = f"I couldn't check the finished cut ({res['error']}), so your edit is as it was."
         if cost:
             said += f" That try cost {_cents(cost)}."
-        return SESSION.add({"kind": "check", "text": CHECK_TEXT, "ops": [], "reply": said, "cost": cost},
+        return SESSION.add({"by": "machine:check", "kind": "check", "text": CHECK_TEXT, "ops": [], "reply": said, "cost": cost},
                            CATALOG["cat"], _make_proposals)
     ops = list(res["ops"])
     if ops:
         # the fixes move shots under the chapter titles and captions: keep each where it can be read
         ops += story.fit_captions(bd.applied(SESSION.board, ops, CATALOG["cat"], SESSION.proposals))
-    return SESSION.add({"kind": "check", "text": CHECK_TEXT, "ops": ops, "reply": res["reply"],
+    return SESSION.add({"by": "machine:check", "kind": "check", "text": CHECK_TEXT, "ops": ops, "reply": res["reply"],
                         "cost": cost, "sheets": res.get("sheets") or []}, CATALOG["cat"], _make_proposals)
 
 
@@ -4144,7 +4159,7 @@ def api_pace(req: PaceReq) -> dict:
                              ((pr.brief or {}).get("style") if pr is not None else None))
         name = tempo.NAMES[req.pace]
         if ops:
-            SESSION.add({"kind": "direct", "text": name, "ops": ops,
+            SESSION.add({"by": "tool:pace", "kind": "direct", "text": name, "ops": ops,
                          "reply": f"{name} now. Talking keeps its whole sentence. Undo puts it back."},
                         cat, _make_proposals)
         pr = PROJECT["p"]
@@ -4193,7 +4208,7 @@ def api_captions(req: CaptionsReq) -> dict:
         if not req.on:
             ops = [{"op": "drop_overlay", "overlay": o["id"]} for o in b.get("overlays", [])]
             if ops:
-                SESSION.add({"kind": "direct", "text": "Captions off", "ops": ops,
+                SESSION.add({"by": "tool:captions", "kind": "direct", "text": "Captions off", "ops": ops,
                              "reply": "Captions off. Undo puts them back."}, CATALOG["cat"], _make_proposals)
             if defaults.asked() == "made":
                 defaults.note(captions="off")
@@ -4227,7 +4242,7 @@ def api_music_volume(req: MusicVolumeReq) -> dict:
         if not b or not m.get("track"):
             raise HTTPException(409, "There's no music under this video.")
         v = max(0.0, min(bd.MUSIC_VOLUME_MAX, float(req.volume)))
-        SESSION.add({"kind": "direct", "text": f"Music volume {round(v * 100)}%",
+        SESSION.add({"by": "hand", "kind": "direct", "text": f"Music volume {round(v * 100)}%",
                      "ops": [{"op": "set_music", **{**m, "volume": v}}],
                      "reply": f"Music at {round(v * 100)}%."}, CATALOG["cat"], _make_proposals)
         return _session()
@@ -4263,7 +4278,7 @@ def api_music_fades(req: MusicFadesReq) -> dict:
         if not said:
             return _session()
         text = "Music " + ", ".join(said)
-        SESSION.add({"kind": "direct", "text": text, "ops": [{"op": "set_music", **new}],
+        SESSION.add({"by": "hand", "kind": "direct", "text": text, "ops": [{"op": "set_music", **new}],
                      "reply": text + "."}, CATALOG["cat"], _make_proposals)
         return _session()
 
@@ -4291,7 +4306,7 @@ def api_music_start(req: MusicStartReq) -> dict:
         reply = text + ". The cuts stay where they are, so they may no longer sit on its beat."
         if float(t.duration) - v < bd._total(b) - 0.05:
             reply += " The song ends before the video does."
-        SESSION.add({"kind": "direct", "text": text, "ops": [{"op": "set_music", **{**m, "in": v}}],
+        SESSION.add({"by": "hand", "kind": "direct", "text": text, "ops": [{"op": "set_music", **{**m, "in": v}}],
                      "reply": reply}, CATALOG["cat"], _make_proposals)
         return _session()
 
@@ -4377,7 +4392,7 @@ def api_length_set(req: LengthReq) -> dict:
         target = max(5.0, float(req.seconds))
         ops, said = brief.length_ops(SESSION.board, CATALOG["cat"], _pool(), target, VISION_USED["value"])
         if ops:
-            SESSION.add({"kind": "direct", "text": f"Make it about {brief.say_length(target)}", "ops": ops,
+            SESSION.add({"by": "tool:length", "kind": "direct", "text": f"Make it about {brief.say_length(target)}", "ops": ops,
                          "reply": said}, CATALOG["cat"], _make_proposals)
         return {**_session(), "length_note": said}
 
@@ -4408,7 +4423,7 @@ def api_pile(req: PileReq) -> dict:
         windows = [s for s in _pool() if s.clip_id == req.clip]
         ops = brief.clip_ops(SESSION.board, CATALOG["cat"], req.clip, req.into, windows)
         if ops:
-            SESSION.add({"kind": "direct", "ops": ops,
+            SESSION.add({"by": "hand", "kind": "direct", "ops": ops,
                          "text": f"You {'put' if req.into else 'left'} {c['name']} {'in the video' if req.into else 'out'}"},
                         CATALOG["cat"], _make_proposals)
         return _session()
@@ -4551,7 +4566,7 @@ def _voiceover_turn(script: dict, how: str, span: tuple[float, float] | None = N
     n, gaps = len(script.get("lines") or []), (opt or {}).get("gaps") or []
     empty = len({g["line"] for g in gaps})
     info = {"lines": n, "empty": empty, "doubted": doubted, "matched": n - empty}
-    t = SESSION.add({"kind": "direct", "text": how, "ops": ops, "direction": direction}, CATALOG["cat"], _make_proposals)
+    t = SESSION.add({"by": "tool:story", "kind": "direct", "text": how, "ops": ops, "direction": direction}, CATALOG["cat"], _make_proposals)
     return t, info
 
 
@@ -4856,7 +4871,7 @@ def api_ops(req: OpsReq) -> dict:
                 if hit:
                     return {**_session(), "locked_ask": hit}
         before = {o["id"]: o for o in overlays.resolve(SESSION.board)} if SESSION.board else {}
-        SESSION.add({"kind": "direct", "text": req.label, "ops": req.ops},
+        SESSION.add({"by": "hand", "kind": "direct", "text": req.label, "ops": req.ops},
                     CATALOG["cat"], _make_proposals)
         _caption_memory(req.ops, before)
         for o in req.ops:   # picks made by hand follow the creator to the next video
@@ -4955,7 +4970,7 @@ def api_range(req: RangeReq) -> dict:
             if held:
                 raise HTTPException(409, held)     # said before anything is cut: a half-applied stretch helps nobody
         was = SESSION.board
-        turn = SESSION.add({"kind": "direct", "text": (req.label or f"You changed {stretch.name(over)}")[:160], "ops": ops},
+        turn = SESSION.add({"by": "hand", "kind": "direct", "text": (req.label or f"You changed {stretch.name(over)}")[:160], "ops": ops},
                            CATALOG["cat"], _make_proposals)
         turn.reply = " ".join(stretch.reach(was, SESSION.board, over["a"], over["b"]))
         return {**_session(), "stretch": stretch.after(was, SESSION.board, over["a"], over["b"])}
@@ -4978,7 +4993,7 @@ async def api_voice(request: Request, at: float = 0.0) -> dict:
             if not SESSION.board:
                 raise HTTPException(409, "There's no video to record over yet")
             t = max(0.0, at)
-            SESSION.add({"kind": "direct", "text": f"You recorded your voice at {int(t // 60)}:{int(t % 60):02d}",
+            SESSION.add({"by": "hand", "kind": "direct", "text": f"You recorded your voice at {int(t // 60)}:{int(t % 60):02d}",
                          "ops": [{"op": "add_voice", "voice": vid, "at": round(t, 3), "dur": dur}]},
                         CATALOG["cat"], _make_proposals)
             return _session()
@@ -5036,7 +5051,7 @@ def _bed_start(force: bool = False) -> None:
             if not any(x.id == t.id for x in musiclib.STATE["tracks"]):
                 musiclib.STATE["tracks"].append(t)
             musiclib.use(t.id)
-            SESSION.add({"kind": "direct", "text": BED_TEXT, "ops": job.result["ops"],
+            SESSION.add({"by": "machine:bed", "kind": "direct", "text": BED_TEXT, "ops": job.result["ops"],
                          "reply": job.result["reply"]}, CATALOG["cat"], _make_proposals)
             _songs_set(mx, None, None, SESSION.board.get("look") if SESSION.board else None, None)
         _save()
@@ -5060,7 +5075,7 @@ def api_bed(req: BedReq) -> dict:
             _bed_start(force=True)
         else:
             musiclib.use(None)
-            SESSION.add({"kind": "direct", "text": "No music",
+            SESSION.add({"by": "hand", "kind": "direct", "text": "No music",
                          "ops": [{"op": "set_music", "track": None}],
                          "reply": "Music off — the edit plays with its own sound. Undo puts the track back."},
                         CATALOG["cat"], _make_proposals)
@@ -5103,7 +5118,7 @@ def _words_as_asked(force: bool = False, answer: str | None = None,
         reply += " " + " ".join(notes)
     text = ("Subtitles of what's said" if answer == "transcribe" else "Captions: the time and place") if replace \
         else "Captions, as you asked"
-    SESSION.add({"kind": "direct", "text": text, "ops": ops, "reply": reply}, CATALOG["cat"], _make_proposals)
+    SESSION.add({"by": "tool:voiceover", "kind": "direct", "text": text, "ops": ops, "reply": reply}, CATALOG["cat"], _make_proposals)
     return True, notes
 
 
@@ -5225,7 +5240,7 @@ def api_talk_apply(req: TalkApplyReq) -> dict:
         if not snap["beats"]:
             raise HTTPException(409, "Everything was cut — put something back first.")
         s = talk.public(p)["summary"]
-        SESSION.add({"kind": "direct", "text": "You used the talking-head cut",
+        SESSION.add({"by": "tool:talk", "kind": "direct", "text": "You used the talking-head cut",
                      "ops": [{"op": "choose_option", "option": "talk", "snapshot": snap}],
                      "reply": s["line_en"] + (" · subtitles added" if req.captions else "")},
                     CATALOG["cat"], _make_proposals)
@@ -5260,7 +5275,7 @@ def api_overlays_suggest(req: SuggestReq) -> dict:
         reply = f"Added {n} overlay{'s' * (n != 1)} from what the edit already knows."
         if notes:
             reply += " " + " ".join(notes)
-        SESSION.add({"kind": "direct", "text": "You asked for titles and labels", "ops": ops, "reply": reply},
+        SESSION.add({"by": "tool:titles", "kind": "direct", "text": "You asked for titles and labels", "ops": ops, "reply": reply},
                     CATALOG["cat"], _make_proposals)
         return _session()
 
@@ -5300,7 +5315,7 @@ def api_export(req: ExportReq) -> dict:
                 title += " · " + ("vertical" if req.frame == "tall" else "wide")
             job = export.create(looks.camera(tl["items"], SESSION.board), dict(CLIPS), title or SESSION.board.get("name", ""),
                                 track.path if track else None, _style(SESSION.board, for_export=True),
-                                mix=SESSION.board.get("music"), joins=SESSION.board.get("joins"),
+                                mix=intent.mix(SESSION.board), joins=SESSION.board.get("joins"),
                                 want=req.frame or _want(), sound=audiomix.strips_of(SESSION.board),
                                 crop=bool(req.frame))
         except ValueError as e:
@@ -5507,7 +5522,7 @@ def api_scene_verdict(beat: str, req: SceneReq) -> dict:
         except ValueError as e:
             raise HTTPException(400, str(e))
         if ops:
-            SESSION.add({"kind": "direct", "text": text, "ops": ops, "reply": text + "."}, CATALOG["cat"], _make_proposals)
+            SESSION.add({"by": "tool", "kind": "direct", "text": text, "ops": ops, "reply": text + "."}, CATALOG["cat"], _make_proposals)
         if pr is not None:
             pr.events = [e for e in pr.events if not (e.get("kind") == "scene_verdict" and e.get("beat") == beat)]
             pr.events.append({**rec, "at": time.time()})
@@ -5869,7 +5884,7 @@ def api_music_use(req: MusicUseReq) -> dict:
             # On the board, so it's in the log: undoable, and a Remix's own
             # mix (in-point, levels) is replaced rather than silently kept.
             t = musiclib.current()
-            SESSION.add({"kind": "direct", "text": f"Music: {t.title}" if t else "No music",
+            SESSION.add({"by": "tool:music", "kind": "direct", "text": f"Music: {t.title}" if t else "No music",
                          "ops": [{"op": "set_music", "track": req.track_id}]}, CATALOG["cat"], _make_proposals)
         return _session()
 
@@ -6059,7 +6074,7 @@ def api_music_swap(req: SwapReq) -> dict:
         ops, how = _swap_ops(mx)
         musiclib.use(mx["track"].id)
         t = mx["track"]
-        SESSION.add({"kind": "direct", "text": SONG_TEXT + t.title, "ops": ops,
+        SESSION.add({"by": "tool:music", "kind": "direct", "text": SONG_TEXT + t.title, "ops": ops,
                      "reply": f"Now playing {t.title} ({round(mx['bpm'])} BPM): {how}."
                               + (f" Undo brings back {before.title}." if before else "")},
                     CATALOG["cat"], _make_proposals)
@@ -6140,7 +6155,7 @@ async def api_music_library(request: Request) -> dict:
                   if rec.get("yt_only") else " A Creative Commons song: its credit line is added to the words you post with.")
         if before:
             reply += f" Undo brings back {before.title}."
-        SESSION.add({"kind": "direct", "text": SONG_TEXT + t.title, "ops": ops, "reply": reply}, CATALOG["cat"], _make_proposals)
+        SESSION.add({"by": "tool:music", "kind": "direct", "text": SONG_TEXT + t.title, "ops": ops, "reply": reply}, CATALOG["cat"], _make_proposals)
         if ops and ops[0].get("op") == "choose_option":
             PREFER["deck"] = None
         if pr is not None:
@@ -6169,7 +6184,7 @@ def api_sfx(req: SfxReq) -> dict:
         mx = next((x for x in SONGS["list"] if x["track"].id == cur["track"]), None)
         items = sfx.place(b, CLIPS, mx, _vlog_board()) if req.on else []
         op = {"op": "set_music", **{k: v for k, v in cur.items() if k in bd.MUSIC_KEYS}, "sfx": items}
-        SESSION.add({"kind": "direct", "text": "Transition sounds" if req.on else "No transition sounds", "ops": [op],
+        SESSION.add({"by": "tool:sounds", "kind": "direct", "text": "Transition sounds" if req.on else "No transition sounds", "ops": [op],
                      "reply": sfx.say(items) if req.on else "Transition sounds off. Undo puts them back."},
                     CATALOG["cat"], _make_proposals)
         return _session()
@@ -6211,7 +6226,7 @@ def api_music_trend(req: TrendReq) -> dict:
             ops, how = _swap_ops(mx, guide=True)
             musiclib.use(t.id)
             short = t.duration < need_s - 1
-            SESSION.add({"kind": "direct", "text": SONG_TEXT + t.title, "ops": ops,
+            SESSION.add({"by": "tool:music", "kind": "direct", "text": SONG_TEXT + t.title, "ops": ops,
                          "reply": f"Cut to {t.title} ({round(mx['bpm'])} BPM): {how}. It plays here so you can cut by ear; "
                                   f"the export goes out without it — add it in TikTok or Instagram when you post, starting at "
                                   f"{int(mx['in']) // 60}:{int(mx['in']) % 60:02d}."
@@ -6291,7 +6306,7 @@ def api_remix_start(req: RemixReq) -> dict:
                             "style": {"format": "short" if fp.get("vertical", True) else "wide",
                                       "seconds": float(fp.get("duration") or 30.0), "captions": "none"},
                             "said": f"Remix · {remix.describe(fp)}" if fp else "Remix", "at": time.time()}
-            SESSION.add({"kind": "direct", "text": f"Remix in the style of {len(job.refs)} reference(s)",
+            SESSION.add({"by": "make", "kind": "direct", "text": f"Remix in the style of {len(job.refs)} reference(s)",
                          "ops": remix.session_ops(r),
                          "reply": f"{r['plan'].duration:.0f} s, {len(r['plan'].picks)} shots" if r.get("plan") else ""},
                         CATALOG["cat"], _make_proposals)
@@ -6483,7 +6498,7 @@ def api_ref_apply(rid: str, req: RefApplyReq) -> dict:
             op = reference.make_op(rid, req.traits, _grid(), look)
         except ValueError as e:
             raise HTTPException(400, str(e)) from e
-        t = SESSION.add({"kind": "direct", "text": f"Borrow the feel of “{op['name']}”", "ops": [op]},
+        t = SESSION.add({"by": "tool:borrow", "kind": "direct", "text": f"Borrow the feel of “{op['name']}”", "ops": [op]},
                         CATALOG["cat"], _make_proposals)
         if t.skipped:
             SESSION.turns.remove(t)
@@ -6586,7 +6601,7 @@ def api_ref_techniques_apply(rid: str, req: TechApplyReq) -> dict:
         names = ", ".join(x["name"].lower() for x in used)
         reply = "From “" + r["title"] + "”: " + "; ".join(
             f"{x['name'].lower()} at {len(x['places'])} place{'s' * (len(x['places']) != 1)}" for x in used) + "."
-        t = SESSION.add({"kind": "direct", "text": f"Cut it like “{r['title']}”: {names}", "ops": out["ops"], "reply": reply},
+        t = SESSION.add({"by": "tool:borrow", "kind": "direct", "text": f"Cut it like “{r['title']}”: {names}", "ops": out["ops"], "reply": reply},
                         CATALOG["cat"], _make_proposals)
         if t.skipped and len(t.skipped) >= len(out["ops"]):
             SESSION.turns.remove(t)
@@ -6900,7 +6915,7 @@ def api_quick(req: QuickReq) -> dict:
             else:
                 ops, said = _another_direction(b)
             if ops:
-                t = SESSION.add({"kind": "direct", "text": label, "ops": ops, "reply": said}, cat, _make_proposals)
+                t = SESSION.add({"by": "tool:quick", "kind": "direct", "text": label, "ops": ops, "reply": said}, cat, _make_proposals)
                 changed = bool(t.lines) or bool(t.diff)
                 if t.skipped and not changed:
                     said = "Couldn't: " + t.skipped[0]
